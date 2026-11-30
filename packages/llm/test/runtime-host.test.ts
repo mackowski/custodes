@@ -250,6 +250,7 @@ describe('readTools', () => {
           kind: 'pull',
           title: 'Fix',
           state: 'open',
+          updated_at: null,
           merged_at: null,
         },
       },

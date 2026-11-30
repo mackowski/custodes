@@ -169,7 +169,7 @@ export function readTools(
 ): RuntimeTool[] {
   const repo = z.enum(port.repos);
   const read = (req: Omit<BrokerReadRequest, 'agentId' | 'runId'>) => port.read(runId, req);
-  const pages = (r: string, number: number, resource: 'comments' | 'pull_reviews') =>
+  const pages = (r: string, number: number, resource: 'comments' | 'pull_reviews' | 'timeline') =>
     readAllPages((page) => read({ repo: r, resource, number, query: { per_page: 100, page } }));
   const text = (data: unknown) => JSON.stringify(data);
   /**
@@ -258,6 +258,7 @@ export function readTools(
           number?: unknown;
           title?: unknown;
           state?: unknown;
+          updated_at?: unknown;
           pull_request?: { merged_at?: unknown } | null;
           repository?: { full_name?: unknown } | null;
         } | null;
@@ -279,6 +280,7 @@ export function readTools(
               kind: src.pull_request ? 'pull' : 'issue',
               title: src.title ?? null,
               state: src.state ?? null,
+              updated_at: src.updated_at ?? null,
               ...(src.pull_request ? { merged_at: src.pull_request.merged_at ?? null } : {}),
             },
           }
@@ -371,9 +373,7 @@ export function readTools(
       'Read the whole timeline of one issue or pull request, newest event first: cross-referenced PRs and issues (state, merged_at), labels, assignments, closes.',
     args: z.strictObject({ repo, number: z.number().int().positive() }),
     async run({ repo: r, number }) {
-      const got = await readAllPages((page) =>
-        read({ repo: r, resource: 'timeline', number, query: { per_page: 100, page } }),
-      );
+      const got = await pages(r, number, 'timeline');
       if (!got.ok) return failed(got.reason);
       // Newest first: if a thread is still over the 40k clip, the oldest events go, not the
       // linked PRs (security review of #178, L1).
