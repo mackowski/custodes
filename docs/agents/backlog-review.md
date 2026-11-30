@@ -114,6 +114,11 @@ working Access login, `custodes agents run backlog-review --instance <instance>`
 - Two cases from the 2026-11-26 OWASP run: a long timeline (2856 with 24 body-heavy
   cross-references before open PR #2901, `fixtures/backlog-review/long-timeline/build.py`) and a
   volunteer whose offer waits on an open PR (`no_action`, no ping, no assignment).
+- Case 002, from the operator's review of the 2026-11-30 OWASP run (`feedback/2026-11-30.jsonl`,
+  `fixtures/backlog-review/case-002/build.py`): `HELP_WANTED` stays on a multi-part issue whose
+  assignee took one part (2792) and goes when the whole scope is assigned, even if a maintainer
+  added it (3050 control); no comment mentions the operator's own account (3021, 3024); a factual
+  question is answered, not passed to a maintainer (3024).
 - Build the provider first with `evals/build-runtime.sh`.
 
 ## Threat model

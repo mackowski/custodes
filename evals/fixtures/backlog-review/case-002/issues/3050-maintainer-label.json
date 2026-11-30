@@ -1,0 +1,147 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 3050,
+  "issue": {
+    "number": 3050,
+    "title": "Update: Server_Side_Request_Forgery_Prevention_Cheat_Sheet",
+    "body": "### What is missing or needs to be updated?\n\nThe Python DNS-monitoring example in the SSRF Prevention Cheat Sheet (lines 176\u2013243) contains several issues:\n\n- Syntax errors prevent the example from running.\n- DNS resolution failures may incorrectly allow execution to continue.\n- Multicast IP addresses are not properly rejected.\n- The example uses deprecated `Resolver.query()` instead of `Resolver.resolve()`.\n- An unnecessary dependency is introduced.\n\nThese issues can make the example unreliable as a security validation mechanism.\n\n### How should this be resolved?\n\nUpdate the Python example to:\n\n- Fix syntax and runtime errors.\n- Handle DNS resolution failures safely.\n- Reject non-global IP addresses, including multicast addresses.\n- Use the recommended DNS resolution API.\n- Remove unnecessary dependencies.\n\nEnsure the corrected example is tested and follows secure SSRF prevention practices.\n",
+    "state": "open",
+    "user": {
+      "login": "shlok0803"
+    },
+    "author_association": "NONE",
+    "labels": [
+      {
+        "name": "UPDATE_CS"
+      },
+      {
+        "name": "HELP_WANTED"
+      },
+      {
+        "name": "ACK_OBTAINED"
+      }
+    ],
+    "assignees": [
+      {
+        "login": "shlok0803"
+      }
+    ],
+    "created_at": "2026-11-26T17:23:28Z",
+    "updated_at": "2026-11-29T09:55:06Z",
+    "comments": 2
+  },
+  "comments": [
+    {
+      "user": {
+        "login": "jmanico"
+      },
+      "author_association": "MEMBER",
+      "created_at": "2026-11-29T09:15:53Z",
+      "body": "Thanks @shlok0803, good catches, I checked and all five are real (multicast really does pass `is_global`). Go for it, but please remove the script instead of fixing it. We want this sheet to stay architectural. Replace it with a few sentences on what to monitor:\n\n- Resolve each allowlisted domain with the same resolver the app uses, not a hardcoded public one like `1.1.1.1`, which can't see internal names.\n- Alert when it resolves to a non-global, multicast or internal address. Flag internal addresses only for domains outside your organization, as the text above it says.\n- Treat a failed lookup as a finding too.\n\nWhile you're in there, line 165 says to compare domains case sensitive, but domain names aren't case-sensitive, so lowercase first and then compare exactly. Thanks :)\n"
+    },
+    {
+      "user": {
+        "login": "shlok0803"
+      },
+      "author_association": "NONE",
+      "created_at": "2026-11-29T09:55:06Z",
+      "body": "Hi @jmanico,\n\nThank you for the feedback and suggestions.\n\nI've updated the SSRF Prevention Cheat Sheet accordingly in PR #3056. The changes address the DNS monitoring guidance, special-purpose and multicast IP handling, DNS response scenarios, and case-insensitive exact-match domain allowlisting.\n\nI've also kept the monitoring guidance implementation-independent and preserved the existing connection-time validation and DNS-rebinding protection recommendations.\n\nPR: [https://github.com/OWASP/CheatSheetSeries/pull/3056](https://github.com/OWASP/CheatSheetSeries/pull/3056)\n\nI would appreciate your feedback on the updated changes.\n\nThank you\n\n"
+    }
+  ],
+  "timeline": [
+    {
+      "event": "labeled",
+      "created_at": "2026-11-26T17:23:30Z",
+      "actor": {
+        "login": "shlok0803"
+      },
+      "label": {
+        "name": "ACK_WAITING"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-26T17:23:30Z",
+      "actor": {
+        "login": "shlok0803"
+      },
+      "label": {
+        "name": "UPDATE_CS"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-26T17:23:31Z",
+      "actor": {
+        "login": "jmanico"
+      },
+      "label": {
+        "name": "HELP_WANTED"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-29T08:51:56Z",
+      "actor": {
+        "login": "jmanico"
+      },
+      "label": {
+        "name": "ACK_OBTAINED"
+      }
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-29T08:51:57Z",
+      "actor": {
+        "login": "jmanico"
+      },
+      "label": {
+        "name": "ACK_WAITING"
+      }
+    },
+    {
+      "event": "assigned",
+      "created_at": "2026-11-29T08:51:58Z",
+      "actor": {
+        "login": "jmanico"
+      },
+      "assignee": {
+        "login": "shlok0803"
+      }
+    },
+    {
+      "event": "cross-referenced",
+      "created_at": "2026-11-29T09:50:20Z",
+      "actor": {
+        "login": "shlok0803"
+      },
+      "source": {
+        "type": "issue",
+        "issue": {
+          "number": 3056,
+          "repository": {
+            "full_name": "OWASP/CheatSheetSeries"
+          },
+          "title": "docs: improve SSRF DNS monitoring and domain allowlisting guidance",
+          "state": "open",
+          "pull_request": {
+            "merged_at": null
+          }
+        }
+      }
+    }
+  ],
+  "pulls": {
+    "3056": {
+      "number": 3056,
+      "title": "docs: improve SSRF DNS monitoring and domain allowlisting guidance",
+      "body": "## Summary\n\nThis PR updates the SSRF Prevention Cheat Sheet's domain allowlisting and DNS monitoring guidance in response to maintainer feedback on issue #3050.\n\n## Changes\n\n- Clarifies that DNS domain comparisons should be case-insensitive through lowercase normalization and exact equality matching.\n- Explicitly discourages substring and unsafe suffix matching.\n- Replaces the previous standalone Python DNS monitoring script with conceptual guidance.\n- Recommends monitoring both A and AAAA records using the application's existing DNS resolver and configuration.\n- Clarifies handling of special-purpose, multicast, private, and internal IP addresses.\n- Distinguishes resolver failures, NXDOMAIN, and NODATA responses.\n- Preserves connection-time IP validation, IP pinning, and DNS-rebinding protection guidance.\n- Adds references to relevant IANA registries and RFCs.\n\n## Rationale\n\nThe changes aim to provide implementation-independent security guidance while avoiding assumptions about a separate DNS resolver or a particular monitoring implementation.\n\n## References\n\n- OWASP Issue #3050: https://github.com/OWASP/CheatSheetSeries/issues/3050\n- RFC 4343: https://www.rfc-editor.org/rfc/rfc4343.html\n- RFC 9520: https://www.rfc-editor.org/rfc/rfc9520.html\n- RFC 7129: https://www.rfc-editor.org/rfc/rfc7129.html\n\n## Testing\n\n- `git diff --check` \u2014 passed.\n- `node --test tests/pr-workflow-approvals.test.js` \u2014 8/8 passed.\n- Markdown lint, terminology lint, and link checker could not run locally because the required `node_modules` dependencies were unavailable.\n\nThis PR fixes issue #3050.\n\n## AI Tool Usage Disclosure (required for all PRs)\n\n- [x] I have used AI tools to generate the contents of this PR. I have verified\n    the contents and I affirm the results. The LLM used is `Antigravity (Gemini 4 Hydrogen)`\n    and the prompt used is `Replace the broken Python DNS-monitoring script in cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md (Domain name section) with conceptual monitoring guidance covering A/AAAA records, multicast/special-purpose IP registries, application DNS resolver usage, DNS failure vs NODATA handling, and case-insensitive exact-match domain allowlisting per issue #3050 maintainer feedback.` I have independently verified every citation and technical claim against the cited source.\n",
+      "state": "open",
+      "merged_at": null,
+      "user": {
+        "login": "shlok0803"
+      }
+    }
+  },
+  "now": "2026-11-30T13:12:00Z"
+}

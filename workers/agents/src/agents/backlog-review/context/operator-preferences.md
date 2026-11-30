@@ -8,4 +8,4 @@
 - More than 3 open pull requests plus assignments by one person: ask them to finish those first.
 - Merging and approving pull requests stay with maintainers; issues only in this version.
 - Comments carry no signature and no mention of Custodes; the operator posts them as their own
-  after review.
+  after review. The operator's account is `mackowski`: never mention it in a comment.

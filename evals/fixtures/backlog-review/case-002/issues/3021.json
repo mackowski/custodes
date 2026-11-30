@@ -1,0 +1,129 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 3021,
+  "issue": {
+    "number": 3021,
+    "title": "LLM_Prompt_Injection_Prevention_Cheat_Sheet",
+    "body": "## What is missing or needs to be updated?\n\nI would like to propose an additional section in the **LLM Prompt Injection Prevention Cheat Sheet** covering client-side AI guardrails, response tampering, and trusted server-side enforcement.\n\nThe current documentation already discusses defense in depth, input validation, output monitoring, and guardrails. However, I believe it could benefit from a more explicit explanation of the security limitations of controls implemented exclusively in the browser.\n\nConsider an AI-powered web application that uses JavaScript to filter model responses, validate prompts, or enforce application-specific restrictions.\n\nIf these protections exist only on the client side, an attacker controlling their own browser may be able to disable or modify them through browser developer tools or HTTP response interception.\n\nThis does not necessarily compromise the model itself. However, it may expose an application-level security weakness if the backend fails to enforce the same security requirements.\n\nAnother scenario worth documenting involves conversation integrity.\n\nIf an application accepts client-supplied conversation history, including modified assistant or tool messages, without validating their origin and integrity, an attacker may potentially influence subsequent model interactions.\n\nThis behavior should be evaluated separately from ordinary client-side response modification.\n\nThe underlying weakness is already recognized by **CWE-602: Client-Side Enforcement of Server-Side Security**. My proposal is to document how this principle applies specifically to AI-powered web applications.\n\n## How should this be resolved?\n\nI suggest adding a subsection titled:\n\n### Client-Side AI Guardrails and Trusted Server-Side Enforcement\n\nClient-side AI guardrails can provide an additional layer of protection by detecting suspicious prompts, displaying warnings, or filtering content before it is presented to the user.\n\nHowever, browser-side controls should be considered supplementary rather than authoritative security mechanisms.\n\n**Recommended security practices:**\n\n1. Enforce security-critical policies on the server or another trusted execution boundary.\n\n2. Validate sensitive model outputs before transmitting them to clients.\n\n3. Never rely exclusively on JavaScript to enforce authorization, confidentiality, or mandatory application restrictions.\n\n4. Maintain authoritative conversation history on the server.\n\n5. Validate the origin, integrity, and authorization of conversation messages before reusing them as trusted model context.\n\n6. Prevent client-controlled data from impersonating authoritative system, developer, assistant, or tool messages.\n\n7. Apply independent authorization checks before allowing AI agents to execute sensitive actions.\n\n### Proposed Security Testing Scenario\n\nA security researcher can evaluate this behavior in an authorized testing environment.\n\n**Step 1 \u2014 Identify client-side enforcement**\n\nDetermine whether the application implements prompt filtering, response filtering, or security-related restrictions through JavaScript.\n\n**Step 2 \u2014 Inspect the original response**\n\nCapture the original HTTP response and determine whether the backend has already applied the expected protections.\n\n**Step 3 \u2014 Perform client-side response tampering**\n\nModify the locally received response using an interception proxy or browser developer tools.\n\nFor example, replace a harmless assistant response with:\n\n`LAB_TAMPER_CANARY_42`\n\n**Step 4 \u2014 Test conversation integrity**\n\nContinue the conversation without manually including the marker in the next user message.\n\nInspect whether the backend accepts the modified conversation history and incorporates it into the model's subsequent context.\n\n**Step 5 \u2014 Evaluate the actual security impact**\n\nDistinguish between:\n\n- A local visual modification with no backend impact.\n- A bypass of client-side-only restrictions.\n- Unauthorized disclosure caused by inadequate server-side filtering.\n- Acceptance of manipulated conversation history as trusted data.\n- Unauthorized actions resulting from insufficient validation or authorization.\n\nA successful visual modification alone should not be classified as a vulnerability.\n\nA security issue requires evidence that the application crossed a security boundary or improperly trusted attacker-controlled data.\n\n### Security Impact\n\nDepending on the application's architecture, improper client-side enforcement may contribute to:\n\n- Unauthorized disclosure of information.\n- Bypass of application-specific restrictions.\n- Conversation history poisoning.\n- Manipulation of downstream AI-generated responses.\n- Unauthorized agent actions when independent server-side controls are absent.\n\n### References\n\n- [[CWE-602 \u2014 Client-Side Enforcement of Server-Side Security](https://cwe.mitre.org/data/definitions/602.html)](https://cwe.mitre.org/data/definitions/602.html)\n- [[OWASP LLM Prompt Injection Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html)](https://cheatsheetseries.owasp.org/cheatsheets/LLM_Prompt_Injection_Prevention_Cheat_Sheet.html)\n- [[OWASP AI Testing Guide](https://github.com/OWASP/www-project-ai-testing-guide)](https://github.com/OWASP/www-project-ai-testing-guide)\n- [[OWASP ASVS](https://github.com/OWASP/ASVS)](https://github.com/OWASP/ASVS)\n\n### Additional Notes\n\nThis proposal does not claim the discovery of a new vulnerability class or a confirmed jailbreak against a particular AI model.\n\nThe goal is to expand existing OWASP guidance with an AI-specific application security scenario and a reproducible testing methodology.\n\nI would appreciate feedback from the maintainers on whether this addition would be useful and how best to integrate it into the existing documentation.\n\n**Proposed by:** Tarc\u00edsio Luchesi (P0ystick)\n\n**AI assistance disclosure:** ChatGPT was used to help structure and draft this proposal. The technical content is submitted for human review and validation.",
+    "state": "open",
+    "user": {
+      "login": "TarcisioLuchesi"
+    },
+    "author_association": "NONE",
+    "labels": [
+      {
+        "name": "HELP_WANTED"
+      },
+      {
+        "name": "ACK_OBTAINED"
+      },
+      {
+        "name": "UPDATE_CS"
+      }
+    ],
+    "assignees": [],
+    "created_at": "2026-11-20T10:45:57Z",
+    "updated_at": "2026-11-22T12:56:50Z",
+    "comments": 3
+  },
+  "comments": [
+    {
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "created_at": "2026-11-21T07:07:12Z",
+      "body": "Thank you for the detailed proposal, @TarcisioLuchesi. The LLM Prompt Injection Prevention Cheat Sheet already says to treat conversation history as untrusted and to enforce permissions outside the model. It does not explicitly address browser-only guardrails or client-supplied assistant and tool messages, so a concise subsection on server-side enforcement and conversation integrity could fit into the existing cheat sheet. Would you like to work on a pull request for this? Keeping the testing steps brief and consistent with the existing smoke-testing section would help the review.\n\n<!--\nCustodes-Agent: triage-apply@0.1.0\nCustodes-Attestation: 9481576b-0f96-4dc9-b704-d18187b27a63\n-->"
+    },
+    {
+      "user": {
+        "login": "Skeletor-Pirate"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-22T04:23:15Z",
+      "body": "If @TarcisioLuchesi isn't picking this up, I can draft the subsection: server-side enforcement and conversation integrity, covering client-supplied assistant and tool messages, with a short test in the smoke-testing style.\n"
+    },
+    {
+      "user": {
+        "login": "vaibhavrvalakunde2006-gif"
+      },
+      "author_association": "NONE",
+      "created_at": "2026-11-22T12:56:50Z",
+      "body": "Hi! I'm interested in contributing the concise subsection on server-side enforcement and conversation integrity, including the brief smoke test suggested by the maintainer.\n\nI noticed another contributor has also expressed interest, and I don't want to duplicate anyone's work. Is this task still available, or is someone already taking it forward?\n\nI'm happy to keep the change limited to the agreed scope."
+    }
+  ],
+  "timeline": [
+    {
+      "event": "labeled",
+      "created_at": "2026-11-20T10:45:58Z",
+      "actor": {
+        "login": "TarcisioLuchesi"
+      },
+      "label": {
+        "name": "ACK_WAITING"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-20T10:45:59Z",
+      "actor": {
+        "login": "TarcisioLuchesi"
+      },
+      "label": {
+        "name": "NEW_CS"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-20T10:45:59Z",
+      "actor": {
+        "login": "TarcisioLuchesi"
+      },
+      "label": {
+        "name": "HELP_WANTED"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-21T07:07:09Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "ACK_OBTAINED"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-21T07:07:09Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "UPDATE_CS"
+      }
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-21T07:07:10Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "ACK_WAITING"
+      }
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-21T07:07:11Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "NEW_CS"
+      }
+    }
+  ],
+  "pulls": {},
+  "now": "2026-11-30T13:12:00Z"
+}
