@@ -113,7 +113,7 @@ export const MAX_RESTARTS = 2;
  * by code from the schema (trusted); the same text on every round, so it caches.
  */
 export function outputContract(output: z.ZodType): string {
-  return `When you have finished calling tools, answer with exactly one JSON object and no other text. It must match this JSON Schema (every required field present, no other fields):\n${JSON.stringify(z.toJSONSchema(output, { io: 'input', unrepresentable: 'any' }))}`;
+  return `When you have finished calling tools, answer with exactly one JSON object as plain text and no other text. The answer is never a tool call: there is no answer tool (no "json" tool). It must match this JSON Schema (every required field present, no other fields):\n${JSON.stringify(z.toJSONSchema(output, { io: 'input', unrepresentable: 'any' }))}`;
 }
 
 /** One run: rounds of model call → tool calls → results, until an answer or a stop. */
@@ -210,7 +210,19 @@ export async function runLoop<S extends z.ZodType>(
     const checked: { id: string; tool: RuntimeTool; args: unknown; argsHash: string }[] = [];
     for (const call of calls) {
       const tool = byName.get(call.name);
-      if (!tool) return stop('undeclared_tool');
+      if (!tool) {
+        // The name the model asked for, so the stop can be diagnosed from the event channel
+        // (untrusted data, ADR 0023). Sonnet 5.5 answered through a made-up `json` tool (#178).
+        const name = /^[A-Za-z0-9_-]{1,64}$/.test(call.name) ? call.name : 'invalid';
+        await deps.record({
+          round: state.rounds,
+          tool: `undeclared:${name}`,
+          args: null,
+          resultSize: 0,
+          modelText: '',
+        });
+        return stop('undeclared_tool');
+      }
       const parsed = tool.args.safeParse(call.input);
       if (!parsed.success) return stop('invalid_args');
       const argsHash = await sha256Hex(canonicalJson({ tool: call.name, args: parsed.data }));

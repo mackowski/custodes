@@ -33,7 +33,8 @@ A state says whose move it is **and** whether that move is due now. Pick the fir
    below); before that, the state is `no_action`.
 5. `waiting_author`: the next move is the assignee's (or the reporter's) and their last activity
    is older than the status-ping wait in the preferences. Activity is their last comment, their
-   last PR opened, or the merge of their last PR, whichever is latest. Propose one short status
+   last PR opened, the merge of their last PR, or when they were assigned, whichever is latest: an
+   assignee is never late for time before the assignment. Propose one short status
    question; a `waiting_author` verdict always carries it (if no question is due, the state is
    `no_action`). Do **not** unassign in the same step: unassign only when an earlier status question
    from a maintainer went unanswered for the further wait, or when the assignee's scoped part is

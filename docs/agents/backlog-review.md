@@ -76,7 +76,7 @@ All of these reach the model inside `untrusted()`. The task and today's date are
 ## Budgets
 
 - Orchestrator: 40 rounds, $1 per run.
-- `item-review`: 20 rounds, $0.15 per child.
+- `item-review`: 20 rounds, $0.30 per child ($0.15 until 2026-11-30, ADR 0023 update).
 - Shared by all runs: $3 per day, per instance. There is one instance per repository; any other
   instance name is refused.
 - Model: `claude-sonnet-5-5` via AI Gateway (BYOK). Fallback: `openai/gpt-6.2-sol` through OpenRouter on the same gateway when an Anthropic call fails (transport, API or credit balance; never on an unusable answer). Only on a provider outage (timeout, 429, 5xx, credit balance), never on a 4xx for the request itself. Same list price; each answer, unusable ones included, is priced at the model that gave it. Report-only eval provider `shadow:sol-runtime`; passing the suite is a precondition for leaving shadow. `model-smoke` sends one fallback request (a warning if it fails) (operator decision on #132, 2026-11-26, without a grill).

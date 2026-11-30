@@ -20,7 +20,7 @@
   ],
   "outputSchema": "BacklogVerdict",
   "budget": { "roundsPerRun": 20,
-    "usdPerRun": 0.15,
+    "usdPerRun": 0.3,
     "usdPerDay": 3
   }
 }
