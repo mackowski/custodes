@@ -175,7 +175,8 @@ listed).
 
 The grant is now used. The check above is implemented more strictly than worded: before an
 `issue.label.add` of a trigger label, backlog-review's evidence check reads the pull request's
-timeline and drops the add if the label was ever added to it before (whatever the head SHA), and
-when the timeline cannot be read. The dispatcher also takes a trigger label only as an add on a
+timeline and allows it once per head: it drops the add when the label was added after the last
+commit or force-push, and when the timeline cannot be read (a later push is a new head, so a full
+review can be asked for again; #132's rule of 2026-11-18). The dispatcher also takes a trigger label only as an add on a
 pull request target: an add on an issue or any remove is dropped. Comments on a pull request use
 `issue.comment` with its number, because `pr.comment` is retired.

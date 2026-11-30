@@ -60,8 +60,12 @@ neither in the issue nor in its timeline, so the snapshot alone cannot decide it
 reviews, review requests, labels and cross-references at T0. Expected states are in
 `expected-pulls.json`, normalised from `golden.json` `prs` to what the read tools show:
 
-- CI results, held fork workflows and Index.md drift are not visible, so steps that rest on them
-  (approve held runs, update the branch, regenerate the index) are not scored.
+- CI results and Index.md drift are not visible, so steps that rest on them (update the branch,
+  regenerate the index) are not scored. Held fork workflow runs are (`runs`, from golden's "fork
+  workflows held" for 2976, 2946 and 2901): only 2901 changes nothing but a cheat sheet in
+  Markdown, so its case scores a `pr.ci.approve` at its head and the other two score none.
+- Light re-review: `compares.json` holds what changed from each pull request's last
+  changes-requested commit to its head (`to_pull_fixtures.py --fetch`).
 - 2981: its only maintainer review was dismissed, so it has no standing review: `needs_full_review`
   (golden: add the review label), or `needs_rereview`.
 - 2976: the author answered the requesting maintainer's threads and pushed; golden calls it

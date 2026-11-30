@@ -433,7 +433,12 @@ export function readTools(
         }[];
       } | null;
       const all = Array.isArray(d?.files) ? d.files : [];
-      const files = all.filter((f) => typeof f.filename === 'string' && ownNames.has(f.filename));
+      // A removal stays in: a file the PR dropped after the review is no longer in its own files,
+      // and it must force a full review (lean review of #180).
+      const files = all.filter(
+        (f) =>
+          (typeof f.filename === 'string' && ownNames.has(f.filename)) || f.status === 'removed',
+      );
       const n = (v: unknown) => (typeof v === 'number' ? v : 0);
       const changed = files.reduce((s, f) => s + n(f.additions) + n(f.deletions), 0);
       const addedOrRemoved = files.some((f) => f.status === 'added' || f.status === 'removed');
@@ -587,6 +592,10 @@ export function brokerEvidence(
       const asked = new Set(action.labels.filter(isTriggerLabel).map((l) => l.toLowerCase()));
       // Once per head (#132, 11-18): an add after the last commit or force-push means this head
       // already had its full review asked for. The timeline is in GitHub's order.
+      // shortcut: if GitHub places `committed` events by their (client-set) commit date, a commit
+      // written before a label and pushed after it reads as "already asked at this head" (no new
+      // full review), and a future-dated commit reads as a new head; the broker's 3/day cap bounds
+      // the second. Revisit before the label leaves shadow (owner: operator, #132).
       const events = timeline.items as { event?: unknown; label?: { name?: unknown } | null }[];
       let lastPush = -1;
       events.forEach((e, i) => {

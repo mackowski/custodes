@@ -5,6 +5,7 @@ import {
 } from '@custodes/schema';
 import { GITHUB_API, githubHeaders, unboundFetch } from './http.js';
 import type { GitHubIdentity } from './identity.js';
+import { heldRunsAt } from './read.js';
 
 export class GitHubApiError extends Error {
   constructor(
@@ -113,10 +114,7 @@ export class GitHubRest {
   heldRuns(repo: string, headSha: string) {
     return this.call<{
       workflow_runs?: { id: number; head_sha: string; event: string; status: string }[];
-    }>(
-      'GET',
-      `/repos/${repo}/actions/runs?head_sha=${headSha}&status=action_required&per_page=100`,
-    );
+    }>('GET', heldRunsAt(repo, headSha));
   }
 
   approveRun(repo: string, runId: number) {

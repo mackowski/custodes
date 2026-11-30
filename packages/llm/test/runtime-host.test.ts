@@ -380,6 +380,11 @@ describe('readTools', () => {
     expect(
       JSON.parse((await big.tool.run({ repo: REPO, number: 12, base })).content),
     ).toMatchObject({ light_review_allowed: false });
+    // A file the PR dropped after the review is not in its own files any more: still counted.
+    const dropped = compare([{ filename: 'cheatsheets/New.md', status: 'removed', deletions: 3 }]);
+    expect(
+      JSON.parse((await dropped.tool.run({ repo: REPO, number: 12, base })).content),
+    ).toMatchObject({ light_review_allowed: false, changed_lines: 3 });
     const added = compare([{ filename: 'cheatsheets/B.md', status: 'added', additions: 1 }]);
     expect(
       JSON.parse((await added.tool.run({ repo: REPO, number: 12, base })).content),
