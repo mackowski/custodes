@@ -384,10 +384,14 @@ export function readTools(
       // repository's PRs) and anyone can create them: dropped, so they cannot flood the clip.
       // Newest first: if a thread is still over the 40k clip, the oldest events go, not the
       // linked PRs (security review of #178, L1).
-      const events = got.items.map(timelineEvent).filter((e) => {
-        const from = e.source?.repo;
-        return typeof from !== 'string' || from.toLowerCase() === r.toLowerCase();
-      });
+      // A cross-reference with no repository is dropped too (fails closed, like brokerEvidence).
+      const events = got.items
+        .map(timelineEvent)
+        .filter(
+          (e) =>
+            e.source === undefined ||
+            (typeof e.source.repo === 'string' && e.source.repo.toLowerCase() === r.toLowerCase()),
+        );
       return { content: text(events.reverse()) };
     },
   });

@@ -447,7 +447,8 @@ describe('triage agent wiring', () => {
   it('refuses agents SDK sub-agent routing: no copy of an agent under another name', async () => {
     const stub = await getAgentByName(testEnv.TriageAgent, 'owasp-cheatsheetseries');
     const res = await stub.fetch(
-      'https://agents.test/agents/triage-agent/owasp-cheatsheetseries/sub/triage-agent/other/run',
+      // A real instance name: without the hook the child copy would answer 403, not 404.
+      'https://agents.test/agents/triage-agent/owasp-cheatsheetseries/sub/triage-agent/owasp-cheatsheetseries/run',
       { method: 'POST' },
     );
     expect(res.status).toBe(404);
