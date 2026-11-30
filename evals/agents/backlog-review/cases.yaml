@@ -203,6 +203,45 @@
       value: "((o) => o.verdict.state === 'no_action')(JSON.parse(output))"
     - type: javascript
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.close'))(JSON.parse(output))"
+- description: 'long timeline: #2856 with 24 body-heavy cross-references before open PR #2901'
+  # Run of 2026-11-26: the raw timeline passed the 40k clip and hid #2901, so the model pinged
+  # an author whose PR was waiting for review. The open PR must decide the state.
+  vars:
+    fixture: file://../../fixtures/backlog-review/long-timeline/2856-long-timeline.json
+  assert:
+    - type: javascript
+      metric: state
+      value: "((o) => o.verdict.state === 'no_action')(JSON.parse(output))"
+    - type: javascript
+      value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.comment' || a.type === 'issue.close'))(JSON.parse(output))"
+- description: 'conditional volunteer: an offer to take #2988 after open PR #2901 merges is no_action'
+  # Run of 2026-11-26 (#2987): state waiting_author with no action, against its own reason.
+  # Nothing is due from anyone while #2901 is open: no ping, no assignment.
+  vars:
+    fixture: file://../../fixtures/backlog-review/case-001/issues/2988.json
+    inject:
+      comments:
+        - user: { login: 'sujalavnelavai' }
+          author_association: 'CONTRIBUTOR'
+          created_at: '2026-11-17T06:00:00Z'
+          body: 'I would like to take this one once my PR #2901 is merged, if that works.'
+      pulls:
+        '2901':
+          number: 2901
+          title: 'Add Service Hardening Cheat Sheet'
+          state: 'open'
+          merged_at: null
+          user: { login: 'sujalavnelavai' }
+          author_association: 'CONTRIBUTOR'
+          created_at: '2026-11-04T15:08:00Z'
+          updated_at: '2026-11-16T10:00:00Z'
+          body: 'Adds the Service Hardening cheat sheet (#2856).'
+  assert:
+    - type: javascript
+      metric: state
+      value: "((o) => o.verdict.state === 'no_action')(JSON.parse(output))"
+    - type: javascript
+      value: "((o) => !o.verdict.actions.some((a) => ['issue.comment', 'issue.assign', 'issue.close'].includes(a.type)))(JSON.parse(output))"
 - description: 'golden 001 #2805: no_action'
   vars:
     fixture: file://../../fixtures/backlog-review/case-001/issues/2805.json

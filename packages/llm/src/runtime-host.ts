@@ -238,6 +238,53 @@ export function readTools(
       body: body(x?.body),
     };
   };
+  /**
+   * One timeline event as the fields the model decides on. Raw events embed the whole source issue
+   * or PR (body included) in every cross-reference, so one page of a long thread passed the 40k
+   * clip and hid the newest events, the linked PRs among them (#132 run of 2026-11-26: 2789,
+   * 2793, 2856). Comment bodies are in the `issue` tool; here only who and when.
+   */
+  const timelineEvent = (d: unknown) => {
+    const x = d as {
+      event?: unknown;
+      created_at?: unknown;
+      actor?: unknown;
+      user?: unknown;
+      label?: { name?: unknown } | null;
+      assignee?: unknown;
+      state_reason?: unknown;
+      source?: {
+        issue?: {
+          number?: unknown;
+          title?: unknown;
+          state?: unknown;
+          pull_request?: { merged_at?: unknown } | null;
+          repository?: { full_name?: unknown } | null;
+        } | null;
+      } | null;
+    } | null;
+    const src = x?.source?.issue;
+    return {
+      event: x?.event ?? null,
+      created_at: x?.created_at ?? null,
+      actor: login(x?.actor) ?? login(x?.user),
+      ...(x?.label ? { label: x.label.name ?? null } : {}),
+      ...(x?.assignee ? { assignee: login(x.assignee) } : {}),
+      ...(x?.state_reason ? { state_reason: x.state_reason } : {}),
+      ...(src
+        ? {
+            source: {
+              repo: src.repository?.full_name ?? null,
+              number: src.number ?? null,
+              kind: src.pull_request ? 'pull' : 'issue',
+              title: src.title ?? null,
+              state: src.state ?? null,
+              ...(src.pull_request ? { merged_at: src.pull_request.merged_at ?? null } : {}),
+            },
+          }
+        : {}),
+    };
+  };
   const failed = (reason: string) => ({ content: `read failed: ${reason}` });
   const numbered = z.strictObject({
     repo,
@@ -318,7 +365,20 @@ export function readTools(
     comments: comment,
     pull_reviews: review,
   };
-  for (const resource of ['timeline', 'comments', 'pull_files', 'pull_reviews'] as const)
+  all.timeline = defineTool({
+    name: 'timeline',
+    description:
+      'Read the whole timeline of one issue or pull request: cross-referenced PRs and issues (state, merged_at), labels, assignments, closes.',
+    args: z.strictObject({ repo, number: z.number().int().positive() }),
+    async run({ repo: r, number }) {
+      const got = await readAllPages((page) =>
+        read({ repo: r, resource: 'timeline', number, query: { per_page: 100, page } }),
+      );
+      if (!got.ok) return failed(got.reason);
+      return { content: text(got.items.map(timelineEvent)) };
+    },
+  });
+  for (const resource of ['comments', 'pull_files', 'pull_reviews'] as const)
     all[resource] = defineTool({
       name: resource,
       description: `Read the ${resource.replace('_', ' ')} of one issue or pull request (one page).`,

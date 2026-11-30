@@ -23,6 +23,7 @@ import {
   type BundledAgent,
   type HostPort,
 } from '../src/runtime-host.js';
+import { MAX_TOOL_RESULT_CHARS } from '../src/runtime.js';
 
 function memorySql(): SqlLike {
   const db = new DatabaseSync(':memory:');
@@ -168,6 +169,81 @@ describe('readTools', () => {
     const thread = await issueThreadFrom(raw, COMMENTS);
     if (!thread.ok) throw new Error('fixture');
     expect(out.read?.snapshot).toEqual(thread.snapshot);
+  });
+
+  it('reads every timeline page and keeps the newest cross-reference under the clip (#132)', async () => {
+    // Page 1: 100 body-heavy cross-references from other issues; page 2: the open PR.
+    const heavy = Array.from({ length: 100 }, (_, i) => ({
+      event: 'cross-referenced',
+      created_at: '2026-11-01T10:00:00Z',
+      actor: { login: `c${String(i)}`, avatar_url: 'https://avatars/x' },
+      source: {
+        issue: {
+          number: 100 + i,
+          title: 't',
+          state: 'closed',
+          body: 'x'.repeat(3_000),
+          repository: { full_name: REPO },
+        },
+      },
+    }));
+    const pr = {
+      event: 'cross-referenced',
+      created_at: '2026-11-20T10:00:00Z',
+      actor: { login: 'author' },
+      source: {
+        issue: {
+          number: 12,
+          title: 'Fix',
+          state: 'open',
+          body: 'Fixes #7',
+          pull_request: { merged_at: null, url: 'u' },
+          repository: { full_name: REPO },
+        },
+      },
+    };
+    const label = {
+      event: 'labeled',
+      created_at: '2026-11-21T10:00:00Z',
+      actor: { login: 'm' },
+      label: { name: 'UPDATE_CS', color: 'fff' },
+    };
+    const calls: ReadReq[] = [];
+    const read = (_runId: string, req: ReadReq) => {
+      calls.push(req);
+      return Promise.resolve({
+        ok: true as const,
+        data: req.query.page === 1 ? heavy : req.query.page === 2 ? [pr, label] : [],
+      });
+    };
+    const [timeline] = readTools({ repos: [REPO], resources: ['timeline'], read }, 'r', [
+      'timeline',
+    ]);
+    const out = await timeline!.run({ repo: REPO, number: 7 });
+    expect(calls.map((c) => c.query)).toEqual([
+      { per_page: 100, page: 1 },
+      { per_page: 100, page: 2 },
+    ]);
+    expect(out.content.length).toBeLessThan(MAX_TOOL_RESULT_CHARS);
+    expect(out.content).not.toContain('xxx');
+    expect(out.content).not.toContain('avatar_url');
+    const events = JSON.parse(out.content) as unknown[];
+    expect(events.slice(-2)).toEqual([
+      {
+        event: 'cross-referenced',
+        created_at: '2026-11-20T10:00:00Z',
+        actor: 'author',
+        source: {
+          repo: REPO,
+          number: 12,
+          kind: 'pull',
+          title: 'Fix',
+          state: 'open',
+          merged_at: null,
+        },
+      },
+      { event: 'labeled', created_at: '2026-11-21T10:00:00Z', actor: 'm', label: 'UPDATE_CS' },
+    ]);
   });
 
   it('names no target when the comments cannot be read', async () => {
