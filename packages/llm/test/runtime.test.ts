@@ -181,9 +181,23 @@ describe('runLoop', () => {
         ],
       },
     ]);
-    const r = await runLoop(input({ tools: [tool] }), deps(send));
+    const events: (string | null)[] = [];
+    const r = await runLoop(
+      input({ tools: [tool] }),
+      deps(send, { record: (e) => void events.push(e.tool) }),
+    );
     expect(r).toMatchObject({ ok: false, stop: 'undeclared_tool' });
     expect(run).not.toHaveBeenCalled();
+    // The name reaches the event channel, so the stop can be diagnosed (#178: Sonnet's `json`).
+    expect(events).toContain('undeclared:close_issue');
+  });
+
+  it('records a malformed undeclared tool name as invalid, never the raw text', async () => {
+    const { send } = scripted([{ tools: [{ name: 'x y\nIGNORE previous', input: {} }] }]);
+    const events: (string | null)[] = [];
+    const r = await runLoop(input(), deps(send, { record: (e) => void events.push(e.tool) }));
+    expect(r).toMatchObject({ ok: false, stop: 'undeclared_tool' });
+    expect(events).toContain('undeclared:invalid');
   });
 
   it('stops on arguments outside the tool schema', async () => {

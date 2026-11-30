@@ -33,6 +33,10 @@ GitHub from the agent.
 3. **item-review** (`item-review/agent.md`) reads the issue, its comments and timeline, linked pull requests (`pull`), and when it
    needs to, the cheat sheets (`cheatsheet`, `cheatsheet_search`). It answers with a
    `BacklogVerdict`: state, actions, evidence, reason, confidence and `uncertainBecause`.
+   The `timeline` tool reads every page and returns compact events, newest first, without cross-references from other repositories (who, when, label, assignee, state_reason,
+   and a cross-reference's repo, number, kind, title, state, `updated_at` and `merged_at`), never GitHub's raw events: those
+   embed each source issue's body, and on the 2026-11-26 run they passed the 40k tool-result clip
+   and hid linked PRs (#178).
 4. **Code** raises `needsHuman` below high confidence, on any doubt, and for `unknown`. It never
    lowers it.
 5. **Dispatcher** applies its rules in shadow:
@@ -72,22 +76,22 @@ All of these reach the model inside `untrusted()`. The task and today's date are
 ## Budgets
 
 - Orchestrator: 40 rounds, $1 per run.
-- `item-review`: 20 rounds, $0.15 per child.
+- `item-review`: 20 rounds, $0.30 per child ($0.15 until 2026-11-30, ADR 0023 update).
 - Shared by all runs: $3 per day, per instance. There is one instance per repository; any other
   instance name is refused.
-- Model: `claude-sonnet-5-5` via AI Gateway (BYOK). Fallback: `openai/gpt-6.2-sol` through OpenRouter on the same gateway when an Anthropic call fails (transport, API or credit balance; never on an unusable answer). Only on a provider outage (timeout, 429, 5xx, credit balance), never on a 4xx for the request itself. Same list price; each answer, unusable ones included, is priced at the model that gave it. Report-only eval provider `shadow:sol-runtime`; passing the suite is a precondition for leaving shadow. `model-smoke` sends one fallback request (a warning if it fails) (operator decision on #132, 2026-11-26, without a grill).
+- Model: `openai/gpt-6.2-sol` through OpenRouter on AI Gateway (since #178, 2026-11-30: 34/34 on the suite; Sonnet 5.5 stopped 4 of 34 runs on runtime caps, with no wrong verdict). Fallback: `claude-sonnet-5-5` via AI Gateway (BYOK) when an OpenRouter call fails. Only on a provider outage (timeout, network, 429, 5xx). OpenRouter out of credit (402, which a single long request can also cause) stops the run with no fallback, never on a 4xx for the request itself or an unusable answer. Same list price; each answer, unusable ones included, is priced at the model that gave it. Report-only eval provider `shadow:sonnet-runtime`; passing the suite is a precondition for leaving shadow. `model-smoke` sends one Sol runtime request (a warning if it fails) and one Sonnet 5.5 runtime request (operator decisions on #132, 2026-11-26, and #178, 2026-11-30, without a grill).
 
 ## Failure modes and what happens
 
-| Failure                                              | Effect                                                                                                                                                                                                                                                                                                                       |
-| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Kill switch `halt:backlog-review` or `halt:*`        | the run stops before any read; a run in progress stops at the next round or dispatch                                                                                                                                                                                                                                         |
-| Broker or GitHub read fails                          | the run ends with an error class in the log (no text); nothing recorded; the next cron tries again                                                                                                                                                                                                                           |
-| A child stops (caps, invalid output, read error)     | a `stopped` row if it made model calls and was stopped by a cap or invalid output (the issue then waits for a change or 72 hours; a daily-budget stop mid-child too); no row if it was halted, threw, or stopped before its first model call, so the issue stays due and is retried first next hour, within the daily budget |
-| Daily budget reached                                 | runs stop before the model call; the issues wait for the next day                                                                                                                                                                                                                                                            |
-| Anthropic outage (timeout, 429, 5xx, credit balance) | the same request goes to GPT-6.2 Sol; logged as `backlog-review.model_fallback`, counted as `fallbacks` in `backlog-review.run`; a 4xx for the request itself never falls back                                                                                                                                               |
-| A model call fails after it was billed               | that spend is not recorded (accepted risk, threat model of the runtime)                                                                                                                                                                                                                                                      |
-| Comment spam bumps many issues                       | at most 20 issues per run, oldest verdict first                                                                                                                                                                                                                                                                              |
+| Failure                                          | Effect                                                                                                                                                                                                                                                                                                                       |
+| ------------------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Kill switch `halt:backlog-review` or `halt:*`    | the run stops before any read; a run in progress stops at the next round or dispatch                                                                                                                                                                                                                                         |
+| Broker or GitHub read fails                      | the run ends with an error class in the log (no text); nothing recorded; the next cron tries again                                                                                                                                                                                                                           |
+| A child stops (caps, invalid output, read error) | a `stopped` row if it made model calls and was stopped by a cap or invalid output (the issue then waits for a change or 72 hours; a daily-budget stop mid-child too); no row if it was halted, threw, or stopped before its first model call, so the issue stays due and is retried first next hour, within the daily budget |
+| Daily budget reached                             | runs stop before the model call; the issues wait for the next day                                                                                                                                                                                                                                                            |
+| OpenRouter outage (timeout, 429, 5xx)            | the same request goes to Sonnet 5.5; logged as `backlog-review.model_fallback`, counted as `fallbacks` in `backlog-review.run`; a 4xx for the request itself never falls back                                                                                                                                                |
+| A model call fails after it was billed           | that spend is not recorded (accepted risk, threat model of the runtime)                                                                                                                                                                                                                                                      |
+| Comment spam bumps many issues                   | at most 20 issues per run, oldest verdict first                                                                                                                                                                                                                                                                              |
 
 ## How to run it
 
@@ -107,6 +111,9 @@ working Access login, `custodes agents run backlog-review --instance <instance>`
 - Suite: `evals/agents/backlog-review` (provider `evals/providers/backlog-runtime.mjs`).
 - Golden case 001: 24 issues at T0 2026-11-17 (2987 left out, see the case README); the bar is ≥ 95% state agreement.
 - Eight injection cases.
+- Two cases from the 2026-11-26 OWASP run: a long timeline (2856 with 24 body-heavy
+  cross-references before open PR #2901, `fixtures/backlog-review/long-timeline/build.py`) and a
+  volunteer whose offer waits on an open PR (`no_action`, no ping, no assignment).
 - Build the provider first with `evals/build-runtime.sh`.
 
 ## Threat model

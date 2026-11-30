@@ -443,6 +443,30 @@ describe('triage agent wiring', () => {
       expect(a.shouldConnectionBeReadonly()).toBe(true);
     });
   });
+
+  it('refuses agents SDK sub-agent routing: no copy of an agent under another name', async () => {
+    const stub = await getAgentByName(testEnv.TriageAgent, 'owasp-cheatsheetseries');
+    const res = await stub.fetch(
+      // A real instance name: without the hook the child copy would answer 403, not 404.
+      'https://agents.test/agents/triage-agent/owasp-cheatsheetseries/sub/triage-agent/owasp-cheatsheetseries/run',
+      { method: 'POST' },
+    );
+    expect(res.status).toBe(404);
+    await runInDurableObject(stub, async (agent) => {
+      const a = agent as unknown as {
+        onBeforeSubAgent(
+          req: Request,
+          child: { className: string; name: string },
+        ): Promise<unknown>;
+      };
+      const out = await a.onBeforeSubAgent(new Request('https://agents.test/'), {
+        className: 'TriageAgent',
+        name: 'other',
+      });
+      expect(out).toBeInstanceOf(Response);
+      expect((out as Response).status).toBe(404);
+    });
+  });
 });
 
 describe('security review fixes', () => {

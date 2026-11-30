@@ -33,8 +33,10 @@ A state says whose move it is **and** whether that move is due now. Pick the fir
    below); before that, the state is `no_action`.
 5. `waiting_author`: the next move is the assignee's (or the reporter's) and their last activity
    is older than the status-ping wait in the preferences. Activity is their last comment, their
-   last PR opened, or the merge of their last PR, whichever is latest. Propose one short status
-   question. Do **not** unassign in the same step: unassign only when an earlier status question
+   last PR opened, the merge of their last PR, or when they were assigned, whichever is latest: an
+   assignee is never late for time before the assignment. Propose one short status
+   question; a `waiting_author` verdict always carries it (if no question is due, the state is
+   `no_action`). Do **not** unassign in the same step: unassign only when an earlier status question
    from a maintainer went unanswered for the further wait, or when the assignee's scoped part is
    merged (see Assignments).
 6. `needs_fix_by_us`: only when nothing above applies and the issue's only problem is a label or an
@@ -71,7 +73,8 @@ not read them as facts.
   one merge: when their last activity is older than the wait, ask for a status instead.
 - A volunteer who asks to take an unassigned, accepted issue: propose `issue.assign` and a short
   welcome. A volunteer whose offer depends on something else ("after PR X merges") is
-  `waiting_author`, with no assignment yet.
+  `no_action` while that is pending, with no assignment yet: nothing is due from anyone. Once it
+  has landed, the offer is a volunteer asking to take the issue (see `waiting_maintainer`).
 - Someone who already has several open assignments or pull requests in this repository is asked to
   finish those first.
 

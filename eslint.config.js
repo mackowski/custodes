@@ -54,6 +54,15 @@ export default defineConfig(
     },
   },
   {
+    // typescript-eslint 8.73: the global URL (workers-types) and node:url's URL are two declared
+    // classes, so `readFileSync(new URL(...))` is flagged. In Node they are the same class. Node
+    // tests and scripts only; Worker code keeps the rule.
+    files: ['**/*.test.ts', '**/scripts/**/*.ts'],
+    rules: {
+      '@typescript-eslint/no-unsafe-class-instance-assignment': 'off',
+    },
+  },
+  {
     files: [
       'eslint.config.js',
       '**/*.config.{js,mjs,ts}',

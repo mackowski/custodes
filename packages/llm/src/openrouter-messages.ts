@@ -204,14 +204,22 @@ export function withFallback(
     } catch (err) {
       if (!isProviderOutage(err)) throw err;
       onFallback?.(err);
-      return fallback({ ...req, model: fallbackModel });
+      // Name the fallback on its answers and unusable outputs too, so each is priced as itself
+      // (Anthropic's answer may name a dated id; its refusal names none; lean review of #178).
+      try {
+        return { ...(await fallback({ ...req, model: fallbackModel })), model: fallbackModel };
+      } catch (e) {
+        if (e instanceof ModelOutputError && e.model === undefined)
+          throw new ModelOutputError(e.reason, e.usage, fallbackModel);
+        throw e;
+      }
     }
   };
 }
 
 /**
  * Whether a primary failure is the provider's, not the request's: a timeout or network error,
- * 429, 5xx (529 overloaded), or a 400 for the credit balance. A request the provider refuses for
+ * 429 or 5xx (529 overloaded). A request the provider refuses for
  * itself (another 4xx, e.g. a prompt too long) does not fall back, so issue text cannot pick the
  * model (security review of the fallback, #168 M1).
  */
@@ -219,5 +227,9 @@ export function isProviderOutage(err: unknown): boolean {
   if (err instanceof ModelOutputError) return false;
   if (!(err instanceof GatewayError)) return true;
   if (err.status === 429 || err.status >= 500) return true;
-  return err.status === 400 && /credit balance/i.test(err.message);
+  // Every 4xx is the request's. Not OpenRouter's 402: it also answers 402 when one request's maximum
+  // cost passes the remaining credit, so a long issue could pick the model (#168 M1). Anthropic's
+  // credit-balance 400 rule went with the swap to Sol as primary (security review of #178): an
+  // error-text match on the primary's errors would only be another way for text to pick the model.
+  return false;
 }

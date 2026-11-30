@@ -169,7 +169,7 @@ export function readTools(
 ): RuntimeTool[] {
   const repo = z.enum(port.repos);
   const read = (req: Omit<BrokerReadRequest, 'agentId' | 'runId'>) => port.read(runId, req);
-  const pages = (r: string, number: number, resource: 'comments' | 'pull_reviews') =>
+  const pages = (r: string, number: number, resource: 'comments' | 'pull_reviews' | 'timeline') =>
     readAllPages((page) => read({ repo: r, resource, number, query: { per_page: 100, page } }));
   const text = (data: unknown) => JSON.stringify(data);
   /**
@@ -236,6 +236,55 @@ export function readTools(
       state: x?.state ?? null,
       submitted_at: x?.submitted_at ?? null,
       body: body(x?.body),
+    };
+  };
+  /**
+   * One timeline event as the fields the model decides on. Raw events embed the whole source issue
+   * or PR (body included) in every cross-reference, so one page of a long thread passed the 40k
+   * clip and hid the newest events, the linked PRs among them (#132 run of 2026-11-26: 2789,
+   * 2793, 2856). Comment bodies are in the `issue` tool; here only who and when.
+   */
+  const timelineEvent = (d: unknown) => {
+    const x = d as {
+      event?: unknown;
+      created_at?: unknown;
+      actor?: unknown;
+      user?: unknown;
+      label?: { name?: unknown } | null;
+      assignee?: unknown;
+      state_reason?: unknown;
+      source?: {
+        issue?: {
+          number?: unknown;
+          title?: unknown;
+          state?: unknown;
+          updated_at?: unknown;
+          pull_request?: { merged_at?: unknown } | null;
+          repository?: { full_name?: unknown } | null;
+        } | null;
+      } | null;
+    } | null;
+    const src = x?.source?.issue;
+    return {
+      event: x?.event ?? null,
+      created_at: x?.created_at ?? null,
+      actor: login(x?.actor) ?? login(x?.user),
+      ...(x?.label ? { label: x.label.name ?? null } : {}),
+      ...(x?.assignee ? { assignee: login(x.assignee) } : {}),
+      ...(x?.state_reason ? { state_reason: x.state_reason } : {}),
+      ...(src
+        ? {
+            source: {
+              repo: src.repository?.full_name ?? null,
+              number: src.number ?? null,
+              kind: src.pull_request ? 'pull' : 'issue',
+              title: src.title ?? null,
+              state: src.state ?? null,
+              updated_at: src.updated_at ?? null,
+              ...(src.pull_request ? { merged_at: src.pull_request.merged_at ?? null } : {}),
+            },
+          }
+        : {}),
     };
   };
   const failed = (reason: string) => ({ content: `read failed: ${reason}` });
@@ -318,7 +367,31 @@ export function readTools(
     comments: comment,
     pull_reviews: review,
   };
-  for (const resource of ['timeline', 'comments', 'pull_files', 'pull_reviews'] as const)
+  all.timeline = defineTool({
+    name: 'timeline',
+    description:
+      'Read the whole timeline of one issue or pull request, newest event first: cross-referenced PRs and issues (state, merged_at), labels, assignments, closes.',
+    args: z.strictObject({ repo, number: z.number().int().positive() }),
+    async run({ repo: r, number }) {
+      const got = await pages(r, number, 'timeline');
+      if (!got.ok) return failed(got.reason);
+      // shortcut: a flood of cross-references (1,000 from anywhere to hit the page cap, or ~160
+      // same-repository ones to fill the clip) can still hide a linked PR; only the prompt then
+      // escalates. Accepted while backlog-review is hitl and in shadow (security review of #178,
+      // round 4); resolve before any of its actions goes hotl (code-raised needsHuman on a
+      // failed or clipped read).
+      // Cross-references from other repositories decide nothing (the rules count only this
+      // repository's PRs) and anyone can create them: dropped, so they cannot flood the clip.
+      // Newest first: if a thread is still over the 40k clip, the oldest events go, not the
+      // linked PRs (security review of #178, L1).
+      // A cross-reference with no repository is dropped too (fails closed, like brokerEvidence).
+      const events = got.items
+        .map(timelineEvent)
+        .filter((e) => e.source === undefined || sameRepo(e.source.repo, r));
+      return { content: text(events.reverse()) };
+    },
+  });
+  for (const resource of ['comments', 'pull_files', 'pull_reviews'] as const)
     all[resource] = defineTool({
       name: resource,
       description: `Read the ${resource.replace('_', ' ')} of one issue or pull request (one page).`,
@@ -353,6 +426,14 @@ export function readTools(
       const t = all[n];
       return t ? [t] : [];
     });
+}
+
+/**
+ * Whether a timeline cross-reference comes from `repo`. A missing or non-string repository fails
+ * closed. One rule for what the model sees (`timeline` tool) and for `issue.close` evidence.
+ */
+function sameRepo(full: unknown, repo: string): boolean {
+  return typeof full === 'string' && full.toLowerCase() === repo.toLowerCase();
 }
 
 /**
@@ -398,13 +479,11 @@ export function brokerEvidence(
         const src = ev.source?.issue;
         const full = src?.repository?.full_name;
         // A missing repository fails closed.
-        const sameRepo =
-          typeof full === 'string' && full.toLowerCase() === action.repo.toLowerCase();
         return (
           ev.event === 'cross-referenced' &&
           src?.number === n &&
           src.pull_request !== undefined &&
-          sameRepo
+          sameRepo(full, action.repo)
         );
       });
       if (refs_.length === 0) continue;

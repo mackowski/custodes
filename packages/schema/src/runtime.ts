@@ -12,7 +12,8 @@ import { Tier } from './tiers.js';
 export const BUDGET_CEILINGS = {
   orchestratorRounds: 40,
   childRounds: 20,
-  childUsdPerRun: 0.15,
+  /** $0.15 until 2026-11-30: Sonnet's harder cases needed more (ADR 0023 update, #178). */
+  childUsdPerRun: 0.3,
   usdPerDay: 3,
 } as const;
 

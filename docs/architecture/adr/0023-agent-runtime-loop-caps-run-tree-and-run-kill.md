@@ -262,3 +262,24 @@ snapshot; the operator and supervisor reach the run store through Durable Object
 - **Not in this slice:** no agent runs the runtime yet; #132 v1 (#140b) brings the first one with its
   policy entry and gateway class. The promptfoo provider for the trajectory suite needs the
   TypeScript packages built for Node and is left for #140b.
+
+## Update, 2026-11-30 (first Sonnet measurement, #178)
+
+The first paid run of the backlog-review suite on `claude-sonnet-5-5` (PR #178) gave no wrong
+verdict, but 8 of 34 child runs were stopped by the runtime: 5 on the $0.15 child budget (Sonnet
+averaged $0.077 per case and re-reads the issue and timeline on harder ones) and 3 on an undeclared
+tool. AI Gateway logs showed the undeclared tool: Sonnet tried to give its answer through a made-up
+`json` tool with empty input instead of a text block.
+
+- The child ceiling (`BUDGET_CEILINGS.childUsdPerRun`) and backlog-review's `item-review` budget go
+  from $0.15 to $0.30 per child run (operator decision, 2026-11-30). The $3/day tree budget and the
+  round caps are unchanged; a run that would pass the daily budget still stops.
+- The output contract says the answer is plain text and never a tool call. An undeclared tool still
+  stops the run, as decided above; the runtime now records the requested name (charset-checked,
+  `invalid` otherwise) as an `undeclared:<name>` event in the run event channel, so the next stop can
+  be diagnosed without the gateway logs.
+- backlog-review's model order is swapped (operator decision, #178): GPT-6.2 Sol through OpenRouter
+  is the primary (34/34 on the suite), Sonnet 5.5 through AI Gateway BYOK the fallback on a
+  provider outage (30/34, report-only). The **Model** paragraph above describes v1 as first built.
+  The $0.30 child ceiling stays: it covers a fallback run on Sonnet, and the $3/day tree budget
+  still bounds the total.

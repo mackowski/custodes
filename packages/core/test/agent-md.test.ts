@@ -124,14 +124,14 @@ describe('checkAgentDefinitions (ADR 0023)', () => {
   it('enforces the budget ceilings', () => {
     const errs = check([
       { ...orchestrator, budget: { roundsPerRun: 41, usdPerRun: 1, usdPerDay: 3.5 } },
-      { ...child, budget: { roundsPerRun: 21, usdPerRun: 0.2, usdPerDay: 3 } },
+      { ...child, budget: { roundsPerRun: 21, usdPerRun: 0.31, usdPerDay: 3 } },
     ]);
     expect(errs).toEqual(
       expect.arrayContaining([
         'backlog-review: roundsPerRun 41 > 40',
         'backlog-review: usdPerDay 3.5 > 3',
         'issue-reviewer: roundsPerRun 21 > 20',
-        'issue-reviewer: usdPerRun 0.2 > 0.15',
+        'issue-reviewer: usdPerRun 0.31 > 0.3',
       ]),
     );
   });

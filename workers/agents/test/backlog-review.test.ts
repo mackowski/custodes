@@ -72,15 +72,57 @@ function fakeBroker(open: unknown[], calls: Calls) {
   });
 }
 
+/**
+ * One scripted Messages response as OpenRouter's Chat Completions answer: the primary is Sol
+ * through OpenRouter (#178), and the scripts are written in the Messages shape.
+ */
+function asChatCompletion(m: unknown): unknown {
+  const x = m as {
+    id?: string;
+    stop_reason?: string;
+    content?: { type: string; id?: string; name?: string; input?: unknown; text?: string }[];
+    usage?: { input_tokens: number; output_tokens: number };
+  };
+  if (!Array.isArray(x.content)) return m;
+  const calls = x.content.filter((c) => c.type === 'tool_use');
+  const text = x.content
+    .filter((c) => c.type === 'text')
+    .map((c) => c.text ?? '')
+    .join('');
+  return {
+    id: x.id ?? 'c',
+    usage: {
+      prompt_tokens: x.usage?.input_tokens ?? 0,
+      completion_tokens: x.usage?.output_tokens ?? 0,
+    },
+    choices: [
+      {
+        finish_reason: calls.length > 0 ? 'tool_calls' : 'stop',
+        message: {
+          content: text.length > 0 ? text : null,
+          ...(calls.length > 0
+            ? {
+                tool_calls: calls.map((c) => ({
+                  id: c.id,
+                  function: { name: c.name, arguments: JSON.stringify(c.input) },
+                })),
+              }
+            : {}),
+        },
+      },
+    ],
+  };
+}
+
 /** A scripted model behind the AI Gateway URL; counts calls. */
 function fakeModel(script: unknown[]) {
   const state = { calls: 0 };
-  const fetchImpl = (async (_u: unknown, _i?: unknown) => {
+  const fetchImpl = (async (u: unknown, _i?: unknown) => {
     let next = script[state.calls++];
     // A step may be a function: it runs (e.g. halts the agent) and returns the response.
     if (typeof next === 'function') next = await (next as () => Promise<unknown>)();
     if (next === undefined) return new Response('script ran out', { status: 500 });
-    return Response.json(next);
+    return Response.json(String(u).includes('/openrouter/') ? asChatCompletion(next) : next);
   }) as typeof fetch;
   return { fetchImpl, state };
 }
@@ -334,43 +376,32 @@ describe('backlog-review (#132 v1)', () => {
     expect(await rows()).toEqual([]);
   });
 
-  it('falls back to Sol through OpenRouter when Anthropic fails, and records the verdict (#132)', async () => {
-    const cc = (i: number, message: unknown, finish = 'tool_calls') => ({
-      id: `c${String(i)}`,
-      usage: { prompt_tokens: 100, completion_tokens: 50 },
-      choices: [{ finish_reason: finish, message }],
-    });
-    const call = (i: number, name: string, args: unknown) =>
-      cc(i, {
-        content: null,
-        tool_calls: [{ id: `t${String(i)}`, function: { name, arguments: JSON.stringify(args) } }],
-      });
-    const say = (i: number, v: unknown) => cc(i, { content: JSON.stringify(v) }, 'stop');
-    const sol = [
-      call(0, 'delegate', {
+  it('falls back to Sonnet through AI Gateway when OpenRouter fails, and records the verdict (#132, #178)', async () => {
+    const script = [
+      toolUse(0, 'delegate', {
         role: 'item-review',
         target: { repo: REPO, kind: 'issue', number: 7 },
       }),
-      call(1, 'issue', { repo: REPO, number: 7 }),
-      say(2, verdict),
-      say(3, { proposals: [] }),
+      toolUse(1, 'issue', { repo: REPO, number: 7 }),
+      answer(2, verdict),
+      answer(3, { proposals: [] }),
     ];
     const urls: string[] = [];
     let n = 0;
     const fetchImpl = ((u: unknown) => {
       const url = String(u);
       urls.push(url);
-      if (url.includes('/anthropic/'))
-        return Promise.resolve(
-          new Response('{"type":"error","error":{"type":"overloaded_error"}}', { status: 529 }),
-        );
-      return Promise.resolve(Response.json(sol[n++]));
+      if (url.includes('/openrouter/'))
+        return Promise.resolve(new Response('{"error":{"code":503}}', { status: 503 }));
+      return Promise.resolve(Response.json(script[n++]));
     }) as typeof fetch;
     await inAgent([issue], [], async (agent) => {
       (agent as unknown as { modelFetch: typeof fetch }).modelFetch = fetchImpl;
       expect(await agent.review({ kind: 'manual' }, NOW)).toMatchObject({ ok: true, selected: 1 });
     });
-    expect(urls.filter((u) => u.includes('/openrouter/v1/chat/completions'))).toHaveLength(4);
+    // Every call tried the primary first, then answered from Sonnet.
+    expect(urls.filter((u) => u.includes('/openrouter/'))).toHaveLength(4);
+    expect(urls.filter((u) => u.includes('/anthropic/'))).toHaveLength(4);
     const [v] = await rows();
     expect(v).toMatchObject({ issue: 7, status: 'ok', state: 'waiting_author' });
   });

@@ -208,7 +208,7 @@ describe('withFallback', () => {
     const seen: string[] = [];
     const onFallback = vi.fn();
     const send = withFallback(
-      () => Promise.reject(new GatewayError(400, 'credit balance is too low')),
+      () => Promise.reject(new GatewayError(503, 'unavailable')),
       (r) => {
         seen.push(r.model);
         return Promise.resolve(ok(r.model));
@@ -225,7 +225,11 @@ describe('withFallback', () => {
     expect(isProviderOutage(new GatewayError(529, 'overloaded'))).toBe(true);
     expect(isProviderOutage(new GatewayError(503, 'x'))).toBe(true);
     expect(isProviderOutage(new GatewayError(429, 'x'))).toBe(true);
-    expect(isProviderOutage(new GatewayError(400, 'Your credit balance is too low'))).toBe(true);
+    // No error-text rule: the primary (OpenRouter) is not Anthropic (#178).
+    expect(isProviderOutage(new GatewayError(400, 'Your credit balance is too low'))).toBe(false);
+    // OpenRouter's 402 can be one request's cost passing the credit: issue length must not pick
+    // the model (lean review of #178).
+    expect(isProviderOutage(new GatewayError(402, 'x'))).toBe(false);
     expect(isProviderOutage(new Error('network'))).toBe(true);
     // Issue text can make a prompt too long: that must not pick the model.
     expect(
@@ -233,6 +237,21 @@ describe('withFallback', () => {
     ).toBe(false);
     expect(isProviderOutage(new GatewayError(401, 'x'))).toBe(false);
     expect(isProviderOutage(new ModelOutputError('refusal'))).toBe(false);
+  });
+
+  it('names the fallback model on its answer and on its unusable output (#178 pricing)', async () => {
+    const outage = () => Promise.reject(new GatewayError(503, 'down'));
+    const answer = { content: [], stop_reason: 'end_turn', model: 'claude-sonnet-5-5-20261101' };
+    const ok = withFallback(outage, () => Promise.resolve(answer as never), 'claude-sonnet-5-5');
+    expect((await ok(req)).model).toBe('claude-sonnet-5-5');
+    const refused = withFallback(
+      outage,
+      () => Promise.reject(new ModelOutputError('refusal')),
+      'claude-sonnet-5-5',
+    );
+    const err: unknown = await refused(req).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(ModelOutputError);
+    expect((err as ModelOutputError).model).toBe('claude-sonnet-5-5');
   });
 
   it('does not fall back on an unusable answer (the model answered)', async () => {

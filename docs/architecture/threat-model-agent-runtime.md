@@ -214,5 +214,6 @@ model before its first model call (M1).
   write changes the target. The first write that is not ok stops the rest, so the window is only
   the seconds between successful writes; the people and comment rules still run (reviews of #166
   slice 3). Owner: operator.
-- Budget numbers ($0.15 per child, $3 per day) are starting points and may stop useful runs until
-  tuned after the first shadow run. Owner: operator.
+- Budget numbers ($0.30 per child, was $0.15 until the first Sonnet measurement, ADR 0023 update
+  2026-11-30; $3 per day) may still stop useful runs; tuned from eval and shadow costs. Owner:
+  operator.
