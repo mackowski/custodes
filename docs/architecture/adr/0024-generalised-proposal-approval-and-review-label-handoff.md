@@ -180,3 +180,12 @@ commit or force-push, and when the timeline cannot be read (a later push is a ne
 review can be asked for again; #132's rule of 2026-11-18). The dispatcher also takes a trigger label only as an add on a
 pull request target: an add on an issue or any remove is dropped. Comments on a pull request use
 `issue.comment` with its number, because `pr.comment` is retired.
+
+`pr.ci.approve` (also #180) approves the workflow runs GitHub holds for a fork pull request. It is
+T1, not T3 ("executes code that is not ours", ADR 0021), because the broker allows it only when
+every changed file of the pull request is a cheat sheet in Markdown (`ciApproveProblem`): the runs
+use this repository's own workflow files over contributor text, the way a maintainer's click does.
+On OWASP/CheatSheetSeries (checked 2026-11-30) the `pull_request` workflows get no secrets and
+`contents: read` only, and no `workflow_run` or `pull_request_target` workflow exists that an
+approved run could start with secrets. Both must be checked again before the action runs without
+an approval (ADR 0021).

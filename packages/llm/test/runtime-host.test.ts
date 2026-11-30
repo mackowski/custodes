@@ -338,6 +338,7 @@ describe('readTools', () => {
         // The pull request's own files: the sheets; a base-branch merge also brought Other.md.
         const own = [{ filename: 'cheatsheets/A.md' }, { filename: 'cheatsheets/B.md' }];
         const merged = { filename: 'cheatsheets/Other.md', status: 'modified', additions: 500 };
+        const reviews = [{ id: 1, state: 'CHANGES_REQUESTED', commit_id: 'a'.repeat(40) }];
         return Promise.resolve({
           ok: true as const,
           data:
@@ -345,11 +346,15 @@ describe('readTools', () => {
               ? req.query.page === 1
                 ? own
                 : []
-              : { status: 'ahead', total_commits: 2, files: [...files, merged] },
+              : req.resource === 'pull_reviews'
+                ? req.query.page === 1
+                  ? reviews
+                  : []
+                : { status: 'ahead', total_commits: 2, files: [...files, merged] },
         });
       };
       const [tool] = readTools(
-        { repos: [REPO], resources: ['pull_compare', 'pull_files'], read },
+        { repos: [REPO], resources: ['pull_compare', 'pull_files', 'pull_reviews'], read },
         'r',
         ['pull_compare'],
       );
@@ -375,7 +380,10 @@ describe('readTools', () => {
       light_review_allowed: true,
       files_outside_the_pull_request: 1,
     });
-    expect(small.calls[0]).toMatchObject({ resource: 'pull_compare', number: 12, ref: base });
+    expect(small.calls.find((c) => c.resource === 'pull_compare')).toMatchObject({
+      number: 12,
+      ref: base,
+    });
     const big = compare([{ filename: 'cheatsheets/A.md', status: 'modified', additions: 61 }]);
     expect(
       JSON.parse((await big.tool.run({ repo: REPO, number: 12, base })).content),
@@ -390,6 +398,10 @@ describe('readTools', () => {
       JSON.parse((await added.tool.run({ repo: REPO, number: 12, base })).content),
     ).toMatchObject({ light_review_allowed: false });
     expect(small.tool.args.safeParse({ repo: REPO, number: 12, base: 'main' }).success).toBe(false);
+    // A base no review was given at (for example the head, which would show no change) is refused.
+    expect((await small.tool.run({ repo: REPO, number: 12, base: 'f'.repeat(40) })).content).toBe(
+      'read failed: base is not a commit a review of this pull request was given at',
+    );
   });
 
   it('names no target when the comments cannot be read', async () => {

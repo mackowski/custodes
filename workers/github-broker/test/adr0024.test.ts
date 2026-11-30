@@ -61,7 +61,13 @@ beforeAll(() => {
     mode: 'hotl',
     tier: 'T1',
     repos,
-    actions: ['issue.comment', 'issue.label.add', 'issue.close'],
+    actions: [
+      'issue.comment',
+      'issue.label.add',
+      'issue.label.remove',
+      'issue.close',
+      'pr.ci.approve',
+    ],
     labels,
   });
   // The same actions behind an approval, for bundles.
@@ -85,7 +91,7 @@ beforeAll(() => {
     policy.reads[id] = ReadPolicy.parse({
       tokenBinding: 'PAT_READONLY',
       repos,
-      resources: ['issue', 'comments', 'pull', 'pull_reviews'],
+      resources: ['issue', 'comments', 'pull', 'pull_reviews', 'pull_files'],
     });
 });
 afterAll(() => {
@@ -105,6 +111,8 @@ interface Fake {
   commenters?: string[];
   reviewers?: { login: string; type?: string }[];
   head?: string;
+  /** The pull request's changed files (`pr.ci.approve`, #132 v2). */
+  files?: string[];
   /** Answer GETs whose path ends with one of these with a 500. */
   failReads?: string[];
   /** Answer these writes (`METHOD /path`, repository stripped) with a 500. */
@@ -143,6 +151,27 @@ function fakeGithub(t: Fake = {}, n = 7) {
         );
       if (path === `/pulls/${n}`)
         return Promise.resolve(Response.json({ ...common, head: { sha: t.head ?? SHA_A } }));
+      if (path === `/pulls/${n}/files`)
+        return Promise.resolve(
+          Response.json(
+            url.searchParams.get('page') === '1'
+              ? (t.files ?? []).map((filename) => ({ filename }))
+              : [],
+          ),
+        );
+      if (path === '/actions/runs')
+        return Promise.resolve(
+          Response.json({
+            workflow_runs: [
+              {
+                id: 41,
+                head_sha: t.head ?? SHA_A,
+                event: 'pull_request',
+                status: 'action_required',
+              },
+            ],
+          }),
+        );
       if (path === `/issues/${n}/comments`)
         return Promise.resolve(
           Response.json(
@@ -1101,5 +1130,42 @@ describe('runtime writes carry the snapshot the agent read (ADR 0023)', () => {
     } finally {
       agent.actions = saved;
     }
+  });
+});
+
+describe('pr.ci.approve through act() (#132 v2)', () => {
+  const ci: BrokerAction = { type: 'pr.ci.approve', repo: REPO, pull: 7, headSha: SHA_A };
+
+  it('approves the held runs of a Markdown-only pull request at that head', async () => {
+    const gh = fakeGithub({ pull: true, files: ['cheatsheets/A.md', 'cheatsheets_draft/B.md'] });
+    expect(await act(testEnv, request(ci), nextNow())).toMatchObject({ ok: true });
+    expect(gh.writes.map((w) => w.method + ' ' + w.path)).toEqual([
+      'POST /actions/runs/41/approve',
+    ]);
+  });
+
+  it('refuses a pull request that changes a workflow, and approves nothing', async () => {
+    const gh = fakeGithub({ pull: true, files: ['cheatsheets/A.md', '.github/workflows/ci.yml'] });
+    expect(await act(testEnv, request(ci), nextNow())).toMatchObject({
+      ok: false,
+      code: 'policy_denied',
+      reason: 'not a Markdown-only change',
+    });
+    expect(gh.writes).toEqual([]);
+  });
+
+  it('refuses removing the granted trigger label: it would cancel a review', async () => {
+    const gh = fakeGithub({ pull: true });
+    const remove: BrokerAction = {
+      type: 'issue.label.remove',
+      repo: REPO,
+      issue: 7,
+      labels: [TRIGGER],
+    };
+    expect(await act(testEnv, request(remove), nextNow())).toMatchObject({
+      ok: false,
+      code: 'policy_denied',
+    });
+    expect(gh.writes).toEqual([]);
   });
 });

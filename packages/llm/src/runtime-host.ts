@@ -407,6 +407,15 @@ export function readTools(
       base: z.string().regex(/^[0-9a-f]{40}$/),
     }),
     async run({ repo: r, number, base }) {
+      // The base must be a commit one of its reviews was given at: never a SHA the model picked
+      // (security review of #180, L3).
+      const reviews = await pages(r, number, 'pull_reviews');
+      if (!reviews.ok) return failed(reviews.reason);
+      const reviewed = reviews.items.some(
+        (x) => (x as { commit_id?: unknown } | null)?.commit_id === base,
+      );
+      if (!reviewed)
+        return failed('base is not a commit a review of this pull request was given at');
       const got = await read({ repo: r, resource: 'pull_compare', number, ref: base, query: {} });
       if (!got.ok) return failed(got.reason);
       // Only the files the pull request itself changes: a merge of the base branch ("Update
@@ -448,7 +457,9 @@ export function readTools(
           commits: d?.total_commits ?? null,
           changed_lines: changed,
           files_outside_the_pull_request: all.length - files.length,
-          light_review_allowed: changed <= LIGHT_REVIEW_MAX_LINES && !addedOrRemoved,
+          // GitHub lists at most 300 files: a full list may have dropped one of the PR's own.
+          light_review_allowed:
+            changed <= LIGHT_REVIEW_MAX_LINES && !addedOrRemoved && all.length < COMPARE_MAX_FILES,
           files: files.map((f) => ({
             filename: f.filename ?? null,
             ...(f.previous_filename !== undefined
@@ -556,6 +567,8 @@ export function readTools(
 
 /** Changed lines up to which a re-review may be light (#132 v2), as pr-gate's small-edit bound. */
 export const LIGHT_REVIEW_MAX_LINES = 60;
+/** GitHub's compare lists at most this many files. */
+const COMPARE_MAX_FILES = 300;
 
 /**
  * Whether a timeline cross-reference comes from `repo`. A missing or non-string repository fails

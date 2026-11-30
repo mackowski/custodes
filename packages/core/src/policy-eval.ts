@@ -69,5 +69,11 @@ export function actionDenial(
     const trigger = action.labels.find((l) => isTriggerLabel(l) && !mayAddTriggerLabel(agentId, l));
     if (trigger !== undefined) return `label ${trigger} starts automation`;
   }
+  // A granted trigger label is an add only (#132 v2): removing it would cancel a review someone
+  // started. cheatsheet-review removes its own label and holds no grant, so it is not affected.
+  if (action.type === 'issue.label.remove') {
+    const granted = action.labels.find((l) => isTriggerLabel(l) && mayAddTriggerLabel(agentId, l));
+    if (granted !== undefined) return `label ${granted} may only be added`;
+  }
   return undefined;
 }

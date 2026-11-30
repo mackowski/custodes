@@ -194,7 +194,11 @@ describe('routeProposal', () => {
       run({ policy: pol, agentId: 'backlog-review', proposal: { ...proposal(), actions: [a] } });
     const why = 'trigger label only as an add on a pull request';
     expect((await onPull(add))[0]).not.toMatchObject({ route: 'drop' });
-    expect((await onPull(remove))[0]).toMatchObject({ route: 'drop', reason: why });
+    // Since the policy refuses removing a granted trigger label (#180), rule 2 drops it first.
+    expect((await onPull(remove))[0]).toMatchObject({
+      route: 'drop',
+      reason: 'label custodes_cheatsheet_review may only be added',
+    });
     expect((await onIssue(add))[0]).toMatchObject({ route: 'drop', reason: why });
   });
 
