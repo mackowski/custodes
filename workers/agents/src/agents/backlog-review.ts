@@ -32,7 +32,9 @@ export { BACKLOG_REVIEW_MANIFEST };
  * #132 v1 is shadow: every routed action goes to the D1 digest, nothing reaches GitHub. Leaving
  * shadow is a reviewed code change (decisions on #132, 2026-11-26); a test pins it.
  * Before leaving shadow, the fallback model (FALLBACK_MODEL) must pass the same eval suite as the
- * primary, injection cases included (security review of the fallback, #168 M1).
+ * primary, injection cases included (security review of the fallback, #168 M1). On 2026-11-30
+ * Sonnet passed 30/34 with no wrong verdict (4 runtime stops), so it is accepted only as the
+ * shadow-mode backup.
  * shortcut: rows keep the issue's `updated_at` from before any action. Once live, the agent's own
  * comment or label bumps it and the issue is reviewed again next hour: v2 must store the
  * post-action `updated_at` or ignore its own events (lean review of #168, 10).
@@ -40,10 +42,12 @@ export { BACKLOG_REVIEW_MANIFEST };
 export const SHADOW = true;
 
 /**
- * When Anthropic fails (transport, API, credit balance), the same request goes to this model
- * through OpenRouter (operator decision on #132, 2026-11-26). Same list price as Sonnet 5.5.
+ * The primary is GPT-6.2 Sol through OpenRouter (`model` in both agent.md files): 34/34 on the
+ * suite on 2026-11-30, where Sonnet 5.5 stopped 4 runs on runtime caps (operator decision on #178,
+ * after the #132 run review). When OpenRouter fails (transport, 429, 5xx, out of credit), the same
+ * request goes to Sonnet 5.5 through AI Gateway BYOK. Same list price.
  */
-export const FALLBACK_MODEL = 'openai/gpt-6.2-sol';
+export const FALLBACK_MODEL = 'claude-sonnet-5-5';
 
 /** `delegate` calls per orchestrator response: below the runtime's MAX_CALLS_PER_ROUND (8). */
 export const DELEGATE_BATCH = 4;
@@ -151,7 +155,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         ...(this.modelFetch ? { fetchImpl: this.modelFetch } : {}),
       });
       let fallbacks = 0;
-      const fallback = new OpenRouterMessages({
+      const primary = new OpenRouterMessages({
         accountId: this.env.AI_GATEWAY_ACCOUNT_ID,
         gatewayId: this.env.AI_GATEWAY_ID,
         gatewayToken: this.env.AI_GATEWAY_TOKEN,
@@ -168,11 +172,11 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         read: this.readFn(),
         fallbackModel: FALLBACK_MODEL,
         send: withFallback(
-          (req) => gateway.messages(req),
+          (req) => primary.messages(req),
           // The kill switch again: the primary may have hung until its timeout (review N1).
           async (req) => {
             await this.guard();
-            return fallback.messages(req);
+            return gateway.messages(req);
           },
           FALLBACK_MODEL,
           (err) => {

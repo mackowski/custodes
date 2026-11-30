@@ -10,7 +10,9 @@ Last checked against the code: 2026-11-30 (#178: no new Worker, binding, edge or
 0.34 adds sub-agent routing (`/sub/<class>/<name>`) behind the existing `/agents/*` route;
 `CustodesAgent.onBeforeSubAgent` refuses it with 404 for every agent, so the route reaches only
 the named instances, as before. backlog-review's `timeline` read is unchanged on the wire; the
-model now gets it compact, newest first, without other repositories' cross-references). Before
+model now gets it compact, newest first, without other repositories' cross-references. Model order
+swapped: GPT-6.2 Sol through OpenRouter is the primary and Sonnet 5.5 the fallback, same gateway
+and token; OpenRouter now sees issue text on every run). Before
 that, 2026-11-26 (#132 v1 / #140b: new Worker `custodes-backlog-review`,
 the first agent on the runtime, in shadow. On demand only, cron off until its evals pass; its own broker entrypoint
 (`BacklogReviewBroker`) for reads only. The broker limits `cheatsheet_search` with `SEARCH_LIMIT`.
@@ -101,7 +103,7 @@ flowchart LR
   GW -- "/agents/:class after Access" --> CSR
   GW -- "/agents/:class after Access: run, run kill, events" --> BLR
   BLR -- "signed, BacklogReviewBroker: reads (cheatsheet_search limited)" --> BR
-  BLR -- "untrusted text inside untrusted();<br/>Anthropic, OpenRouter (GPT-6.2 Sol) as fallback" --> AIG
+  BLR -- "untrusted text inside untrusted();<br/>OpenRouter (GPT-6.2 Sol), Anthropic as fallback" --> AIG
   BLR -- "verdicts and shadow routes" --> BLD
   BLD -- "Cloudflare API, SELECT only: untrusted data" --> SESS
   SESS -- "gh as the operator, one consent per checked action" --> GH

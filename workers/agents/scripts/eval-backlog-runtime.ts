@@ -94,10 +94,11 @@ export async function runItemReview(
     gatewayId: env['AI_GATEWAY_ID'] ?? '',
     gatewayToken: env['AI_GATEWAY_TOKEN'] ?? '',
   };
-  const gateway =
-    opts.model?.startsWith('openai/') === true
-      ? new OpenRouterMessages(cfg)
-      : new AnthropicGateway(cfg);
+  // The model this case runs on: the override, or the shipped agent.md's.
+  const effective = opts.model ?? role.definition.model;
+  const gateway = effective.startsWith('openai/')
+    ? new OpenRouterMessages(cfg)
+    : new AnthropicGateway(cfg);
   const port = { repos: [fixture.repo] as [string], resources: reads.resources, read };
   const tools = readTools(port, runId, role.definition.tools);
   const toolNames: string[] = [];

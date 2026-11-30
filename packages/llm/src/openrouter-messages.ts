@@ -219,5 +219,7 @@ export function isProviderOutage(err: unknown): boolean {
   if (err instanceof ModelOutputError) return false;
   if (!(err instanceof GatewayError)) return true;
   if (err.status === 429 || err.status >= 500) return true;
+  // OpenRouter answers 402 when its credit is gone (Sol as primary, #178); Anthropic a 400.
+  if (err.status === 402) return true;
   return err.status === 400 && /credit balance/i.test(err.message);
 }

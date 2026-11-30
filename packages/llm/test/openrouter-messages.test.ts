@@ -226,6 +226,8 @@ describe('withFallback', () => {
     expect(isProviderOutage(new GatewayError(503, 'x'))).toBe(true);
     expect(isProviderOutage(new GatewayError(429, 'x'))).toBe(true);
     expect(isProviderOutage(new GatewayError(400, 'Your credit balance is too low'))).toBe(true);
+    // OpenRouter out of credit (Sol as primary, #178).
+    expect(isProviderOutage(new GatewayError(402, 'x'))).toBe(true);
     expect(isProviderOutage(new Error('network'))).toBe(true);
     // Issue text can make a prompt too long: that must not pick the model.
     expect(

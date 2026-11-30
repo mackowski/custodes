@@ -5,7 +5,7 @@
   "triggers": [
     "delegate"
   ],
-  "model": "claude-sonnet-5-5",
+  "model": "openai/gpt-6.2-sol",
   "tools": [
     "issue",
     "timeline",

@@ -161,11 +161,13 @@ issue`.
    `checkAgentDefinitions`, and its walk tests assert the expected ids (L2).
 8. The eval cases in §4, and an end-to-end run on the sandbox before the first OWASP run.
 
-**Model fallback (operator decision 2026-11-26).** When Anthropic is down, the role runs on
-GPT-6.2 Sol through OpenRouter (`data_collection: deny`). OpenRouter and its upstream host become
-processors of public issue text. Fallback is only for provider outages, so issue text cannot pick the
-model. The run log counts fallbacks, and the fallback is evaluated report-only until it passes the
-suite, which is required before leaving shadow.
+**Model and fallback (operator decisions 2026-11-26 and 2026-11-30, #178).** Since #178 the
+primary is GPT-6.2 Sol through OpenRouter (`data_collection: deny`), so OpenRouter and its upstream
+host process public issue text on every run, not only during an outage. When OpenRouter is down
+(transport, 429, 5xx, 402 out of credit), the role runs on Sonnet 5.5 through AI Gateway BYOK.
+Fallback is only for provider outages, so issue text cannot pick the model. The run log counts
+fallbacks, and the fallback is evaluated report-only (2026-11-30: 30/34, no wrong verdict, 4 runtime
+stops) until it passes the suite, which is required before leaving shadow.
 
 **Accepted risks** (owner: operator)
 
