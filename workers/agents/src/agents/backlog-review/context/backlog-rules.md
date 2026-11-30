@@ -128,13 +128,14 @@ In order, the first that fits:
    looked again within the re-ping wait, propose one `pr.comment` to them (never the operator: set
    `needsHuman` instead).
 3. `waiting_author`: a maintainer requested changes (a review, or a comment asking for changes) and
-   the author has not committed or answered since. Add `WAITING_UPDATE` if missing. Once the status-
-   ping wait has passed since the request, propose one short `pr.comment` asking the author for a
-   status; before that, no comment.
+   the author has not committed or answered since. Add `WAITING_UPDATE` if missing. Once the
+   author's last activity (their last commit or comment) is older than the status-ping wait,
+   propose one short `pr.comment` asking for a status; before that, no comment.
 4. `waiting_maintainer`: the author asked a maintainer something or asked for a review, and no
    maintainer answered within the re-ping wait. Propose one `pr.comment` to that maintainer (never
    the operator: set `needsHuman` instead).
-5. `needs_full_review`: no review from a maintainer yet, and the pull request does not carry
+5. `needs_full_review`: no standing review from a maintainer (a `DISMISSED` review does not count),
+   and the pull request does not carry
    `custodes_cheatsheet_review`. Propose `issue.label.add` with that label (it starts the review
    agent; code caps it at three a day). Add it at most once: never when the label is there now or
    was removed from this pull request before (see the timeline).

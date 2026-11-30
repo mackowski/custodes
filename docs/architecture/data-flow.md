@@ -6,7 +6,10 @@ of this diagram it touches, before and after, and updates this file when the flo
 (`docs/sdlc.md`, `.github/workflows/pr-architecture.yml`). Derived from the Workers' `wrangler.jsonc` files, the broker policy and the
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
-Last checked against the code: 2026-11-30 (#178: no new Worker, binding, edge or secret. agents
+Last checked against the code: 2026-11-30 (#180, #132 v2: no new Worker, binding, edge or secret.
+backlog-review's policy widens to `pr.comment`, `pr.close`, the `custodes_cheatsheet_review` label
+(ADR 0024 grant, broker cap 3/day) and the `pulls` read, all digest-only in shadow and `hitl`).
+Before that, 2026-11-30 (#178: no new Worker, binding, edge or secret. agents
 0.34 adds sub-agent routing (`/sub/<class>/<name>`) behind the existing `/agents/*` route;
 `CustodesAgent.onBeforeSubAgent` refuses it with 404 for every agent, and the gateway strips the
 SDK's `x-cf-agents-*` and `x-agents-*` headers (a sub-agent URL header skips the hook on a WebSocket connect), so

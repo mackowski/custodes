@@ -585,6 +585,21 @@ describe('check-digest-action (the /backlog-digest gate, threat model E1)', () =
     ).toMatchObject({ ok: false, denial: 'repo evil/repo not allowed' });
   });
 
+  it('refuses a comment that mentions the operator it is posted as (#179 review, L1)', async () => {
+    expect(
+      await check({
+        type: 'issue.comment',
+        repo: R,
+        issue: 7,
+        body: '@mackowski, could you check?',
+      }),
+    ).toMatchObject({ ok: false, problem: 'mentions the operator' });
+    const { OPERATOR_LOGIN } = await import('../src/agents/backlog-review/bundle.js');
+    const prefs = (await import('../src/agents/backlog-review/context/operator-preferences.md'))
+      .default;
+    expect(prefs).toContain(`\`${OPERATOR_LOGIN}\``);
+  });
+
   it('refuses an action about another item than its row (security review of #168, M2)', async () => {
     expect(
       await check({

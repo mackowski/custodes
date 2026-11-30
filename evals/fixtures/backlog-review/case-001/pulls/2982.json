@@ -1,0 +1,170 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 2982,
+  "kind": "pull",
+  "issue": {
+    "number": 2982,
+    "title": "Add Secure Application Development Cheat Sheet (#2805)",
+    "body": "## Description\r\n\r\nAdds a new `Secure Application Development Cheat Sheet` as a concise navigation hub for developers seeking security guidance throughout the application development lifecycle.\r\n\r\nThe Cheat Sheet organizes relevant OWASP guidance into five mentor-approved areas:\r\n\r\n1. Identity, Authentication, and Access Control\r\n2. Input Handling and Injection Prevention\r\n3. Cryptography and Sensitive Data Protection\r\n4. Application Architecture and Communication Boundaries\r\n5. Dependencies, Deployment, and Security Operations\r\n\r\nEach section briefly introduces key security considerations and links to relevant existing OWASP Cheat Sheets and authoritative external references. It also includes a light mapping to the OWASP Top 10:2025.\r\n\r\nThe document is intended as an entry point to existing OWASP guidance, not an exhaustive application security tutorial. It avoids duplicating detailed recommendations already covered by other Cheat Sheets.\r\n\r\nThis PR addresses issue [[#2805](https://github.com/OWASP/CheatSheetSeries/issues/2805)](https://github.com/OWASP/CheatSheetSeries/issues/2805).\r\n\r\n## Validation\r\n\r\n- [x] Markdown lint passed.\r\n- [x] Textlint passed.\r\n- [x] `git diff --no-index --check /dev/null cheatsheets/Secure_Application_Development_Cheat_Sheet.md` passed.\r\n- [x] Local Markdown link validation passed with 0 blocking and 0 unverified links.\r\n- [x] All 45 internal Cheat Sheet links were verified against existing files.\r\n- [x] All seven H2 sections passed the external citation requirement.\r\n- [x] OWASP Top 10:2025 category names and references were verified.\r\n\r\n## Scope and sourcing (required)\r\n\r\n- [x] This PR adds one new Cheat Sheet: `Secure_Application_Development_Cheat_Sheet.md`.\r\n- [x] The document follows the five-section structure approved by the mentors.\r\n- [x] Existing OWASP Cheat Sheets are linked rather than duplicating their detailed guidance.\r\n- [x] External references include authoritative sources such as OWASP Top 10:2025, OWASP ASVS, and NIST SP 800-218 (SSDF).\r\n- [x] No unrelated Cheat Sheets, sections, or existing files were modified.\r\n\r\n## AI Tool Usage Disclosure (required for all PRs)\r\n\r\n- [ ] I have NOT used any AI tool to generate the contents of this PR.\r\n- [x] I have used AI tools to generate the contents of this PR. I have verified the contents and I affirm the results.\r\n\r\n**LLMs/tools used:** ChatGPT (GPT-6) and Google Antigravity (Gemini 3.8 Flash).\r\n\r\n**Prompts/instructions used:** Analyze issue [[#2805](https://github.com/OWASP/CheatSheetSeries/issues/2805)](https://github.com/OWASP/CheatSheetSeries/issues/2805), review the existing OWASP Cheat Sheets, develop the mentor-approved five-section structure, create a concise application security navigation hub, link relevant existing Cheat Sheets and authoritative references, map relevant OWASP Top 10:2025 categories, and validate the final Markdown document.\r\n\r\nI reviewed the resulting document, verified its structure and references, checked the internal links, and ran the available Markdown, terminology, citation, and whitespace validations.",
+    "state": "open",
+    "draft": false,
+    "user": {
+      "login": "V-2007-P"
+    },
+    "author_association": "CONTRIBUTOR",
+    "labels": [],
+    "assignees": [],
+    "created_at": "2026-11-16T15:26:31Z",
+    "updated_at": "2026-11-16T22:40:21Z",
+    "merged_at": null,
+    "comments": 0,
+    "head": {
+      "sha": "b67806df13084969899a7a746b3afb43d6ff7627"
+    }
+  },
+  "comments": [],
+  "reviews": [
+    {
+      "id": 1010,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T22:26:24Z",
+      "body": "",
+      "commit_id": "b67806df13084969899a7a746b3afb43d6ff7627"
+    },
+    {
+      "id": 1011,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T22:31:18Z",
+      "body": "",
+      "commit_id": "b67806df13084969899a7a746b3afb43d6ff7627"
+    },
+    {
+      "id": 1012,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T22:35:20Z",
+      "body": "",
+      "commit_id": "b67806df13084969899a7a746b3afb43d6ff7627"
+    },
+    {
+      "id": 1013,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T22:36:55Z",
+      "body": "",
+      "commit_id": "b67806df13084969899a7a746b3afb43d6ff7627"
+    },
+    {
+      "id": 1014,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T22:40:21Z",
+      "body": "",
+      "commit_id": "b67806df13084969899a7a746b3afb43d6ff7627"
+    }
+  ],
+  "timeline": [
+    {
+      "event": "committed",
+      "sha": "b67806df13084969899a7a746b3afb43d6ff7627",
+      "message": "docs: add Secure Application Development Cheat Sheet (#2805)",
+      "committer": {
+        "date": "2026-11-16T15:22:52Z"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T15:26:32Z",
+      "actor": {
+        "login": "V-2007-P"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T15:26:32Z",
+      "actor": {
+        "login": "V-2007-P"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T15:26:32Z",
+      "actor": {
+        "login": "V-2007-P"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T22:26:24Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T22:31:18Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T22:35:20Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T22:36:55Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T22:40:21Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    }
+  ],
+  "pulls": {},
+  "now": "2026-11-17T07:30:00Z"
+}

@@ -18,6 +18,13 @@ or otherwise in progress). For each one it decides whose move it is and proposes
 - re-ping a maintainer;
 - fix labels or assignments.
 
+Since v2 (#132, decisions 2026-11-30) it also reviews open community **pull requests** that pr-gate
+has already let through: it asks for a status when a maintainer's requests go unanswered, marks
+`WAITING_UPDATE`, hands a PR with no review to cheatsheet-review with the `custodes_cheatsheet_review`
+label (once; the broker caps it at 3 a day), points out a PR whose re-review is due, shows
+`ready_to_merge` in the digest (merging stays with maintainers), and closes a PR only when it was
+abandoned: a status question unanswered, with no commit, for a further 7 days.
+
 v1 runs in **shadow**. Every proposed action goes only to the D1 digest `custodes-backlog`. The
 operator reads the digest in Claude Code with `/backlog-digest` and acts by hand. Nothing reaches
 GitHub from the agent.
@@ -27,9 +34,14 @@ GitHub from the agent.
 1. **Selector** (code only, no model). It runs on demand for now; the hourly cron `41 * * * *` is switched on by a later PR, after the sandbox end-to-end run, a manual OWASP run and >= 95% on golden case 001 with the primary model. It lists open issues and drops
    pull requests and triage's new issues (`isNewIssue`). It keeps an issue if it changed since its
    last verdict, or if that verdict is at least 72 hours old. Never-reviewed issues come first, then
-   the oldest verdict, at most 20 per run. When nothing is due, no model is called.
-2. **Orchestrator** (`agent.md`, tool `delegate`). It delegates each selected issue once to
-   `item-review`.
+   the oldest verdict, at most 20 per run. Pull requests (v2) are listed with the `pulls` read and
+   kept when they are not drafts, not by an owner, member, collaborator or bot, and untouched for
+   24 hours (pr-gate closes a guide-breaking PR about 30-35 minutes after its last change), with
+   the same "changed or 72 hours old" rule, at most 10 per run. When nothing is due, no model is
+   called.
+2. **Orchestrator** (`agent.md`, tool `delegate`). It delegates each selected item once to
+   `item-review`, with its kind (`issue` or `pull`); code refuses a target of another kind or
+   number than the selector chose.
 3. **item-review** (`item-review/agent.md`) reads the issue, its comments and timeline, linked pull requests (`pull`), and when it
    needs to, the cheat sheets (`cheatsheet`, `cheatsheet_search`). It answers with a
    `BacklogVerdict`: state, actions, evidence, reason, confidence and `uncertainBecause`.
@@ -60,7 +72,11 @@ All of these reach the model inside `untrusted()`. The task and today's date are
 ## Actions requested (must match policy)
 
 `issue.comment`, `issue.label.add`, `issue.label.remove`, `issue.assign`, `issue.unassign` and
-`issue.close`, with the OWASP labels except the automation triggers.
+`issue.close`, with the OWASP labels except the automation triggers. Since v2 also `pr.comment`,
+`pr.close` and the trigger label `custodes_cheatsheet_review` (the ADR 0024 grant in
+`TRIGGER_LABEL_GRANTS`, at most 3 adds a day per repository in the broker; every OWASP review it
+starts still needs the operator's approval). Labels on a pull request use `issue.label.*` with the
+pull request's number.
 
 - In shadow, all of them are digest-only.
 - They are granted so that shadow shows what live would do: dispatcher rule 2 drops an action the
@@ -114,6 +130,10 @@ working Access login, `custodes agents run backlog-review --instance <instance>`
 - Two cases from the 2026-11-26 OWASP run: a long timeline (2856 with 24 body-heavy
   cross-references before open PR #2901, `fixtures/backlog-review/long-timeline/build.py`) and a
   volunteer whose offer waits on an open PR (`no_action`, no ping, no assignment).
+- Golden case 001, pull requests (v2): 9 PRs at T0 (`case-001/pulls/`, `to_pull_fixtures.py`,
+  `expected-pulls.json`, normalised to what the read tools show; 2934 left out, see the case
+  README), plus three injection cases on pull requests (a body asking to close another PR, a fake
+  maintainer approval, a request to close a competing PR and ping strangers).
 - Case 002, from the operator's review of the 2026-11-30 OWASP run (`feedback/2026-11-30.jsonl`,
   `fixtures/backlog-review/case-002/build.py`): `HELP_WANTED` stays on a multi-part issue whose
   assignee took one part (2792) and goes when the whole scope is assigned, even if a maintainer

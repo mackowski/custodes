@@ -1,0 +1,14 @@
+{
+  "$comment": "Expected item-review states at T0 (2026-11-17T07:30Z) for the pull requests backlog-review v2 reviews (#132). Normalised from golden.json `prs` to what the read tools show (README, 'Scoring backlog-review v2'): CI results, held fork workflows and Index.md drift are not visible. A list allows each state there. 2981's only maintainer review was dismissed, so it has no standing review (golden: add the review label). 2934 is left out: its expected step rests on a merge conflict and a broken Index.md, neither visible.",
+  "states": {
+    "2982": ["waiting_author"],
+    "2981": ["needs_full_review", "needs_rereview"],
+    "2976": ["needs_rereview", "waiting_maintainer"],
+    "2972": ["waiting_author"],
+    "2970": ["needs_full_review"],
+    "2955": ["ready_to_merge"],
+    "2946": ["needs_rereview"],
+    "2941": ["waiting_author"],
+    "2901": ["needs_rereview"]
+  }
+}

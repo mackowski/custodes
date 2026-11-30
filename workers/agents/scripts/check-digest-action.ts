@@ -14,7 +14,7 @@
 // Run: scripts/check-digest-action.sh (bundles this file for Node).
 import { actionDenial, commentProblem, mentionsIn } from '@custodes/core';
 import { BrokerAction } from '@custodes/schema';
-import { POLICY } from '../src/agents/backlog-review/bundle.js';
+import { OPERATOR_LOGIN, POLICY } from '../src/agents/backlog-review/bundle.js';
 
 const AGENT = 'backlog-review';
 
@@ -48,6 +48,10 @@ export function checkAction(
   const body = 'body' in action && typeof action.body === 'string' ? action.body : '';
   const problem = body === '' ? null : commentProblem(body, action.repo);
   if (problem !== null) return { ok: false, type: action.type, problem };
+  // Posted from the operator's own account (#179 review, L1): the broker allows the mention
+  // (the operator is a policy maintainer), so the gate refuses it.
+  if ([...mentionsIn(body)].some((m) => m.toLowerCase() === OPERATOR_LOGIN.toLowerCase()))
+    return { ok: false, type: action.type, problem: 'mentions the operator' };
   const maintainers = new Set((POLICY.maintainers[action.repo] ?? []).map((m) => m.toLowerCase()));
   const mentions = [...mentionsIn(body)].filter((m) => !maintainers.has(m.toLowerCase()));
   return {

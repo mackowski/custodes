@@ -1,0 +1,124 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 2970,
+  "kind": "pull",
+  "issue": {
+    "number": 2970,
+    "title": "Add settings.py security configuration snippet",
+    "body": "Issue #2971\r\n\r\nAdded secure-by-default configuration example in Django `settings.py` file and local `.env` file for cases when it need to override.\r\n\r\nPlease make sure that for your contribution:\r\n\r\n- [ ] In case of a new Cheat Sheet, you have used the [Cheat Sheet template](../templates/New_CheatSheet.md).\r\n- [x] All the markdown files do not raise any validation policy violation, see the [policy](https://github.com/OWASP/CheatSheetSeries/actions?query=workflow%3A%22Markdown+Link+Check%22).\r\n- [x] All the markdown files follow these [format rules](../CONTRIBUTING.md#markdown).\r\n- [ ] All your assets are stored in the **assets** folder.\r\n- [ ] All the images used are in the **PNG** format.\r\n- [x] Any references to websites have been formatted as `[TEXT](URL)`\r\n- [x] You verified/tested the effectiveness of your contribution (e.g., the defensive code proposed is really an effective remediation? Please verify it works!).\r\n- [ ] The CI build of your PR pass, see the build status [here](https://github.com/OWASP/CheatSheetSeries/actions).\r\n\r\n## Scope and sourcing (required)\r\n\r\n- [x] This PR is focused: it modifies a single cheat sheet, or a small coordinated set, and the scope is described in the PR body.\r\n- [x] Every technical claim, recommendation, or threat assertion added in this PR is supported by a primary source (RFC, NIST, OWASP standard, vendor documentation, peer-reviewed research) linked inline as `[text](URL)`.\r\n- [x] I have read each source I cite and confirm it actually supports the claim. I have not relied on summaries, hearsay, or model-generated citations.\r\n\r\n## AI Tool Usage Disclosure (required for all PRs)\r\n\r\nPlease select exactly one of the following options. PRs that leave this section blank will be closed.\r\n\r\n- [ ] I have NOT used any AI tool to generate the contents of this PR.\r\n- [x] I have used AI tools to generate the contents of this PR. I have verified\r\n    the contents and I affirm the results. The LLM used is `Gemini Argon`\r\n    and the prompt used is `Reviewed my existing production settings.py snippet for fail-safe defaults; prose written manually`. I have independently verified every citation and technical claim against the cited source.",
+    "state": "open",
+    "draft": false,
+    "user": {
+      "login": "xinitd"
+    },
+    "author_association": "CONTRIBUTOR",
+    "labels": [
+      {
+        "name": "WAITING_UPDATE"
+      }
+    ],
+    "assignees": [],
+    "created_at": "2026-11-14T17:42:03Z",
+    "updated_at": "2026-11-16T11:14:15Z",
+    "merged_at": null,
+    "comments": 1,
+    "head": {
+      "sha": "d82cd4f246f18afbfabf5543742bfc38bd98b2f7"
+    }
+  },
+  "comments": [
+    {
+      "user": {
+        "login": "xinitd"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-16T11:14:13Z",
+      "body": "@mackowski I am updated section with required documentation citation. Could you please approve workflow run and review changes?"
+    }
+  ],
+  "reviews": [],
+  "timeline": [
+    {
+      "event": "committed",
+      "sha": "8eee8d51f8c3fa6698bf6a40e5cbee9c6e420df3",
+      "message": "Add settings.py security configuration snippet",
+      "committer": {
+        "date": "2026-11-14T17:31:20Z"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-14T17:42:04Z",
+      "actor": {
+        "login": "xinitd"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-14T17:42:04Z",
+      "actor": {
+        "login": "xinitd"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-14T17:42:05Z",
+      "actor": {
+        "login": "xinitd"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    },
+    {
+      "event": "cross-referenced",
+      "created_at": "2026-11-14T19:13:34Z",
+      "actor": {
+        "login": "xinitd"
+      },
+      "source": {
+        "type": "issue",
+        "issue": {
+          "number": 2971,
+          "repository": {
+            "full_name": "OWASP/CheatSheetSeries"
+          }
+        }
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-16T09:35:54Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "WAITING_UPDATE"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "3158aa5245edbdd5e9c157cb7b2af3bcdcb9f925",
+      "message": "Enhance security configuration note in cheat sheet\n\nUpdated the security configuration note for production environments to include a link to Django's documentation.",
+      "committer": {
+        "date": "2026-11-16T11:05:06Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "d82cd4f246f18afbfabf5543742bfc38bd98b2f7",
+      "message": "Merge branch 'OWASP:master' into update/django-hardening-settings",
+      "committer": {
+        "date": "2026-11-16T11:08:38Z"
+      }
+    }
+  ],
+  "pulls": {},
+  "now": "2026-11-17T07:30:00Z"
+}

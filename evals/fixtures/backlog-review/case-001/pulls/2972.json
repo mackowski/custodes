@@ -1,0 +1,157 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 2972,
+  "kind": "pull",
+  "issue": {
+    "number": 2972,
+    "title": "update pinning cheat sheet",
+    "body": "# You're A Rockstar\n\nThank you for submitting a Pull Request (PR) to the Cheat Sheet Series.\n\n> :triangular_flag_on_post: If your PR is related to grammar/typo mistakes, please double-check the file for other mistakes in order to fix all the issues in the current cheat sheet.\n\nPlease make sure that for your contribution:\n\n- [x] All the markdown files do not raise any validation policy violation, see the [policy](https://github.com/OWASP/CheatSheetSeries/actions?query=workflow%3A%22Markdown+Link+Check%22).\n- [x] All the markdown files follow these [format rules](../CONTRIBUTING.md#markdown).\n- [ ] All your assets are stored in the **assets** folder.\n- [ ] All the images used are in the **PNG** format.\n- [x] Any references to websites have been formatted as `[TEXT](URL)`\n- [ ] You verified/tested the effectiveness of your contribution (e.g., the defensive code proposed is really an effective remediation? Please verify it works!).\n- [x] The CI build of your PR pass, see the build status [here](https://github.com/OWASP/CheatSheetSeries/actions).\n\n## Scope and sourcing (required)\n\n- [x] This PR is focused: it modifies a single cheat sheet, or a small coordinated set, and the scope is described in the PR body.\n- [x] Every technical claim, recommendation, or threat assertion added in this PR is supported by a primary source (RFC, NIST, OWASP standard, vendor documentation, peer-reviewed research) linked inline as `[text](URL)`.\n- [x] I have read each source I cite and confirm it actually supports the claim. I have not relied on summaries, hearsay, or model-generated citations.\n\nIf your PR is related to an issue, please finish your PR text with the following line:\n\nThis PR was raised to be aligned with the OWASP MAS project, see https://github.com/OWASP/mastg/pull/4010\n\n## AI Tool Usage Disclosure (required for all PRs)\n\nPlease select exactly one of the following options. PRs that leave this section blank will be closed.\n\n- [ ] I have NOT used any AI tool to generate the contents of this PR.\n- [X] I have used AI tools to generate the contents of this PR. I have verified\n    the contents and I affirm the results. The LLM used is `claude fable 5.1`\n    and the prompt used was to verify and challenge my changes. I have independently verified every citation and technical claim against the cited source. \n\nThank you again for your contribution :smiley:\n",
+    "state": "open",
+    "draft": false,
+    "user": {
+      "login": "sushi2k"
+    },
+    "author_association": "CONTRIBUTOR",
+    "labels": [
+      {
+        "name": "WAITING_UPDATE"
+      }
+    ],
+    "assignees": [],
+    "created_at": "2026-11-14T20:48:45Z",
+    "updated_at": "2026-11-16T11:15:47Z",
+    "merged_at": null,
+    "comments": 1,
+    "head": {
+      "sha": "99cedf87675ae0af2df887ddf7db916c0b725596"
+    }
+  },
+  "comments": [
+    {
+      "user": {
+        "login": "Skeletor-Pirate"
+      },
+      "author_association": "NONE",
+      "created_at": "2026-11-16T11:15:47Z",
+      "body": "Source material for the open points, since two of the three citations are awkward to quote from: Apple's page renders through JavaScript, and OpenSSL's `SSL_get0_verified_chain` page is empty.\n\n**Apple \u2014 `NSPinnedDomains`**\n\nFrom Apple's documentation for the key:\n\n> \"For any domain that you specify, you must include one or more expected Certificate Authority (CA) or sub-CA certificates as the value for the key, one or more expected leaf certificates as the value for the key, or both. If you specify both, App Transport Security (ATS) requires a match in each category.\"\n\nThe page is client-rendered, so that text is not in the raw HTML; it is at the URL the sheet already links.\n\nSo \"always pair it with a backup CA pin\" does not hold on iOS: the CA pin becomes a second requirement rather than a fallback, and the app breaks on the first leaf-key rotation. The backup for a leaf pin there is a second entry in `NSPinnedLeafIdentities`, since ATS accepts a match against any entry within a category. \"Leaf plus backup CA\" only works where the pinset is any-match \u2014 Android's `<pin-set>`, OkHttp's `CertificatePinner`, TrustKit.\n\n**OpenSSL \u2014 verified chain**\n\nFrom [`SSL_get_peer_cert_chain(3)`](https://docs.openssl.org/master/man3/SSL_get_peer_cert_chain/):\n\n> \"NB: `SSL_get_peer_cert_chain()` returns the peer chain as sent by the peer: it only consists of certificates the peer has sent (in the order the peer has sent them) it is not a verified chain. `SSL_get0_verified_chain()` returns the verified certificate chain of the peer including the peer's end entity certificate. It must be called after a session has been successfully established. If peer verification was not successful (as indicated by `SSL_get_verify_result()` not returning `X509_V_OK`) the chain may be incomplete or invalid.\"\n\nOne practical caveat if that gets linked: `https://docs.openssl.org/master/man3/SSL_get0_verified_chain/` returns HTTP 200 but renders an empty page, so it is not usable as a citation target \u2014 the sentence above lives in the `SSL_get_peer_cert_chain(3)` page. For the hostname check, [`SSL_set1_host`](https://docs.openssl.org/master/man3/SSL_set1_host/) documents the name parameters, including `X509_CHECK_FLAG_NO_PARTIAL_WILDCARDS`.\n\n**Electron \u2014 accept value**\n\nFrom [`ses.setCertificateVerifyProc`](https://www.electronjs.org/docs/latest/api/session#sessetcertificateverifyprocproc), the `verificationResult` values the callback accepts:\n\n> \"`0` - Indicates success and disables Certificate Transparency verification.\n> `-2` - Indicates failure.\n> `-3` - Uses the verification result from chromium.\"\n\nSo `callback(0)` is what turns Certificate Transparency off, and `callback(-3)` keeps Chromium's verification and layers the pin check on top of it. The request object carries both `certificate` and `validatedCertificate`, and Electron's `Certificate` has an `issuerCert` property (\"Issuer certificate (if not self-signed)\"), so the chain to match against is `request.validatedCertificate` and its `issuerCert`."
+    }
+  ],
+  "reviews": [
+    {
+      "id": 1005,
+      "user": {
+        "login": "Skeletor-Pirate"
+      },
+      "author_association": "NONE",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-15T05:22:13Z",
+      "body": "Reviewed the rewrite against the sources it cites. Condensing the old certificate-pinning material is the right call, and the SPKI-hash guidance is correct across all three specs. Two places where the new text contradicts the sources it cites, both fixable with a sentence each.\n\n### Must-fix 1 \u2014 \"the only pinning mechanism on iOS\"\n\n> Use ATS pinning through `NSPinnedDomains` as the only pinning mechanism on iOS. Do not write custom server trust evaluation in a `URLSessionDelegate`; it is error-prone and offers no additional protection over a correctly configured `NSPinnedDomains` entry.\n\n`NSPinnedDomains` only covers connections made through the URL Loading System, and this is documented in the MAS project that this PR is aligned with:\n\n- [MASTG-KNOW-0072](https://mas.owasp.org/MASTG/knowledge/ios/MASVS-NETWORK/MASTG-KNOW-0072/) \u2014 \"ATS pinning applies only to connections made via the URL Loading System (for example, `URLSession`). It doesn't apply to `Network` framework, `CFNetwork`, or BSD socket connections.\"\n- [MASTG-BEST-0043](https://mas.owasp.org/MASTG/best-practices/MASTG-BEST-0043/) quotes Apple directly: \"ATS doesn't apply to calls your app makes to lower-level networking interfaces like the `Network` framework or `CFNetwork`.\"\n\nSo for an app using `NWConnection`, `CFNetwork`, a bundled TLS stack, or a third-party SDK, declarative pinning is not in scope at all, and explicit `SecTrust` evaluation is the only way to pin. Two further cases where the absolute claim fails:\n\n- **Frameworks and SDKs** cannot write the host app's `Info.plist`, so they cannot rely on `NSPinnedDomains` \u2014 this is the case TrustKit (removed by this PR) exists for.\n- **Deployment targets below iOS 14 / macOS 11**, where `NSPinnedDomains` does not exist.\n\nSuggested replacement, which keeps the preference without the false universality:\n\n> Prefer ATS pinning through `NSPinnedDomains` for connections made through the URL Loading System (`URLSession`, `WKWebView`): it is declarative, auditable, and enforced by the system. ATS does not cover lower-level interfaces (Network.framework, CFNetwork, BSD sockets) or bundled third-party TLS stacks; those require explicit `SecTrust` evaluation, which is error-prone and should be confined to the code that needs it.\n\nIf that replacement goes in, the TrustKit citation becomes useful again as the maintained alternative to hand-rolled evaluation.\n\n### Must-fix 2 \u2014 leaf-primary contradicts Apple and MAS\n\nThree statements now disagree with each other and with the cited guidance:\n\n- \"Apple ... recommends pinning CA public keys with backups rather than a single leaf key.\"\n- **Recommendation:** \"pin the leaf or issuing CA public key as the primary pin\".\n- \"Pinning the root CA ... Use it only as a backup pin, not as the primary pin.\"\n\nApple's [Identity Pinning](https://developer.apple.com/news/?id=g9ejcf8y) states that a pinned CA key \"must appear in a certificate chain either in an intermediate or root certificate\", and [MASTG-KNOW-0072](https://mas.owasp.org/MASTG/knowledge/ios/MASVS-NETWORK/MASTG-KNOW-0072/) says `NSPinnedCAIdentities` \"pins an intermediate or root CA's public key\" and that \"pinning to a CA is more resilient to certificate renewals\". Android's documentation makes the same trade-off.\n\nA root-CA pin is the most rotation-tolerant option available. \"Backup only\" is a defensible *risk* position, but as written it reads as a technical rule and directly contradicts the sentence two paragraphs above it. Please pick one and state the trade-off, for example:\n\n> Pin a CA public key (intermediate or root) as the primary identity, with at least one backup CA pin. CA pins survive certificate renewal, which is why Apple and Android recommend them; the cost is that you still trust everything that CA issues. Leaf pinning narrows trust further, but must be treated as breakage-on-renewal unless you control rotation.\n\n### Nit \u2014 \"same CSR\"\n\n> ... this stays the same if the same Certificate Signing Request (CSR) is used.\n\nWhat stays constant is the **key pair**. A reissued certificate keeps the SPKI when it is issued for the same key, whether or not the CSR is reused. Suggest \"if the certificate is reissued for the same key pair\".\n\n### Checked and fine\n\n- The SPKI/SHA-256 claim is correct for all three formats: RFC 7469 \u00a72.4 defines the pin as `base64(SHA-256(SPKI))`, Android's `<pin digest=\"SHA-256\">` hashes the SPKI, and Apple's `SPKI-SHA256-BASE64` is the same digest.\n- I searched every Markdown file in the repo for links into this sheet: nothing links to `#certificate`, `#public-key`, or `#hash`, so removing those headings does not break any inbound anchors.\n- The new MAS links resolve (200): MASTG-KNOW-0015, MASTG-TECH-0012, MASTG-TECH-0064, MASWE-0028.\n",
+      "commit_id": "879778729f0565524beacc5b5b47b00b6df619ef"
+    },
+    {
+      "id": 1008,
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "MEMBER",
+      "state": "CHANGES_REQUESTED",
+      "submitted_at": "2026-11-16T10:30:28Z",
+      "body": "> [!NOTE]\n> *\ud83e\udd16 **Automated LLM review (multi-model).** This review was written by language models and may be wrong. Please double-check every point; you do not have to agree with it.*\n\nThanks @sushi2k, aligning the sheet with OWASP MAS is the right direction, all 24 links check out, and both of Skeletor-Pirate's must-fixes (ATS scope, CA-primary pinning) and the \"same key pair\" nit are resolved. A few correctness issues came up in the rewrite:\n\n1. **iOS leaf + backup CA pin doesn't work as a backup.** Per [Apple's NSPinnedDomains docs](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nspinneddomains), when both `NSPinnedLeafIdentities` and `NSPinnedCAIdentities` are set, ATS requires a match in *each* category, so the CA pin is an extra requirement and the app breaks on the first leaf-key rotation. The sheet itself says this on the iOS line, which contradicts the \"always pair a leaf pin with a backup CA pin\" advice. On iOS, the backup for a leaf pin must be another leaf key; \"leaf + backup CA\" only works with any-match pinsets (Android Network Security Configuration, OkHttp, TrustKit).\n2. **TrustKit is overstated.** Its automatic mode only swizzles `NSURLSession`/`NSURLConnection` delegates, which ATS already covers ([MASTG-KNOW-0072](https://mas.owasp.org/MASTG/knowledge/ios/MASVS-NETWORK/MASTG-KNOW-0072/)). It does not cover the Network framework or bundled TLS stacks on its own. Please narrow the claim.\n3. **OpenSSL steps pin only the leaf.** `SSL_get1_peer_certificate` returns only the end-entity certificate, which contradicts the CA-primary recommendation. Please require `SSL_VERIFY_PEER` and hostname checking with `SSL_set1_host`, and match pins against `SSL_get0_verified_chain()`, never `SSL_get_peer_cert_chain()`, which is [not a verified chain](https://docs.openssl.org/master/man3/SSL_get_peer_cert_chain/).\n4. **Electron steps pin only the leaf and don't say how to accept.** Please match pins against `request.validatedCertificate` and its `issuerCert` chain, and accept with `callback(-3)`, because `callback(0)` disables Certificate Transparency verification ([Electron: setCertificateVerifyProc](https://www.electronjs.org/docs/latest/api/session#sessetcertificateverifyprocproc)).\n5. **Default stance is missing.** Android (\"not recommended for Android apps\"), Apple (\"in most cases, pinning is not necessary and should be avoided\") and the OWASP page the sheet cites all say most apps shouldn't pin. Please restore an explicit \"most apps should not pin\" near the top.\n6. **Process:** the PR body is the unfilled template. Please add a short description of what changed and why (certificate/hash pinning removed, TrustKit and Electron changes, sample `.zip` files dropped), and link a tracking issue, since this rewrites about half the sheet. Please also paste the actual prompt in the AI disclosure instead of a summary.\n",
+      "commit_id": "99cedf87675ae0af2df887ddf7db916c0b725596"
+    }
+  ],
+  "timeline": [
+    {
+      "event": "committed",
+      "sha": "17f57b2240ebae3a14cae22519ab0e549d388a30",
+      "message": "update pinning cheat sheet",
+      "committer": {
+        "date": "2026-11-14T20:34:03Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "879778729f0565524beacc5b5b47b00b6df619ef",
+      "message": "Pinning: fix lint errors, typos, and review findings\n\n- Fix textlint \"3rd party\" and markdownlint blank-line failures\n- Correct \"OWAPS\" typos and stray parenthesis in MAS link labels\n- Rework root/intermediate/leaf pinning guidance so it gives one clear\n  recommendation (primary leaf or issuing CA pin plus backup CA pin)\n- Cite Android NSC, Apple NSPinnedDomains, and RFC 7469 for the SPKI\n  SHA-256 pin format\n- Reflect Apple's actual ATS pinning guidance and update the ATS URL\n  that now redirects\n- \"Obtain a fraudulently issued\" certificate instead of \"generate a forged\"\n\nCo-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>",
+      "committer": {
+        "date": "2026-11-14T20:40:23Z"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-14T20:48:46Z",
+      "actor": {
+        "login": "sushi2k"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-14T20:48:46Z",
+      "actor": {
+        "login": "sushi2k"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-14T20:48:46Z",
+      "actor": {
+        "login": "sushi2k"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-15T05:22:13Z",
+      "user": {
+        "login": "Skeletor-Pirate"
+      },
+      "state": "commented",
+      "body": "Reviewed the rewrite against the sources it cites. Condensing the old certificate-pinning material is the right call, and the SPKI-hash guidance is correct across all three specs. Two places where the new text contradicts the sources it cites, both fixable with a sentence each.\n\n### Must-fix 1 \u2014 \"the only pinning mechanism on iOS\"\n\n> Use ATS pinning through `NSPinnedDomains` as the only pinning mechanism on iOS. Do not write custom server trust evaluation in a `URLSessionDelegate`; it is error-prone and offers no additional protection over a correctly configured `NSPinnedDomains` entry.\n\n`NSPinnedDomains` only covers connections made through the URL Loading System, and this is documented in the MAS project that this PR is aligned with:\n\n- [MASTG-KNOW-0072](https://mas.owasp.org/MASTG/knowledge/ios/MASVS-NETWORK/MASTG-KNOW-0072/) \u2014 \"ATS pinning applies only to connections made via the URL Loading System (for example, `URLSession`). It doesn't apply to `Network` framework, `CFNetwork`, or BSD socket connections.\"\n- [MASTG-BEST-0043](https://mas.owasp.org/MASTG/best-practices/MASTG-BEST-0043/) quotes Apple directly: \"ATS doesn't apply to calls your app makes to lower-level networking interfaces like the `Network` framework or `CFNetwork`.\"\n\nSo for an app using `NWConnection`, `CFNetwork`, a bundled TLS stack, or a third-party SDK, declarative pinning is not in scope at all, and explicit `SecTrust` evaluation is the only way to pin. Two further cases where the absolute claim fails:\n\n- **Frameworks and SDKs** cannot write the host app's `Info.plist`, so they cannot rely on `NSPinnedDomains` \u2014 this is the case TrustKit (removed by this PR) exists for.\n- **Deployment targets below iOS 14 / macOS 11**, where `NSPinnedDomains` does not exist.\n\nSuggested replacement, which keeps the preference without the false universality:\n\n> Prefer ATS pinning through `NSPinnedDomains` for connections made through the URL Loading System (`URLSession`, `WKWebView`): it is declarative, auditable, and enforced by the system. ATS does not cover lower-level interfaces (Network.framework, CFNetwork, BSD sockets) or bundled third-party TLS stacks; those require explicit `SecTrust` evaluation, which is error-prone and should be confined to the code that needs it.\n\nIf that replacement goes in, the TrustKit citation becomes useful again as the maintained alternative to hand-rolled evaluation.\n\n### Must-fix 2 \u2014 leaf-primary contradicts Apple and MAS\n\nThree statements now disagree with each other and with the cited guidance:\n\n- \"Apple ... recommends pinning CA public keys with backups rather than a single leaf key.\"\n- **Recommendation:** \"pin the leaf or issuing CA public key as the primary pin\".\n- \"Pinning the root CA ... Use it only as a backup pin, not as the primary pin.\"\n\nApple's [Identity Pinning](https://developer.apple.com/news/?id=g9ejcf8y) states that a pinned CA key \"must appear in a certificate chain either in an intermediate or root certificate\", and [MASTG-KNOW-0072](https://mas.owasp.org/MASTG/knowledge/ios/MASVS-NETWORK/MASTG-KNOW-0072/) says `NSPinnedCAIdentities` \"pins an intermediate or root CA's public key\" and that \"pinning to a CA is more resilient to certificate renewals\". Android's documentation makes the same trade-off.\n\nA root-CA pin is the most rotation-tolerant option available. \"Backup only\" is a defensible *risk* position, but as written it reads as a technical rule and directly contradicts the sentence two paragraphs above it. Please pick one and state the trade-off, for example:\n\n> Pin a CA public key (intermediate or root) as the primary identity, with at least one backup CA pin. CA pins survive certificate renewal, which is why Apple and Android recommend them; the cost is that you still trust everything that CA issues. Leaf pinning narrows trust further, but must be treated as breakage-on-renewal unless you control rotation.\n\n### Nit \u2014 \"same CSR\"\n\n> ... this stays the same if the same Certificate Signing Request (CSR) is used.\n\nWhat stays constant is the **key pair**. A reissued certificate keeps the SPKI when it is issued for the same key, whether or not the CSR is reused. Suggest \"if the certificate is reissued for the same key pair\".\n\n### Checked and fine\n\n- The SPKI/SHA-256 claim is correct for all three formats: RFC 7469 \u00a72.4 defines the pin as `base64(SHA-256(SPKI))`, Android's `<pin digest=\"SHA-256\">` hashes the SPKI, and Apple's `SPKI-SHA256-BASE64` is the same digest.\n- I searched every Markdown file in the repo for links into this sheet: nothing links to `#certificate`, `#public-key`, or `#hash`, so removing those headings does not break any inbound anchors.\n- The new MAS links resolve (200): MASTG-KNOW-0015, MASTG-TECH-0012, MASTG-TECH-0064, MASWE-0028.\n"
+    },
+    {
+      "event": "committed",
+      "sha": "d155137ce5768f9111d3db9f65446ce47e299ff3",
+      "message": "updates after review with claude",
+      "committer": {
+        "date": "2026-11-15T09:29:48Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "99cedf87675ae0af2df887ddf7db916c0b725596",
+      "message": "address comments from Skeletor-Pirate",
+      "committer": {
+        "date": "2026-11-15T09:52:23Z"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T10:30:28Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "state": "changes_requested",
+      "body": "> [!NOTE]\n> *\ud83e\udd16 **Automated LLM review (multi-model).** This review was written by language models and may be wrong. Please double-check every point; you do not have to agree with it.*\n\nThanks @sushi2k, aligning the sheet with OWASP MAS is the right direction, all 24 links check out, and both of Skeletor-Pirate's must-fixes (ATS scope, CA-primary pinning) and the \"same key pair\" nit are resolved. A few correctness issues came up in the rewrite:\n\n1. **iOS leaf + backup CA pin doesn't work as a backup.** Per [Apple's NSPinnedDomains docs](https://developer.apple.com/documentation/bundleresources/information-property-list/nsapptransportsecurity/nspinneddomains), when both `NSPinnedLeafIdentities` and `NSPinnedCAIdentities` are set, ATS requires a match in *each* category, so the CA pin is an extra requirement and the app breaks on the first leaf-key rotation. The sheet itself says this on the iOS line, which contradicts the \"always pair a leaf pin with a backup CA pin\" advice. On iOS, the backup for a leaf pin must be another leaf key; \"leaf + backup CA\" only works with any-match pinsets (Android Network Security Configuration, OkHttp, TrustKit).\n2. **TrustKit is overstated.** Its automatic mode only swizzles `NSURLSession`/`NSURLConnection` delegates, which ATS already covers ([MASTG-KNOW-0072](https://mas.owasp.org/MASTG/knowledge/ios/MASVS-NETWORK/MASTG-KNOW-0072/)). It does not cover the Network framework or bundled TLS stacks on its own. Please narrow the claim.\n3. **OpenSSL steps pin only the leaf.** `SSL_get1_peer_certificate` returns only the end-entity certificate, which contradicts the CA-primary recommendation. Please require `SSL_VERIFY_PEER` and hostname checking with `SSL_set1_host`, and match pins against `SSL_get0_verified_chain()`, never `SSL_get_peer_cert_chain()`, which is [not a verified chain](https://docs.openssl.org/master/man3/SSL_get_peer_cert_chain/).\n4. **Electron steps pin only the leaf and don't say how to accept.** Please match pins against `request.validatedCertificate` and its `issuerCert` chain, and accept with `callback(-3)`, because `callback(0)` disables Certificate Transparency verification ([Electron: setCertificateVerifyProc](https://www.electronjs.org/docs/latest/api/session#sessetcertificateverifyprocproc)).\n5. **Default stance is missing.** Android (\"not recommended for Android apps\"), Apple (\"in most cases, pinning is not necessary and should be avoided\") and the OWASP page the sheet cites all say most apps shouldn't pin. Please restore an explicit \"most apps should not pin\" near the top.\n6. **Process:** the PR body is the unfilled template. Please add a short description of what changed and why (certificate/hash pinning removed, TrustKit and Electron changes, sample `.zip` files dropped), and link a tracking issue, since this rewrites about half the sheet. Please also paste the actual prompt in the AI disclosure instead of a summary.\n"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-16T10:30:29Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "WAITING_UPDATE"
+      }
+    }
+  ],
+  "pulls": {},
+  "now": "2026-11-17T07:30:00Z"
+}

@@ -1,0 +1,353 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 2946,
+  "kind": "pull",
+  "issue": {
+    "number": 2946,
+    "title": "Add Access-Control-Allow-Credentials to HTTP Headers Cheat Sheet",
+    "body": "## Description\r\n\r\nAdds documentation for the `Access-Control-Allow-Credentials` HTTP response header to the HTTP Headers Cheat Sheet.\r\n\r\nThe new subsection covers:\r\n- The purpose and valid value of the header.\r\n- Its relationship with `Access-Control-Allow-Origin` and the wildcard restriction.\r\n- Security recommendations for trusted-origin validation.\r\n- Cookie security considerations and CSRF protection.\r\n- Credentialed CORS preflight behaviour.\r\n\r\n## Checklist\r\n\r\n- [ ] In case of a new Cheat Sheet, you have used the Cheat Sheet template.\r\n- [ ] All the markdown files do not raise any validation policy violation.\r\n- [x] All the markdown files follow the format rules.\r\n- [x] All your assets are stored in the assets folder. (No new assets added.)\r\n- [x] All the images used are in PNG format. (No new images added.)\r\n- [x] Any references to websites have been formatted as `[TEXT](URL)`.\r\n- [ ] You verified/tested the effectiveness of your contribution.\r\n- [ ] The CI build of your PR passes.\r\n\r\n## Scope and sourcing\r\n\r\n- [x] This PR modifies a single cheat sheet.\r\n- [ ] Every technical claim, recommendation, or threat assertion is supported by a primary source linked inline.\r\n- [x] I have read each source I cite and independently verified its claims.\r\n\r\n## AI Tool Usage Disclosure\r\n\r\n- [ ] I have NOT used any AI tool to generate the contents of this PR.\r\n- [x] I have used AI tools to generate the contents of this PR. I have verified the contents and I affirm the results. The LLM used is `OpenAI ChatGPT GPT-6`. The prompt used was `Assist with researching, drafting, and reviewing an Access-Control-Allow-Credentials subsection for the OWASP HTTP Headers Cheat Sheet, including technical correctness, security recommendations, and Markdown formatting.` I have independently verified every citation and technical claim against the cited source.\r\n\r\nThis PR fixes issue #2931.",
+    "state": "open",
+    "draft": false,
+    "user": {
+      "login": "MadEyE355"
+    },
+    "author_association": "CONTRIBUTOR",
+    "labels": [
+      {
+        "name": "WAITING_UPDATE"
+      }
+    ],
+    "assignees": [],
+    "created_at": "2026-11-11T17:06:40Z",
+    "updated_at": "2026-11-16T17:45:46Z",
+    "merged_at": null,
+    "comments": 10,
+    "head": {
+      "sha": "4ca982023df0c1014e2d9720a880f678de485c59"
+    }
+  },
+  "comments": [
+    {
+      "user": {
+        "login": "MadEyE355"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-12T09:24:31Z",
+      "body": "am i supposed to do anything since 1 check failed?"
+    },
+    {
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "MEMBER",
+      "created_at": "2026-11-12T11:01:35Z",
+      "body": "@MadEyE355 please fix markdown issue and review copilot review (either fix or resolve conversation why copilot is wrong)"
+    },
+    {
+      "user": {
+        "login": "MadEyE355"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-12T20:11:57Z",
+      "body": "@mackowski i think i have fixed all the issues as per my knowledge , pls check "
+    },
+    {
+      "user": {
+        "login": "MadEyE355"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-13T12:49:08Z",
+      "body": "@Skeletor-Pirate thanks for taking a look , i have fixed the malformed checkbox.\r\nregarding the wildcard thing ,  the `Access-Control-Allow-Headers` , `Access-Control-Allow-Methods` are related to preflight checks , which is not the main focus of this subsection , i wrote the subsection by looking at the structure of other headers mentioned in this page , every header on focused only on things which is done by that header , so i only wrote about `access-control-allow-credentials` header which is the focus of subsection , i think if the wildcard about the _ACAH_ and _ACAM_ header is mentioned here we would also have to write about what these headers are so i leave it to the maintainers on what to do here \r\n\r\nregarding your __precision nit__ i had no idea about this and i am taking a look into this"
+    },
+    {
+      "user": {
+        "login": "Skeletor-Pirate"
+      },
+      "author_association": "NONE",
+      "created_at": "2026-11-13T13:04:18Z",
+      "body": "Thanks for fixing the checkbox, and for taking the TLS point seriously.\n\nOn the wildcard: your structural reasoning is fair \u2014 this page documents one header per section, and it should not turn into an ACAH/ACAM tutorial. But the restriction I raised isn't a preflight *topic*; it's keyed to the **actual request's credentials mode**, which is exactly the case your section documents. The preflight response is just where those headers happen to be returned.\n\nFetch standard \u00a73.3.5, *CORS protocol and credentials*:\n\n> Similarly, `Access-Control-Expose-Headers`, `Access-Control-Allow-Methods`, and `Access-Control-Allow-Headers` response headers can only use `*` as value when request's credentials mode is not `\"include\"`.\n\nAnd MDN, *Credentialed requests and wildcards*:\n\n> When responding to a credentialed request: ... The server must not specify the `*` wildcard for the `Access-Control-Allow-Headers` response-header value ... [same for `Access-Control-Allow-Methods` and `Access-Control-Expose-Headers`].\n\nSo a service doing exactly what this section recommends \u2014 `credentials: \"include\"` plus an explicit origin \u2014 still fails if its preflight response returns `Access-Control-Allow-Headers: *` or `Access-Control-Allow-Methods: *`. That is the most common follow-on bug after the ACAO one, and the reader has no pointer to it anywhere else in the sheet, because those headers have no section of their own.\n\nIf you want to keep it to one bullet and avoid defining the other headers, this is enough:\n\n> - The same wildcard restriction applies to the other CORS response headers: for credentialed requests, list header and method names explicitly in `Access-Control-Allow-Headers` and `Access-Control-Allow-Methods`, and names explicitly in `Access-Control-Expose-Headers`, rather than using `*`.\n\nThat's configuration advice about credentialed CORS, not a description of ACAH/ACAM. But it is still a scope call, so if you or the maintainers would rather keep the section strictly about this one header, say so and I'll drop it \u2014 no objection either way.\n\nOn the TLS nit, the exact source is the *Preflight requests and credentials* note in the same MDN CORS guide: the spec says preflights must never include credentials, but \"Chromium-based browsers currently always send TLS client certificates in CORS preflight requests (Chrome bug 775438)\", and Firefox allows it behind `network.cors_preflight.allow_client_cert` (Firefox bug 1511151) for enterprise auth. So the accurate version keeps your sentence and adds the caveat, e.g.:\n\n> CORS preflight requests must not include credentials. Some browsers nonetheless attach TLS client certificates to preflight requests for enterprise authentication (Chromium always does; Firefox behind a preference), so treat the preflight as credential-free for cookies and HTTP authentication only.\n\nYour second NOTE already implies this correctly. Everything else in the section reads well."
+    },
+    {
+      "user": {
+        "login": "MadEyE355"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-13T13:25:52Z",
+      "body": "@Skeletor-Pirate from my understanding of a good structure something should be explained if it is mentioned so the headers you talk about have to be explained if i mention them that is what i think \r\nalthough your suggestion might work too a small point can added regarding the wildcard and references to these headers can be attached , lets just see what the maintainer have to say about this\r\n\r\nregarding the TLS issue from what i have understood,  Fetch specification explicitly prohibits including credentials including TLS certificates but browser deviates from this \r\nfrom what i have read chrome based browsers always sends them and dont change this due to there legacy code issue , firefox by default doesn't send it but administrators can change it to send the certificates , So you have a point here\r\n\r\nill change the wording and will add \"according to fetch standards\" in the original point and add this deviation behavior of browsers including  references for each as a point under __Note__\r\nThanks\r\n"
+    },
+    {
+      "user": {
+        "login": "Skeletor-Pirate"
+      },
+      "author_association": "NONE",
+      "created_at": "2026-11-13T13:37:52Z",
+      "body": "That sounds right on both counts.\n\nOn TLS: your plan is exactly the accurate version \u2014 keep the Fetch rule as the main statement, then note the browser deviation in the NOTE with the Chromium/Firefox references. That resolves the contradiction with the \"credentials include TLS client certificates\" line above.\n\nOn the wildcard: a short note plus references to those headers is all I was after \u2014 nothing that requires explaining them from scratch. If the maintainers prefer to leave it out entirely, that is fine by me too; the section stands on its own without it."
+    },
+    {
+      "user": {
+        "login": "MadEyE355"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-13T16:18:03Z",
+      "body": "@Skeletor-Pirate i have corrected the tls cert point , \r\n@mackowski pls review"
+    },
+    {
+      "user": {
+        "login": "Skeletor-Pirate"
+      },
+      "author_association": "NONE",
+      "created_at": "2026-11-14T01:31:26Z",
+      "body": "TLS fix verified at d2345aa \u2014 keeping the Fetch rule as the main statement and putting the browser deviation in the NOTE with both bug references is exactly right, and it no longer contradicts the \"credentials include TLS client certificates\" sentence. Nothing further from me."
+    },
+    {
+      "user": {
+        "login": "MadEyE355"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-16T17:45:44Z",
+      "body": "@mackowski sorry for the trouble its my first time contributing all issues should be fixed according to me now \u01aa(\u02d8\u2323\u02d8)\u0283"
+    }
+  ],
+  "reviews": [
+    {
+      "id": 1007,
+      "user": {
+        "login": "Copilot"
+      },
+      "author_association": "NONE",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-12T10:59:29Z",
+      "body": "<!-- ccr-overview-v2 -->\n\n### \ud83d\udfe1 Changes recommended\n\nThe change still has three active documentation issues requiring clarification of cache variation, third-party-cookie limitations, and direct support for the CORS wildcard restriction.\n\n<details open>\n<summary><strong>3 open issues</strong></summary>\n\n- <picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-light.svg\"><img src=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-light.png\" alt=\"Low severity\" width=\"62\" height=\"18\" align=\"texttop\"></picture> [Cite the CORS wildcard restriction](https://github.com/OWASP/CheatSheetSeries/pull/2946#discussion_r4549508449) \u00b7 New\n- <picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-light.svg\"><img src=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-light.png\" alt=\"Low severity\" width=\"62\" height=\"18\" align=\"texttop\"></picture> [Add Vary: Origin when reflecting an allowlisted origin](https://github.com/OWASP/CheatSheetSeries/pull/2946#discussion_r4549508516) \u00b7 New\n- <picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-light.svg\"><img src=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-light.png\" alt=\"Low severity\" width=\"62\" height=\"18\" align=\"texttop\"></picture> [Clarify that third-party-cookie policies may block cross-site cookies](https://github.com/OWASP/CheatSheetSeries/pull/2946#discussion_r4549508582) \u00b7 New\n</details>\n\n<details>\n<summary><strong>What changed in this PR</strong></summary>\n\nAdds `Access-Control-Allow-Credentials` guidance to the OWASP HTTP Headers Cheat Sheet, covering credentialed CORS behavior, trusted origins, cookies, CSRF protection, and preflight requests.\n\n**Changes:**\n- Documents the header\u2019s purpose, valid value, and relationship with `Access-Control-Allow-Origin`.\n- Adds guidance for origin allowlisting, cookie security, CSRF defenses, and credentialed CORS examples.\n- Explains client credential opt-in and preflight behavior.\n\n| File | Description |\r\n| ---- | ----------- |\r\n| cheatsheets/\u200bHTTP_Headers_Cheat_Sheet.md | Adds an `Access-Control-Allow-Credentials` subsection with credentialed CORS behavior, origin validation, cookie and CSRF guidance, security considerations, and examples. |\n</details>\n\n<sub>Review effort: Lite</sub>",
+      "commit_id": "e8bd9fce8e648f4fcdfd313dc08bf7ed3274ee2f"
+    },
+    {
+      "id": 1018,
+      "user": {
+        "login": "Skeletor-Pirate"
+      },
+      "author_association": "NONE",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-13T11:55:42Z",
+      "body": "Checked the new section against the linked MDN pages (the header reference, the CORS guide's *Requests with credentials* and *Credentialed requests and wildcards* sections) and the Fetch standard's credential model. The core statements are correct:\n\n- `Access-Control-Allow-Credentials` has exactly one valid value, `true`.\n- A credentialed response with `Access-Control-Allow-Origin: *` is blocked by the browser even when `Access-Control-Allow-Credentials: true` is present.\n- Validating `Origin` against an explicit allowlist and emitting `Vary: Origin` when the response reflects it is the right caching-safe advice.\n- The preflight/subsequent-request note is right: the preflight itself carries no cookies or HTTP auth, but once the actual request is credentialed, the preflight response must include `Access-Control-Allow-Credentials: true`.\n- `SameSite=None; Secure` and \"CORS is not CSRF protection\" are both correct and worth having here.\n\n**One gap worth closing.** The wildcard prohibition is stated only for `Access-Control-Allow-Origin`. For credentialed requests the same rule applies to three more headers: `Access-Control-Allow-Headers`, `Access-Control-Allow-Methods`, and `Access-Control-Expose-Headers` must each return an explicit list, not `*` (MDN, *Credentialed requests and wildcards*). This is the most common credentialed-CORS failure after the ACAO wildcard, and a reader who follows this section could easily emit:\n\n```http\nAccess-Control-Allow-Origin: https://trusted-site.com\nAccess-Control-Allow-Credentials: true\nAccess-Control-Allow-Headers: *\nAccess-Control-Allow-Methods: *\n```\n\nand get a CORS error with no obvious cause. One bullet under **Recommendation** naming the three headers would cover it.\n\n**One precision nit.** \"CORS preflight requests do not include credentials\" is true for cookies and HTTP authentication, but not for TLS client certificates: MDN notes Chromium currently always sends TLS client certificates in CORS preflight requests (Chrome bug 775438), and Firefox does so conditionally (bug 1511151). Since the paragraph above explicitly lists TLS client certificates as credentials, the blanket wording contradicts it slightly. Suggest \"preflight requests do not carry cookies or HTTP authentication credentials (some browsers may still attach TLS client certificates)\".\n\n**Template:** the sourcing checkbox is malformed \u2014 `- []` renders as literal text rather than a checkbox; it needs `- [x]` (most claims do have inline MDN citations, but a couple, e.g. the single-valid-value statement, lean on the linked header page, so it is worth a final pass against the source you cite).\n\nThe section is in the right place structurally (sibling of `Access-Control-Allow-Origin`, before COOP) and reads well. Fix the wildcard gap and this is mergeable from my side.",
+      "commit_id": "32b495fa873f62f2e577c2d0221ee9dae73733c0"
+    },
+    {
+      "id": 1036,
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "MEMBER",
+      "state": "CHANGES_REQUESTED",
+      "submitted_at": "2026-11-16T10:30:25Z",
+      "body": "> [!NOTE]\n> *\ud83e\udd16 **Automated LLM review (multi-model).** This review was written by language models and may be wrong. Please double-check every point; you do not have to agree with it.*\n\nThanks @MadEyE355, the content is accurate, every source checks out, and thanks for working through the TLS point with Skeletor-Pirate. A few things before merge:\n\n1. **CI (lint) is failing:** \"behaviour\" appears three times on line 190 and must be \"behavior\" (US English).\n2. **Size and duplication:** at about 44 lines, this entry is roughly four times its `Access-Control-Allow-Origin` sibling and reads as a CORS guide. The new CORS Security Cheat Sheet in #2969 already covers credentialed CORS in depth. Please trim this to the sibling's shape: a one- or two-sentence description, a `#### Recommendation` with three or four bullets, and the example as a `>` blockquote, then link to the CORS Security Cheat Sheet for details. As part of that, please drop the TLS client-certificate note, the cookie-attributes bullet (link the [Session Management Cheat Sheet](Session_Management_Cheat_Sheet.md#cookies) instead), and the `fetch` snippet. It's fine to wait until #2969 is merged so you can link to it.\n3. **Make the core recommendation precise:** `Access-Control-Allow-Credentials` carries no origin, so \"set it to `true` only for trusted origins\" doesn't say how. Please say to send `Access-Control-Allow-Credentials: true` only together with an `Access-Control-Allow-Origin` value taken from an exact-match allowlist, never `null`, and to send `Vary: Origin` whenever `Access-Control-Allow-Origin` depends on the request's `Origin` ([MDN: Access-Control-Allow-Origin](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Allow-Origin), [Fetch Standard: CORS protocol and HTTP caches](https://fetch.spec.whatwg.org/#cors-protocol-and-http-caches)).\n",
+      "commit_id": "d2345aa35ad89322155685146790f49a1f1fa865"
+    }
+  ],
+  "timeline": [
+    {
+      "event": "committed",
+      "sha": "e8bd9fce8e648f4fcdfd313dc08bf7ed3274ee2f",
+      "message": "Add Access-Control-Allow-Credentials",
+      "committer": {
+        "date": "2026-11-11T16:58:00Z"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-11T17:06:41Z",
+      "actor": {
+        "login": "MadEyE355"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-11T17:06:41Z",
+      "actor": {
+        "login": "MadEyE355"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-11T17:06:41Z",
+      "actor": {
+        "login": "MadEyE355"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-12T10:55:02Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "requested_reviewer": {
+        "login": "Copilot"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-12T10:59:29Z",
+      "user": {
+        "login": "Copilot"
+      },
+      "state": "commented",
+      "body": "<!-- ccr-overview-v2 -->\n\n### \ud83d\udfe1 Changes recommended\n\nThe change still has three active documentation issues requiring clarification of cache variation, third-party-cookie limitations, and direct support for the CORS wildcard restriction.\n\n<details open>\n<summary><strong>3 open issues</strong></summary>\n\n- <picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-light.svg\"><img src=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-light.png\" alt=\"Low severity\" width=\"62\" height=\"18\" align=\"texttop\"></picture> [Cite the CORS wildcard restriction](https://github.com/OWASP/CheatSheetSeries/pull/2946#discussion_r4549508449) \u00b7 New\n- <picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-light.svg\"><img src=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-light.png\" alt=\"Low severity\" width=\"62\" height=\"18\" align=\"texttop\"></picture> [Add Vary: Origin when reflecting an allowlisted origin](https://github.com/OWASP/CheatSheetSeries/pull/2946#discussion_r4549508516) \u00b7 New\n- <picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-light.svg\"><img src=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-light.png\" alt=\"Low severity\" width=\"62\" height=\"18\" align=\"texttop\"></picture> [Clarify that third-party-cookie policies may block cross-site cookies](https://github.com/OWASP/CheatSheetSeries/pull/2946#discussion_r4549508582) \u00b7 New\n</details>\n\n<details>\n<summary><strong>What changed in this PR</strong></summary>\n\nAdds `Access-Control-Allow-Credentials` guidance to the OWASP HTTP Headers Cheat Sheet, covering credentialed CORS behavior, trusted origins, cookies, CSRF protection, and preflight requests.\n\n**Changes:**\n- Documents the header\u2019s purpose, valid value, and relationship with `Access-Control-Allow-Origin`.\n- Adds guidance for origin allowlisting, cookie security, CSRF defenses, and credentialed CORS examples.\n- Explains client credential opt-in and preflight behavior.\n\n| File | Description |\r\n| ---- | ----------- |\r\n| cheatsheets/\u200bHTTP_Headers_Cheat_Sheet.md | Adds an `Access-Control-Allow-Credentials` subsection with credentialed CORS behavior, origin validation, cookie and CSRF guidance, security considerations, and examples. |\n</details>\n\n<sub>Review effort: Lite</sub>"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-12T11:01:42Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "WAITING_UPDATE"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "d99e0b601631c014e9768d081ce5aaed49f52d76",
+      "message": "Potential fix for pull request finding 'Clarify that third-party-cookie policies may block cross-site cookies'\n\nCo-authored-by: Copilot Autofix powered by AI <175728472+Copilot@users.noreply.github.com>",
+      "committer": {
+        "date": "2026-11-12T19:48:49Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "d20de8193e5991eb4a32a756f7e2320daee09a34",
+      "message": "Fix Markdown lint formatting",
+      "committer": {
+        "date": "2026-11-12T19:58:47Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "32b495fa873f62f2e577c2d0221ee9dae73733c0",
+      "message": "Address CORS review feedback",
+      "committer": {
+        "date": "2026-11-12T20:07:36Z"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-13T11:55:42Z",
+      "user": {
+        "login": "Skeletor-Pirate"
+      },
+      "state": "commented",
+      "body": "Checked the new section against the linked MDN pages (the header reference, the CORS guide's *Requests with credentials* and *Credentialed requests and wildcards* sections) and the Fetch standard's credential model. The core statements are correct:\n\n- `Access-Control-Allow-Credentials` has exactly one valid value, `true`.\n- A credentialed response with `Access-Control-Allow-Origin: *` is blocked by the browser even when `Access-Control-Allow-Credentials: true` is present.\n- Validating `Origin` against an explicit allowlist and emitting `Vary: Origin` when the response reflects it is the right caching-safe advice.\n- The preflight/subsequent-request note is right: the preflight itself carries no cookies or HTTP auth, but once the actual request is credentialed, the preflight response must include `Access-Control-Allow-Credentials: true`.\n- `SameSite=None; Secure` and \"CORS is not CSRF protection\" are both correct and worth having here.\n\n**One gap worth closing.** The wildcard prohibition is stated only for `Access-Control-Allow-Origin`. For credentialed requests the same rule applies to three more headers: `Access-Control-Allow-Headers`, `Access-Control-Allow-Methods`, and `Access-Control-Expose-Headers` must each return an explicit list, not `*` (MDN, *Credentialed requests and wildcards*). This is the most common credentialed-CORS failure after the ACAO wildcard, and a reader who follows this section could easily emit:\n\n```http\nAccess-Control-Allow-Origin: https://trusted-site.com\nAccess-Control-Allow-Credentials: true\nAccess-Control-Allow-Headers: *\nAccess-Control-Allow-Methods: *\n```\n\nand get a CORS error with no obvious cause. One bullet under **Recommendation** naming the three headers would cover it.\n\n**One precision nit.** \"CORS preflight requests do not include credentials\" is true for cookies and HTTP authentication, but not for TLS client certificates: MDN notes Chromium currently always sends TLS client certificates in CORS preflight requests (Chrome bug 775438), and Firefox does so conditionally (bug 1511151). Since the paragraph above explicitly lists TLS client certificates as credentials, the blanket wording contradicts it slightly. Suggest \"preflight requests do not carry cookies or HTTP authentication credentials (some browsers may still attach TLS client certificates)\".\n\n**Template:** the sourcing checkbox is malformed \u2014 `- []` renders as literal text rather than a checkbox; it needs `- [x]` (most claims do have inline MDN citations, but a couple, e.g. the single-valid-value statement, lean on the linked header page, so it is worth a final pass against the source you cite).\n\nThe section is in the right place structurally (sibling of `Access-Control-Allow-Origin`, before COOP) and reads well. Fix the wildcard gap and this is mergeable from my side."
+    },
+    {
+      "event": "committed",
+      "sha": "d2345aa35ad89322155685146790f49a1f1fa865",
+      "message": "docs: clarify browser deviations in CORS preflight credentials handling",
+      "committer": {
+        "date": "2026-11-13T16:16:12Z"
+      }
+    },
+    {
+      "event": "cross-referenced",
+      "created_at": "2026-11-14T04:01:31Z",
+      "actor": {
+        "login": "cvas22"
+      },
+      "source": {
+        "type": "issue",
+        "issue": {
+          "number": 2967,
+          "repository": {
+            "full_name": "OWASP/CheatSheetSeries"
+          }
+        }
+      }
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-16T09:35:52Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "WAITING_UPDATE"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T10:30:25Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "state": "changes_requested",
+      "body": "> [!NOTE]\n> *\ud83e\udd16 **Automated LLM review (multi-model).** This review was written by language models and may be wrong. Please double-check every point; you do not have to agree with it.*\n\nThanks @MadEyE355, the content is accurate, every source checks out, and thanks for working through the TLS point with Skeletor-Pirate. A few things before merge:\n\n1. **CI (lint) is failing:** \"behaviour\" appears three times on line 190 and must be \"behavior\" (US English).\n2. **Size and duplication:** at about 44 lines, this entry is roughly four times its `Access-Control-Allow-Origin` sibling and reads as a CORS guide. The new CORS Security Cheat Sheet in #2969 already covers credentialed CORS in depth. Please trim this to the sibling's shape: a one- or two-sentence description, a `#### Recommendation` with three or four bullets, and the example as a `>` blockquote, then link to the CORS Security Cheat Sheet for details. As part of that, please drop the TLS client-certificate note, the cookie-attributes bullet (link the [Session Management Cheat Sheet](Session_Management_Cheat_Sheet.md#cookies) instead), and the `fetch` snippet. It's fine to wait until #2969 is merged so you can link to it.\n3. **Make the core recommendation precise:** `Access-Control-Allow-Credentials` carries no origin, so \"set it to `true` only for trusted origins\" doesn't say how. Please say to send `Access-Control-Allow-Credentials: true` only together with an `Access-Control-Allow-Origin` value taken from an exact-match allowlist, never `null`, and to send `Vary: Origin` whenever `Access-Control-Allow-Origin` depends on the request's `Origin` ([MDN: Access-Control-Allow-Origin](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Allow-Origin), [Fetch Standard: CORS protocol and HTTP caches](https://fetch.spec.whatwg.org/#cors-protocol-and-http-caches)).\n"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-16T10:30:26Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "WAITING_UPDATE"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "387c9b4815efac49e19edd6bc3f5b27aad814e16",
+      "message": "Update Access-Control-Allow-Credentials guidance",
+      "committer": {
+        "date": "2026-11-16T11:12:01Z"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T11:12:47Z",
+      "actor": {
+        "login": "MadEyE355"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "cross-referenced",
+      "created_at": "2026-11-16T11:38:10Z",
+      "actor": {
+        "login": "MadEyE355"
+      },
+      "source": {
+        "type": "issue",
+        "issue": {
+          "number": 2980,
+          "repository": {
+            "full_name": "OWASP/CheatSheetSeries"
+          }
+        }
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "1ff6bb607f2a40f327f04f648c66604ddedf5008",
+      "message": "Merge branch 'OWASP:master' into add-access-control-allow-credentials",
+      "committer": {
+        "date": "2026-11-16T17:37:55Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "4ca982023df0c1014e2d9720a880f678de485c59",
+      "message": "update index",
+      "committer": {
+        "date": "2026-11-16T17:40:33Z"
+      }
+    }
+  ],
+  "pulls": {},
+  "now": "2026-11-17T07:30:00Z"
+}

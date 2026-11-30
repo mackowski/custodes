@@ -1,0 +1,324 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 2941,
+  "kind": "pull",
+  "issue": {
+    "number": 2941,
+    "title": "docs: reduce Secrets Management cheat sheet section 2",
+    "body": "## Description\n\nThis PR reduces Section 2 (\"General Secrets Management\") of the Secrets Management Cheat Sheet, as requested in [[issue #2793](https://github.com/OWASP/CheatSheetSeries/issues/2793)](https://github.com/OWASP/CheatSheetSeries/issues/2793).\n\n- **General guidance:** Removed conversational filler and consolidated the guidance on high availability, centralization, least-privilege access, automation, auditing, resilience, policies, and metadata.\n- **Automated rotation:** Removed the lengthy Kubernetes YAML example and vendor-specific implementation details. Retained two architectural patterns: dual-credential phased rotation and orchestrated multi-step rotation.\n- **Secret delivery:** Clarified the distinction between secret delivery and actual credential rotation. Sidecars are described as delivery mechanisms, with a cross-reference to Section 5.2.\n- **Memory protection:** Removed lengthy hardware side-channel discussions while preserving practical memory protection guidance, including memory dumps, swap, secure zeroing, managed runtime limitations, and core dump protection.\n- **Secret lifecycle:** Consolidated the guidance into five stages: creation, distribution, rotation, revocation, and expiration. Removed outdated password delivery recommendations involving SMS and email.\n- **Transport security:** Replaced informal TLS guidance with recommendations for TLS 1.2 or TLS 1.3, forward secrecy, certificate validation, and the appropriate use of mutual TLS.\n- **Scope:** Changes are limited to `cheatsheets/Secrets_Management_Cheat_Sheet.md`. Section 2 was reduced from approximately 2,728 to 1,639 words (39.9% reduction). This PR handles Section 2 separately from the Section 3 changes in PR #2900.\n\n## Validation\n\n- [x] File-level Markdown lint passed.\n- [x] Repository Markdown lint passed (`npm run lint-markdown`).\n- [x] Terminology lint passed (`npm run lint-terminology`).\n- [x] `git diff --check` passed.\n- [x] Local link checker passed.\n- [x] Full link checker passed.\n- [ ] GitHub Actions CI checks passed. (Pending PR checks.)\n\n## Scope and sourcing (required)\n\n- [x] This PR focuses on a single cheat sheet, and the scope is described above.\n- [x] The changes retain and consolidate existing secrets-management guidance and include relevant cross-references.\n- [ ] I have independently reviewed every cited primary source and verified that it supports the corresponding technical guidance.\n\nPart of issue [[#2793](https://github.com/OWASP/CheatSheetSeries/issues/2793)](https://github.com/OWASP/CheatSheetSeries/issues/2793).\n\n## AI Tool Usage Disclosure (required for all PRs)\n\n- [ ] I have NOT used any AI tool to generate the contents of this PR.\n- [x] I have used AI tools to generate and refine the contents of this PR. I have reviewed the changes and verified the results.\n\n**LLMs/tools used:** Google Antigravity (Gemini 3.8 Flash), OpenAI ChatGPT (GPT-6).\n\n**Prompts/instructions used:** Reviewed issue #2793 and the existing General Secrets Management section. Reduced redundant explanations, removed oversized tutorial examples and outdated recommendations, and retained the essential technical guidance on automated rotation, memory protection, secret lifecycle, and transport security.\n\nI reviewed the final diff, checked the relevant sections and cross-references, and ran the Markdown, terminology, and link validations.",
+    "state": "open",
+    "draft": false,
+    "user": {
+      "login": "V-2007-P"
+    },
+    "author_association": "CONTRIBUTOR",
+    "labels": [
+      {
+        "name": "WAITING_UPDATE"
+      }
+    ],
+    "assignees": [],
+    "created_at": "2026-11-10T20:00:10Z",
+    "updated_at": "2026-11-16T09:35:53Z",
+    "merged_at": null,
+    "comments": 0,
+    "head": {
+      "sha": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062"
+    }
+  },
+  "comments": [],
+  "reviews": [
+    {
+      "id": 1006,
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-12T11:52:42Z",
+      "body": "> [!NOTE]\n> \ud83e\udd16 **Automated LLM review (multi-model).** This review was written by language models and may be wrong. Please double-check every point; you do not have to agree with it. Inline suggestions are optional. It was started by a maintainer of this repository.\n>\n> Models: links & sources: @cf/deepseek-ai/deepseek-v4.1-flash-1017 \u00b7 security: ~~claude-opus-5-5~~ (unavailable: GatewayError 400) \u2192 openai/gpt-6.1-sol \u00b7 security (second voice): @cf/deepseek-ai/deepseek-v4.1-flash-1017 \u00b7 practicality: ~~claude-sonnet-5-5~~ (unavailable: GatewayError 400) \u2192 meta/muse-spark-1.3 \u00b7 duplication & placement: meta/muse-spark-1.3 \u00b7 language: openai/gpt-6-luna \u00b7 decision: openai/gpt-6-astra\n\n**Verdict: REQUEST_CHANGES**\n\nThe shorter, conceptual structure is a useful improvement, but several rotation recommendations need correction before merge. Distinguish credential cutover from secret-store promotion, preserve cryptographic-key retention and rotation authorization safeguards, and explain that consumers must reload delivered secrets. Scope expiration requirements so they do not contradict the human-password exception or imply that secret-store metadata invalidates backing-service credentials.\n\nReview depth: **content** (inline code changed).\n\n### Scope & process\n\n- Repository: OWASP/CheatSheetSeries, pull request #2941, head commit b40f5e2429ea468c8b027c9bba1278d7d8b7e062\n- Files changed: 1; net added lines in the reviewed files: -156\n- AI Tool Usage Disclosure section: ok\n- Linked issues: #2793 (open; labels: ACK_OBTAINED, UPDATE_CS; author assigned: yes)\n- Upstream limits (process note for the maintainer, never a finding; pr-gate enforces them): at most 3 files, and 1500 net added lines without a linked issue.\n- Size of cheatsheets/Secrets_Management_Cheat_Sheet.md (default branch \u2192 head): 7891 \u2192 6802 words, 413 \u2192 292 lines, 0 \u2192 0 code blocks\n\n### Dimension verdicts\n\n| Dimension | Verdict | Headline |\n| --- | --- | --- |\n| Security | BLOCK | Rotation guidance contains incorrect guarantees and omits safeguards |\n| Practicality | CONCERNS | Consumer reload and single-credential cutover need explicit handling |\n| Links & sources | CONCERNS | Open CRE source support remains unverified from the fetched application shell |\n| Duplication & placement | PASS | The reduction improves focus without substantial duplication |\n| Language | PASS | Generally clear, with minor wording improvements |\n\n### Must-fix before merge\n\n1. **MAJOR** `cheatsheets/Secrets_Management_Cheat_Sheet.md:39` (Security): Separate authentication-credential overlap from cryptographic-key retention. Client migration alone does not make old keys unnecessary for reading retained data or verifying existing signatures. Preserve required historical keys under appropriate restrictions and retention and compromise-response policies; bound the overlap period for authentication credentials.\n2. **MAJOR** `cheatsheets/Secrets_Management_Cheat_Sheet.md:40` (Security): Correct the single-active-credential sequence and the no-interruption requirement at line 37. Updating the backing service invalidates its previous credential before testing and secret-store promotion, so this sequence cannot guarantee uninterrupted authentication. Require coordinated consumer refresh and failure recovery, and recommend overlapping credentials or identities where continuity is required.\n3. **MAJOR** `cheatsheets/Secrets_Management_Cheat_Sheet.md:40` (Security): Restore the removed security checks for privileged rotation operations at a conceptual level. Require validation that the rotation request and pending version are authorized and target the intended service and identity before changing credentials, and handle repeated or already-completed requests safely. The replacement currently retains the privileged update workflow without these safeguards.\n4. **MAJOR** `cheatsheets/Secrets_Management_Cheat_Sheet.md:42` (Practicality): Remove the unconditional promise of continuous refresh without application changes or restarts. Make refresh conditional on agent configuration and state that consumers must reload the delivered credential and update affected connections, or undergo a coordinated restart. Updating a mounted file does not update credentials cached by an application.\n5. **MAJOR** `cheatsheets/Secrets_Management_Cheat_Sheet.md:75` (Security): Scope validity bounds and TTL leases to suitable credential types and supported services. The requirement for all credentials contradicts the human-password exception at line 73. Explain that expiration must be enforced by the accepting service or effective revocation, not merely recorded as a secrets-store TTL.\n\n### Should-fix\n\n1. **MINOR** `cheatsheets/Secrets_Management_Cheat_Sheet.md:72` (Security): Do not present environment-based injection as an unqualified alternative to in-memory mounts. Prefer restricted delivery mechanisms and note that environment variables can expose secrets through process inspection, logs, or dumps.\n\n### Nits\n\n1. **NIT** `cheatsheets/Secrets_Management_Cheat_Sheet.md:17` (Language): Replace \u201cimpede incident responders retrieving emergency credentials\u201d with \u201cimpede incident responders' ability to retrieve emergency credentials.\u201d\n2. **NIT** `cheatsheets/Secrets_Management_Cheat_Sheet.md:73` (Language): Use a colon after the linked NIST recommendations and change \u201cavoiding\u201d to \u201cavoid\u201d to make the password guidance easier to read.\n\n### Links checked\n\n| Link | Change | Status |\n| --- | --- | --- |\n| `https://mas.owasp.org/MASTG/tests/android/MASVS-STORAGE/MASTG-TEST-0011` | new | OK |\n| `https://www.opencre.org/cre/223-780` | new | UNSUPPORTED |\n| `https://pages.nist.gov/800-63-FAQ/#q-b05` | new | OK |\n\n---\n<sub>[How this review works](https://github.com/mackowski/custodes/blob/main/docs/agents/cheatsheet-review.md) \u00b7 Custodes cheatsheet-review</sub>\n\n---\n<sub>\ud83d\udee1\ufe0f Custodes-Agent: cheatsheet-review@0.2.0 \u00b7 Custodes-Attestation: 004cd41f-deea-4b25-be4e-c74220cb15d3 \u00b7 [verify](https://custodes.work/verify/004cd41f-deea-4b25-be4e-c74220cb15d3)</sub>\n<!--\nCustodes-Agent: cheatsheet-review@0.2.0\nCustodes-Attestation: 004cd41f-deea-4b25-be4e-c74220cb15d3\n-->",
+      "commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062"
+    },
+    {
+      "id": 1007,
+      "user": {
+        "login": "Skeletor-Pirate"
+      },
+      "author_association": "NONE",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-13T11:45:53Z",
+      "body": "Read the whole section rewrite against #2793's scope (\"trim section 2 to the principles, keep the rotation examples to a few sentences each\"). The condensation is well judged \u2014 2.4.1 keeps the two architectural patterns without the vendor walkthroughs, and 2.5/2.6/2.7 keep the operational substance. A few things before this can land.\n\n**Verified (so you don't have to re-check):**\n\n- The three in-page cross-references resolve: `#41-choosing-a-secret-management-service`, `#52-short-lived-sidecar-containers`, `#413-confidential-computing-and-enclaves`. Heading numbering 2.1\u20132.12 is intact after the rewrite.\n- `https://pages.nist.gov/800-63-FAQ/#q-b05` exists and the \"no arbitrary periodic expiration\" reading matches the FAQ entry.\n- `https://openid.net/specs/openid-connect-core-1_0.html#Authenticates` resolves (it is a legacy `name=` anchor on \u00a73.1.2.3) and the \"IdP authentication method is out of scope\" reading is correct.\n\n**Must fix \u2014 template:**\n\n1. The *\"I have read each source I cite and confirm it actually supports the claim\"* box in **Scope and sourcing (required)** is unticked. That section is required, not optional; please verify each citation and tick it (or tell us which ones you could not verify).\n2. The **AI Tool Usage Disclosure** does not follow the template: it needs the LLM name/version and the prompt used, in the `The LLM used is ... and the prompt used is ...` form. Please complete it.\n\n**Content, one sentence missing:**\n\nThe section you replaced carried a specific defensive detail that the new 2.4.1 drops: in multi-step rotation the privileged rotation function validated that the request token identified a known secret version, that it was `AWSPENDING` and not already `AWSCURRENT`, and that the pending version targeted the intended database and user \u2014 precisely so the privileged function cannot be redirected to another resource.\n\nYour new \"Orchestrated Multi-Step Rotation\" keeps the happy path (create pending \u2192 accept \u2192 test \u2192 promote) but loses that redirect-prevention rationale. Since the issue allows \"a few sentences each\", one sentence would preserve it: *the rotation executor must confirm the pending credential belongs to the intended secret and resource before changing anything, so a compromised or misdirected invocation cannot rotate a different credential.* KMS/database rotation primitives have the same failure mode, so it is not AWS-specific.\n\nNothing else blocking from my side \u2014 the rest reads accurately and the deletions are either vendor detail or duplicated elsewhere.",
+      "commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062"
+    },
+    {
+      "id": 1008,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-13T12:01:24Z",
+      "body": "",
+      "commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062"
+    },
+    {
+      "id": 1009,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-13T12:03:07Z",
+      "body": "",
+      "commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062"
+    },
+    {
+      "id": 1010,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-13T12:04:41Z",
+      "body": "",
+      "commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062"
+    },
+    {
+      "id": 1011,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-13T12:10:59Z",
+      "body": "",
+      "commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062"
+    },
+    {
+      "id": 1012,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-13T12:12:51Z",
+      "body": "",
+      "commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062"
+    },
+    {
+      "id": 1013,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-13T12:14:53Z",
+      "body": "",
+      "commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062"
+    },
+    {
+      "id": 1014,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-13T12:19:45Z",
+      "body": "",
+      "commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062"
+    },
+    {
+      "id": 1015,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-13T12:20:32Z",
+      "body": "",
+      "commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062"
+    },
+    {
+      "id": 1016,
+      "user": {
+        "login": "loudmumble"
+      },
+      "author_association": "NONE",
+      "state": "APPROVED",
+      "submitted_at": "2026-11-14T21:10:56Z",
+      "body": "",
+      "commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062"
+    }
+  ],
+  "timeline": [
+    {
+      "event": "committed",
+      "sha": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "message": "docs: reduce Secrets Management cheat sheet section 2",
+      "committer": {
+        "date": "2026-11-10T19:49:53Z"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-10T20:00:11Z",
+      "actor": {
+        "login": "V-2007-P"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-10T20:00:11Z",
+      "actor": {
+        "login": "V-2007-P"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-10T20:00:11Z",
+      "actor": {
+        "login": "V-2007-P"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-12T11:02:58Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "custodes_cheatsheet_review"
+      }
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-12T11:10:00Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "custodes_cheatsheet_review"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-12T11:52:42Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "state": "commented",
+      "body": "> [!NOTE]\n> \ud83e\udd16 **Automated LLM review (multi-model).** This review was written by language models and may be wrong. Please double-check every point; you do not have to agree with it. Inline suggestions are optional. It was started by a maintainer of this repository.\n>\n> Models: links & sources: @cf/deepseek-ai/deepseek-v4.1-flash-1017 \u00b7 security: ~~claude-opus-5-5~~ (unavailable: GatewayError 400) \u2192 openai/gpt-6.1-sol \u00b7 security (second voice): @cf/deepseek-ai/deepseek-v4.1-flash-1017 \u00b7 practicality: ~~claude-sonnet-5-5~~ (unavailable: GatewayError 400) \u2192 meta/muse-spark-1.3 \u00b7 duplication & placement: meta/muse-spark-1.3 \u00b7 language: openai/gpt-6-luna \u00b7 decision: openai/gpt-6-astra\n\n**Verdict: REQUEST_CHANGES**\n\nThe shorter, conceptual structure is a useful improvement, but several rotation recommendations need correction before merge. Distinguish credential cutover from secret-store promotion, preserve cryptographic-key retention and rotation authorization safeguards, and explain that consumers must reload delivered secrets. Scope expiration requirements so they do not contradict the human-password exception or imply that secret-store metadata invalidates backing-service credentials.\n\nReview depth: **content** (inline code changed).\n\n### Scope & process\n\n- Repository: OWASP/CheatSheetSeries, pull request #2941, head commit b40f5e2429ea468c8b027c9bba1278d7d8b7e062\n- Files changed: 1; net added lines in the reviewed files: -156\n- AI Tool Usage Disclosure section: ok\n- Linked issues: #2793 (open; labels: ACK_OBTAINED, UPDATE_CS; author assigned: yes)\n- Upstream limits (process note for the maintainer, never a finding; pr-gate enforces them): at most 3 files, and 1500 net added lines without a linked issue.\n- Size of cheatsheets/Secrets_Management_Cheat_Sheet.md (default branch \u2192 head): 7891 \u2192 6802 words, 413 \u2192 292 lines, 0 \u2192 0 code blocks\n\n### Dimension verdicts\n\n| Dimension | Verdict | Headline |\n| --- | --- | --- |\n| Security | BLOCK | Rotation guidance contains incorrect guarantees and omits safeguards |\n| Practicality | CONCERNS | Consumer reload and single-credential cutover need explicit handling |\n| Links & sources | CONCERNS | Open CRE source support remains unverified from the fetched application shell |\n| Duplication & placement | PASS | The reduction improves focus without substantial duplication |\n| Language | PASS | Generally clear, with minor wording improvements |\n\n### Must-fix before merge\n\n1. **MAJOR** `cheatsheets/Secrets_Management_Cheat_Sheet.md:39` (Security): Separate authentication-credential overlap from cryptographic-key retention. Client migration alone does not make old keys unnecessary for reading retained data or verifying existing signatures. Preserve required historical keys under appropriate restrictions and retention and compromise-response policies; bound the overlap period for authentication credentials.\n2. **MAJOR** `cheatsheets/Secrets_Management_Cheat_Sheet.md:40` (Security): Correct the single-active-credential sequence and the no-interruption requirement at line 37. Updating the backing service invalidates its previous credential before testing and secret-store promotion, so this sequence cannot guarantee uninterrupted authentication. Require coordinated consumer refresh and failure recovery, and recommend overlapping credentials or identities where continuity is required.\n3. **MAJOR** `cheatsheets/Secrets_Management_Cheat_Sheet.md:40` (Security): Restore the removed security checks for privileged rotation operations at a conceptual level. Require validation that the rotation request and pending version are authorized and target the intended service and identity before changing credentials, and handle repeated or already-completed requests safely. The replacement currently retains the privileged update workflow without these safeguards.\n4. **MAJOR** `cheatsheets/Secrets_Management_Cheat_Sheet.md:42` (Practicality): Remove the unconditional promise of continuous refresh without application changes or restarts. Make refresh conditional on agent configuration and state that consumers must reload the delivered credential and update affected connections, or undergo a coordinated restart. Updating a mounted file does not update credentials cached by an application.\n5. **MAJOR** `cheatsheets/Secrets_Management_Cheat_Sheet.md:75` (Security): Scope validity bounds and TTL leases to suitable credential types and supported services. The requirement for all credentials contradicts the human-password exception at line 73. Explain that expiration must be enforced by the accepting service or effective revocation, not merely recorded as a secrets-store TTL.\n\n### Should-fix\n\n1. **MINOR** `cheatsheets/Secrets_Management_Cheat_Sheet.md:72` (Security): Do not present environment-based injection as an unqualified alternative to in-memory mounts. Prefer restricted delivery mechanisms and note that environment variables can expose secrets through process inspection, logs, or dumps.\n\n### Nits\n\n1. **NIT** `cheatsheets/Secrets_Management_Cheat_Sheet.md:17` (Language): Replace \u201cimpede incident responders retrieving emergency credentials\u201d with \u201cimpede incident responders' ability to retrieve emergency credentials.\u201d\n2. **NIT** `cheatsheets/Secrets_Management_Cheat_Sheet.md:73` (Language): Use a colon after the linked NIST recommendations and change \u201cavoiding\u201d to \u201cavoid\u201d to make the password guidance easier to read.\n\n### Links checked\n\n| Link | Change | Status |\n| --- | --- | --- |\n| `https://mas.owasp.org/MASTG/tests/android/MASVS-STORAGE/MASTG-TEST-0011` | new | OK |\n| `https://www.opencre.org/cre/223-780` | new | UNSUPPORTED |\n| `https://pages.nist.gov/800-63-FAQ/#q-b05` | new | OK |\n\n---\n<sub>[How this review works](https://github.com/mackowski/custodes/blob/main/docs/agents/cheatsheet-review.md) \u00b7 Custodes cheatsheet-review</sub>\n\n---\n<sub>\ud83d\udee1\ufe0f Custodes-Agent: cheatsheet-review@0.2.0 \u00b7 Custodes-Attestation: 004cd41f-deea-4b25-be4e-c74220cb15d3 \u00b7 [verify](https://custodes.work/verify/004cd41f-deea-4b25-be4e-c74220cb15d3)</sub>\n<!--\nCustodes-Agent: cheatsheet-review@0.2.0\nCustodes-Attestation: 004cd41f-deea-4b25-be4e-c74220cb15d3\n-->"
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-13T11:45:53Z",
+      "user": {
+        "login": "Skeletor-Pirate"
+      },
+      "state": "commented",
+      "body": "Read the whole section rewrite against #2793's scope (\"trim section 2 to the principles, keep the rotation examples to a few sentences each\"). The condensation is well judged \u2014 2.4.1 keeps the two architectural patterns without the vendor walkthroughs, and 2.5/2.6/2.7 keep the operational substance. A few things before this can land.\n\n**Verified (so you don't have to re-check):**\n\n- The three in-page cross-references resolve: `#41-choosing-a-secret-management-service`, `#52-short-lived-sidecar-containers`, `#413-confidential-computing-and-enclaves`. Heading numbering 2.1\u20132.12 is intact after the rewrite.\n- `https://pages.nist.gov/800-63-FAQ/#q-b05` exists and the \"no arbitrary periodic expiration\" reading matches the FAQ entry.\n- `https://openid.net/specs/openid-connect-core-1_0.html#Authenticates` resolves (it is a legacy `name=` anchor on \u00a73.1.2.3) and the \"IdP authentication method is out of scope\" reading is correct.\n\n**Must fix \u2014 template:**\n\n1. The *\"I have read each source I cite and confirm it actually supports the claim\"* box in **Scope and sourcing (required)** is unticked. That section is required, not optional; please verify each citation and tick it (or tell us which ones you could not verify).\n2. The **AI Tool Usage Disclosure** does not follow the template: it needs the LLM name/version and the prompt used, in the `The LLM used is ... and the prompt used is ...` form. Please complete it.\n\n**Content, one sentence missing:**\n\nThe section you replaced carried a specific defensive detail that the new 2.4.1 drops: in multi-step rotation the privileged rotation function validated that the request token identified a known secret version, that it was `AWSPENDING` and not already `AWSCURRENT`, and that the pending version targeted the intended database and user \u2014 precisely so the privileged function cannot be redirected to another resource.\n\nYour new \"Orchestrated Multi-Step Rotation\" keeps the happy path (create pending \u2192 accept \u2192 test \u2192 promote) but loses that redirect-prevention rationale. Since the issue allows \"a few sentences each\", one sentence would preserve it: *the rotation executor must confirm the pending credential belongs to the intended secret and resource before changing anything, so a compromised or misdirected invocation cannot rotate a different credential.* KMS/database rotation primitives have the same failure mode, so it is not AWS-specific.\n\nNothing else blocking from my side \u2014 the rest reads accurately and the deletions are either vendor detail or duplicated elsewhere."
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-13T12:01:24Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-13T12:03:07Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-13T12:04:41Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-13T12:10:59Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-13T12:12:51Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-13T12:14:53Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-13T12:19:45Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-13T12:20:32Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-14T21:10:56Z",
+      "user": {
+        "login": "loudmumble"
+      },
+      "state": "approved",
+      "body": ""
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-16T09:35:53Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "WAITING_UPDATE"
+      }
+    }
+  ],
+  "pulls": {},
+  "now": "2026-11-17T07:30:00Z"
+}

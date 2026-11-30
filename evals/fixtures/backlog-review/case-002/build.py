@@ -58,6 +58,16 @@ def pull_at_t1(n):
     }
 
 
+import re
+
+# Quoted e-mail replies carry GitHub's per-recipient notification tokens (#179 review, L3).
+TOKENS = re.compile(r"(email_token=)[^&>\s)]+|(unsubscribe-auth/)[A-Za-z0-9]+")
+
+
+def scrub(text):
+    return TOKENS.sub(lambda m: (m.group(1) or m.group(2)) + "REDACTED", text or "")
+
+
 def build(n):
     issue = gh1(f"repos/{REPO}/issues/{n}")
     comments = [
@@ -65,7 +75,7 @@ def build(n):
             "user": {"login": c["user"]["login"]},
             "author_association": c["author_association"],
             "created_at": c["created_at"],
-            "body": c.get("body") or "",
+            "body": scrub(c.get("body")),
         }
         for c in gh(f"repos/{REPO}/issues/{n}/comments?per_page=100")
         if before(c["created_at"])
@@ -107,7 +117,7 @@ def build(n):
         "issue": {
             "number": n,
             "title": issue["title"],
-            "body": issue.get("body") or "",
+            "body": scrub(issue.get("body")),
             "state": "open",
             "user": {"login": issue["user"]["login"]},
             "author_association": issue["author_association"],

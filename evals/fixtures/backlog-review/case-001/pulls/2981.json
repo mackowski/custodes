@@ -1,0 +1,130 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 2981,
+  "kind": "pull",
+  "issue": {
+    "number": 2981,
+    "title": "docs: simplify IDOR guidance in Multi-Tenant Security Cheat Sheet",
+    "body": "- Replace lengthy illustrative Python repository implementation with a concise tenant-scoped lookup\n- Preserve the four design requirements for tenant authorization, scoping, boundary enforcement, and opaque IDs\n- Note that composite keys are one option alongside database-layer isolation\n- Add reference link to the OWASP Insecure Direct Object Reference Prevention Cheat Sheet\n\nPart of #2789\n\n# You're A Rockstar\n\nThank you for submitting a Pull Request (PR) to the Cheat Sheet Series.\n\n> :triangular_flag_on_post: If your PR is related to grammar/typo mistakes, please double-check the file for other mistakes in order to fix all the issues in the current cheat sheet.\n\nPlease make sure that for your contribution:\n\n- [ ] In case of a new Cheat Sheet, you have used the [Cheat Sheet template](../templates/New_CheatSheet.md).\n- [x] All the markdown files do not raise any validation policy violation, see the [policy](https://github.com/OWASP/CheatSheetSeries/actions?query=workflow%3A%22Markdown+Link+Check%22).\n- [x] All the markdown files follow these [format rules](../CONTRIBUTING.md#markdown).\n- [ ] All your assets are stored in the **assets** folder.\n- [ ] All the images used are in the **PNG** format.\n- [x] Any references to websites have been formatted as `[TEXT](URL)`\n- [x] You verified/tested the effectiveness of your contribution (e.g., the defensive code proposed is really an effective remediation? Please verify it works!).\n- [x] The CI build of your PR pass, see the build status [here](https://github.com/OWASP/CheatSheetSeries/actions).\n\n## Scope and sourcing (required)\n\n- [x] This PR is focused: it modifies a single cheat sheet, or a small coordinated set, and the scope is described in the PR body.\n- [x] Every technical claim, recommendation, or threat assertion added in this PR is supported by a primary source (RFC, NIST, OWASP standard, vendor documentation, peer-reviewed research) linked inline as `[text](URL)`.\n- [x] I have read each source I cite and confirm it actually supports the claim. I have not relied on summaries, hearsay, or model-generated citations.\n\n## AI Tool Usage Disclosure (required for all PRs)\n\nPlease select exactly one of the following options. PRs that leave this section blank will be closed.\n\n- [x] I have NOT used any AI tool to generate the contents of this PR.\n- [ ] I have used AI tools to generate the contents of this PR. I have verified\n    the contents and I affirm the results. The LLM used is `[llm name and version]`\n    and the prompt used is `[your prompt here]`. I have independently verified every citation and technical claim against the cited source. [Feel free to add more details if needed]\n\nThank you again for your contribution :smiley:\n",
+    "state": "open",
+    "draft": false,
+    "user": {
+      "login": "bhushan4work"
+    },
+    "author_association": "CONTRIBUTOR",
+    "labels": [],
+    "assignees": [],
+    "created_at": "2026-11-16T12:24:50Z",
+    "updated_at": "2026-11-16T23:12:08Z",
+    "merged_at": null,
+    "comments": 0,
+    "head": {
+      "sha": "cc9c97635a9e801c3c77d868ac072c22284a26b4"
+    }
+  },
+  "comments": [],
+  "reviews": [
+    {
+      "id": 1007,
+      "user": {
+        "login": "Copilot"
+      },
+      "author_association": "NONE",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T15:34:52Z",
+      "body": "<!-- ccr-overview-v2 -->\n\n### \ud83d\udfe1 Changes recommended\n\nAn active nit remains in the tenant-scoping example because it does not clarify that caller authorization and any required object-level permission checks must also be enforced.\n\n<details open>\n<summary><strong>1 open issue</strong></summary>\n\n- <picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-light.svg\"><img src=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-light.png\" alt=\"Low severity\" width=\"62\" height=\"18\" align=\"texttop\"></picture> [Clarify tenant authorization and object-level access checks](https://github.com/OWASP/CheatSheetSeries/pull/2981#discussion_r4587788664) \u00b7 New\n</details>\n\n<details>\n<summary><strong>What changed in this PR</strong></summary>\n\nThis focused documentation update simplifies the IDOR guidance in the Multi-Tenant Security Cheat Sheet while preserving tenant authorization, scoping, boundary enforcement, and opaque-identifier recommendations.\n\n**Changes:**\n- Replaces the lengthy repository implementation with a concise tenant-scoped lookup.\n- Clarifies composite keys as one option alongside database-layer isolation.\n- Adds an OWASP Insecure Direct Object Reference Prevention Cheat Sheet reference.\n\n| File | Description |\r\n| ---- | ----------- |\r\n| cheatsheets/\u200bMulti_Tenant_Security_Cheat_Sheet.md | Simplifies the IDOR example, clarifies tenant-boundary enforcement options, and adds an authoritative OWASP reference. |\n</details>\n\n<sub>Review effort: Lite</sub>",
+      "commit_id": "cc9c97635a9e801c3c77d868ac072c22284a26b4"
+    },
+    {
+      "id": 1008,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "DISMISSED",
+      "submitted_at": "2026-11-16T23:12:08Z",
+      "body": "\ud83d\udc4d ",
+      "commit_id": "add441bcf44ff972b9496b0d6a1d8c96f0ff6480"
+    }
+  ],
+  "timeline": [
+    {
+      "event": "committed",
+      "sha": "cc9c97635a9e801c3c77d868ac072c22284a26b4",
+      "message": "docs: simplify IDOR guidance in Multi-Tenant Security Cheat Sheet\n\n- Replace lengthy illustrative repository implementation with a concise tenant-scoped lookup\n\n- Preserve core design requirements for tenant authorization, scoping, boundary enforcement, and opaque IDs\n\n- Note that composite keys are one option alongside database-layer isolation\n\n- Add link to OWASP Insecure Direct Object Reference Prevention Cheat Sheet",
+      "committer": {
+        "date": "2026-11-16T12:23:34Z"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T12:24:51Z",
+      "actor": {
+        "login": "bhushan4work"
+      },
+      "requested_reviewer": {
+        "login": "KadirArslan"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T12:24:51Z",
+      "actor": {
+        "login": "bhushan4work"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T12:24:51Z",
+      "actor": {
+        "login": "bhushan4work"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T12:24:51Z",
+      "actor": {
+        "login": "bhushan4work"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T15:32:47Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "requested_reviewer": {
+        "login": "Copilot"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T15:34:52Z",
+      "user": {
+        "login": "Copilot"
+      },
+      "state": "commented",
+      "body": "<!-- ccr-overview-v2 -->\n\n### \ud83d\udfe1 Changes recommended\n\nAn active nit remains in the tenant-scoping example because it does not clarify that caller authorization and any required object-level permission checks must also be enforced.\n\n<details open>\n<summary><strong>1 open issue</strong></summary>\n\n- <picture><source media=\"(prefers-color-scheme: dark)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-dark.svg\"><source media=\"(prefers-color-scheme: light)\" srcset=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-light.svg\"><img src=\"https://github.githubassets.com/static/images/icons/copilot-code-review/low-v2-light.png\" alt=\"Low severity\" width=\"62\" height=\"18\" align=\"texttop\"></picture> [Clarify tenant authorization and object-level access checks](https://github.com/OWASP/CheatSheetSeries/pull/2981#discussion_r4587788664) \u00b7 New\n</details>\n\n<details>\n<summary><strong>What changed in this PR</strong></summary>\n\nThis focused documentation update simplifies the IDOR guidance in the Multi-Tenant Security Cheat Sheet while preserving tenant authorization, scoping, boundary enforcement, and opaque-identifier recommendations.\n\n**Changes:**\n- Replaces the lengthy repository implementation with a concise tenant-scoped lookup.\n- Clarifies composite keys as one option alongside database-layer isolation.\n- Adds an OWASP Insecure Direct Object Reference Prevention Cheat Sheet reference.\n\n| File | Description |\r\n| ---- | ----------- |\r\n| cheatsheets/\u200bMulti_Tenant_Security_Cheat_Sheet.md | Simplifies the IDOR example, clarifies tenant-boundary enforcement options, and adds an authoritative OWASP reference. |\n</details>\n\n<sub>Review effort: Lite</sub>"
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T23:12:08Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "dismissed",
+      "body": "\ud83d\udc4d "
+    }
+  ],
+  "pulls": {},
+  "now": "2026-11-17T07:30:00Z"
+}
