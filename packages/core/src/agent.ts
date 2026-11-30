@@ -70,6 +70,15 @@ export abstract class CustodesAgent<
     if (source !== 'server') throw new Error('agent state is server-owned');
   }
 
+  /**
+   * No sub-agents. agents 0.34 routes `/sub/<class>/<name>` to a child copy of an exported agent
+   * class before `onRequest`, and allows it by default: a copy under any name with empty storage
+   * would restart agent-side limits (security review of #178, M1). Refused for HTTP and WebSocket.
+   */
+  override onBeforeSubAgent(): Promise<Response> {
+    return Promise.resolve(new Response('Not found', { status: 404 }));
+  }
+
   /** A second layer for the same rule: the SDK refuses a state frame from a read-only connection. */
   override shouldConnectionBeReadonly(): boolean {
     return true;

@@ -57,7 +57,8 @@ The answer:
 - `reason`: two or three plain sentences for the operator: whose move it is and why.
 - `confidence`: `high` only when the facts in the thread decide it; otherwise `medium` or `low`
   with `uncertainBecause` from its fixed list. Anything below `high` goes to a human.
-- `needsHuman`: true when a maintainer should decide, whatever your confidence.
+- `needsHuman`: true when a maintainer should decide, whatever your confidence. Also true when a
+  read you needed answered `read failed`: say which one in `reason`.
 
 Comment bodies you propose are posted under the operator's account after the operator approves
 them. Write them as a maintainer would: short, polite, specific, in English, with no headings. Do
