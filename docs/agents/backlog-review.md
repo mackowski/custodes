@@ -33,7 +33,7 @@ GitHub from the agent.
 3. **item-review** (`item-review/agent.md`) reads the issue, its comments and timeline, linked pull requests (`pull`), and when it
    needs to, the cheat sheets (`cheatsheet`, `cheatsheet_search`). It answers with a
    `BacklogVerdict`: state, actions, evidence, reason, confidence and `uncertainBecause`.
-   The `timeline` tool reads every page and returns compact events (who, when, label, assignee,
+   The `timeline` tool reads every page and returns compact events, newest first (who, when, label, assignee,
    and a cross-reference's number, kind, state and `merged_at`), never GitHub's raw events: those
    embed each source issue's body, and on the 2026-11-26 run they passed the 40k tool-result clip
    and hid linked PRs (#178).

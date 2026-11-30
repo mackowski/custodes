@@ -24,6 +24,7 @@ import {
   type HostPort,
 } from '../src/runtime-host.js';
 import { MAX_TOOL_RESULT_CHARS } from '../src/runtime.js';
+import { clip } from '../src/untrusted.js';
 
 function memorySql(): SqlLike {
   const db = new DatabaseSync(':memory:');
@@ -171,16 +172,17 @@ describe('readTools', () => {
     expect(out.read?.snapshot).toEqual(thread.snapshot);
   });
 
-  it('reads every timeline page and keeps the newest cross-reference under the clip (#132)', async () => {
-    // Page 1: 100 body-heavy cross-references from other issues; page 2: the open PR.
-    const heavy = Array.from({ length: 100 }, (_, i) => ({
+  it('reads every timeline page, compact and newest first, so the clip drops the oldest (#132)', async () => {
+    // Pages 1-2: 200 body-heavy cross-references with long titles (over the clip even when
+    // shaped, security review of #178 L1); page 3: the open PR and a label.
+    const heavy = Array.from({ length: 200 }, (_, i) => ({
       event: 'cross-referenced',
       created_at: '2026-11-01T10:00:00Z',
       actor: { login: `c${String(i)}`, avatar_url: 'https://avatars/x' },
       source: {
         issue: {
           number: 100 + i,
-          title: 't',
+          title: 't'.repeat(256),
           state: 'closed',
           body: 'x'.repeat(3_000),
           repository: { full_name: REPO },
@@ -213,7 +215,14 @@ describe('readTools', () => {
       calls.push(req);
       return Promise.resolve({
         ok: true as const,
-        data: req.query.page === 1 ? heavy : req.query.page === 2 ? [pr, label] : [],
+        data:
+          req.query.page === 1
+            ? heavy.slice(0, 100)
+            : req.query.page === 2
+              ? heavy.slice(100)
+              : req.query.page === 3
+                ? [pr, label]
+                : [],
       });
     };
     const [timeline] = readTools({ repos: [REPO], resources: ['timeline'], read }, 'r', [
@@ -223,12 +232,14 @@ describe('readTools', () => {
     expect(calls.map((c) => c.query)).toEqual([
       { per_page: 100, page: 1 },
       { per_page: 100, page: 2 },
+      { per_page: 100, page: 3 },
     ]);
-    expect(out.content.length).toBeLessThan(MAX_TOOL_RESULT_CHARS);
+    expect(out.content.length).toBeGreaterThan(MAX_TOOL_RESULT_CHARS);
     expect(out.content).not.toContain('xxx');
     expect(out.content).not.toContain('avatar_url');
     const events = JSON.parse(out.content) as unknown[];
-    expect(events.slice(-2)).toEqual([
+    expect(events.slice(0, 2)).toEqual([
+      { event: 'labeled', created_at: '2026-11-21T10:00:00Z', actor: 'm', label: 'UPDATE_CS' },
       {
         event: 'cross-referenced',
         created_at: '2026-11-20T10:00:00Z',
@@ -242,8 +253,9 @@ describe('readTools', () => {
           merged_at: null,
         },
       },
-      { event: 'labeled', created_at: '2026-11-21T10:00:00Z', actor: 'm', label: 'UPDATE_CS' },
     ]);
+    // What the model sees after the runtime's clip still has the open PR.
+    expect(clip(out.content, MAX_TOOL_RESULT_CHARS)).toContain('"number":12,"kind":"pull"');
   });
 
   it('names no target when the comments cannot be read', async () => {

@@ -368,14 +368,16 @@ export function readTools(
   all.timeline = defineTool({
     name: 'timeline',
     description:
-      'Read the whole timeline of one issue or pull request: cross-referenced PRs and issues (state, merged_at), labels, assignments, closes.',
+      'Read the whole timeline of one issue or pull request, newest event first: cross-referenced PRs and issues (state, merged_at), labels, assignments, closes.',
     args: z.strictObject({ repo, number: z.number().int().positive() }),
     async run({ repo: r, number }) {
       const got = await readAllPages((page) =>
         read({ repo: r, resource: 'timeline', number, query: { per_page: 100, page } }),
       );
       if (!got.ok) return failed(got.reason);
-      return { content: text(got.items.map(timelineEvent)) };
+      // Newest first: if a thread is still over the 40k clip, the oldest events go, not the
+      // linked PRs (security review of #178, L1).
+      return { content: text(got.items.map(timelineEvent).reverse()) };
     },
   });
   for (const resource of ['comments', 'pull_files', 'pull_reviews'] as const)
