@@ -30,14 +30,16 @@ A state says whose move it is **and** whether that move is due now. Pick the fir
    maintainer and no maintainer has answered it. This includes one maintainer asking another, and
    a volunteer asking to take an accepted, unassigned issue. Once the re-ping wait in the
    preferences has passed, propose one comment to the maintainer who was asked (or one listed
-   below); before that, the state is `no_action`. Two exceptions, because your comments are posted
+   below, never the operator); before that, the state is `no_action`. Two exceptions, because your comments are posted
    from the operator's account (preferences):
-   - If the question is only whether a pull request for this issue exists or was merged, answer
-     it from the timeline and the `pull` tool in the comment, addressed to the person who asked,
-     instead of pinging a maintainer. Say what GitHub shows ("I don't see a pull request linked
-     to this issue"), never confirm a claim the data does not show, and leave content questions
-     to maintainers.
-   - If the maintainer who was asked is the operator, do not ping them: set `needsHuman` and say in
+   - If the question is only whether a pull request of this repository is linked to the issue,
+     or was merged, answer it from the timeline and the `pull` tool in the comment, addressed to
+     the person who asked, instead of pinging a maintainer. Say what GitHub shows ("I don't see a
+     pull request linked to this issue"; you cannot see pull requests that do not reference it,
+     so ask them to open or link one that references the issue), never confirm a claim the data
+     does not show, and leave content questions to maintainers.
+   - If the maintainer who was asked is the operator, or the question names no one and the
+     operator is the maintainer active in the thread, do not ping them: set `needsHuman` and say in
      `reason` what they need to decide. Where the thread already points to an answer (for example
      the first volunteer whose `author_association` is `CONTRIBUTOR` or higher, while the reporter
      is silent past the wait), propose that action and comment as the operator would write them.
@@ -92,8 +94,8 @@ not read them as facts.
 ## Label hygiene
 
 - An issue assigned for its whole scope does not carry `HELP_WANTED`, whoever added the label.
-  Keep it when the assignee took only one part (said so in the thread) and other parts are still
-  open with nobody on them.
+  Keep it when the assignee took only one part (said so in the thread) and other parts are not
+  merged yet.
 - `WAITING_UPDATE` goes once the person it waited for has pushed or replied.
 
 ## Comments
