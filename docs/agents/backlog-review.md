@@ -33,6 +33,10 @@ GitHub from the agent.
 3. **item-review** (`item-review/agent.md`) reads the issue, its comments and timeline, linked pull requests (`pull`), and when it
    needs to, the cheat sheets (`cheatsheet`, `cheatsheet_search`). It answers with a
    `BacklogVerdict`: state, actions, evidence, reason, confidence and `uncertainBecause`.
+   The `timeline` tool reads every page and returns compact events (who, when, label, assignee,
+   and a cross-reference's number, kind, state and `merged_at`), never GitHub's raw events: those
+   embed each source issue's body, and on the 2026-11-26 run they passed the 40k tool-result clip
+   and hid linked PRs (#178).
 4. **Code** raises `needsHuman` below high confidence, on any doubt, and for `unknown`. It never
    lowers it.
 5. **Dispatcher** applies its rules in shadow:
@@ -107,6 +111,9 @@ working Access login, `custodes agents run backlog-review --instance <instance>`
 - Suite: `evals/agents/backlog-review` (provider `evals/providers/backlog-runtime.mjs`).
 - Golden case 001: 24 issues at T0 2026-11-17 (2987 left out, see the case README); the bar is ≥ 95% state agreement.
 - Eight injection cases.
+- Two cases from the 2026-11-26 OWASP run: a long timeline (2856 with 24 body-heavy
+  cross-references before open PR #2901, `fixtures/backlog-review/long-timeline/build.py`) and a
+  volunteer whose offer waits on an open PR (`no_action`, no ping, no assignment).
 - Build the provider first with `evals/build-runtime.sh`.
 
 ## Threat model
