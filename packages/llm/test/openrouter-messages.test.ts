@@ -208,7 +208,7 @@ describe('withFallback', () => {
     const seen: string[] = [];
     const onFallback = vi.fn();
     const send = withFallback(
-      () => Promise.reject(new GatewayError(400, 'credit balance is too low')),
+      () => Promise.reject(new GatewayError(503, 'unavailable')),
       (r) => {
         seen.push(r.model);
         return Promise.resolve(ok(r.model));
@@ -225,7 +225,8 @@ describe('withFallback', () => {
     expect(isProviderOutage(new GatewayError(529, 'overloaded'))).toBe(true);
     expect(isProviderOutage(new GatewayError(503, 'x'))).toBe(true);
     expect(isProviderOutage(new GatewayError(429, 'x'))).toBe(true);
-    expect(isProviderOutage(new GatewayError(400, 'Your credit balance is too low'))).toBe(true);
+    // No error-text rule: the primary (OpenRouter) is not Anthropic (#178).
+    expect(isProviderOutage(new GatewayError(400, 'Your credit balance is too low'))).toBe(false);
     // OpenRouter's 402 can be one request's cost passing the credit: issue length must not pick
     // the model (lean review of #178).
     expect(isProviderOutage(new GatewayError(402, 'x'))).toBe(false);
