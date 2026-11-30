@@ -7,8 +7,9 @@ of this diagram it touches, before and after, and updates this file when the flo
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
 Last checked against the code: 2026-11-30 (#180, #132 v2: no new Worker, binding, edge or secret.
-backlog-review's policy widens to `pr.close`, the `custodes_cheatsheet_review` label
-(ADR 0024 grant, broker cap 3/day) and the `pulls` read, all digest-only in shadow and `hitl`).
+backlog-review's policy widens to `pr.close`, `pr.ci.approve` (Markdown-only fork PRs, checked in the
+broker), the `custodes_cheatsheet_review` label (ADR 0024 grant, broker cap 3/day) and the `pulls`,
+`pull_files`, `pull_compare` and `pull_runs` reads, all digest-only in shadow and `hitl`).
 Before that, 2026-11-30 (#178: no new Worker, binding, edge or secret. agents
 0.34 adds sub-agent routing (`/sub/<class>/<name>`) behind the existing `/agents/*` route;
 `CustodesAgent.onBeforeSubAgent` refuses it with 404 for every agent, and the gateway strips the

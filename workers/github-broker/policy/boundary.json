@@ -70,7 +70,8 @@
         "issue.assign",
         "issue.unassign",
         "issue.close",
-        "pr.close"
+        "pr.close",
+        "pr.ci.approve"
       ],
       "requiresApproval": [],
       "requiresApprovalOn": {},
@@ -165,7 +166,10 @@
         "pull",
         "pull_reviews",
         "cheatsheet",
-        "cheatsheet_search"
+        "cheatsheet_search",
+        "pull_files",
+        "pull_compare",
+        "pull_runs"
       ]
     }
   }

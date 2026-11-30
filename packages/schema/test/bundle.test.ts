@@ -206,11 +206,22 @@ describe('ApprovalBundle for pull requests and closing actions (ADR 0024)', () =
     expect(pullBundle([issueClose, prClose]).success).toBe(false);
     expect(bundle([issueClose, prClose]).success).toBe(false);
   });
-  it('holds every action in the registry order, at most once, up to seven', () => {
-    expect(BUNDLE_ORDER).toHaveLength(7);
+  it('holds every action in the registry order, at most once, up to eight', () => {
+    expect(BUNDLE_ORDER).toHaveLength(8);
     expect(bundle([assign, unassign, add, remove, comment, issueClose, issueClose]).success).toBe(
       false,
     );
+  });
+  it('takes CI approval on a pull request only, before the comment (#132 v2)', () => {
+    const ci = {
+      type: 'pr.ci.approve' as const,
+      repo: prClose.repo,
+      pull: prClose.pull,
+      headSha: sha,
+    };
+    expect(pullBundle([add, ci, prClose]).success).toBe(true);
+    expect(pullBundle([prClose, ci]).success).toBe(false);
+    expect(bundle([{ ...ci, pull: 7 }]).success).toBe(false);
   });
   it('requires one target: issue and pull numbers are compared, and so is the repository', () => {
     expect(pullBundle([add, prClose]).success).toBe(true);

@@ -35,6 +35,8 @@ export const ACTION_REGISTRY: Readonly<Record<BrokerActionType, ActionEntry>> = 
   'issue.comment': { tier: 'T1', risk: 'medium' },
   // Contributor-facing and public, but a person can reopen it.
   'pr.close': { tier: 'T1', risk: 'high' },
+  // Runs this repository's own workflows on a Markdown-only fork PR (the broker checks the files).
+  'pr.ci.approve': { tier: 'T1', risk: 'high' },
   // Model-authored suggestion blocks a maintainer can commit with one click.
   'pr.review.inline': { tier: 'T2', risk: 'high' },
   // Retired (never executed); kept so old audit records parse. pr.review could approve.

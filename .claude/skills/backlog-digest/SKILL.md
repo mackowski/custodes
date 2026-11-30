@@ -77,6 +77,13 @@ acts by hand and teaches the agent. Threat model: `docs/architecture/threat-mode
    - `issue.close`: if it has a `bodyFile`, first `gh issue comment N -R REPO --body-file <bodyFile>`,
      then `gh issue close N -R REPO --reason completed` (or `--reason "not planned"` for
      `stateReason: not_planned`), with no `--comment`.
+   - `pr.ci.approve` (#132 v2): only after both checks below print exactly `true`, with SHA from
+     `action.headSha` (40 hex characters, checked by the gate):
+     `gh pr view N -R REPO --json state,headRefOid,files --jq '.state == "OPEN" and .headRefOid == "SHA" and (.files | length > 0) and all(.files[]; .path | test("^cheatsheets(_draft)?/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}\\.md$"))'`.
+     Then list the held runs: `gh api "repos/REPO/actions/runs?head_sha=SHA&status=action_required&per_page=100" --jq '[.workflow_runs[] | select(.event == "pull_request" and .head_sha == "SHA") | .id]'`,
+     and approve each id: `gh api -X POST repos/REPO/actions/runs/ID/approve`. A pull request
+     that changes any other file (a workflow, a script, `Index.md`) is never approved: its runs
+     would use the workflow files of the contributor's branch.
    - `pr.close`: first `gh pr comment N -R REPO --body-file <bodyFile>`, then `gh pr close N -R REPO`,
      with no `--comment` and never `--delete-branch`.
    - Labels: `gh issue edit N -R REPO --add-label X` (or `--remove-label X`), X from `action.labels`

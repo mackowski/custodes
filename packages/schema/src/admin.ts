@@ -15,6 +15,7 @@ export const BUNDLE_ORDER = [
   'issue.unassign',
   'issue.label.add',
   'issue.label.remove',
+  'pr.ci.approve',
   'issue.comment',
   'issue.close',
   'pr.close',
@@ -58,7 +59,10 @@ export const ApprovalBundle = z
     (b) => {
       const pull = 'headSha' in b.snapshot;
       // An issue is closed with issue.close, a pull request with pr.close; never the other way.
-      return b.actions.every((a) => (pull ? a.type !== 'issue.close' : a.type !== 'pr.close'));
+      // CI runs belong to a pull request only (#132 v2).
+      return b.actions.every((a) =>
+        pull ? a.type !== 'issue.close' : a.type !== 'pr.close' && a.type !== 'pr.ci.approve',
+      );
     },
     { message: 'the closing action must match the target kind' },
   );

@@ -141,6 +141,28 @@ describe('routeProposal', () => {
     });
   });
 
+  it('takes CI approval only for the head read in this run (#132 v2)', async () => {
+    const pol: Policy = policyWith(agent({ actions: ['pr.ci.approve'] }));
+    const pullRead: TargetRead = { target: pullTarget, snapshot: PULL_SNAP };
+    const ci = (headSha: string): BrokerAction => ({
+      type: 'pr.ci.approve',
+      repo: REPO,
+      pull: 7,
+      headSha,
+    });
+    const onPull = (a: BrokerAction) =>
+      run({
+        reads: [pullRead],
+        policy: pol,
+        proposal: { ...proposal(), target: pullTarget, actions: [a] },
+      });
+    expect((await onPull(ci('a'.repeat(40))))[0]).not.toMatchObject({ route: 'drop' });
+    expect((await onPull(ci('b'.repeat(40))))[0]).toMatchObject({
+      route: 'drop',
+      reason: 'CI approval is not for the head read in this run',
+    });
+  });
+
   it('takes a trigger label only as an add on a pull request (security review of #180)', async () => {
     // A policy where the label passes rule 2, so only the kind rule can drop it.
     // backlog-review holds the ADR 0024 grant, so the policy rule passes the label.

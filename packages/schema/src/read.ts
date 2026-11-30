@@ -36,6 +36,13 @@ export const ReadResource = z.enum([
    * and path qualifiers itself; the caller's words cannot carry qualifiers of their own.
    */
   'cheatsheet_search',
+  /**
+   * What a pull request changed since an earlier commit (needs `number` and `ref`, #132 v2): the
+   * broker reads the head itself and compares `ref...head`.
+   */
+  'pull_compare',
+  /** Workflow runs GitHub holds for approval at a pull request's head (needs `number`, #132 v2). */
+  'pull_runs',
 ]);
 export type ReadResource = z.infer<typeof ReadResource>;
 
@@ -47,6 +54,8 @@ export const NUMBERED_RESOURCES: readonly ReadResource[] = [
   'pull_files',
   'pull_reviews',
   'pull',
+  'pull_compare',
+  'pull_runs',
 ];
 
 /**
@@ -119,10 +128,12 @@ export const BrokerReadRequest = z
         message: 'search is required for, and only for, cheatsheet_search',
       });
     const atRef = r.resource === 'pull_file_at_ref';
-    if (atRef !== (r.path !== undefined) || atRef !== (r.ref !== undefined))
+    const compare = r.resource === 'pull_compare';
+    if (atRef !== (r.path !== undefined) || (atRef || compare) !== (r.ref !== undefined))
       ctx.addIssue({
         code: 'custom',
-        message: 'path and ref are required for, and only for, pull_file_at_ref',
+        message:
+          'path is required for, and only for, pull_file_at_ref; ref for pull_file_at_ref and pull_compare',
       });
   });
 export type BrokerReadRequest = z.infer<typeof BrokerReadRequest>;

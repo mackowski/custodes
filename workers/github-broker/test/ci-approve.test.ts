@@ -1,0 +1,65 @@
+import { env } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+import { ciApproveProblem } from '../src/thread.js';
+
+const runId = '9d7c1e9e-2b1a-4b6e-9a2e-1f7d1c2b3a44';
+const REPO = 'OWASP/CheatSheetSeries';
+const HEAD = 'a'.repeat(40);
+const testEnv = { ...env, PAT_READONLY: { get: () => Promise.resolve('ro-token') } };
+
+/** A GitHub double: the pull request (its head can move after the first read) and its files. */
+function github(files: unknown[], heads: string[] = [HEAD, HEAD], state = 'open'): typeof fetch {
+  let pullReads = 0;
+  const impl = (url: string) => {
+    if (url.includes('/files'))
+      return Promise.resolve(Response.json(url.includes('page=1') ? files : []));
+    const sha = heads[Math.min(pullReads++, heads.length - 1)];
+    return Promise.resolve(Response.json({ state, head: { sha } }));
+  };
+  return impl as unknown as typeof fetch;
+}
+const check = (fetchImpl: typeof fetch, head = HEAD) =>
+  ciApproveProblem(testEnv, 'backlog-review', runId, REPO, 12, head, fetchImpl);
+
+describe('ciApproveProblem (#132 v2: CI approval for Markdown-only fork PRs)', () => {
+  it('passes a pull request that changes only cheat sheets and drafts in Markdown', async () => {
+    const files = [
+      { filename: 'cheatsheets/CORS_Security_Cheat_Sheet.md' },
+      { filename: 'cheatsheets_draft/New_Cheat_Sheet.md' },
+      { filename: 'cheatsheets/B.md', previous_filename: 'cheatsheets/A.md' },
+    ];
+    expect(await check(github(files))).toBeNull();
+  });
+
+  it('refuses a workflow, a script, an index or any path outside the sheets', async () => {
+    for (const filename of [
+      '.github/workflows/ci.yml',
+      'scripts/Update_CheatSheets_Index.py',
+      'Index.md',
+      'cheatsheets/assets/x.png',
+      'cheatsheets/../.github/x.md',
+      'cheatsheets/a/b.md',
+    ])
+      expect(await check(github([{ filename: 'cheatsheets/ok.md' }, { filename }])), filename).toBe(
+        'not a Markdown-only change',
+      );
+  });
+
+  it('refuses a rename from outside the sheets', async () => {
+    const files = [{ filename: 'cheatsheets/x.md', previous_filename: '.github/workflows/ci.yml' }];
+    expect(await check(github(files))).toBe('not a Markdown-only change');
+  });
+
+  it('refuses another head, a head that moves while the files are read, and a closed PR', async () => {
+    const md = [{ filename: 'cheatsheets/x.md' }];
+    expect(await check(github(md), 'b'.repeat(40))).toBe('pull request is not open at that head');
+    expect(await check(github(md, [HEAD, 'c'.repeat(40)]))).toBe(
+      'pull request changed while it was checked',
+    );
+    expect(await check(github(md, [HEAD], 'closed'))).toBe('pull request is not open at that head');
+  });
+
+  it('refuses an empty file list', async () => {
+    expect(await check(github([]))).toBe('not a Markdown-only change');
+  });
+});

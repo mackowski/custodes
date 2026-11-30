@@ -32,6 +32,56 @@ describe('broker read()', () => {
     expect((init?.headers as Record<string, string>)['authorization']).toBe('Bearer ro-token');
   });
 
+  it('compares from the given commit to the head the broker read, never a caller head (#132 v2)', async () => {
+    const head = 'b'.repeat(40);
+    const base = 'a'.repeat(40);
+    const fetchImpl = vi.fn((u: string) =>
+      Promise.resolve(
+        Response.json(
+          u.includes('/compare/') ? { files: [{ filename: 'x.md' }] } : { head: { sha: head } },
+        ),
+      ),
+    );
+    const res = await read(
+      testEnv,
+      req({ agentId: 'backlog-review', resource: 'pull_compare', number: 12, ref: base }),
+      fetchImpl as unknown as typeof fetch,
+    );
+    expect(res).toEqual({ ok: true, data: { files: [{ filename: 'x.md' }] } });
+    expect(fetchImpl.mock.calls.map((c) => c[0])).toEqual([
+      'https://api.github.com/repos/OWASP/CheatSheetSeries/pulls/12',
+      `https://api.github.com/repos/OWASP/CheatSheetSeries/compare/${base}...${head}`,
+    ]);
+  });
+
+  it('lists held runs at the head the broker read, and refuses a pull request without one (#132 v2)', async () => {
+    const head = 'c'.repeat(40);
+    const runs = vi.fn((u: string) =>
+      Promise.resolve(
+        Response.json(
+          u.includes('/actions/runs') ? { workflow_runs: [] } : { head: { sha: head } },
+        ),
+      ),
+    );
+    await read(
+      testEnv,
+      req({ agentId: 'backlog-review', resource: 'pull_runs', number: 12 }),
+      runs as unknown as typeof fetch,
+    );
+    expect(runs.mock.calls[1]?.[0]).toBe(
+      `https://api.github.com/repos/OWASP/CheatSheetSeries/actions/runs?head_sha=${head}&status=action_required&per_page=100`,
+    );
+    const noHead = vi.fn(() => Promise.resolve(Response.json({ head: { sha: 'not-a-sha' } })));
+    expect(
+      await read(
+        testEnv,
+        req({ agentId: 'backlog-review', resource: 'pull_runs', number: 12 }),
+        noHead,
+      ),
+    ).toMatchObject({ ok: false, code: 'github_error' });
+    expect(noHead).toHaveBeenCalledTimes(1);
+  });
+
   it('denies agents without a read policy and repos outside it, before any network call', async () => {
     const fetchImpl = vi.fn();
     expect(await read(testEnv, req({ agentId: 'ghost' }), fetchImpl)).toMatchObject({

@@ -30,6 +30,11 @@ export interface Fixture {
   kind?: 'issue' | 'pull';
   issue: unknown;
   reviews?: unknown[];
+  /** A pull request's own files (`pull_files`), held CI runs (`pull_runs`) and, by base commit,
+   * what changed since it (`pull_compare`), #132 v2. */
+  files?: unknown[];
+  runs?: unknown[];
+  compares?: Record<string, unknown>;
   comments?: unknown[];
   timeline?: unknown[];
   pulls?: Record<string, unknown>;
@@ -65,6 +70,16 @@ function fixtureRead(f: Fixture): ReadFn {
     if (r === 'pull_reviews') return paged(isPull && req.number === f.number ? f.reviews : []);
     if (r === 'pull' && isPull && req.number === f.number)
       return Promise.resolve({ ok: true, data: f.issue });
+    if (r === 'pull_files') return paged(isPull && req.number === f.number ? f.files : []);
+    if (r === 'pull_runs')
+      return Promise.resolve({
+        ok: true,
+        data: { workflow_runs: isPull && req.number === f.number ? (f.runs ?? []) : [] },
+      });
+    if (r === 'pull_compare') {
+      const c = isPull && req.number === f.number && req.ref ? f.compares?.[req.ref] : undefined;
+      return Promise.resolve(c ? { ok: true, data: c } : { ok: false, reason: 'github_error' });
+    }
     if (r === 'timeline') return paged(req.number === f.number ? f.timeline : []);
     if (r === 'pull') {
       const pr = f.pulls?.[String(req.number)];

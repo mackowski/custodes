@@ -126,10 +126,24 @@ In order, the first that fits:
    that they can reopen it when they come back. Never close for any other reason. A commit's time
    is when it was written, not when it was pushed: it is not abandoned when the pull request's
    `updated_at` (from `pull`) is later than the status question for anything but a label.
-2. `needs_rereview`: a maintainer's latest review requested changes, and after it the author pushed
-   a commit or answered every request. Remove `WAITING_UPDATE` if present. If the maintainer has not
-   looked again within the re-ping wait, propose one `issue.comment` to them (never the operator: set
-   `needsHuman` instead).
+2. `needs_rereview`, then a light re-review: a full review requested changes (a maintainer's review
+   requesting changes or listing must-fix points; the operator's account counts, Custodes reviews
+   are posted from it), and after it the author pushed a commit that is not a merge commit. Read
+   `pull_compare` from that review's `commit_id`:
+   - Ask for a full review again instead (rule 5, the label) when `light_review_allowed` is false
+     (code computed it: more than 60 changed lines, or a file added or removed), when the earlier
+     review's verdict was CLOSE, or when it listed more than five must-fix points. When in doubt,
+     ask for the full review: you may only raise this, never lower it.
+   - Otherwise check each point of that review against the patches: addressed, or still open. Also
+     check that the patches add nothing beyond the fixes (new guidance, new links, new code); if
+     they do, ask for a full review (rule 5).
+   - Every point addressed and nothing new: one `issue.comment` that says so, point by point in a
+     short list, and the state `ready_to_merge` (merging stays with maintainers). Remove
+     `WAITING_UPDATE` if present.
+   - Some points open: one `issue.comment` that lists only the open points, add `WAITING_UPDATE`,
+     and the state `waiting_author`.
+   - The review was a maintainer's other than the operator and they have not looked again within
+     the re-ping wait: you may also propose one `issue.comment` to them.
 3. `waiting_author`: a maintainer requested changes (a review, or a comment asking for changes) and
    the author has not committed or answered since. A merge commit (`merge: true`, for example
    "Update branch") is not an answer. Add `WAITING_UPDATE` if missing. Once the
@@ -139,10 +153,14 @@ In order, the first that fits:
    maintainer answered within the re-ping wait. Propose one `issue.comment` to that maintainer (never
    the operator: set `needsHuman` instead).
 5. `needs_full_review`: no standing review from a maintainer (a `DISMISSED` review does not count),
-   and the pull request does not carry
+   or rule 2 asked for one again, and the pull request does not carry
    `custodes_cheatsheet_review`. Propose `issue.label.add` with that label (it starts the review
-   agent; code caps it at three a day). Add it at most once: never when the label is there now or
-   was removed from this pull request before (see the timeline).
+   agent; code caps it at three a day and allows it once per head: never when it was already added
+   after the last commit).
+   CI, in any state: when `pull_runs` lists runs with status `action_required` at the head, and
+   `pull_files` shows only cheat sheets in Markdown (`cheatsheets/` or `cheatsheets_draft/`, `.md`),
+   propose `pr.ci.approve` with that head. Never for any other file: code checks it again and refuses.
+
 6. `ready_to_merge`: a maintainer approved it, no later review requested changes, and no question
    to the author is open. Merging is the maintainers' call: no action, except removing a stale
    `WAITING_UPDATE`.

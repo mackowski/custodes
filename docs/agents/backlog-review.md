@@ -25,6 +25,22 @@ label (once; the broker caps it at 3 a day), points out a PR whose re-review is 
 `ready_to_merge` in the digest (merging stays with maintainers), and closes a PR only when it was
 abandoned: a status question unanswered, with no commit, for a further 7 days.
 
+**Light re-review** (operator decision 2026-11-30): when a pull request already had a full review
+(a maintainer's, or a Custodes review posted from the operator's account) and the author pushed
+fixes, the agent reads only what changed in the PR's own files since the reviewed commit
+(`pull_compare`). If code finds at most 60 changed lines and no file added or removed, it checks
+each point of that review and that nothing new was added: all fixed means a comment and
+`ready_to_merge`; some open means a comment listing them and `WAITING_UPDATE`. More changes, an
+earlier CLOSE verdict, many must-fix points or anything new means a full review again (the label,
+once per head).
+
+**CI for Markdown-only fork PRs** (`pr.ci.approve`): GitHub holds workflow runs of a fork pull
+request until someone approves them. The agent proposes the approval when the PR changes only
+cheat sheets in Markdown; the broker checks the files and the head again before approving, because
+those runs use the workflow files of the contributor's branch. Shadow and `hitl` now; the operator
+wants it automatic later, after evals and a shadow period (ADR 0021: per action class, with
+broker-enforced limits).
+
 v1 runs in **shadow**. Every proposed action goes only to the D1 digest `custodes-backlog`. The
 operator reads the digest in Claude Code with `/backlog-digest` and acts by hand. Nothing reaches
 GitHub from the agent.

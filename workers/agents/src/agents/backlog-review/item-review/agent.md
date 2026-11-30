@@ -10,6 +10,9 @@
     "issue",
     "timeline",
     "pull",
+    "pull_files",
+    "pull_compare",
+    "pull_runs",
     "cheatsheet",
     "cheatsheet_search"
   ],
@@ -50,8 +53,11 @@ How to work on a pull request (target kind `pull`):
    a pull request you did not read in this run is dropped.
 2. Read its `timeline` for commits, reviews and review requests (with their times), labels and the
    issues it references. Commit messages and review bodies are not in it.
-3. Follow the pull request rules below. Do not review the content or the contributing-guide rules:
-   cheatsheet-review and pr-gate do that. Answer with one `BacklogVerdict` for it, and nothing else.
+3. For a re-review, read `pull_compare` from the commit the last full review was given at (its
+   `commit_id`). For CI, read `pull_runs` and `pull_files`.
+4. Follow the pull request rules below. Do not do a full content review or re-check the
+   contributing guide: cheatsheet-review and pr-gate do that. The light re-review in the rules is
+   the only content you judge. Answer with one `BacklogVerdict` for it, and nothing else.
 
 The answer:
 
@@ -60,7 +66,8 @@ The answer:
   in `reason` what you saw.
 - `actions`: the GitHub actions that make the move, at most a few, each about this item only.
   For an issue: `issue.comment`, `issue.label.add`, `issue.label.remove`, `issue.assign`,
-  `issue.unassign`, `issue.close`. For a pull request: `pr.close`, and comments and labels as `issue.comment`,
+  `issue.unassign`, `issue.close`. For a pull request: `pr.close`, `pr.ci.approve` (with `headSha` set to the head you read with
+  `pull`), and comments and labels as `issue.comment`,
   `issue.label.add` and `issue.label.remove` with `issue` set to the pull request's number. Leave it
   empty when the move is someone else's.
 - `evidence`: machine-checkable references only: for a close, one `merged_pr` per merged pull

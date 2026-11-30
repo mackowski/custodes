@@ -330,6 +330,63 @@ describe('readTools', () => {
     expect(out.content).not.toContain('fix the links');
   });
 
+  it('compares from a reviewed commit and computes in code whether a light re-review is allowed (#132 v2)', async () => {
+    const compare = (files: unknown[]) => {
+      const calls: ReadReq[] = [];
+      const read = (_runId: string, req: ReadReq) => {
+        calls.push(req);
+        // The pull request's own files: the sheets; a base-branch merge also brought Other.md.
+        const own = [{ filename: 'cheatsheets/A.md' }, { filename: 'cheatsheets/B.md' }];
+        const merged = { filename: 'cheatsheets/Other.md', status: 'modified', additions: 500 };
+        return Promise.resolve({
+          ok: true as const,
+          data:
+            req.resource === 'pull_files'
+              ? req.query.page === 1
+                ? own
+                : []
+              : { status: 'ahead', total_commits: 2, files: [...files, merged] },
+        });
+      };
+      const [tool] = readTools(
+        { repos: [REPO], resources: ['pull_compare', 'pull_files'], read },
+        'r',
+        ['pull_compare'],
+      );
+      return { tool: tool!, calls };
+    };
+    const base = 'a'.repeat(40);
+    const small = compare([
+      {
+        filename: 'cheatsheets/A.md',
+        status: 'modified',
+        additions: 30,
+        deletions: 30,
+        patch: '@@',
+      },
+    ]);
+    const out = JSON.parse((await small.tool.run({ repo: REPO, number: 12, base })).content) as {
+      changed_lines: number;
+      light_review_allowed: boolean;
+    };
+    // Other.md (+500) came from a merge of the base branch: not the pull request's change.
+    expect(out).toMatchObject({
+      changed_lines: 60,
+      light_review_allowed: true,
+      files_outside_the_pull_request: 1,
+    });
+    expect(small.calls[0]).toMatchObject({ resource: 'pull_compare', number: 12, ref: base });
+    const big = compare([{ filename: 'cheatsheets/A.md', status: 'modified', additions: 61 }]);
+    expect(
+      JSON.parse((await big.tool.run({ repo: REPO, number: 12, base })).content),
+    ).toMatchObject({ light_review_allowed: false });
+    const added = compare([{ filename: 'cheatsheets/B.md', status: 'added', additions: 1 }]);
+    expect(
+      JSON.parse((await added.tool.run({ repo: REPO, number: 12, base })).content),
+    ).toMatchObject({ light_review_allowed: false });
+    expect(small.tool.args.safeParse({ repo: REPO, number: 12, base: 'main' }).success).toBe(false);
+  });
+
   it('names no target when the comments cannot be read', async () => {
     const { read } = fakeRead({ fail: 'comments' });
     const [issue] = readTools({ repos: [REPO], resources: ['issue', 'comments'], read }, 'r', [
@@ -406,7 +463,7 @@ describe('brokerEvidence (never ok by default for issue.close)', () => {
     expect((await check({ refRepo: 'other/repo' }, merged)).ok).toBe(false);
   });
 
-  it('asks for the review label once per pull request, failing closed (ADR 0024, review of #180)', async () => {
+  it('asks for the review label once per head, failing closed (ADR 0024, #132)', async () => {
     const add: BrokerAction = {
       type: 'issue.label.add',
       repo: REPO,
@@ -425,13 +482,21 @@ describe('brokerEvidence (never ok by default for issue.close)', () => {
     expect(await withTimeline([{ event: 'labeled', label: { name: 'WAITING_UPDATE' } }])).toEqual({
       ok: true,
     });
-    // Added before (and removed since, or still there): never again.
-    expect(
-      await withTimeline([
-        { event: 'labeled', label: { name: 'custodes_cheatsheet_review' } },
-        { event: 'unlabeled', label: { name: 'custodes_cheatsheet_review' } },
-      ]),
-    ).toEqual({ ok: false, reason: 'trigger label was added to this pull request before' });
+    // Added at this head (and removed since, or still there): not again at this head.
+    const labelled = [
+      { event: 'committed' },
+      { event: 'labeled', label: { name: 'custodes_cheatsheet_review' } },
+      { event: 'unlabeled', label: { name: 'custodes_cheatsheet_review' } },
+    ];
+    expect(await withTimeline(labelled)).toEqual({
+      ok: false,
+      reason: 'trigger label was already added at this head',
+    });
+    // A new commit or force-push after it is a new head: a full review may be asked again.
+    expect(await withTimeline([...labelled, { event: 'committed' }])).toEqual({ ok: true });
+    expect(await withTimeline([...labelled, { event: 'head_ref_force_pushed' }])).toEqual({
+      ok: true,
+    });
     expect(await withTimeline(null)).toEqual({ ok: false, reason: 'evidence unreadable' });
   });
 

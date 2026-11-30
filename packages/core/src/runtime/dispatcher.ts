@@ -109,6 +109,15 @@ export async function routeProposal(input: DispatchInput): Promise<Route[]> {
       drop('closing action does not match the target kind');
       continue;
     }
+    // CI approval (#132 v2) only for the head this run read: an approval for another commit would
+    // run code the agent never looked at.
+    if (
+      action.type === 'pr.ci.approve' &&
+      (t.kind !== 'pull' || !('headSha' in snapshot) || snapshot.headSha !== action.headSha)
+    ) {
+      drop('CI approval is not for the head read in this run');
+      continue;
+    }
     // A trigger label (ADR 0024) only as an add on a pull request: on an issue it spends the daily
     // cap for nothing, and removing it cancels a review someone started (security review of #180).
     if (

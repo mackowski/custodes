@@ -1,6 +1,7 @@
 """Builds the pull request fixtures of golden case 001 for backlog-review v2 (#132).
 
-    python3 -I to_pull_fixtures.py
+    python3 -I to_pull_fixtures.py            # from snapshot.json and compares.json
+    python3 -I to_pull_fixtures.py --fetch    # first refresh compares.json with `gh api` (read-only)
 
 Reads snapshot.json (state at T0, see the README) and writes pulls/<number>.json in the shape the
 runtime's read tools get for a pull request: the `pull` read (as `issue`, with `kind: "pull"`), its
@@ -10,12 +11,42 @@ README, "Scoring backlog-review v2".
 """
 
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 REPO = "OWASP/CheatSheetSeries"
 POLICY = HERE.parents[3] / "workers" / "github-broker" / "policy" / "policy.json"
 MAINTAINERS = set(json.loads(POLICY.read_text())["maintainers"].get(REPO, []))
+# golden.json: "fork workflows held" at T0 for these pull requests.
+HELD = {2976, 2946, 2901}
+
+
+def last_changes_requested(p):
+    reviews = [e for e in p["timeline"] if e["event"] == "reviewed" and e.get("state") == "changes_requested"]
+    return reviews[-1]["commit_id"] if reviews else None
+
+
+def fetch_compares(prs):
+    out = {}
+    for p in prs.values():
+        base, head = last_changes_requested(p), p["pr"]["head_sha_at_t0"]
+        if base is None or base == head:
+            continue
+        raw = subprocess.run(
+            ["gh", "api", f"repos/{REPO}/compare/{base}...{head}"], check=True, capture_output=True, text=True
+        ).stdout
+        c = json.loads(raw)
+        out[f"{p['number']}:{base}"] = {
+            "status": c.get("status"),
+            "total_commits": c.get("total_commits"),
+            "files": [
+                {k: f.get(k) for k in ("filename", "previous_filename", "status", "additions", "deletions", "patch") if k in f}
+                for f in c.get("files", [])
+            ],
+        }
+    return out
 
 
 def assoc(login, author):
@@ -29,6 +60,10 @@ def main():
     t0 = snap["t0"]
     expected = json.loads((HERE / "expected-pulls.json").read_text())["states"]
     prs = {x["number"]: x for x in snap["items"] if x["kind"] == "pr"}
+    compares_path = HERE / "compares.json"
+    if "--fetch" in sys.argv:
+        compares_path.write_text(json.dumps(fetch_compares(prs), indent=1) + "\n")
+    compares = json.loads(compares_path.read_text())
     out = HERE / "pulls"
     out.mkdir(exist_ok=True)
     for n in expected:
@@ -145,6 +180,31 @@ def main():
             "comments": comments,
             "reviews": reviews,
             "timeline": timeline,
+            "files": [
+                {
+                    "filename": x["path"],
+                    "status": x["status"],
+                    "additions": x["additions"],
+                    "deletions": x["deletions"],
+                    "patch": x.get("patch") or "",
+                }
+                for x in p["pr"]["files"]
+            ],
+            "runs": [
+                {
+                    "id": r["id"],
+                    "name": r["workflow"],
+                    "event": "pull_request",
+                    "status": "action_required",
+                    "head_sha": p["pr"]["head_sha_at_t0"],
+                }
+                for r in p["pr"]["workflow_runs"]
+            ]
+            if p["number"] in HELD
+            else [],
+            "compares": {
+                k.split(":", 1)[1]: v for k, v in compares.items() if k.split(":", 1)[0] == str(p["number"])
+            },
             "pulls": {},
             "now": t0,
         }

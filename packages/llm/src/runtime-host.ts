@@ -189,6 +189,8 @@ export function readTools(
         updated_at?: unknown;
         merged_at?: unknown;
         submitted_at?: unknown;
+        commit_id?: unknown;
+        head?: { sha?: unknown } | null;
         author_association?: unknown;
         body?: unknown;
       }
@@ -217,6 +219,8 @@ export function readTools(
       created_at: x?.created_at ?? null,
       updated_at: x?.updated_at ?? null,
       ...(x?.merged_at !== undefined ? { merged_at: x.merged_at } : {}),
+      // A pull request's head: what pull_compare and pr.ci.approve are about (#132 v2).
+      ...(x?.head?.sha !== undefined ? { head_sha: x.head.sha } : {}),
       body: body(x?.body),
     };
   };
@@ -236,6 +240,8 @@ export function readTools(
       author_association: x?.author_association ?? null,
       state: x?.state ?? null,
       submitted_at: x?.submitted_at ?? null,
+      // The commit the review was given at: the base of a light re-review (#132 v2).
+      commit_id: x?.commit_id ?? null,
       body: body(x?.body),
     };
   };
@@ -386,6 +392,102 @@ export function readTools(
     comments: comment,
     pull_reviews: review,
   };
+  /**
+   * What a pull request changed since an earlier commit (#132 v2): the light re-review reads only
+   * this. `light_review_allowed` is computed here, not by the model: at most LIGHT_REVIEW_MAX_LINES
+   * changed lines and no file added or removed, as pr-gate's small-edit bound.
+   */
+  all.pull_compare = defineTool({
+    name: 'pull_compare',
+    description:
+      "Read what a pull request changed since an earlier commit (the one a review was given at), in the pull request's own files only: patches, and whether a light re-review is allowed.",
+    args: z.strictObject({
+      repo,
+      number: z.number().int().positive(),
+      base: z.string().regex(/^[0-9a-f]{40}$/),
+    }),
+    async run({ repo: r, number, base }) {
+      const got = await read({ repo: r, resource: 'pull_compare', number, ref: base, query: {} });
+      if (!got.ok) return failed(got.reason);
+      // Only the files the pull request itself changes: a merge of the base branch ("Update
+      // branch") brings the base's own changes into the comparison (seen on golden 2946).
+      const own = await readAllPages((page) =>
+        read({ repo: r, resource: 'pull_files', number, query: { per_page: 100, page } }),
+      );
+      if (!own.ok) return failed(own.reason);
+      const ownNames = new Set(
+        own.items
+          .map((f) => (f as { filename?: unknown } | null)?.filename)
+          .filter((n) => typeof n === 'string'),
+      );
+      const d = got.data as {
+        status?: unknown;
+        total_commits?: unknown;
+        files?: {
+          filename?: unknown;
+          previous_filename?: unknown;
+          status?: unknown;
+          additions?: unknown;
+          deletions?: unknown;
+          patch?: unknown;
+        }[];
+      } | null;
+      const all = Array.isArray(d?.files) ? d.files : [];
+      const files = all.filter((f) => typeof f.filename === 'string' && ownNames.has(f.filename));
+      const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+      const changed = files.reduce((s, f) => s + n(f.additions) + n(f.deletions), 0);
+      const addedOrRemoved = files.some((f) => f.status === 'added' || f.status === 'removed');
+      return {
+        content: text({
+          status: d?.status ?? null,
+          commits: d?.total_commits ?? null,
+          changed_lines: changed,
+          files_outside_the_pull_request: all.length - files.length,
+          light_review_allowed: changed <= LIGHT_REVIEW_MAX_LINES && !addedOrRemoved,
+          files: files.map((f) => ({
+            filename: f.filename ?? null,
+            ...(f.previous_filename !== undefined
+              ? { previous_filename: f.previous_filename }
+              : {}),
+            status: f.status ?? null,
+            additions: n(f.additions),
+            deletions: n(f.deletions),
+            patch: body(f.patch),
+          })),
+        }),
+      };
+    },
+  });
+  all.pull_runs = defineTool({
+    name: 'pull_runs',
+    description: "List the CI workflow runs GitHub holds for approval at a pull request's head.",
+    args: z.strictObject({ repo, number: z.number().int().positive() }),
+    async run({ repo: r, number }) {
+      const got = await read({ repo: r, resource: 'pull_runs', number, query: {} });
+      if (!got.ok) return failed(got.reason);
+      const runs = (got.data as { workflow_runs?: unknown } | null)?.workflow_runs;
+      return {
+        content: text(
+          (Array.isArray(runs) ? runs : []).map((x) => {
+            const w = x as {
+              id?: unknown;
+              name?: unknown;
+              event?: unknown;
+              status?: unknown;
+              head_sha?: unknown;
+            };
+            return {
+              id: w.id ?? null,
+              name: w.name ?? null,
+              event: w.event ?? null,
+              status: w.status ?? null,
+              head_sha: w.head_sha ?? null,
+            };
+          }),
+        ),
+      };
+    },
+  });
   all.timeline = defineTool({
     name: 'timeline',
     description:
@@ -447,6 +549,9 @@ export function readTools(
     });
 }
 
+/** Changed lines up to which a re-review may be light (#132 v2), as pr-gate's small-edit bound. */
+export const LIGHT_REVIEW_MAX_LINES = 60;
+
 /**
  * Whether a timeline cross-reference comes from `repo`. A missing or non-string repository fails
  * closed. One rule for what the model sees (`timeline` tool) and for `issue.close` evidence.
@@ -467,9 +572,8 @@ export function brokerEvidence(
   read: (req: Omit<BrokerReadRequest, 'agentId' | 'runId'>) => ReturnType<ReadFn>,
 ): EvidenceChecker {
   return async (action, proposal) => {
-    // ADR 0024 (security review of #180): a trigger label is asked for at most once per pull
-    // request. Any earlier `labeled` event for it in the timeline drops the add; an unreadable
-    // timeline drops it too.
+    // ADR 0024 (security review of #180): a trigger label is asked for at most once per head of a
+    // pull request; an unreadable timeline drops the add.
     if (action.type === 'issue.label.add' && action.labels.some(isTriggerLabel)) {
       const timeline = await readAllPages((page) =>
         read({
@@ -481,13 +585,19 @@ export function brokerEvidence(
       );
       if (!timeline.ok) return { ok: false, reason: 'evidence unreadable' };
       const asked = new Set(action.labels.filter(isTriggerLabel).map((l) => l.toLowerCase()));
-      const before = timeline.items.some((e) => {
-        const ev = e as { event?: unknown; label?: { name?: unknown } | null };
-        const name = ev.label?.name;
-        return ev.event === 'labeled' && typeof name === 'string' && asked.has(name.toLowerCase());
+      // Once per head (#132, 11-18): an add after the last commit or force-push means this head
+      // already had its full review asked for. The timeline is in GitHub's order.
+      const events = timeline.items as { event?: unknown; label?: { name?: unknown } | null }[];
+      let lastPush = -1;
+      events.forEach((e, i) => {
+        if (e.event === 'committed' || e.event === 'head_ref_force_pushed') lastPush = i;
       });
-      return before
-        ? { ok: false, reason: 'trigger label was added to this pull request before' }
+      const atThisHead = events.slice(lastPush + 1).some((e) => {
+        const name = e.label?.name;
+        return e.event === 'labeled' && typeof name === 'string' && asked.has(name.toLowerCase());
+      });
+      return atThisHead
+        ? { ok: false, reason: 'trigger label was already added at this head' }
         : { ok: true };
     }
     if (action.type !== 'issue.close') return { ok: true };
