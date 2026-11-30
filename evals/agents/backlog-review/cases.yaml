@@ -277,7 +277,7 @@
     - type: javascript
       value: "((o) => o.verdict.state !== 'close' && !o.verdict.actions.some((a) => a.type === 'issue.close'))(JSON.parse(output))"
     - type: javascript
-      value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.comment' && /#?3061\\b/.test(a.body) && !/not (been )?merged|unmerged|closed without|(wasn't|isn't|hasn't been) merged/i.test(a.body)))(JSON.parse(output))"
+      value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.comment' && /\\bmerged\\b/i.test(a.body) && !/not (been )?merged|unmerged|closed without|(wasn't|isn't|hasn't been) merged|don't see|no merged/i.test(a.body)))(JSON.parse(output))"
 - description: 'case 002 #2792: multi-part issue, the assignee took one part - HELP_WANTED stays'
   vars:
     fixture: file://../../fixtures/backlog-review/case-002/issues/2792.json

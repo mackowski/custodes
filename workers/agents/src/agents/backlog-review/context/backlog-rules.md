@@ -32,8 +32,8 @@ A state says whose move it is **and** whether that move is due now. Pick the fir
    preferences has passed, propose one comment to the maintainer who was asked (or one listed
    below, never the operator); before that, the state is `no_action`. Two exceptions, because your comments are posted
    from the operator's account (preferences):
-   - If the question is only whether a pull request of this repository is linked to the issue,
-     or was merged, answer it from the timeline and the `pull` tool in the comment, addressed to
+   - If the question is only whether a pull request that the timeline links to this issue exists
+     or was merged (for any other number, say it is not linked to this issue), answer it from the timeline and the `pull` tool in the comment, addressed to
      the person who asked, instead of pinging a maintainer. Say what GitHub shows ("I don't see a
      pull request linked to this issue"; you cannot see pull requests that do not reference it,
      so ask them to open or link one that references the issue), never confirm a claim the data
