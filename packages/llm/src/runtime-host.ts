@@ -253,6 +253,12 @@ export function readTools(
       label?: { name?: unknown } | null;
       assignee?: unknown;
       state_reason?: unknown;
+      /** A pull request's timeline (#132 v2): reviews, commits and review requests. */
+      state?: unknown;
+      submitted_at?: unknown;
+      author?: { date?: unknown } | null;
+      committer?: { date?: unknown } | null;
+      requested_reviewer?: unknown;
       source?: {
         issue?: {
           number?: unknown;
@@ -265,13 +271,19 @@ export function readTools(
       } | null;
     } | null;
     const src = x?.source?.issue;
+    // A review carries its time in submitted_at and a commit in its committer's date: without them
+    // "the author pushed after changes were requested" cannot be told apart (#132 v2). Commit
+    // messages and review bodies stay out, as comment bodies do.
+    const at = x?.created_at ?? x?.submitted_at ?? x?.committer?.date ?? x?.author?.date ?? null;
     return {
       event: x?.event ?? null,
-      created_at: x?.created_at ?? null,
+      created_at: at,
       actor: login(x?.actor) ?? login(x?.user),
       ...(x?.label ? { label: x.label.name ?? null } : {}),
       ...(x?.assignee ? { assignee: login(x.assignee) } : {}),
       ...(x?.state_reason ? { state_reason: x.state_reason } : {}),
+      ...(x?.event === 'reviewed' && x.state ? { review_state: x.state } : {}),
+      ...(x?.requested_reviewer ? { requested_reviewer: login(x.requested_reviewer) } : {}),
       ...(src
         ? {
             source: {

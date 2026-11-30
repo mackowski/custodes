@@ -60,6 +60,7 @@ function fakeBroker(open: unknown[], calls: Calls) {
       calls.reads.push(req.resource);
       const data: Record<string, unknown> = {
         issues: open,
+        pulls: [],
         issue,
         comments: [],
         timeline: [],
@@ -343,6 +344,86 @@ describe('backlog-review (#132 v1)', () => {
     expect(a).toMatchObject({ route: 'digest', live: 'approval' });
   });
 
+  it('reviews a settled community pull request as kind pull and records its digest actions (#132 v2)', async () => {
+    const pr = {
+      number: 12,
+      title: 'Update the SRI section',
+      body: 'Part of #7',
+      html_url: `https://github.com/${REPO}/pull/12`,
+      state: 'open',
+      draft: false,
+      user: { login: 'contributor', type: 'User' },
+      author_association: 'CONTRIBUTOR',
+      labels: [],
+      assignees: [],
+      comments: 0,
+      created_at: '2026-10-01T10:00:00Z',
+      updated_at: '2026-10-05T10:00:00Z',
+      head: { sha: 'c'.repeat(40) },
+    };
+    extraReads = { pulls: [pr], pull: pr, pull_reviews: [] };
+    const label = {
+      target: { repo: REPO, kind: 'pull', number: 12 },
+      actions: [
+        { type: 'issue.label.add', repo: REPO, issue: 12, labels: ['custodes_cheatsheet_review'] },
+      ],
+      evidence: [],
+      reason: 'No maintainer has reviewed it yet.',
+      needsHuman: false,
+      state: 'needs_full_review',
+      confidence: 'high',
+      uncertainBecause: [],
+    };
+    const script = [
+      toolUse(0, 'delegate', {
+        role: 'item-review',
+        target: { repo: REPO, kind: 'pull', number: 12 },
+      }),
+      toolUse(1, 'pull', { repo: REPO, number: 12 }),
+      answer(2, label),
+      answer(3, { proposals: [] }),
+    ];
+    await inAgent([], script, async (agent, calls) => {
+      expect(await agent.review({ kind: 'manual' }, NOW)).toMatchObject({ ok: true, selected: 1 });
+      expect(calls.reads).toContain('pulls');
+      expect(calls.writes).toEqual([]);
+    });
+    const [v] = await rows();
+    expect(v).toMatchObject({ issue: 12, status: 'ok', state: 'needs_full_review' });
+    const [a] = await actionRows();
+    expect(a).toMatchObject({ route: 'digest', live: 'approval' });
+  });
+
+  it('refuses a pull request delegated as an issue: the kind code selected holds (#132 v2)', async () => {
+    const pr = {
+      number: 12,
+      title: 'Update the SRI section',
+      html_url: `https://github.com/${REPO}/pull/12`,
+      state: 'open',
+      draft: false,
+      user: { login: 'contributor', type: 'User' },
+      author_association: 'CONTRIBUTOR',
+      labels: [],
+      created_at: '2026-10-01T10:00:00Z',
+      updated_at: '2026-10-05T10:00:00Z',
+      head: { sha: 'c'.repeat(40) },
+    };
+    extraReads = { pulls: [pr] };
+    const script = [
+      toolUse(0, 'delegate', {
+        role: 'item-review',
+        target: { repo: REPO, kind: 'issue', number: 12 },
+      }),
+      answer(1, { proposals: [] }),
+    ];
+    await inAgent([], script, async (agent, _calls, model) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      // Only the orchestrator's two calls: no child ran for the wrong kind.
+      expect(model.calls).toBe(2);
+    });
+    expect(await rows()).toEqual([]);
+  });
+
   it('may read what the dispatcher evidence check reads for issue.close (timeline and pull)', () => {
     // brokerEvidence reads the timeline and each cross-referenced pull request through the broker:
     // without both in the read policy every close would be dropped as unreadable.
@@ -492,7 +573,8 @@ describe('check-digest-action (the /backlog-digest gate, threat model E1)', () =
         type: 'issue.label.add',
         repo: R,
         issue: 7,
-        labels: ['custodes_cheatsheet_review'],
+        // custodes_cheatsheet_review is granted since #132 v2 (ADR 0024); jules never is.
+        labels: ['jules'],
       }),
     ).toMatchObject({ ok: false });
     expect(

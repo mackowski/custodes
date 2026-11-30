@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   MAX_ISSUES_PER_RUN,
+  MAX_PULLS_PER_RUN,
   selectIssues,
+  selectPulls,
   type LastVerdict,
 } from '../src/agents/backlog-review/selector.js';
-import type { PublicIssue } from '../src/agents/triage/github.js';
+import type { PublicIssue, PublicPull } from '../src/agents/triage/github.js';
 
 const NOW = new Date('2026-11-26T12:00:00Z');
 const HOUR = 3_600_000;
@@ -62,5 +64,64 @@ describe('selectIssues', () => {
     expect(picked).toHaveLength(MAX_ISSUES_PER_RUN);
     expect(picked.slice(0, 5)).toEqual([26, 27, 28, 29, 30]);
     expect(picked.slice(5, 8)).toEqual([1, 2, 3]);
+  });
+});
+
+/** A community pull request, untouched for two days: past pr-gate. */
+function pull(number: number, over: Partial<PublicPull> = {}): PublicPull {
+  return {
+    number,
+    title: `PR ${String(number)}`,
+    html_url: `https://github.com/OWASP/CheatSheetSeries/pull/${String(number)}`,
+    state: 'open',
+    draft: false,
+    user: { login: 'contributor', type: 'User' },
+    author_association: 'CONTRIBUTOR',
+    labels: [],
+    created_at: ago(200),
+    updated_at: ago(48),
+    head: { sha: 'a'.repeat(40) },
+    ...over,
+  };
+}
+
+describe('selectPulls (#132 v2)', () => {
+  it('takes a community PR untouched for a day, so pr-gate has judged it', () => {
+    expect(selectPulls([pull(1)], new Map(), NOW)).toEqual([1]);
+  });
+
+  it('waits until a PR is untouched for 24 hours (pr-gate closes within about 35 minutes)', () => {
+    expect(selectPulls([pull(1, { updated_at: ago(23) })], new Map(), NOW)).toEqual([]);
+    expect(selectPulls([pull(1, { updated_at: ago(24) })], new Map(), NOW)).toEqual([1]);
+  });
+
+  it('skips drafts, bots and PRs by owners, members and collaborators, as pr-gate does', () => {
+    const skipped = [
+      pull(1, { draft: true }),
+      pull(2, { user: { login: 'dependabot[bot]', type: 'Bot' } }),
+      pull(3, { author_association: 'OWNER' }),
+      pull(4, { author_association: 'MEMBER' }),
+      pull(5, { author_association: 'COLLABORATOR' }),
+      pull(6, { user: null }),
+      pull(7, { state: 'closed' }),
+    ];
+    expect(selectPulls(skipped, new Map(), NOW)).toEqual([]);
+  });
+
+  it('reviews a PR again when it changed or its verdict is 72 hours old, oldest verdict first', () => {
+    const p = pull(1);
+    expect(selectPulls([p], new Map([[1, verdict(p.updated_at, ago(10))]]), NOW)).toEqual([]);
+    expect(selectPulls([p], new Map([[1, verdict(ago(60), ago(10))]]), NOW)).toEqual([1]);
+    expect(selectPulls([p], new Map([[1, verdict(p.updated_at, ago(72))]]), NOW)).toEqual([1]);
+    const last = new Map([
+      [2, verdict(ago(500), ago(100))],
+      [3, verdict(ago(500), ago(200))],
+    ]);
+    expect(selectPulls([pull(2), pull(3), pull(4)], last, NOW)).toEqual([4, 3, 2]);
+  });
+
+  it(`takes at most ${String(MAX_PULLS_PER_RUN)} per run`, () => {
+    const many = Array.from({ length: MAX_PULLS_PER_RUN + 5 }, (_, i) => pull(i + 1));
+    expect(selectPulls(many, new Map(), NOW)).toHaveLength(MAX_PULLS_PER_RUN);
   });
 });

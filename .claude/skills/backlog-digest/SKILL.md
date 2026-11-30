@@ -56,7 +56,8 @@ acts by hand and teaches the agent. Threat model: `docs/architecture/threat-mode
      not).
 4. **Show** a table per state, in this order: `close`, `waiting_maintainer`, `waiting_author`,
    `needs_fix_by_us`, `unknown`, then the rest collapsed. Each row has:
-   - the issue as `OWASP/CheatSheetSeries#N` with its link;
+   - the item as `OWASP/CheatSheetSeries#N` with its link (`/pull/N` for a pull request, #132 v2;
+     to tell, read only `gh api repos/REPO/issues/N --jq '.pull_request != null'`);
    - the state, the confidence and `needs_human`;
    - each action: its type, the route it would take live, and the check result;
    - the evidence ids.
@@ -67,14 +68,20 @@ acts by hand and teaches the agent. Threat model: `docs/architecture/threat-mode
 5. **Act** on the actions the operator picks, one at a time. Build each command **only from the
    checker's output line** for that action (`action` and `bodyFile`), never from D1 text again,
    so what runs is what was checked:
-   - Before running anything, check the issue did not change, reading only its timestamp:
-     `gh issue view N -R REPO --json updatedAt --jq .updatedAt`. Do not pull its text into the
-     session. If it changed since `issue_updated_at`, say so and ask again.
+   - Before running anything, check the item did not change, reading only its timestamp:
+     `gh issue view N -R REPO --json updatedAt --jq .updatedAt` (`gh pr view` for a pull request).
+     Do not pull its text into the session. If it changed since `issue_updated_at`, say so and ask
+     again.
    - `issue.comment`: `gh issue comment N -R REPO --body-file <bodyFile>`.
    - `issue.close`: if it has a `bodyFile`, first `gh issue comment N -R REPO --body-file <bodyFile>`,
      then `gh issue close N -R REPO --reason completed` (or `--reason "not planned"` for
      `stateReason: not_planned`), with no `--comment`.
-   - Labels: `gh issue edit N -R REPO --add-label X` (or `--remove-label X`), X from `action.labels`.
+   - `pr.comment`: `gh pr comment N -R REPO --body-file <bodyFile>`.
+   - `pr.close`: first `gh pr comment N -R REPO --body-file <bodyFile>`, then `gh pr close N -R REPO`,
+     with no `--comment` and never `--delete-branch`.
+   - Labels: `gh issue edit N -R REPO --add-label X` (or `--remove-label X`), X from `action.labels`
+     (`gh pr edit` for a pull request). Adding `custodes_cheatsheet_review` starts a cheatsheet-review
+     run, whose OWASP review still waits for the operator's approval.
    - Assignments: `gh issue edit N -R REPO --add-assignee X` (or `--remove-assignee X`), X from
      `action.assignees`.
 6. **Feedback.** For each verdict the operator comments on, append one JSON line to
