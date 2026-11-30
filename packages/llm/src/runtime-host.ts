@@ -375,9 +375,15 @@ export function readTools(
     async run({ repo: r, number }) {
       const got = await pages(r, number, 'timeline');
       if (!got.ok) return failed(got.reason);
+      // Cross-references from other repositories decide nothing (the rules count only this
+      // repository's PRs) and anyone can create them: dropped, so they cannot flood the clip.
       // Newest first: if a thread is still over the 40k clip, the oldest events go, not the
       // linked PRs (security review of #178, L1).
-      return { content: text(got.items.map(timelineEvent).reverse()) };
+      const events = got.items.map(timelineEvent).filter((e) => {
+        const from = e.source?.repo;
+        return typeof from !== 'string' || from.toLowerCase() === r.toLowerCase();
+      });
+      return { content: text(events.reverse()) };
     },
   });
   for (const resource of ['comments', 'pull_files', 'pull_reviews'] as const)

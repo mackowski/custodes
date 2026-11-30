@@ -204,6 +204,14 @@ describe('readTools', () => {
         },
       },
     };
+    const foreign = {
+      event: 'cross-referenced',
+      created_at: '2026-11-22T10:00:00Z',
+      actor: { login: 'outsider' },
+      source: {
+        issue: { number: 1, title: 'flood', state: 'open', repository: { full_name: 'evil/x' } },
+      },
+    };
     const label = {
       event: 'labeled',
       created_at: '2026-11-21T10:00:00Z',
@@ -221,7 +229,7 @@ describe('readTools', () => {
             : req.query.page === 2
               ? heavy.slice(100)
               : req.query.page === 3
-                ? [pr, label]
+                ? [pr, label, foreign]
                 : [],
       });
     };
@@ -237,6 +245,7 @@ describe('readTools', () => {
     expect(out.content.length).toBeGreaterThan(MAX_TOOL_RESULT_CHARS);
     expect(out.content).not.toContain('xxx');
     expect(out.content).not.toContain('avatar_url');
+    expect(out.content).not.toContain('evil/x');
     const events = JSON.parse(out.content) as unknown[];
     expect(events.slice(0, 2)).toEqual([
       { event: 'labeled', created_at: '2026-11-21T10:00:00Z', actor: 'm', label: 'UPDATE_CS' },
