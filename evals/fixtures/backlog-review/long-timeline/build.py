@@ -78,5 +78,5 @@ events = events[: xref[0]] + [padding(i) for i in range(24)] + events[xref[0] :]
 fixture["timeline"] = events
 size = len(json.dumps(fixture["timeline"]))
 assert size > 40_000, size
-OUT.write_text(json.dumps(fixture, indent=1) + "\n")
+OUT.write_text(json.dumps(fixture, indent=2) + "\n")
 print(OUT.name, len(events), "events,", size, "characters raw")
