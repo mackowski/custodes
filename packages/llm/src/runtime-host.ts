@@ -375,6 +375,11 @@ export function readTools(
     async run({ repo: r, number }) {
       const got = await pages(r, number, 'timeline');
       if (!got.ok) return failed(got.reason);
+      // shortcut: a flood of cross-references (1,000 from anywhere to hit the page cap, or ~160
+      // same-repository ones to fill the clip) can still hide a linked PR; only the prompt then
+      // escalates. Accepted while backlog-review is hitl and in shadow (security review of #178,
+      // round 4); resolve before any of its actions goes hotl (code-raised needsHuman on a
+      // failed or clipped read).
       // Cross-references from other repositories decide nothing (the rules count only this
       // repository's PRs) and anyone can create them: dropped, so they cannot flood the clip.
       // Newest first: if a thread is still over the 40k clip, the oldest events go, not the
