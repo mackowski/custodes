@@ -29,6 +29,7 @@ import {
   type BrokerResponse,
   type IssueSnapshot,
   type PullSnapshot,
+  isTriggerLabel,
   ProposalList,
   type Policy,
   type ProposalTarget,
@@ -466,6 +467,29 @@ export function brokerEvidence(
   read: (req: Omit<BrokerReadRequest, 'agentId' | 'runId'>) => ReturnType<ReadFn>,
 ): EvidenceChecker {
   return async (action, proposal) => {
+    // ADR 0024 (security review of #180): a trigger label is asked for at most once per pull
+    // request. Any earlier `labeled` event for it in the timeline drops the add; an unreadable
+    // timeline drops it too.
+    if (action.type === 'issue.label.add' && action.labels.some(isTriggerLabel)) {
+      const timeline = await readAllPages((page) =>
+        read({
+          repo: action.repo,
+          resource: 'timeline',
+          number: action.issue,
+          query: { per_page: 100, page },
+        }),
+      );
+      if (!timeline.ok) return { ok: false, reason: 'evidence unreadable' };
+      const asked = new Set(action.labels.filter(isTriggerLabel).map((l) => l.toLowerCase()));
+      const before = timeline.items.some((e) => {
+        const ev = e as { event?: unknown; label?: { name?: unknown } | null };
+        const name = ev.label?.name;
+        return ev.event === 'labeled' && typeof name === 'string' && asked.has(name.toLowerCase());
+      });
+      return before
+        ? { ok: false, reason: 'trigger label was added to this pull request before' }
+        : { ok: true };
+    }
     if (action.type !== 'issue.close') return { ok: true };
     const refs = proposal.evidence
       .filter((e) => e.type === 'merged_pr')

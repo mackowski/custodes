@@ -81,7 +81,8 @@ acts by hand and teaches the agent. Threat model: `docs/architecture/threat-mode
      with no `--comment` and never `--delete-branch`.
    - Labels: `gh issue edit N -R REPO --add-label X` (or `--remove-label X`), X from `action.labels`
      (`gh pr edit` for a pull request). Adding `custodes_cheatsheet_review` starts a cheatsheet-review
-     run, whose OWASP review still waits for the operator's approval.
+     run, whose OWASP review still waits for the operator's approval: run it only when the row is a
+     pull request (the one-boolean read above), never on an issue.
    - Assignments: `gh issue edit N -R REPO --add-assignee X` (or `--remove-assignee X`), X from
      `action.assignees`.
 6. **Feedback.** For each verdict the operator comments on, append one JSON line to

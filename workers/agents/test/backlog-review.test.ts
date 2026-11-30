@@ -588,6 +588,17 @@ describe('check-digest-action (the /backlog-digest gate, threat model E1)', () =
     ).toMatchObject({ ok: false, denial: 'repo evil/repo not allowed' });
   });
 
+  it('refuses removing a trigger label: it would cancel a review (review of #180)', async () => {
+    expect(
+      await check({
+        type: 'issue.label.remove',
+        repo: R,
+        issue: 7,
+        labels: ['custodes_cheatsheet_review'],
+      }),
+    ).toMatchObject({ ok: false, denial: 'trigger label only as an add on a pull request' });
+  });
+
   it('refuses a comment that mentions the operator it is posted as (#179 review, L1)', async () => {
     expect(
       await check({

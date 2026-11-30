@@ -170,3 +170,12 @@ listed).
   even though GitHub shows the operator.
 - **Kill switch:** `halt:<agent>` stops new approvals and their execution, as in ADR 0019.
   `halt:cheatsheet-review` stops reviews whoever added the label.
+
+## Update, 2026-11-30 (#180, backlog-review v2)
+
+The grant is now used. The check above is implemented more strictly than worded: before an
+`issue.label.add` of a trigger label, backlog-review's evidence check reads the pull request's
+timeline and drops the add if the label was ever added to it before (whatever the head SHA), and
+when the timeline cannot be read. The dispatcher also takes a trigger label only as an add on a
+pull request target: an add on an issue or any remove is dropped. Comments on a pull request use
+`issue.comment` with its number, because `pr.comment` is retired.

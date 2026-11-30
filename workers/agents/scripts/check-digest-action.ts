@@ -13,7 +13,7 @@
 //   session must check them against the thread's people.
 // Run: scripts/check-digest-action.sh (bundles this file for Node).
 import { actionDenial, commentProblem, mentionsIn } from '@custodes/core';
-import { BrokerAction } from '@custodes/schema';
+import { BrokerAction, isTriggerLabel } from '@custodes/schema';
 import { OPERATOR_LOGIN, POLICY } from '../src/agents/backlog-review/bundle.js';
 
 const AGENT = 'backlog-review';
@@ -45,6 +45,14 @@ export function checkAction(
   if (!agent) return { ok: false, type: action.type, denial: 'no policy entry' };
   const denial = actionDenial(AGENT, agent, action);
   if (denial !== undefined) return { ok: false, type: action.type, denial };
+  // As the dispatcher (review of #180): a trigger label only as an add. That the row is a pull
+  // request is the session's one-boolean read in /backlog-digest.
+  if (action.type === 'issue.label.remove' && action.labels.some(isTriggerLabel))
+    return {
+      ok: false,
+      type: action.type,
+      denial: 'trigger label only as an add on a pull request',
+    };
   const body = 'body' in action && typeof action.body === 'string' ? action.body : '';
   const problem = body === '' ? null : commentProblem(body, action.repo);
   if (problem !== null) return { ok: false, type: action.type, problem };

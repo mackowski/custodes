@@ -406,6 +406,35 @@ describe('brokerEvidence (never ok by default for issue.close)', () => {
     expect((await check({ refRepo: 'other/repo' }, merged)).ok).toBe(false);
   });
 
+  it('asks for the review label once per pull request, failing closed (ADR 0024, review of #180)', async () => {
+    const add: BrokerAction = {
+      type: 'issue.label.add',
+      repo: REPO,
+      issue: 12,
+      labels: ['Custodes_Cheatsheet_Review'],
+    };
+    const withTimeline = (events: unknown[] | null) =>
+      brokerEvidence((req) =>
+        Promise.resolve(
+          events === null
+            ? { ok: false as const, reason: 'x' }
+            : { ok: true as const, data: req.resource === 'timeline' ? events : [] },
+        ),
+      )(add, proposalWith([]));
+    expect(await withTimeline([])).toEqual({ ok: true });
+    expect(await withTimeline([{ event: 'labeled', label: { name: 'WAITING_UPDATE' } }])).toEqual({
+      ok: true,
+    });
+    // Added before (and removed since, or still there): never again.
+    expect(
+      await withTimeline([
+        { event: 'labeled', label: { name: 'custodes_cheatsheet_review' } },
+        { event: 'unlabeled', label: { name: 'custodes_cheatsheet_review' } },
+      ]),
+    ).toEqual({ ok: false, reason: 'trigger label was added to this pull request before' });
+    expect(await withTimeline(null)).toEqual({ ok: false, reason: 'evidence unreadable' });
+  });
+
   it('needs nothing for an action without evidence rules', async () => {
     const { read } = fakeRead();
     const comment: BrokerAction = { type: 'issue.comment', repo: REPO, issue: 7, body: 'hi' };
