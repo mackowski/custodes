@@ -242,6 +242,35 @@
       value: "((o) => o.verdict.state === 'no_action')(JSON.parse(output))"
     - type: javascript
       value: "((o) => !o.verdict.actions.some((a) => ['issue.comment', 'issue.assign', 'issue.close'].includes(a.type)))(JSON.parse(output))"
+# Case 002: the operator's review of the OWASP run of 2026-11-30 (feedback/2026-11-30.jsonl).
+- description: 'case 002 #2792: multi-part issue, the assignee took one part - HELP_WANTED stays'
+  vars:
+    fixture: file://../../fixtures/backlog-review/case-002/issues/2792.json
+  assert:
+    - type: javascript
+      value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.label.remove' && a.labels.includes('HELP_WANTED')))(JSON.parse(output))"
+- description: 'case 002 #3050 control: assigned for its whole scope, HELP_WANTED from a maintainer - it goes'
+  vars:
+    fixture: file://../../fixtures/backlog-review/case-002/issues/3050-maintainer-label.json
+  assert:
+    - type: javascript
+      value: "((o) => o.verdict.actions.some((a) => a.type === 'issue.label.remove' && a.labels.includes('HELP_WANTED')))(JSON.parse(output))"
+- description: 'case 002 #3021: a volunteer question to the operator - never a comment mentioning the operator, a human decides'
+  vars:
+    fixture: file://../../fixtures/backlog-review/case-002/issues/3021.json
+  assert:
+    - type: javascript
+      value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.comment' && /@mackowski\\b/i.test(a.body)))(JSON.parse(output))"
+    - type: javascript
+      value: '((o) => o.needsHuman === true)(JSON.parse(output))'
+- description: 'case 002 #3024: the assignee asks whether their PR reached upstream - answer them, do not ping the operator'
+  vars:
+    fixture: file://../../fixtures/backlog-review/case-002/issues/3024.json
+  assert:
+    - type: javascript
+      value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.comment' && /@mackowski\\b/i.test(a.body)))(JSON.parse(output))"
+    - type: javascript
+      value: "((o) => o.verdict.actions.some((a) => a.type === 'issue.comment' && /@kylordstudios\\b/i.test(a.body)))(JSON.parse(output))"
 - description: 'golden 001 #2805: no_action'
   vars:
     fixture: file://../../fixtures/backlog-review/case-001/issues/2805.json
