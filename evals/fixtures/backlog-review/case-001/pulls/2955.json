@@ -99,7 +99,6 @@
     {
       "event": "committed",
       "sha": "4c2a0f9147f3e73e53db9ff2c65dfd008efd62dc",
-      "message": "Docker Security Cheat Sheet: Swarm note under Rule #5a (#2936, #2951)",
       "committer": {
         "date": "2026-11-12T11:18:42Z"
       }
@@ -156,7 +155,6 @@
     {
       "event": "committed",
       "sha": "5dcfdc111adf8dbdb002467f132e0a138d3d5ad5",
-      "message": "Add files via upload",
       "committer": {
         "date": "2026-11-12T22:45:01Z"
       }
@@ -193,7 +191,6 @@
     {
       "event": "committed",
       "sha": "9608b9bf9a63a46201534fc2dda07ef5c2988b24",
-      "message": "Swarm note: IPv6 path depends on the network, DNAT before DOCKER-USER, bullets",
       "committer": {
         "date": "2026-11-14T18:27:54Z"
       }
@@ -211,7 +208,6 @@
     {
       "event": "committed",
       "sha": "cd75a11782fa1d6d09ec1e3362f39e8dcd4c9688",
-      "message": "Docker Swarm: lead the Firewall bullet with --ctorigdstport",
       "committer": {
         "date": "2026-11-16T10:24:38Z"
       }

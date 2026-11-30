@@ -366,6 +366,8 @@ describe('backlog-review (#132 v1)', () => {
       target: { repo: REPO, kind: 'pull', number: 12 },
       actions: [
         { type: 'issue.label.add', repo: REPO, issue: 12, labels: ['custodes_cheatsheet_review'] },
+        // Comments on a pull request use issue.comment (pr.comment is retired: review of #180).
+        { type: 'issue.comment', repo: REPO, issue: 12, body: 'Thanks, a review is on its way.' },
       ],
       evidence: [],
       reason: 'No maintainer has reviewed it yet.',
@@ -390,8 +392,9 @@ describe('backlog-review (#132 v1)', () => {
     });
     const [v] = await rows();
     expect(v).toMatchObject({ issue: 12, status: 'ok', state: 'needs_full_review' });
-    const [a] = await actionRows();
-    expect(a).toMatchObject({ route: 'digest', live: 'approval' });
+    const acts = await actionRows();
+    expect(acts).toHaveLength(2);
+    for (const a of acts) expect(a).toMatchObject({ route: 'digest', live: 'approval' });
   });
 
   it('refuses a pull request delegated as an issue: the kind code selected holds (#132 v2)', async () => {

@@ -6,8 +6,13 @@
       "tokenBinding": "PAT_PR_GATE",
       "mode": "hotl",
       "tier": "T1",
-      "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox"],
-      "actions": ["pr.close"],
+      "repos": [
+        "OWASP/CheatSheetSeries",
+        "mackowski/custodes-sandbox"
+      ],
+      "actions": [
+        "pr.close"
+      ],
       "requiresApproval": [],
       "rateLimitPerHour": 5
     },
@@ -15,21 +20,39 @@
       "tokenBinding": "PAT_CHEATSHEET_REVIEW",
       "mode": "hotl",
       "tier": "T2",
-      "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
-      "actions": ["pr.review.inline", "issue.label.remove"],
+      "repos": [
+        "mackowski/custodes-sandbox",
+        "OWASP/CheatSheetSeries"
+      ],
+      "actions": [
+        "pr.review.inline",
+        "issue.label.remove"
+      ],
       "requiresApproval": [],
       "requiresApprovalOn": {
-        "OWASP/CheatSheetSeries": ["pr.review.inline"]
+        "OWASP/CheatSheetSeries": [
+          "pr.review.inline"
+        ]
       },
       "rateLimitPerHour": 20,
-      "labels": ["custodes_cheatsheet_review"]
+      "labels": [
+        "custodes_cheatsheet_review"
+      ]
     },
     "triage-apply": {
       "tokenBinding": "PAT_TRIAGE_APPLY",
       "mode": "hitl",
       "tier": "T1",
-      "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
-      "actions": ["issue.assign", "issue.label.add", "issue.label.remove", "issue.comment"],
+      "repos": [
+        "mackowski/custodes-sandbox",
+        "OWASP/CheatSheetSeries"
+      ],
+      "actions": [
+        "issue.assign",
+        "issue.label.add",
+        "issue.label.remove",
+        "issue.comment"
+      ],
       "requiresApproval": [],
       "requiresApprovalOn": {},
       "rateLimitPerHour": 30,
@@ -62,7 +85,10 @@
       "tokenBinding": "PAT_BACKLOG_REVIEW",
       "mode": "hitl",
       "tier": "T1",
-      "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
+      "repos": [
+        "mackowski/custodes-sandbox",
+        "OWASP/CheatSheetSeries"
+      ],
       "actions": [
         "issue.comment",
         "issue.label.add",
@@ -70,7 +96,6 @@
         "issue.assign",
         "issue.unassign",
         "issue.close",
-        "pr.comment",
         "pr.close"
       ],
       "requiresApproval": [],
@@ -103,17 +128,31 @@
   },
   "$comment_maintainers": "ADR 0024: logins agents may @-mention besides the thread's people; policy.json may list only these.",
   "maintainers": {
-    "OWASP/CheatSheetSeries": ["mackowski", "jmanico", "randomstuff"]
+    "OWASP/CheatSheetSeries": [
+      "mackowski",
+      "jmanico",
+      "randomstuff"
+    ]
   },
   "reads": {
     "triage": {
       "tokenBinding": "PAT_READONLY",
-      "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox"],
-      "resources": ["issues", "labels", "cheatsheets"]
+      "repos": [
+        "OWASP/CheatSheetSeries",
+        "mackowski/custodes-sandbox"
+      ],
+      "resources": [
+        "issues",
+        "labels",
+        "cheatsheets"
+      ]
     },
     "implementation-check": {
       "tokenBinding": "PAT_READONLY",
-      "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox"],
+      "repos": [
+        "OWASP/CheatSheetSeries",
+        "mackowski/custodes-sandbox"
+      ],
       "resources": [
         "issue",
         "comments",
@@ -126,17 +165,39 @@
     },
     "proposal-review": {
       "tokenBinding": "PAT_READONLY",
-      "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox"],
-      "resources": ["issue", "comments", "timeline", "labels", "cheatsheets", "cheatsheet"]
+      "repos": [
+        "OWASP/CheatSheetSeries",
+        "mackowski/custodes-sandbox"
+      ],
+      "resources": [
+        "issue",
+        "comments",
+        "timeline",
+        "labels",
+        "cheatsheets",
+        "cheatsheet"
+      ]
     },
     "pr-gate": {
       "tokenBinding": "PAT_READONLY",
-      "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox"],
-      "resources": ["pulls", "pull_files", "issue", "issues", "comments"]
+      "repos": [
+        "OWASP/CheatSheetSeries",
+        "mackowski/custodes-sandbox"
+      ],
+      "resources": [
+        "pulls",
+        "pull_files",
+        "issue",
+        "issues",
+        "comments"
+      ]
     },
     "cheatsheet-review": {
       "tokenBinding": "PAT_READONLY",
-      "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
+      "repos": [
+        "mackowski/custodes-sandbox",
+        "OWASP/CheatSheetSeries"
+      ],
       "resources": [
         "pull",
         "pull_files",
@@ -151,12 +212,21 @@
     },
     "triage-apply": {
       "tokenBinding": "PAT_READONLY",
-      "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
-      "resources": ["issue", "comments"]
+      "repos": [
+        "mackowski/custodes-sandbox",
+        "OWASP/CheatSheetSeries"
+      ],
+      "resources": [
+        "issue",
+        "comments"
+      ]
     },
     "backlog-review": {
       "tokenBinding": "PAT_READONLY",
-      "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
+      "repos": [
+        "mackowski/custodes-sandbox",
+        "OWASP/CheatSheetSeries"
+      ],
       "resources": [
         "issues",
         "pulls",

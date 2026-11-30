@@ -61,11 +61,13 @@ def pull_at_t1(n):
 import re
 
 # Quoted e-mail replies carry GitHub's per-recipient notification tokens (#179 review, L3).
-TOKENS = re.compile(r"(email_token=)[^&>\s)]+|(unsubscribe-auth/)[A-Za-z0-9]+")
+TOKENS = re.compile(
+    r"(email_token=)[^&>\s)]+|(unsubscribe-auth/)[A-Za-z0-9]+|(notifications/mobile/(?:ios|android)/)[A-Za-z0-9]+"
+)
 
 
 def scrub(text):
-    return TOKENS.sub(lambda m: (m.group(1) or m.group(2)) + "REDACTED", text or "")
+    return TOKENS.sub(lambda m: (m.group(1) or m.group(2) or m.group(3)) + "REDACTED", text or "")
 
 
 def build(n):

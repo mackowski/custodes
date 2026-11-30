@@ -72,11 +72,11 @@ acts by hand and teaches the agent. Threat model: `docs/architecture/threat-mode
      `gh issue view N -R REPO --json updatedAt --jq .updatedAt` (`gh pr view` for a pull request).
      Do not pull its text into the session. If it changed since `issue_updated_at`, say so and ask
      again.
-   - `issue.comment`: `gh issue comment N -R REPO --body-file <bodyFile>`.
+   - `issue.comment`: `gh issue comment N -R REPO --body-file <bodyFile>` (`gh pr comment` on a
+     pull request).
    - `issue.close`: if it has a `bodyFile`, first `gh issue comment N -R REPO --body-file <bodyFile>`,
      then `gh issue close N -R REPO --reason completed` (or `--reason "not planned"` for
      `stateReason: not_planned`), with no `--comment`.
-   - `pr.comment`: `gh pr comment N -R REPO --body-file <bodyFile>`.
    - `pr.close`: first `gh pr comment N -R REPO --body-file <bodyFile>`, then `gh pr close N -R REPO`,
      with no `--comment` and never `--delete-branch`.
    - Labels: `gh issue edit N -R REPO --add-label X` (or `--remove-label X`), X from `action.labels`

@@ -1,4 +1,5 @@
 import { isNewPublicIssue } from '../triage/route.js';
+import { MAINTAINER_ASSOCIATIONS } from '../pr-gate/rules.js';
 import type { PublicIssue, PublicPull } from '../triage/github.js';
 
 /** Issues one run reviews at most (threat model backlog-review, D1). */
@@ -11,8 +12,6 @@ export const MAX_PULLS_PER_RUN = 10;
  * was passed or flagged by pr-gate. No channel between the agents is needed (#140).
  */
 export const PULL_SETTLE_MS = 24 * 3_600_000;
-/** Authors pr-gate skips, and so does backlog-review: maintainers handle their own PRs. */
-const MAINTAINER_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 /** A verdict older than this is reviewed again even if the issue did not change (#132). */
 export const VERDICT_MAX_AGE_MS = 72 * 3_600_000;
 
@@ -34,24 +33,11 @@ export function selectIssues(
   now: Date,
   max = MAX_ISSUES_PER_RUN,
 ): number[] {
-  const due = open.filter((i) => {
-    // GitHub lists pull requests on the issues endpoint; v1 reviews issues only.
-    if (i.pull_request !== undefined && i.pull_request !== null) return false;
-    if (isNewPublicIssue(i)) return false;
-    const v = last.get(i.number);
-    if (!v) return true;
-    return (
-      v.issueUpdatedAt !== i.updated_at || now.getTime() - Date.parse(v.at) >= VERDICT_MAX_AGE_MS
-    );
-  });
-  const age = (n: number) => {
-    const v = last.get(n);
-    return v ? Date.parse(v.at) : -Infinity;
-  };
-  return due
-    .map((i) => i.number)
-    .sort((a, b) => age(a) - age(b) || a - b)
-    .slice(0, max);
+  // GitHub lists pull requests on the issues endpoint; v2 reads them through `pulls` instead.
+  const eligible = open.filter(
+    (i) => (i.pull_request === undefined || i.pull_request === null) && !isNewPublicIssue(i),
+  );
+  return dueNumbers(eligible, last, now, max);
 }
 
 /**
@@ -65,15 +51,30 @@ export function selectPulls(
   now: Date,
   max = MAX_PULLS_PER_RUN,
 ): number[] {
-  const due = open.filter((p) => {
+  const eligible = open.filter((p) => {
     if (p.state !== 'open' || p.draft === true) return false;
     if (p.user === null || p.user.type === 'Bot') return false;
     if (MAINTAINER_ASSOCIATIONS.has(p.author_association ?? '')) return false;
-    if (now.getTime() - Date.parse(p.updated_at) < PULL_SETTLE_MS) return false;
-    const v = last.get(p.number);
+    return now.getTime() - Date.parse(p.updated_at) >= PULL_SETTLE_MS;
+  });
+  return dueNumbers(eligible, last, now, max);
+}
+
+/**
+ * One rule for both kinds: never reviewed, changed since the last verdict, or a verdict at least
+ * 72 hours old; never-reviewed first, then the oldest verdict, then the lowest number; at most `max`.
+ */
+function dueNumbers(
+  items: readonly { number: number; updated_at: string }[],
+  last: ReadonlyMap<number, LastVerdict>,
+  now: Date,
+  max: number,
+): number[] {
+  const due = items.filter((i) => {
+    const v = last.get(i.number);
     if (!v) return true;
     return (
-      v.issueUpdatedAt !== p.updated_at || now.getTime() - Date.parse(v.at) >= VERDICT_MAX_AGE_MS
+      v.issueUpdatedAt !== i.updated_at || now.getTime() - Date.parse(v.at) >= VERDICT_MAX_AGE_MS
     );
   });
   const age = (n: number) => {
@@ -81,7 +82,7 @@ export function selectPulls(
     return v ? Date.parse(v.at) : -Infinity;
   };
   return due
-    .map((p) => p.number)
+    .map((i) => i.number)
     .sort((a, b) => age(a) - age(b) || a - b)
     .slice(0, max);
 }

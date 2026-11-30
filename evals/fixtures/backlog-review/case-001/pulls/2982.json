@@ -84,7 +84,6 @@
     {
       "event": "committed",
       "sha": "b67806df13084969899a7a746b3afb43d6ff7627",
-      "message": "docs: add Secure Application Development Cheat Sheet (#2805)",
       "committer": {
         "date": "2026-11-16T15:22:52Z"
       }

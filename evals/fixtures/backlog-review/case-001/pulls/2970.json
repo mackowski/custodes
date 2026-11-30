@@ -41,7 +41,6 @@
     {
       "event": "committed",
       "sha": "8eee8d51f8c3fa6698bf6a40e5cbee9c6e420df3",
-      "message": "Add settings.py security configuration snippet",
       "committer": {
         "date": "2026-11-14T17:31:20Z"
       }
@@ -105,7 +104,6 @@
     {
       "event": "committed",
       "sha": "3158aa5245edbdd5e9c157cb7b2af3bcdcb9f925",
-      "message": "Enhance security configuration note in cheat sheet\n\nUpdated the security configuration note for production environments to include a link to Django's documentation.",
       "committer": {
         "date": "2026-11-16T11:05:06Z"
       }
@@ -113,7 +111,6 @@
     {
       "event": "committed",
       "sha": "d82cd4f246f18afbfabf5543742bfc38bd98b2f7",
-      "message": "Merge branch 'OWASP:master' into update/django-hardening-settings",
       "committer": {
         "date": "2026-11-16T11:08:38Z"
       }

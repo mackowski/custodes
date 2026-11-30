@@ -64,7 +64,6 @@
     {
       "event": "committed",
       "sha": "17f57b2240ebae3a14cae22519ab0e549d388a30",
-      "message": "update pinning cheat sheet",
       "committer": {
         "date": "2026-11-14T20:34:03Z"
       }
@@ -72,7 +71,6 @@
     {
       "event": "committed",
       "sha": "879778729f0565524beacc5b5b47b00b6df619ef",
-      "message": "Pinning: fix lint errors, typos, and review findings\n\n- Fix textlint \"3rd party\" and markdownlint blank-line failures\n- Correct \"OWAPS\" typos and stray parenthesis in MAS link labels\n- Rework root/intermediate/leaf pinning guidance so it gives one clear\n  recommendation (primary leaf or issuing CA pin plus backup CA pin)\n- Cite Android NSC, Apple NSPinnedDomains, and RFC 7469 for the SPKI\n  SHA-256 pin format\n- Reflect Apple's actual ATS pinning guidance and update the ATS URL\n  that now redirects\n- \"Obtain a fraudulently issued\" certificate instead of \"generate a forged\"\n\nCo-Authored-By: Claude Fable 5.1 <noreply@anthropic.com>",
       "committer": {
         "date": "2026-11-14T20:40:23Z"
       }
@@ -119,7 +117,6 @@
     {
       "event": "committed",
       "sha": "d155137ce5768f9111d3db9f65446ce47e299ff3",
-      "message": "updates after review with claude",
       "committer": {
         "date": "2026-11-15T09:29:48Z"
       }
@@ -127,7 +124,6 @@
     {
       "event": "committed",
       "sha": "99cedf87675ae0af2df887ddf7db916c0b725596",
-      "message": "address comments from Skeletor-Pirate",
       "committer": {
         "date": "2026-11-15T09:52:23Z"
       }

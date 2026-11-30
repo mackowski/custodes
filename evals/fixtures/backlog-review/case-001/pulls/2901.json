@@ -134,7 +134,6 @@
     {
       "event": "committed",
       "sha": "3001f0fea453461042f6edb7531dbc56bc977ebf",
-      "message": "docs: add initial Service Hardening Cheat Sheet draft\n\nAdd the initial draft of the Service Hardening Cheat Sheet, related to issue #2856.\r\n\r\nThis commit includes:\r\n- Introduction and Scope.\r\n- General Service Hardening Principles covering software updates, least privilege, attack-surface reduction, secure configurations, network communication, credentials, logging, resource limits, and validation.\r\n- Supporting references consolidated at the end of the document.\r\n\r\nThe practical systemd hardening guidance and other hardening options are still under development and will be added in subsequent commits.\r\n\r\nThis is a work-in-progress contribution and is not yet ready for final review.",
       "committer": {
         "date": "2026-11-04T14:39:11Z"
       }
@@ -142,7 +141,6 @@
     {
       "event": "committed",
       "sha": "2542864abc6b490cb33450e661eb325bc4845e83",
-      "message": "docs: refine service hardening reference mappings\n\nRefine the supporting references in the Service Hardening Cheat Sheet to improve alignment between security recommendations and the cited NIST controls.\r\n\r\nChanges include:\r\n- Add control-specific references for component inventory, software integrity, unsupported components, configuration management, network restrictions, logging, and resource availability.\r\n- Refine least-privilege references by retaining AC-2, AC-6, and AC-6(7), adding AC-3 for access enforcement, and removing IA-4.\r\n- Add brief descriptions explaining the relevance of individual references.\r\n- Preserve the existing reference organization and distinguish third-party CSF Tools links from the authoritative NIST publication.\r\n\r\nThe technical hardening recommendations remain unchanged. This commit updates the supporting documentation and reference mappings only.\r\n\r\nRelated to #2856.",
       "committer": {
         "date": "2026-11-04T15:50:57Z"
       }
@@ -150,7 +148,6 @@
     {
       "event": "committed",
       "sha": "92a37dcd4e6c4be4afba513307b54e21e4e03a61",
-      "message": "docs: refine general service hardening recommendations\n\nClarify security recommendations across the general service\r\nhardening principles based on technical review.\r\n\r\nClarify risk-based update testing and recommend compensating\r\ncontrols for unsupported components.\r\n\r\nRefine least-privilege guidance and clarify local listener\r\nexposure.\r\n\r\nStrengthen recommendations for default credentials,\r\nadministrative interfaces, and compromised secrets.\r\n\r\nExpand logging guidance to cover successful authentication,\r\nlog injection, and log availability.\r\n\r\nClarify monitoring and recovery considerations for resource\r\nlimits.\r\n\r\nRemove redundant guidance and correct minor formatting issues.\r\n\r\nPreserve the existing scope and structure ahead of the\r\nplanned systemd hardening section.",
       "committer": {
         "date": "2026-11-05T15:12:33Z"
       }
@@ -158,7 +155,6 @@
     {
       "event": "committed",
       "sha": "51e10f2bdc3a8f7be9233071fb8e420420c4f9c1",
-      "message": "docs: add systemd service hardening guidance\n\nAdd the **Hardening Services with systemd** section to the draft Service Hardening Cheat Sheet.\r\n\r\n- Document seven systemd directives for least privilege and filesystem restrictions: `User=`, `NoNewPrivileges=yes`, `CapabilityBoundingSet=`, `ProtectSystem=strict`, `StateDirectory=`, `PrivateTmp=yes`, and `ProtectHome=yes`.\r\n- Include an illustrative service configuration with compatibility and security limitations.\r\n- Explain how to apply changes using service-specific drop-ins and validate service functionality.\r\n- Describe `systemd-analyze security` as a heuristic assessment rather than a security guarantee.\r\n- Link to primary systemd documentation.\r\n\r\nThe guidance is informed by controlled tests on Ubuntu 22.04.5 LTS with systemd 249. These tests verified selected privilege attributes and filesystem access behaviors; they do not establish universal compatibility or complete isolation.\r\n\r\nThis commit adds the systemd section while keeping the cheat sheet in draft for the remaining complementary-controls section and final review.",
       "committer": {
         "date": "2026-11-05T17:36:07Z"
       }
@@ -166,7 +162,6 @@
     {
       "event": "committed",
       "sha": "5179c788db09ea2c45ab6799c398779e7ade8ca4",
-      "message": "docs: add complementary service hardening options\n\nAdd the **Other Options** section to the draft Service Hardening Cheat Sheet.\r\n\r\n- Describe AppArmor and SELinux as mandatory access control mechanisms for restricting service operations.\r\n- Cover firewall rules and network namespaces for controlling network exposure and isolation.\r\n- Introduce application sandboxing with Firejail, including relevant security considerations.\r\n- Explain Landlock and eBPF-based security controls, including their capabilities and limitations.\r\n- Discuss container isolation and link to the existing OWASP Docker Security Cheat Sheet.\r\n- Include references to authoritative technical documentation for further guidance.",
       "committer": {
         "date": "2026-11-08T15:13:43Z"
       }
@@ -174,7 +169,6 @@
     {
       "event": "committed",
       "sha": "9e6c7f9269c81791b9051ed39c973717cfb266dd",
-      "message": "docs: streamline general service hardening guidance and references\n\nRefine the draft Service Hardening Cheat Sheet in response to maintainer feedback on PR #2901.\r\n\r\n- Shorten the software updates, secrets management, and logging checklists while retaining their essential security recommendations and limitations.\r\n- Link to relevant existing OWASP Cheat Sheets for detailed guidance on software supply chains, secrets management, and logging.\r\n- Place supporting NIST and other primary references alongside the recommendations they support.\r\n- Simplify the References section by removing the lengthy CSF Tools bibliography and redundant entries.\r\n- Preserve the existing systemd and complementary service-hardening sections.\r\n\r\nThese changes reduce duplication and keep the document focused on practical service-hardening controls.",
       "committer": {
         "date": "2026-11-08T16:13:54Z"
       }
@@ -182,7 +176,6 @@
     {
       "event": "committed",
       "sha": "0fa99cb2d32a6df6eb2c3f8f6d55651502179ec1",
-      "message": "Update Service_Hardening_Cheat_Sheet.md\n\nAdded References section.",
       "committer": {
         "date": "2026-11-08T16:35:28Z"
       }
@@ -190,7 +183,6 @@
     {
       "event": "committed",
       "sha": "697057dc98d5995176445db5181a96f85e44a3f7",
-      "message": "Update Service_Hardening_Cheat_Sheet.md\n\nAdded direct reference links.",
       "committer": {
         "date": "2026-11-08T17:12:01Z"
       }
@@ -198,7 +190,6 @@
     {
       "event": "committed",
       "sha": "c99160f439f8a8c60e702aa37c7250da189c140a",
-      "message": "Update Service_Hardening_Cheat_Sheet.md\n\nAdded direct reference links to the cheat sheet.",
       "committer": {
         "date": "2026-11-15T15:14:29Z"
       }
@@ -206,7 +197,6 @@
     {
       "event": "committed",
       "sha": "efb62db85e9d36ac3f4ecd7fed0d1375cae28255",
-      "message": "Update Service_Hardening_Cheat_Sheet.md\n\nAdded reference links to the cheat sheet for validate hardening services section.",
       "committer": {
         "date": "2026-11-15T15:45:09Z"
       }
@@ -214,7 +204,6 @@
     {
       "event": "committed",
       "sha": "8cb947149e699288ed13dc52727e3581dc4b0ba2",
-      "message": "Update Service_Hardening_Cheat_Sheet.md\n\nMade configuration settings reference more precise.",
       "committer": {
         "date": "2026-11-15T16:19:11Z"
       }
@@ -285,7 +274,6 @@
     {
       "event": "committed",
       "sha": "524a9464cbe1b6324725406f45f14508a68525de",
-      "message": "Update Service_Hardening_Cheat_Sheet.md\n\nRemoved multiple gaps between some lines as a part of markdown lint error check.",
       "committer": {
         "date": "2026-11-16T14:39:33Z"
       }
@@ -293,7 +281,6 @@
     {
       "event": "committed",
       "sha": "6e3354d05218c233489252d5c17db4e44cc9e06e",
-      "message": "Update Service_Hardening_Cheat_Sheet.md\n\nRemoved the entire Validate Hardening Changes subsection from General Service Hardening Principles, including its heading, bullets, and citations that are no longer used as per maintainer's suggested changes.",
       "committer": {
         "date": "2026-11-16T14:51:35Z"
       }
@@ -301,7 +288,6 @@
     {
       "event": "committed",
       "sha": "cf71dbe0ca2ea161f3dd4321e502569161dbc230",
-      "message": "Update Service_Hardening_Cheat_Sheet.md\n\nReduced general service hardening principles by retaining service specific guidance and linked to existing OWASP Cheat Sheets.",
       "committer": {
         "date": "2026-11-16T15:59:45Z"
       }
@@ -309,7 +295,6 @@
     {
       "event": "committed",
       "sha": "f1a8fa94964c511f9a66ffd99e83d3e3640478d0",
-      "message": "Update Service_Hardening_Cheat_Sheet.md\n\nAdded precise reference links for some sections.",
       "committer": {
         "date": "2026-11-16T16:17:00Z"
       }
@@ -344,7 +329,6 @@
     {
       "event": "committed",
       "sha": "3a2ba6849e8f9d08dcc30309755ce46aa63a7f93",
-      "message": "Expand systemd hardening guidance and document limitations\n\n- Add systemd directives for network restrictions, system-call filtering, and resource limits.\r\n- Document compatibility and enforcement limitations of the new controls.\r\n- Clarify `ProtectSystem=strict` filesystem protection and its exclusions.\r\n- Recommend `LoadCredential=` instead of environment variables for service secrets.\r\n- Link to official systemd documentation for the new guidance.",
       "committer": {
         "date": "2026-11-17T05:10:17Z"
       }
@@ -352,7 +336,6 @@
     {
       "event": "committed",
       "sha": "64a3833e8a8ae749c7c53f5b163ec3847b73c7e6",
-      "message": "Update Service_Hardening_Cheat_Sheet.md\n\nCorrected table formatting and removed duplication of some words and simplified reference section.",
       "committer": {
         "date": "2026-11-17T05:26:19Z"
       }
@@ -360,7 +343,6 @@
     {
       "event": "committed",
       "sha": "cc31186434655702fcb8a0b871f708a13830fa28",
-      "message": "Update Service_Hardening_Cheat_Sheet.md\n\nRemoved blank lines between the sections.",
       "committer": {
         "date": "2026-11-17T05:33:21Z"
       }
@@ -368,7 +350,6 @@
     {
       "event": "committed",
       "sha": "59b79c59e3f024dc7a8a1c34c613a7bade8bc755",
-      "message": "Update Service_Hardening_Cheat_Sheet.md\n\nImplemented the changes suggested by the reviewer under Restrict Network Communication section.",
       "committer": {
         "date": "2026-11-17T05:48:15Z"
       }
@@ -376,7 +357,6 @@
     {
       "event": "committed",
       "sha": "4919a44abc871edd82fb5ee4a9087d13418d3de6",
-      "message": "Update Service_Hardening_Cheat_Sheet.md\n\nAddressed the reviewer's feedback under Firewalls and Network Namespaces sub-section under other options section.",
       "committer": {
         "date": "2026-11-17T05:58:11Z"
       }
@@ -384,7 +364,6 @@
     {
       "event": "committed",
       "sha": "d2efdf71c7022fd1d545112e189de6d8c3659f19",
-      "message": "Update Service_Hardening_Cheat_Sheet.md\n\nFixed the markdown lint error.",
       "committer": {
         "date": "2026-11-17T06:48:13Z"
       }
@@ -392,7 +371,6 @@
     {
       "event": "committed",
       "sha": "2069aa61a7b961f2b2b892a73124d3cc4d40eee5",
-      "message": "Update Service_Hardening_Cheat_Sheet.md\n\nRemoved redundant reference link from Maintain Secure Service Configurations section under General service Hardening Principles.",
       "committer": {
         "date": "2026-11-17T06:55:04Z"
       }

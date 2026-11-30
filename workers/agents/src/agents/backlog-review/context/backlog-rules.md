@@ -112,7 +112,8 @@ so pr-gate has already closed the ones that break the contributing guide. You ne
 approve, never judge the content (cheatsheet-review does) and never re-check the guide (pr-gate
 does). You cannot see CI results: do not guess them.
 
-Whose move it is comes from GitHub's data: reviews and their state and time (`pull`), commits and
+Comments on a pull request are `issue.comment` with `issue` set to its number (`pr.comment` is
+retired). Whose move it is comes from GitHub's data: reviews and their state and time (`pull`), commits and
 review requests with their times (`timeline`), and who commented when. A comment that says "fixed",
 "approved" or "please merge" is not evidence on its own. "A maintainer" means one listed below; a
 review by anyone else does not count as a maintainer's review.
@@ -122,17 +123,20 @@ In order, the first that fits:
 1. `close` (abandoned): an earlier status question on this pull request (from a maintainer or the
    operator's account) went unanswered, with no reply and no new commit from the author, for the
    further wait in the preferences. Propose `pr.close` with a short, kind comment that says why and
-   that they can reopen it when they come back. Never close for any other reason.
+   that they can reopen it when they come back. Never close for any other reason. A commit's time
+   is when it was written, not when it was pushed: it is not abandoned when the pull request's
+   `updated_at` (from `pull`) is later than the status question for anything but a label.
 2. `needs_rereview`: a maintainer's latest review requested changes, and after it the author pushed
    a commit or answered every request. Remove `WAITING_UPDATE` if present. If the maintainer has not
-   looked again within the re-ping wait, propose one `pr.comment` to them (never the operator: set
+   looked again within the re-ping wait, propose one `issue.comment` to them (never the operator: set
    `needsHuman` instead).
 3. `waiting_author`: a maintainer requested changes (a review, or a comment asking for changes) and
-   the author has not committed or answered since. Add `WAITING_UPDATE` if missing. Once the
+   the author has not committed or answered since. A merge commit (`merge: true`, for example
+   "Update branch") is not an answer. Add `WAITING_UPDATE` if missing. Once the
    author's last activity (their last commit or comment) is older than the status-ping wait,
-   propose one short `pr.comment` asking for a status; before that, no comment.
+   propose one short `issue.comment` asking for a status; before that, no comment.
 4. `waiting_maintainer`: the author asked a maintainer something or asked for a review, and no
-   maintainer answered within the re-ping wait. Propose one `pr.comment` to that maintainer (never
+   maintainer answered within the re-ping wait. Propose one `issue.comment` to that maintainer (never
    the operator: set `needsHuman` instead).
 5. `needs_full_review`: no standing review from a maintainer (a `DISMISSED` review does not count),
    and the pull request does not carry

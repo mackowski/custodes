@@ -6,6 +6,7 @@ import type {
   PullSnapshot,
   TargetRead,
 } from '@custodes/schema';
+import { isTriggerLabel } from '@custodes/schema';
 import { actionDenial, needsApproval } from '../policy-eval.js';
 
 /**
@@ -106,6 +107,16 @@ export async function routeProposal(input: DispatchInput): Promise<Route[]> {
       (action.type === 'pr.close' && t.kind !== 'pull')
     ) {
       drop('closing action does not match the target kind');
+      continue;
+    }
+    // A trigger label (ADR 0024) only as an add on a pull request: on an issue it spends the daily
+    // cap for nothing, and removing it cancels a review someone started (security review of #180).
+    if (
+      (action.type === 'issue.label.add' || action.type === 'issue.label.remove') &&
+      action.labels.some(isTriggerLabel) &&
+      !(action.type === 'issue.label.add' && t.kind === 'pull')
+    ) {
+      drop('trigger label only as an add on a pull request');
       continue;
     }
     // 3. Evidence the action needs, checked again by code.

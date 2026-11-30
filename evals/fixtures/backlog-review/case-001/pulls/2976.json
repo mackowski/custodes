@@ -150,7 +150,6 @@
     {
       "event": "committed",
       "sha": "99afa67901ab1dcb97b99b6b8056c393d19cfe5f",
-      "message": "New CS: HTTP Request Smuggling Prevention Cheat Sheet\n\nCovers how CL.TE, TE.CL, HTTP/2 downgrade and body-ignoring desyncs\nhappen, and how to prevent them: HTTP/2 end-to-end, the RFC 9112\nframing rules, validating downgraded requests and handling connections\ndefensively. Links Web Cache Security and HTTP Headers instead of\nrepeating them, and adds the sheet to Index.md.\n\nFixes #2973\n\nSigned-off-by: Srinivas Chippagiri <cvas22@gmail.com>",
       "committer": {
         "date": "2026-11-17T03:33:11Z"
       }
@@ -158,7 +157,6 @@
     {
       "event": "committed",
       "sha": "2a3138ab27bd4e67caf4fb53ddcd0d8f5d06e423",
-      "message": "Cite RFC 9112 in the limits section",
       "committer": {
         "date": "2026-11-17T03:33:11Z"
       }
@@ -166,7 +164,6 @@
     {
       "event": "committed",
       "sha": "096b1b05e81e67c066299d1731070f1d5d7eed8d",
-      "message": "Reject obfuscated Transfer-Encoding forms, fix testing credit and drop a link",
       "committer": {
         "date": "2026-11-17T03:33:11Z"
       }
@@ -174,7 +171,6 @@
     {
       "event": "committed",
       "sha": "a0b5b153eabb1df588053bc6872413a3fae9be97",
-      "message": "Restore the blank line before Testing",
       "committer": {
         "date": "2026-11-17T03:33:11Z"
       }
@@ -182,7 +178,6 @@
     {
       "event": "committed",
       "sha": "ec8fdf1eaf466fd667e0b3fa66e27525fc1f97cc",
-      "message": "Address review: scope, wording, line endings and who owns which control\n\nSigned-off-by: Srinivas Chippagiri <cvas22@gmail.com>",
       "committer": {
         "date": "2026-11-17T03:33:13Z"
       }
@@ -190,7 +185,6 @@
     {
       "event": "committed",
       "sha": "2f4c38749223072915c68611fe63e341b6fa5bac",
-      "message": "Limit the line-ending bullet to what the source shows\n\nSigned-off-by: Srinivas Chippagiri <cvas22@gmail.com>",
       "committer": {
         "date": "2026-11-17T03:33:14Z"
       }
@@ -198,7 +192,6 @@
     {
       "event": "committed",
       "sha": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698",
-      "message": "Update the sheet count in the index\n\nSigned-off-by: Srinivas Chippagiri <cvas22@gmail.com>",
       "committer": {
         "date": "2026-11-17T03:33:26Z"
       }

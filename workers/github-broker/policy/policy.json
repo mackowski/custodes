@@ -7,8 +7,13 @@
       "tokenBinding": "PAT_PR_GATE",
       "mode": "hotl",
       "tier": "T1",
-      "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox"],
-      "actions": ["pr.close"],
+      "repos": [
+        "OWASP/CheatSheetSeries",
+        "mackowski/custodes-sandbox"
+      ],
+      "actions": [
+        "pr.close"
+      ],
       "requiresApproval": [],
       "rateLimitPerHour": 5
     },
@@ -17,24 +22,42 @@
       "tokenBinding": "PAT_CHEATSHEET_REVIEW",
       "mode": "hotl",
       "tier": "T2",
-      "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
-      "actions": ["pr.review.inline", "issue.label.remove"],
+      "repos": [
+        "mackowski/custodes-sandbox",
+        "OWASP/CheatSheetSeries"
+      ],
+      "actions": [
+        "pr.review.inline",
+        "issue.label.remove"
+      ],
       "requiresApproval": [],
       "$comment_requiresApprovalOn": "ADR 0017 amendment: on OWASP a review is posted only after the operator approves it through the e-mailed link. The sandbox posts directly, for quick end-to-end runs.",
       "requiresApprovalOn": {
-        "OWASP/CheatSheetSeries": ["pr.review.inline"]
+        "OWASP/CheatSheetSeries": [
+          "pr.review.inline"
+        ]
       },
       "rateLimitPerHour": 20,
-      "labels": ["custodes_cheatsheet_review"]
+      "labels": [
+        "custodes_cheatsheet_review"
+      ]
     },
     "triage-apply": {
       "$comment": "ADR 0019 (#108): applies one triage proposal per issue (assign, labels, comment) only after the operator approves the bundle through the e-mailed link. hitl: every action needs that approval. Own Worker and key (ADR 0018). Comments carry only the hidden trailer (operator decision, #108). Approvals live 7 days, 50 pending at most: the digest is daily and read in batches.",
       "tokenBinding": "PAT_TRIAGE_APPLY",
       "mode": "hitl",
       "tier": "T1",
-      "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
+      "repos": [
+        "mackowski/custodes-sandbox",
+        "OWASP/CheatSheetSeries"
+      ],
       "$comment_repos": "Sandbox first (ADR 0007, ADR 0012); OWASP/CheatSheetSeries added 2026-11-13 after the evals (44/44, #106) and the sandbox end-to-end run passed (#108 comment). Still hitl: every bundle waits for the operator's approval.",
-      "actions": ["issue.assign", "issue.label.add", "issue.label.remove", "issue.comment"],
+      "actions": [
+        "issue.assign",
+        "issue.label.add",
+        "issue.label.remove",
+        "issue.comment"
+      ],
       "requiresApproval": [],
       "requiresApprovalOn": {},
       "rateLimitPerHour": 30,
@@ -65,11 +88,14 @@
       "bundleOnly": true
     },
     "backlog-review": {
-      "$comment": "#132 v1 (ADR 0023, decisions on #132 2026-11-26, threat model backlog-review): the first agent on the runtime. Shadow in code (SHADOW in workers/agents/src/agents/backlog-review.ts): the dispatcher routes every action to its D1 digest, after the same policy and evidence checks as live. The actions are granted so that shadow shows what live would do (dispatcher rule 2 drops an ungranted action). hitl: should shadow be turned off, every action still waits for the operator's approval link. PAT_BACKLOG_REVIEW has no secret yet (#132 v2), so the broker cannot run anything for it. #132 v2 (decisions on #132, 2026-11-30): open pull requests too, untouched for 24 hours so pr-gate has judged them: pr.comment (status pings), WAITING_UPDATE and the custodes_cheatsheet_review handoff (TRIGGER_LABEL_GRANTS, broker cap 3/day), and pr.close for a PR abandoned after a status ping. Merging stays with maintainers.",
+      "$comment": "#132 v1 (ADR 0023, decisions on #132 2026-11-26, threat model backlog-review): the first agent on the runtime. Shadow in code (SHADOW in workers/agents/src/agents/backlog-review.ts): the dispatcher routes every action to its D1 digest, after the same policy and evidence checks as live. The actions are granted so that shadow shows what live would do (dispatcher rule 2 drops an ungranted action). hitl: should shadow be turned off, every action still waits for the operator's approval link. PAT_BACKLOG_REVIEW has no secret yet (#132 v2), so the broker cannot run anything for it. #132 v2 (decisions on #132, 2026-11-30): open pull requests too, untouched for 24 hours so pr-gate has judged them: comments as issue.comment on the pull request's number (status pings; pr.comment is retired), WAITING_UPDATE and the custodes_cheatsheet_review handoff (TRIGGER_LABEL_GRANTS, broker cap 3/day), and pr.close for a PR abandoned after a status ping. Merging stays with maintainers.",
       "tokenBinding": "PAT_BACKLOG_REVIEW",
       "mode": "hitl",
       "tier": "T1",
-      "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
+      "repos": [
+        "mackowski/custodes-sandbox",
+        "OWASP/CheatSheetSeries"
+      ],
       "actions": [
         "issue.comment",
         "issue.label.add",
@@ -77,7 +103,6 @@
         "issue.assign",
         "issue.unassign",
         "issue.close",
-        "pr.comment",
         "pr.close"
       ],
       "requiresApproval": [],
@@ -110,18 +135,32 @@
   },
   "$comment_maintainers": "ADR 0024: logins an agent's comment may @-mention besides the thread's people (never assign). OWASP/CheatSheetSeries: the project leaders in its README and CODEOWNERS (operator decision, 2026-11-25).",
   "maintainers": {
-    "OWASP/CheatSheetSeries": ["mackowski", "jmanico", "randomstuff"]
+    "OWASP/CheatSheetSeries": [
+      "mackowski",
+      "jmanico",
+      "randomstuff"
+    ]
   },
   "reads": {
     "triage": {
       "tokenBinding": "PAT_READONLY",
-      "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox"],
-      "resources": ["issues", "labels", "cheatsheets"],
+      "repos": [
+        "OWASP/CheatSheetSeries",
+        "mackowski/custodes-sandbox"
+      ],
+      "resources": [
+        "issues",
+        "labels",
+        "cheatsheets"
+      ],
       "$comment_timeline": "timeline dropped 2026-11-18: triage keeps to new issues and no longer dates ACK_OBTAINED for implementation-check (#132)."
     },
     "implementation-check": {
       "tokenBinding": "PAT_READONLY",
-      "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox"],
+      "repos": [
+        "OWASP/CheatSheetSeries",
+        "mackowski/custodes-sandbox"
+      ],
       "resources": [
         "issue",
         "comments",
@@ -134,17 +173,39 @@
     },
     "proposal-review": {
       "tokenBinding": "PAT_READONLY",
-      "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox"],
-      "resources": ["issue", "comments", "timeline", "labels", "cheatsheets", "cheatsheet"]
+      "repos": [
+        "OWASP/CheatSheetSeries",
+        "mackowski/custodes-sandbox"
+      ],
+      "resources": [
+        "issue",
+        "comments",
+        "timeline",
+        "labels",
+        "cheatsheets",
+        "cheatsheet"
+      ]
     },
     "pr-gate": {
       "tokenBinding": "PAT_READONLY",
-      "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox"],
-      "resources": ["pulls", "pull_files", "issue", "issues", "comments"]
+      "repos": [
+        "OWASP/CheatSheetSeries",
+        "mackowski/custodes-sandbox"
+      ],
+      "resources": [
+        "pulls",
+        "pull_files",
+        "issue",
+        "issues",
+        "comments"
+      ]
     },
     "cheatsheet-review": {
       "tokenBinding": "PAT_READONLY",
-      "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
+      "repos": [
+        "mackowski/custodes-sandbox",
+        "OWASP/CheatSheetSeries"
+      ],
       "resources": [
         "pull",
         "pull_files",
@@ -160,13 +221,22 @@
     "triage-apply": {
       "$comment": "ADR 0019: the issue and its comments, to check a proposal against the thread before asking for an approval (the broker reads them again before running it). No pull or pull_reviews: adding them lets triage-apply bundles target pull requests (ADR 0024).",
       "tokenBinding": "PAT_READONLY",
-      "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
-      "resources": ["issue", "comments"]
+      "repos": [
+        "mackowski/custodes-sandbox",
+        "OWASP/CheatSheetSeries"
+      ],
+      "resources": [
+        "issue",
+        "comments"
+      ]
     },
     "backlog-review": {
       "$comment": "#132 v1: `issues` for the code-only selector; `issue` (with `comments`) and `timeline` for item-review; `pull` (with its `comments` and `pull_reviews`, which the `pull` tool reads too) for item-review to see what a linked PR changed and for the dispatcher's evidence check of `issue.close`; `cheatsheet` and `cheatsheet_search` to check whether an issue's ask is already in the cheat sheets (broker search limit SEARCH_LIMIT, 5/min for all agents together). #132 v2: `pulls` lists open pull requests for the code-only selector.",
       "tokenBinding": "PAT_READONLY",
-      "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
+      "repos": [
+        "mackowski/custodes-sandbox",
+        "OWASP/CheatSheetSeries"
+      ],
       "resources": [
         "issues",
         "pulls",

@@ -55,7 +55,7 @@ neither in the issue nor in its timeline, so the snapshot alone cannot decide it
 
 ## Scoring backlog-review v2 (pull requests, #132)
 
-`to_pull_fixtures.py` turns the 10 pull requests of `snapshot.json` into `pulls/<number>.json`: the
+`to_pull_fixtures.py` turns the 9 scored pull requests of `snapshot.json` into `pulls/<number>.json`: the
 `pull` read (with `kind: "pull"`), its issue comments, its reviews, and a timeline of commits,
 reviews, review requests, labels and cross-references at T0. Expected states are in
 `expected-pulls.json`, normalised from `golden.json` `prs` to what the read tools show:

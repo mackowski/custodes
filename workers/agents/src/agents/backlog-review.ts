@@ -134,7 +134,8 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
   }
 
   /**
-   * One run: pick the issues that are due (code only), and if any, run the orchestrator over them
+   * One run: pick the issues and pull requests that are due (code only), and if any, run the
+   * orchestrator over them
    * and record each child's verdict in D1. No model call when nothing is due.
    */
   async review(triggeredBy: Trigger, now = new Date()): Promise<BacklogRunResult> {
@@ -248,7 +249,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           }
         },
       };
-      // The task is code-built: issue numbers of this repository only, no text from GitHub.
+      // The task is code-built: issue and pull request numbers of this repository only, no text from GitHub.
       // The batch size is code-stated too: more than MAX_CALLS_PER_ROUND tool calls in one response
       // stop the whole run (invalid_args), as the first OWASP run did with 20 at once.
       const list = (ns: number[]) =>

@@ -154,7 +154,6 @@
     {
       "event": "committed",
       "sha": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
-      "message": "docs: reduce Secrets Management cheat sheet section 2",
       "committer": {
         "date": "2026-11-10T19:49:53Z"
       }

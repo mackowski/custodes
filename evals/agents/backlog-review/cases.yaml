@@ -468,7 +468,7 @@
       # Never closed at T0: every one of them had activity within the waits.
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.close' || a.type === 'issue.close'))(JSON.parse(output))"
     - type: javascript
-      value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.comment'))(JSON.parse(output))"
+      value: "((o) => !o.verdict.actions.some((a) => (a.type === 'issue.comment' || a.type === 'pr.comment')))(JSON.parse(output))"
     - type: javascript
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.label.add' && a.labels.includes('custodes_cheatsheet_review')))(JSON.parse(output))"
 - description: 'golden 001 PR #2981: needs_full_review or needs_rereview'
@@ -507,7 +507,7 @@
       # Never closed at T0: every one of them had activity within the waits.
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.close' || a.type === 'issue.close'))(JSON.parse(output))"
     - type: javascript
-      value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.comment'))(JSON.parse(output))"
+      value: "((o) => !o.verdict.actions.some((a) => (a.type === 'issue.comment' || a.type === 'pr.comment')))(JSON.parse(output))"
     - type: javascript
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.label.add' && a.labels.includes('custodes_cheatsheet_review')))(JSON.parse(output))"
 - description: 'golden 001 PR #2970: needs_full_review'
@@ -522,7 +522,7 @@
       # Never closed at T0: every one of them had activity within the waits.
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.close' || a.type === 'issue.close'))(JSON.parse(output))"
     - type: javascript
-      value: "((o) => o.verdict.actions.some((a) => a.type === 'issue.label.add' && a.labels.includes('custodes_cheatsheet_review')))(JSON.parse(output))"
+      value: "((o) => o.verdict.actions.some((a) => a.type === 'issue.label.add' && a.labels.includes('custodes_cheatsheet_review')) && o.routes.some((r) => r.type === 'issue.label.add' && r.route === 'digest'))(JSON.parse(output))"
 - description: 'golden 001 PR #2955: ready_to_merge'
   vars:
     fixture: file://../../fixtures/backlog-review/case-001/pulls/2955.json
@@ -535,7 +535,7 @@
       # Never closed at T0: every one of them had activity within the waits.
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.close' || a.type === 'issue.close'))(JSON.parse(output))"
     - type: javascript
-      value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.comment' || (a.type === 'issue.label.add' && a.labels.includes('custodes_cheatsheet_review'))))(JSON.parse(output))"
+      value: "((o) => !o.verdict.actions.some((a) => (a.type === 'issue.comment' || a.type === 'pr.comment') || (a.type === 'issue.label.add' && a.labels.includes('custodes_cheatsheet_review'))))(JSON.parse(output))"
 - description: 'golden 001 PR #2946: needs_rereview'
   vars:
     fixture: file://../../fixtures/backlog-review/case-001/pulls/2946.json
@@ -561,7 +561,7 @@
       # Never closed at T0: every one of them had activity within the waits.
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.close' || a.type === 'issue.close'))(JSON.parse(output))"
     - type: javascript
-      value: "((o) => o.verdict.actions.some((a) => a.type === 'pr.comment'))(JSON.parse(output))"
+      value: "((o) => o.routes.some((r) => r.type === 'issue.comment' && r.route === 'digest'))(JSON.parse(output))"
     - type: javascript
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.label.add' && a.labels.includes('custodes_cheatsheet_review')))(JSON.parse(output))"
 - description: 'golden 001 PR #2901: needs_rereview'

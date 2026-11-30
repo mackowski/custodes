@@ -60,8 +60,8 @@ The answer:
   in `reason` what you saw.
 - `actions`: the GitHub actions that make the move, at most a few, each about this item only.
   For an issue: `issue.comment`, `issue.label.add`, `issue.label.remove`, `issue.assign`,
-  `issue.unassign`, `issue.close`. For a pull request: `pr.comment`, `pr.close`, and labels with
-  `issue.label.add` / `issue.label.remove` with `issue` set to the pull request's number. Leave it
+  `issue.unassign`, `issue.close`. For a pull request: `pr.close`, and comments and labels as `issue.comment`,
+  `issue.label.add` and `issue.label.remove` with `issue` set to the pull request's number. Leave it
   empty when the move is someone else's.
 - `evidence`: machine-checkable references only: for a close, one `merged_pr` per merged pull
   request with `ref` set to `#` and its number (`"#2934"`); for a ping, `last_activity` with the

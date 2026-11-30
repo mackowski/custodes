@@ -51,7 +51,6 @@
     {
       "event": "committed",
       "sha": "cc9c97635a9e801c3c77d868ac072c22284a26b4",
-      "message": "docs: simplify IDOR guidance in Multi-Tenant Security Cheat Sheet\n\n- Replace lengthy illustrative repository implementation with a concise tenant-scoped lookup\n\n- Preserve core design requirements for tenant authorization, scoping, boundary enforcement, and opaque IDs\n\n- Note that composite keys are one option alongside database-layer isolation\n\n- Add link to OWASP Insecure Direct Object Reference Prevention Cheat Sheet",
       "committer": {
         "date": "2026-11-16T12:23:34Z"
       }

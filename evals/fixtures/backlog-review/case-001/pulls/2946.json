@@ -147,7 +147,6 @@
     {
       "event": "committed",
       "sha": "e8bd9fce8e648f4fcdfd313dc08bf7ed3274ee2f",
-      "message": "Add Access-Control-Allow-Credentials",
       "committer": {
         "date": "2026-11-11T16:58:00Z"
       }
@@ -214,7 +213,6 @@
     {
       "event": "committed",
       "sha": "d99e0b601631c014e9768d081ce5aaed49f52d76",
-      "message": "Potential fix for pull request finding 'Clarify that third-party-cookie policies may block cross-site cookies'\n\nCo-authored-by: Copilot Autofix powered by AI <175728472+Copilot@users.noreply.github.com>",
       "committer": {
         "date": "2026-11-12T19:48:49Z"
       }
@@ -222,7 +220,6 @@
     {
       "event": "committed",
       "sha": "d20de8193e5991eb4a32a756f7e2320daee09a34",
-      "message": "Fix Markdown lint formatting",
       "committer": {
         "date": "2026-11-12T19:58:47Z"
       }
@@ -230,7 +227,6 @@
     {
       "event": "committed",
       "sha": "32b495fa873f62f2e577c2d0221ee9dae73733c0",
-      "message": "Address CORS review feedback",
       "committer": {
         "date": "2026-11-12T20:07:36Z"
       }
@@ -247,7 +243,6 @@
     {
       "event": "committed",
       "sha": "d2345aa35ad89322155685146790f49a1f1fa865",
-      "message": "docs: clarify browser deviations in CORS preflight credentials handling",
       "committer": {
         "date": "2026-11-13T16:16:12Z"
       }
@@ -300,7 +295,6 @@
     {
       "event": "committed",
       "sha": "387c9b4815efac49e19edd6bc3f5b27aad814e16",
-      "message": "Update Access-Control-Allow-Credentials guidance",
       "committer": {
         "date": "2026-11-16T11:12:01Z"
       }
@@ -334,7 +328,6 @@
     {
       "event": "committed",
       "sha": "1ff6bb607f2a40f327f04f648c66604ddedf5008",
-      "message": "Merge branch 'OWASP:master' into add-access-control-allow-credentials",
       "committer": {
         "date": "2026-11-16T17:37:55Z"
       }
@@ -342,7 +335,6 @@
     {
       "event": "committed",
       "sha": "4ca982023df0c1014e2d9720a880f678de485c59",
-      "message": "update index",
       "committer": {
         "date": "2026-11-16T17:40:33Z"
       }

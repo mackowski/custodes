@@ -72,7 +72,7 @@ def main():
                     {
                         "event": "committed",
                         "sha": e.get("sha"),
-                        "message": e.get("message") or "",
+                        # No message: the timeline tool never shows it, and it can carry an e-mail.
                         "committer": {"date": e["at"]},
                     }
                 )

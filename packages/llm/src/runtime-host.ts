@@ -259,6 +259,7 @@ export function readTools(
       author?: { date?: unknown } | null;
       committer?: { date?: unknown } | null;
       requested_reviewer?: unknown;
+      parents?: unknown;
       source?: {
         issue?: {
           number?: unknown;
@@ -283,6 +284,11 @@ export function readTools(
       ...(x?.assignee ? { assignee: login(x.assignee) } : {}),
       ...(x?.state_reason ? { state_reason: x.state_reason } : {}),
       ...(x?.event === 'reviewed' && x.state ? { review_state: x.state } : {}),
+      // "Update branch" adds a merge commit from the base: not an answer to a review (lean review
+      // of #180). A commit's time is when it was made, not when it was pushed.
+      ...(x?.event === 'committed' && Array.isArray(x.parents) && x.parents.length > 1
+        ? { merge: true }
+        : {}),
       ...(x?.requested_reviewer ? { requested_reviewer: login(x.requested_reviewer) } : {}),
       ...(src
         ? {

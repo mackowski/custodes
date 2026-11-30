@@ -72,11 +72,11 @@ All of these reach the model inside `untrusted()`. The task and today's date are
 ## Actions requested (must match policy)
 
 `issue.comment`, `issue.label.add`, `issue.label.remove`, `issue.assign`, `issue.unassign` and
-`issue.close`, with the OWASP labels except the automation triggers. Since v2 also `pr.comment`,
+`issue.close`, with the OWASP labels except the automation triggers. Since v2 also
 `pr.close` and the trigger label `custodes_cheatsheet_review` (the ADR 0024 grant in
 `TRIGGER_LABEL_GRANTS`, at most 3 adds a day per repository in the broker; every OWASP review it
-starts still needs the operator's approval). Labels on a pull request use `issue.label.*` with the
-pull request's number.
+starts still needs the operator's approval). Comments and labels on a pull request use `issue.comment` and `issue.label.*`
+with the pull request's number (`pr.comment` is retired).
 
 - In shadow, all of them are digest-only.
 - They are granted so that shadow shows what live would do: dispatcher rule 2 drops an action the
