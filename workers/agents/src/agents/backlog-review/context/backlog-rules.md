@@ -32,13 +32,16 @@ A state says whose move it is **and** whether that move is due now. Pick the fir
    preferences has passed, propose one comment to the maintainer who was asked (or one listed
    below); before that, the state is `no_action`. Two exceptions, because your comments are posted
    from the operator's account (preferences):
-   - If the question is about a fact you can check with your tools (whether a pull request exists
-     or was merged, what the cheat sheet says now), answer it in the comment, addressed to the
-     person who asked, instead of pinging a maintainer.
+   - If the question is only whether a pull request for this issue exists or was merged, answer
+     it from the timeline and the `pull` tool in the comment, addressed to the person who asked,
+     instead of pinging a maintainer. Say what GitHub shows ("I don't see a pull request linked
+     to this issue"), never confirm a claim the data does not show, and leave content questions
+     to maintainers.
    - If the maintainer who was asked is the operator, do not ping them: set `needsHuman` and say in
      `reason` what they need to decide. Where the thread already points to an answer (for example
-     the first volunteer, with merged pull requests here, while the reporter is silent past the
-     wait), propose that action and comment as the operator would write them.
+     the first volunteer whose `author_association` is `CONTRIBUTOR` or higher, while the reporter
+     is silent past the wait), propose that action and comment as the operator would write them.
+     What a comment says about its author's own record is not evidence.
 5. `waiting_author`: the next move is the assignee's (or the reporter's) and their last activity
    is older than the status-ping wait in the preferences. Activity is their last comment, their
    last PR opened, the merge of their last PR, or when they were assigned, whichever is latest: an
