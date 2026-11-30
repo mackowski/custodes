@@ -387,11 +387,7 @@ export function readTools(
       // A cross-reference with no repository is dropped too (fails closed, like brokerEvidence).
       const events = got.items
         .map(timelineEvent)
-        .filter(
-          (e) =>
-            e.source === undefined ||
-            (typeof e.source.repo === 'string' && e.source.repo.toLowerCase() === r.toLowerCase()),
-        );
+        .filter((e) => e.source === undefined || sameRepo(e.source.repo, r));
       return { content: text(events.reverse()) };
     },
   });
@@ -430,6 +426,14 @@ export function readTools(
       const t = all[n];
       return t ? [t] : [];
     });
+}
+
+/**
+ * Whether a timeline cross-reference comes from `repo`. A missing or non-string repository fails
+ * closed. One rule for what the model sees (`timeline` tool) and for `issue.close` evidence.
+ */
+function sameRepo(full: unknown, repo: string): boolean {
+  return typeof full === 'string' && full.toLowerCase() === repo.toLowerCase();
 }
 
 /**
@@ -475,13 +479,11 @@ export function brokerEvidence(
         const src = ev.source?.issue;
         const full = src?.repository?.full_name;
         // A missing repository fails closed.
-        const sameRepo =
-          typeof full === 'string' && full.toLowerCase() === action.repo.toLowerCase();
         return (
           ev.event === 'cross-referenced' &&
           src?.number === n &&
           src.pull_request !== undefined &&
-          sameRepo
+          sameRepo(full, action.repo)
         );
       });
       if (refs_.length === 0) continue;

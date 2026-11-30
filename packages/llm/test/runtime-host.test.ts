@@ -212,6 +212,12 @@ describe('readTools', () => {
         issue: { number: 1, title: 'flood', state: 'open', repository: { full_name: 'evil/x' } },
       },
     };
+    const repoless = {
+      event: 'cross-referenced',
+      created_at: '2026-11-22T11:00:00Z',
+      actor: { login: 'outsider' },
+      source: { issue: { number: 4242, title: 'no repo', state: 'open' } },
+    };
     const label = {
       event: 'labeled',
       created_at: '2026-11-21T10:00:00Z',
@@ -229,7 +235,7 @@ describe('readTools', () => {
             : req.query.page === 2
               ? heavy.slice(100)
               : req.query.page === 3
-                ? [pr, label, foreign]
+                ? [pr, label, foreign, repoless]
                 : [],
       });
     };
@@ -246,6 +252,7 @@ describe('readTools', () => {
     expect(out.content).not.toContain('xxx');
     expect(out.content).not.toContain('avatar_url');
     expect(out.content).not.toContain('evil/x');
+    expect(out.content).not.toContain('4242');
     const events = JSON.parse(out.content) as unknown[];
     expect(events.slice(0, 2)).toEqual([
       { event: 'labeled', created_at: '2026-11-21T10:00:00Z', actor: 'm', label: 'UPDATE_CS' },
