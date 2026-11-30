@@ -1177,6 +1177,7 @@ describe("admin writes forward the operator's own Access token to the broker (#1
           authorization: 'Bearer x',
           // agents 0.34 sub-agent routing on a WebSocket connect (security review of #178).
           'x-cf-agents-subagent-url': 'https://x/sub/pr-gate-agent/owasp-cheatsheetseries',
+          'x-agents-lifecycle-props': 'e30',
         },
       }),
       { ...testEnv(), PR_GATE: prGate },
@@ -1185,6 +1186,7 @@ describe("admin writes forward the operator's own Access token to the broker (#1
     expect(res.status).toBe(200);
     for (const h of AGENT_STRIPPED_HEADERS) expect(got?.get(h), h).toBe(null);
     expect(got?.get('x-cf-agents-subagent-url')).toBe(null);
+    expect(got?.get('x-agents-lifecycle-props')).toBe(null);
     expect(got?.get('x-custodes-actor')).toBe(approver());
   });
 

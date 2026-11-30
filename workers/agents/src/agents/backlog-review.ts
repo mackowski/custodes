@@ -44,7 +44,7 @@ export const SHADOW = true;
 /**
  * The primary is GPT-6.2 Sol through OpenRouter (`model` in both agent.md files): 34/34 on the
  * suite on 2026-11-30, where Sonnet 5.5 stopped 4 runs on runtime caps (operator decision on #178,
- * after the #132 run review). When OpenRouter fails (transport, 429, 5xx, out of credit), the same
+ * after the #132 run review). When OpenRouter fails (transport, 429, 5xx; not OpenRouter's 402), the same
  * request goes to Sonnet 5.5 through AI Gateway BYOK. Same list price.
  */
 export const FALLBACK_MODEL = 'claude-sonnet-5-5';

@@ -395,10 +395,9 @@ app.all('/agents/*', async (c) => {
   // identity the gateway verified.
   for (const h of AGENT_STRIPPED_HEADERS) headers.delete(h);
   // The agents SDK's own headers: from agents 0.34, `x-cf-agents-subagent-url` on a WebSocket
-  // connect opens a sub-agent copy without `onBeforeSubAgent` (security review of #178). No client
-  // of ours sends them.
-  for (const h of [...headers.keys()])
-    if (h.toLowerCase().startsWith('x-cf-agents-')) headers.delete(h);
+  // connect opens a sub-agent copy without `onBeforeSubAgent`, and `x-agents-lifecycle-props` sets
+  // an agent's props (security review of #178). No client of ours sends them.
+  for (const h of [...headers.keys()]) if (/^x-(cf-)?agents-/i.test(h)) headers.delete(h);
   headers.set('x-custodes-actor', actor.subject);
   headers.set('x-custodes-actor-via', actor.via);
   // Only a class that has its own Worker is routed; anything else is a 404 here, never a fallback
