@@ -14,7 +14,13 @@ function github(files: unknown[], heads: string[] = [HEAD, HEAD], state = 'open'
     if (url.includes('/files'))
       return Promise.resolve(Response.json(url.includes('page=1') ? files : []));
     const sha = heads[Math.min(pullReads++, heads.length - 1)];
-    return Promise.resolve(Response.json({ state, head: { sha } }));
+    return Promise.resolve(
+      Response.json({
+        state,
+        head: { sha },
+        base: { ref: 'master', repo: { default_branch: 'master' } },
+      }),
+    );
   };
   return impl as unknown as typeof fetch;
 }
@@ -52,11 +58,31 @@ describe('ciApproveProblem (#132 v2: CI approval for Markdown-only fork PRs)', (
 
   it('refuses another head, a head that moves while the files are read, and a closed PR', async () => {
     const md = [{ filename: 'cheatsheets/x.md' }];
-    expect(await check(github(md), 'b'.repeat(40))).toBe('pull request is not open at that head');
+    expect(await check(github(md), 'b'.repeat(40))).toBe(
+      'pull request is not open at that head on the default branch',
+    );
     expect(await check(github(md, [HEAD, 'c'.repeat(40)]))).toBe(
       'pull request changed while it was checked',
     );
-    expect(await check(github(md, [HEAD], 'closed'))).toBe('pull request is not open at that head');
+    expect(await check(github(md, [HEAD], 'closed'))).toBe(
+      'pull request is not open at that head on the default branch',
+    );
+  });
+
+  it('refuses a pull request against another branch than the default (review of #180, L2)', async () => {
+    const other = ((url: string) =>
+      Promise.resolve(
+        Response.json(
+          url.includes('/files')
+            ? [{ filename: 'cheatsheets/x.md' }]
+            : {
+                state: 'open',
+                head: { sha: HEAD },
+                base: { ref: 'legacy', repo: { default_branch: 'master' } },
+              },
+        ),
+      )) as unknown as typeof fetch;
+    expect(await check(other)).toBe('pull request is not open at that head on the default branch');
   });
 
   it('refuses an empty file list', async () => {

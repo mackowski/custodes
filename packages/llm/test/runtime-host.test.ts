@@ -338,7 +338,21 @@ describe('readTools', () => {
         // The pull request's own files: the sheets; a base-branch merge also brought Other.md.
         const own = [{ filename: 'cheatsheets/A.md' }, { filename: 'cheatsheets/B.md' }];
         const merged = { filename: 'cheatsheets/Other.md', status: 'modified', additions: 500 };
-        const reviews = [{ id: 1, state: 'CHANGES_REQUESTED', commit_id: 'a'.repeat(40) }];
+        const reviews = [
+          {
+            id: 1,
+            state: 'CHANGES_REQUESTED',
+            commit_id: 'a'.repeat(40),
+            author_association: 'MEMBER',
+          },
+          // The author's own review at a later commit: never a base (security review of #180, M1).
+          {
+            id: 2,
+            state: 'COMMENTED',
+            commit_id: 'e'.repeat(40),
+            author_association: 'CONTRIBUTOR',
+          },
+        ];
         return Promise.resolve({
           ok: true as const,
           data:
@@ -398,6 +412,14 @@ describe('readTools', () => {
       JSON.parse((await added.tool.run({ repo: REPO, number: 12, base })).content),
     ).toMatchObject({ light_review_allowed: false });
     expect(small.tool.args.safeParse({ repo: REPO, number: 12, base: 'main' }).success).toBe(false);
+    expect((await small.tool.run({ repo: REPO, number: 12, base: 'e'.repeat(40) })).content).toBe(
+      'read failed: base is not a commit a review of this pull request was given at',
+    );
+    // A binary or mode-only change has no patch to check: no light review.
+    const binary = compare([{ filename: 'cheatsheets/A.md', status: 'changed', additions: 0 }]);
+    expect(
+      JSON.parse((await binary.tool.run({ repo: REPO, number: 12, base })).content),
+    ).toMatchObject({ light_review_allowed: false });
     // A base no review was given at (for example the head, which would show no change) is refused.
     expect((await small.tool.run({ repo: REPO, number: 12, base: 'f'.repeat(40) })).content).toBe(
       'read failed: base is not a commit a review of this pull request was given at',

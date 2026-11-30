@@ -107,11 +107,11 @@ flowchart LR
   GW -- "/agents/:class after Access" --> PRG
   GW -- "/agents/:class after Access" --> CSR
   GW -- "/agents/:class after Access: run, run kill, events" --> BLR
-  BLR -- "signed, BacklogReviewBroker: reads (cheatsheet_search limited)" --> BR
+  BLR -- "signed, BacklogReviewBroker: reads (issues, pulls, pull_files,<br/>pull_compare, pull_runs; cheatsheet_search limited)" --> BR
   BLR -- "untrusted text inside untrusted();<br/>OpenRouter (GPT-6.2 Sol), Anthropic as fallback" --> AIG
   BLR -- "verdicts and shadow routes" --> BLD
   BLD -- "Cloudflare API, SELECT only: untrusted data" --> SESS
-  SESS -- "gh as the operator, one consent per checked action" --> GH
+  SESS -- "gh as the operator, one consent per checked action<br/>(comments, labels, closes; CI approval only for Markdown-only PRs)" --> GH
   GW -- "KeyAdmin: public keys, Rotate" --> AGENTS
   GW -- "GET /registry" --> REG
   GW -- "BrokerAdmin + operator's Access token:<br/>decide, rotate, halt, resume; audit" --> BR

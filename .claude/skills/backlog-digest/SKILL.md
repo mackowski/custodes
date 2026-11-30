@@ -82,7 +82,7 @@ acts by hand and teaches the agent. Threat model: `docs/architecture/threat-mode
      `gh pr view N -R REPO --json state,headRefOid --jq '.state == "OPEN" and .headRefOid == "SHA"'`
      and, for every file and every rename-from path (`gh pr view` stops at 100 files),
      `gh api --paginate repos/REPO/pulls/N/files --jq '.[] | [.filename, (.previous_filename // .filename)] | all(test("^cheatsheets(_draft)?/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}\\.md$"))' | sort -u`
-     (it must print only `true`), then the first check again.
+     (it must print exactly one line, `true`; nothing, or any `false`, means stop), then the first check again.
      Then list the held runs: `gh api "repos/REPO/actions/runs?head_sha=SHA&status=action_required&per_page=100" --jq '[.workflow_runs[] | select(.event == "pull_request" and .head_sha == "SHA") | .id]'`,
      and approve each id: `gh api -X POST repos/REPO/actions/runs/ID/approve`. A pull request
      that changes any other file (a workflow, a script, `Index.md`) is never approved: its runs

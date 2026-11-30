@@ -411,9 +411,20 @@ export function readTools(
       // (security review of #180, L3).
       const reviews = await pages(r, number, 'pull_reviews');
       if (!reviews.ok) return failed(reviews.reason);
-      const reviewed = reviews.items.some(
-        (x) => (x as { commit_id?: unknown } | null)?.commit_id === base,
-      );
+      // Only a maintainer's review counts: anyone, the author included, can post a review at any
+      // commit of a pull request (security review of #180, M1).
+      const reviewed = reviews.items.some((x) => {
+        const v = x as {
+          commit_id?: unknown;
+          state?: unknown;
+          author_association?: unknown;
+        } | null;
+        return (
+          v?.commit_id === base &&
+          (v.state === 'CHANGES_REQUESTED' || v.state === 'COMMENTED') &&
+          MAINTAINER_ROLES.has(String(v.author_association))
+        );
+      });
       if (!reviewed)
         return failed('base is not a commit a review of this pull request was given at');
       const got = await read({ repo: r, resource: 'pull_compare', number, ref: base, query: {} });
@@ -450,7 +461,11 @@ export function readTools(
       );
       const n = (v: unknown) => (typeof v === 'number' ? v : 0);
       const changed = files.reduce((s, f) => s + n(f.additions) + n(f.deletions), 0);
-      const addedOrRemoved = files.some((f) => f.status === 'added' || f.status === 'removed');
+      // Only text edits can be read: a binary, a mode change or a copy has no patch to check
+      // (security review of #180, L1).
+      const unreadable = files.some(
+        (f) => (f.status !== 'modified' && f.status !== 'renamed') || typeof f.patch !== 'string',
+      );
       return {
         content: text({
           status: d?.status ?? null,
@@ -459,7 +474,7 @@ export function readTools(
           files_outside_the_pull_request: all.length - files.length,
           // GitHub lists at most 300 files: a full list may have dropped one of the PR's own.
           light_review_allowed:
-            changed <= LIGHT_REVIEW_MAX_LINES && !addedOrRemoved && all.length < COMPARE_MAX_FILES,
+            changed <= LIGHT_REVIEW_MAX_LINES && !unreadable && all.length < COMPARE_MAX_FILES,
           files: files.map((f) => ({
             filename: f.filename ?? null,
             ...(f.previous_filename !== undefined
@@ -567,6 +582,8 @@ export function readTools(
 
 /** Changed lines up to which a re-review may be light (#132 v2), as pr-gate's small-edit bound. */
 export const LIGHT_REVIEW_MAX_LINES = 60;
+/** Who counts as a reviewer for a light re-review's base (as pr-gate's maintainer set). */
+const MAINTAINER_ROLES: ReadonlySet<string> = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 /** GitHub's compare lists at most this many files. */
 const COMPARE_MAX_FILES = 300;
 

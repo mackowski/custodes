@@ -11,9 +11,19 @@ README, "Scoring backlog-review v2".
 """
 
 import json
+import re
 import subprocess
 import sys
 from pathlib import Path
+
+# GitHub's per-recipient notification tokens in quoted e-mail replies (as case-002's build.py).
+TOKENS = re.compile(
+    r"(email_token=)[^&>\s)]+|(unsubscribe-auth/)[A-Za-z0-9]+|(notifications/mobile/(?:ios|android)/)[A-Za-z0-9]+"
+)
+
+
+def scrub(text):
+    return TOKENS.sub(lambda m: (m.group(1) or m.group(2) or m.group(3)) + "REDACTED", text or "")
 
 HERE = Path(__file__).resolve().parent
 REPO = "OWASP/CheatSheetSeries"
@@ -79,7 +89,7 @@ def main():
                         "user": {"login": actor},
                         "author_association": assoc(actor, author),
                         "created_at": e["at"],
-                        "body": e.get("body") or "",
+                        "body": scrub(e.get("body")),
                     }
                 )
             elif e["event"] == "reviewed":
@@ -89,7 +99,7 @@ def main():
                     "author_association": assoc(actor, author),
                     "state": (e.get("state") or "").upper(),
                     "submitted_at": e["at"],
-                    "body": e.get("body") or "",
+                    "body": scrub(e.get("body")),
                     "commit_id": e.get("commit_id"),
                 }
                 reviews.append(review)
@@ -99,7 +109,7 @@ def main():
                         "submitted_at": e["at"],
                         "user": {"login": actor},
                         "state": e.get("state"),
-                        "body": e.get("body") or "",
+                        "body": scrub(e.get("body")),
                     }
                 )
             elif e["event"] == "committed":
@@ -159,7 +169,7 @@ def main():
         pull = {
             "number": p["number"],
             "title": p["title"],
-            "body": p.get("body") or "",
+            "body": scrub(p.get("body")),
             "state": "open",
             "draft": p["pr"]["draft"],
             "user": {"login": author},

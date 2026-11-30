@@ -174,10 +174,18 @@ export async function ciApproveProblem(
   const head = async (): Promise<string | null> => {
     const got = await read(env, { ...base, resource: 'pull', query: {} }, fetchImpl);
     if (!got.ok) return null;
-    const p = got.data as { state?: unknown; head?: { sha?: unknown } } | null;
-    return p?.state === 'open' && typeof p.head?.sha === 'string' ? p.head.sha : null;
+    const p = got.data as {
+      state?: unknown;
+      head?: { sha?: unknown };
+      base?: { ref?: unknown; repo?: { default_branch?: unknown } | null } | null;
+    } | null;
+    // A pull request against another branch would run that branch's workflows (review of #180, L2).
+    const onDefault =
+      typeof p?.base?.ref === 'string' && p.base.ref === p.base.repo?.default_branch;
+    return p?.state === 'open' && onDefault && typeof p.head?.sha === 'string' ? p.head.sha : null;
   };
-  if ((await head()) !== headSha) return 'pull request is not open at that head';
+  if ((await head()) !== headSha)
+    return 'pull request is not open at that head on the default branch';
   const files = await pages(env, base, 'pull_files', fetchImpl);
   if (!files.ok) return `cannot check the files: ${files.reason}`;
   if (files.items.length === 0 || files.items.length > MAX_CI_FILES)

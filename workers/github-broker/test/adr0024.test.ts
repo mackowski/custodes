@@ -150,7 +150,13 @@ function fakeGithub(t: Fake = {}, n = 7) {
           Response.json({ ...common, ...(t.pull ? { pull_request: {} } : {}) }),
         );
       if (path === `/pulls/${n}`)
-        return Promise.resolve(Response.json({ ...common, head: { sha: t.head ?? SHA_A } }));
+        return Promise.resolve(
+          Response.json({
+            ...common,
+            head: { sha: t.head ?? SHA_A },
+            base: { ref: 'main', repo: { default_branch: 'main' } },
+          }),
+        );
       if (path === `/pulls/${n}/files`)
         return Promise.resolve(
           Response.json(
