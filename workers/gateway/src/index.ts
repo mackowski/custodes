@@ -394,6 +394,11 @@ app.all('/agents/*', async (c) => {
   // the broker needs to decide, rotate, halt and resume (review of #125, H1). Agents get only the
   // identity the gateway verified.
   for (const h of AGENT_STRIPPED_HEADERS) headers.delete(h);
+  // The agents SDK's own headers: from agents 0.34, `x-cf-agents-subagent-url` on a WebSocket
+  // connect opens a sub-agent copy without `onBeforeSubAgent` (security review of #178). No client
+  // of ours sends them.
+  for (const h of [...headers.keys()])
+    if (h.toLowerCase().startsWith('x-cf-agents-')) headers.delete(h);
   headers.set('x-custodes-actor', actor.subject);
   headers.set('x-custodes-actor-via', actor.via);
   // Only a class that has its own Worker is routed; anything else is a 404 here, never a fallback

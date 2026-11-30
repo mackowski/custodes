@@ -164,7 +164,7 @@ issue`.
 **Model and fallback (operator decisions 2026-11-26 and 2026-11-30, #178).** Since #178 the
 primary is GPT-6.2 Sol through OpenRouter (`data_collection: deny`), so OpenRouter and its upstream
 host process public issue text on every run, not only during an outage. When OpenRouter is down
-(transport, 429, 5xx, 402 out of credit), the role runs on Sonnet 5.5 through AI Gateway BYOK.
+(transport, 429, 5xx), the role runs on Sonnet 5.5 through AI Gateway BYOK.
 Fallback is only for provider outages, so issue text cannot pick the model. The run log counts
 fallbacks, and the fallback is evaluated report-only (2026-11-30: 30/34, no wrong verdict, 4 runtime
 stops) until it passes the suite, which is required before leaving shadow.

@@ -1,15 +1,15 @@
 import type { MessagesResponse } from './gateway.js';
 
 /**
- * USD per million tokens, Anthropic first-party standard rates (checked 2026-11-25 against the
- * claude-api reference, cached 2026-11-03). Only the model the runtime runs today (ADR 0023: #132
- * v1 uses Claude Sonnet 5.5); add a row with the model that needs it. A model missing here has no
+ * USD per million tokens (checked 2026-11-25 against the claude-api reference, cached 2026-11-03;
+ * OpenRouter list price 2026-11-26). Only the models the runtime runs today (ADR 0023: #132 v1 runs
+ * GPT-6.2 Sol, with Claude Sonnet 5.5 as fallback since #178); add a row with the model that needs it. A model missing here has no
  * price, and `costOf` refuses it: a run must never treat spend as zero. Kept out of `models.ts`,
  * which every eval suite depends on.
  */
 export const PRICES_USD_PER_MTOK: Readonly<Record<string, { input: number; output: number }>> = {
   'claude-sonnet-5-5': { input: 2, output: 10 },
-  // backlog-review's fallback through OpenRouter (#132; OpenRouter list price, checked 2026-11-26).
+  // backlog-review's primary through OpenRouter (#132, #178; OpenRouter list price, 2026-11-26).
   'openai/gpt-6.2-sol': { input: 2, output: 10 },
 };
 

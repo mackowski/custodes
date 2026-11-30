@@ -278,3 +278,8 @@ tool. AI Gateway logs showed the undeclared tool: Sonnet tried to give its answe
   stops the run, as decided above; the runtime now records the requested name (charset-checked,
   `invalid` otherwise) as an `undeclared:<name>` event in the run event channel, so the next stop can
   be diagnosed without the gateway logs.
+- backlog-review's model order is swapped (operator decision, #178): GPT-6.2 Sol through OpenRouter
+  is the primary (34/34 on the suite), Sonnet 5.5 through AI Gateway BYOK the fallback on a
+  provider outage (30/34, report-only). The **Model** paragraph above describes v1 as first built.
+  The $0.30 child ceiling stays: it covers a fallback run on Sonnet, and the $3/day tree budget
+  still bounds the total.

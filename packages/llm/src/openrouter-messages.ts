@@ -204,7 +204,15 @@ export function withFallback(
     } catch (err) {
       if (!isProviderOutage(err)) throw err;
       onFallback?.(err);
-      return fallback({ ...req, model: fallbackModel });
+      // Name the fallback on its answers and unusable outputs too, so each is priced as itself
+      // (Anthropic's answer may name a dated id; its refusal names none; lean review of #178).
+      try {
+        return { ...(await fallback({ ...req, model: fallbackModel })), model: fallbackModel };
+      } catch (e) {
+        if (e instanceof ModelOutputError && e.model === undefined)
+          throw new ModelOutputError(e.reason, e.usage, fallbackModel);
+        throw e;
+      }
     }
   };
 }
@@ -219,7 +227,7 @@ export function isProviderOutage(err: unknown): boolean {
   if (err instanceof ModelOutputError) return false;
   if (!(err instanceof GatewayError)) return true;
   if (err.status === 429 || err.status >= 500) return true;
-  // OpenRouter answers 402 when its credit is gone (Sol as primary, #178); Anthropic a 400.
-  if (err.status === 402) return true;
+  // Not OpenRouter's 402: it also answers 402 when one request's maximum cost passes the remaining
+  // credit, so a long issue could pick the model (lean review of #178, the #168 M1 rule).
   return err.status === 400 && /credit balance/i.test(err.message);
 }

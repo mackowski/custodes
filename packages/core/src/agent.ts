@@ -73,7 +73,9 @@ export abstract class CustodesAgent<
   /**
    * No sub-agents. agents 0.34 routes `/sub/<class>/<name>` to a child copy of an exported agent
    * class before `onRequest`, and allows it by default: a copy under any name with empty storage
-   * would restart agent-side limits (security review of #178, M1). Refused for HTTP and WebSocket.
+   * would restart agent-side limits (security review of #178, M1). Refused for HTTP and WebSocket
+   * paths; the gateway also strips the SDK's `x-cf-agents-*` headers, whose sub-agent URL header
+   * skips this hook on a WebSocket connect.
    */
   override onBeforeSubAgent(): Promise<Response> {
     return Promise.resolve(new Response('Not found', { status: 404 }));

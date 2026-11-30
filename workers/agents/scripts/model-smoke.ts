@@ -71,9 +71,9 @@ const gateway = new AnthropicGateway({
   gatewayToken: token,
 });
 
-// backlog-review's fallback (#132): the runtime request shape on GPT-6.2 Sol through OpenRouter
-// (tools, reasoning effort, data_collection deny). First, so it runs even when Anthropic's credit
-// balance is out, which is when the fallback is needed.
+// backlog-review's primary (#132, #178): the runtime request shape on GPT-6.2 Sol through
+// OpenRouter (tools, reasoning effort, data_collection deny). First, so it runs even when
+// Anthropic's credit balance is out.
 try {
   const sol = new OpenRouterMessages({
     accountId: env['AI_GATEWAY_ACCOUNT_ID'] ?? '5f62912564df344533c9563904c77662',
@@ -116,14 +116,14 @@ try {
       record: () => undefined,
     },
   );
-  if (!loop.ok) throw new Error(`fallback runtime loop stopped: ${loop.stop}`);
+  if (!loop.ok) throw new Error(`Sol runtime loop stopped: ${loop.stop}`);
   console.log(
-    `model smoke OK (runtime fallback, gpt-6.2-sol): rounds=${String(loop.rounds)} tools=${String(loop.progress.calls.length)}`,
+    `model smoke OK (runtime primary, gpt-6.2-sol): rounds=${String(loop.rounds)} tools=${String(loop.progress.calls.length)}`,
   );
 } catch (err) {
-  // A warning, not a failure: the fallback being down must not block every Worker's deploy.
+  // A warning, not a failure: OpenRouter being down must not block every Worker's deploy.
   console.log(
-    `::warning::model smoke (runtime fallback, gpt-6.2-sol) FAILED: ${describeError(err)}`,
+    `::warning::model smoke (runtime primary, gpt-6.2-sol) FAILED: ${describeError(err)}`,
   );
 }
 

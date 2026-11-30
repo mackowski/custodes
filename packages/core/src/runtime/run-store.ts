@@ -205,7 +205,8 @@ export class RunStore {
       e.runId,
       run.parentRunId,
       e.round,
-      e.tool,
+      // The runtime records an undeclared tool's name as the model gave it (#178): redacted too.
+      e.tool === null ? null : redact(e.tool),
       clip(redact(canonicalJson(e.args ?? null)), ARGS_CAP),
       e.resultSize,
       clip(redact(e.modelText), MODEL_TEXT_CAP),
