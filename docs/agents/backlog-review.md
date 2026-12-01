@@ -68,7 +68,7 @@ GitHub from the agent.
    last verdict, or if that verdict is at least 72 hours old. Never-reviewed issues come first, then
    the oldest verdict, at most 20 per run. Pull requests (v2) are listed with the `pulls` read and
    kept when they are not drafts, not by an owner, member, collaborator or bot, and untouched for
-   24 hours (pr-gate closes a guide-breaking PR about 30-35 minutes after its last change), with
+   6 hours (operator decision 2026-12-01; pr-gate closes a guide-breaking PR about 30-35 minutes after its last change), with
    the same "changed or 72 hours old" rule, at most 10 per run. When nothing is due, no model is
    called.
 2. **Orchestrator** (`agent.md`, tool `delegate`). It delegates each selected item once to

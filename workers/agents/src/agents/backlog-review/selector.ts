@@ -8,10 +8,11 @@ export const MAX_ISSUES_PER_RUN = 20;
 export const MAX_PULLS_PER_RUN = 10;
 /**
  * A pull request is reviewed only once untouched this long (#132 v2): pr-gate closes PRs that break
- * the contributing guide about 30-35 minutes after their last change, so one still open after a day
- * was passed or flagged by pr-gate. No channel between the agents is needed (#140).
+ * the contributing guide about 30-35 minutes after their last change, so one still open after six
+ * hours was passed or flagged by pr-gate. No channel between the agents is needed (#140). Six hours,
+ * not a day: operator decision 2026-12-01 (#132).
  */
-export const PULL_SETTLE_MS = 24 * 3_600_000;
+export const PULL_SETTLE_MS = 6 * 3_600_000;
 /** A verdict older than this is reviewed again even if the issue did not change (#132). */
 export const VERDICT_MAX_AGE_MS = 72 * 3_600_000;
 

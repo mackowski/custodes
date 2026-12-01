@@ -111,7 +111,7 @@ not read them as facts.
 
 ## Pull requests (#132 v2)
 
-Code selects only community pull requests that are not drafts and have been untouched for a day,
+Code selects only community pull requests that are not drafts and have been untouched for six hours,
 so pr-gate has already closed the ones that break the contributing guide. You never merge or
 approve, never judge the content (cheatsheet-review does) and never re-check the guide (pr-gate
 does). You cannot see CI results: do not guess them.
