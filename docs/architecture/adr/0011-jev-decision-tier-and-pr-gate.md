@@ -66,7 +66,8 @@ to GitHub. It runs with the triage poll and decides each open pull request again
    template was not used, or upstream renamed the heading) is flagged instead. _Amended
    2026-12-01 (operator decision, #132): a missing section closes the same way on PRs opened from
    2026-12-02 (`DISCLOSURE_MISSING_CLOSE_FROM`; older PRs stay flagged), and a body longer than
-   the 64 KiB scan without the heading is still flagged. Accepted risk (owner: operator): if
+   the 64 KiB scan without the heading, or one that names the section in a heading form the
+   parser does not read, is still flagged. Accepted risk (owner: operator): if
    upstream renames the template heading, new PRs are closed until someone notices, bounded by
    10 closes a day (`MAX_CLOSES_PER_DAY`), each signed and listed in the daily summary._
 3. **Linked issues** (`#N` or issue URLs in the body, outside code spans; up to five are read, and a

@@ -415,6 +415,12 @@ describe('validateProposalReview', () => {
     // Accepted and nobody on it: it stays.
     const wanted = validateProposalReview(rawProposal({ helpWanted: true }), ctx);
     expect(wanted.removeLabels).toEqual(['ACK_WAITING']);
+    // Already accepted (ACK_OBTAINED on the issue) and nobody on it: it stays too.
+    const already = validateProposalReview(
+      rawProposal({ addLabels: [], removeLabels: [], helpWanted: true }),
+      { ...proposalCtx, current: ['ACK_OBTAINED', 'HELP_WANTED'] },
+    );
+    expect(already.removeLabels).toEqual([]);
     // An open maintainer discussion drops every label change, this one included.
     const open = validateProposalReview(
       rawProposal({ discussion: 'open', openBecause: 'asked_maintainers' }),

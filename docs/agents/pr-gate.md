@@ -30,7 +30,8 @@ Both disclosure options ticked turns a skip into a flag; it is never a close on 
 
 A missing disclosure section closes only PRs opened from 2026-12-02 (`DISCLOSURE_MISSING_CLOSE_FROM`):
 older open PRs were flagged for it and stay flagged. A body longer than the 64 KiB scan without
-the heading is flagged too. Accepted risk (owner: operator): if upstream renames the heading, new
+the heading is flagged too, and so is a body that names "AI Tool Usage Disclosure" anywhere in a
+form the parser does not read as the heading (setext, `<h2>`, a plain line). Accepted risk (owner: operator): if upstream renames the heading, new
 PRs are closed until someone notices, at most 10 a day.
 
 **Before every `assigned_to_other` or `no_approved_issue` close** (ADR 0013, after PR #2831), the

@@ -451,7 +451,9 @@ export function validateProposalReview(
     raw.helpWanted && assignTo === null && assignees.length === 0 && reviewPr === null;
   // HELP_WANTED belongs only on an accepted issue nobody works on: the issue template adds it to
   // every new issue, so it goes while a proposal is not accepted (operator decision 2026-12-01).
-  const accepting = addLabels.some((l) => l.toLowerCase() === ACK_OBTAINED.toLowerCase());
+  const accepting =
+    current.has(ACK_OBTAINED.toLowerCase()) ||
+    addLabels.some((l) => l.toLowerCase() === ACK_OBTAINED.toLowerCase());
   const wantLabel = helpWanted && accepting;
   // Someone is (or will be) on it, or the issue is not accepted: never add "help wanted".
   if (!wantLabel) {

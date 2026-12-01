@@ -492,6 +492,19 @@ describe('decide', () => {
     expect(d.getIssue).not.toHaveBeenCalled();
   });
 
+  it('flags, never closes, a section in a heading form it does not parse (CI security review)', async () => {
+    const boxes = '\n- [x] I did not use any AI tools\n- [ ] I used AI tools\n';
+    for (const body of [
+      `AI Tool Usage Disclosure\n------------------------${boxes}`,
+      `<h2>AI Tool Usage Disclosure</h2>${boxes}`,
+      `AI Tool Usage Disclosure:${boxes}`,
+    ]) {
+      expect(disclosure(body)).toBe('missing');
+      const r = await decide(REPO, pull({ body, created_at: '2026-12-05T00:00:00Z' }), deps());
+      expect(r).toMatchObject({ outcome: 'flag', reason: 'disclosure_missing' });
+    }
+  });
+
   it('flags, never closes, a body longer than the scan with no heading in it (security review L1)', async () => {
     const d = deps();
     const body = 'x'.repeat(MAX_BODY_SCAN) + `\n${tick(true, false)}`;

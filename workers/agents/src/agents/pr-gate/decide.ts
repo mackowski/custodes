@@ -78,11 +78,14 @@ export async function decide(
   // The template promises to close PRs that leave the section blank. A missing section (the
   // template was not used) closes the same way (operator decision 2026-12-01, #132), but only for
   // PRs opened from the cutoff on: older ones were flagged until then and stay flagged. A body
-  // longer than the scan may hide the heading: flagged, never closed.
+  // longer than the scan may hide the heading, and a body that names the section anywhere has it
+  // in a heading form we do not parse (setext, HTML, a plain line): flagged, never closed.
+  const body = pr.body ?? '';
   if (
     disc === 'missing' &&
     (!(Date.parse(pr.created_at) >= Date.parse(DISCLOSURE_MISSING_CLOSE_FROM)) ||
-      (pr.body ?? '').length > MAX_BODY_SCAN)
+      body.length > MAX_BODY_SCAN ||
+      /AI Tool Usage Disclosure/i.test(body.slice(0, MAX_BODY_SCAN)))
   )
     return {
       outcome: 'flag',
