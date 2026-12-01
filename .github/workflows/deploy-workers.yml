@@ -54,10 +54,12 @@ jobs:
             node --experimental-strip-types scripts/do-namespace-owner.ts "$cls" --guard "$dir" "$worker" || exit 1
           done <<<"$moved"
       - name: Model smoke test (the real agent requests through AI Gateway)
-        # Fails the deploy only if backlog-review's primary (GPT-6.2 Sol via OpenRouter) rejects a
-        # request parameter, the gateway token is bad, or the answer no longer parses. The Anthropic
-        # checks (triage, select, assess, Sonnet runtime) only warn: the balance is near zero and
-        # every agent has a fallback (#132, 2026-12-01). Costs a fraction of a cent.
+        # Sol (backlog-review's primary) and the Anthropic requests (triage, select, assess, Sonnet
+        # runtime). Fails the deploy if a model rejects a request parameter, the BYOK key or gateway
+        # token is bad, a loop stops or an answer no longer parses: triage and the specialists have
+        # no model fallback. Provider unavailability only warns (5xx, timeout, network; 402 on
+        # OpenRouter; 429 or low credit on Anthropic), so an outage never blocks a fix (#132,
+        # 2026-12-01; scripts/smoke-outcome.ts). Costs a fraction of a cent.
         env:
           AI_GATEWAY_TOKEN: ${{ secrets.AI_GATEWAY_TOKEN }}
         run: |

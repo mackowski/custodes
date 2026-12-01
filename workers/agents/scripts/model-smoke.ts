@@ -4,16 +4,18 @@
  * Sends the exact requests the agents send (same builders, same prompts) for a synthetic issue
  * through AI Gateway: one agent-runtime loop on backlog-review's primary (GPT-6.2 Sol through
  * OpenRouter), then triage (Sonnet 5), the specialists' file selection (Sonnet 5), a proposal
- * review (Opus 5.5) and one agent-runtime loop (Sonnet 5.5 with a tool call and its tool_result,
- * ADR 0023). Each answer must parse and validate. Prints status, token counts and error classes,
- * never content.
+ * review (Opus 5.5) and one agent-runtime loop (Sonnet 5.5, backlog-review's fallback, with a tool
+ * call and its tool_result, ADR 0023). Each answer must parse and validate. Prints status, token
+ * counts, loop stop reasons and error classes, never content.
  *
- * Exit code (operator decision on #132, 2026-12-01):
- * - Sol check fails (rejected parameter, bad gateway token, truncated answer): exit 1, the deploy
- *   stops. backlog-review runs hourly on it.
- * - Any Anthropic check fails: `::warning::` and exit 0. The Anthropic balance is near zero and
- *   every agent has a fallback; production calls fail the same way until it is topped up. An
- *   exhausted credit balance prints its own SKIPPED warning (2026-10-20).
+ * Exit code (operator decision on #132, 2026-12-01; `smokeOutcome` in smoke-outcome.ts):
+ * - a rejected parameter, a bad BYOK key or gateway token, a loop that stops or an answer that
+ *   does not parse fails the deploy (exit 1), on either provider: triage and the specialists have
+ *   no model fallback, so a broken Anthropic request breaks them.
+ * - provider unavailability only warns (`::warning::`), so an outage never blocks a fix: 5xx,
+ *   timeout or network failure on both; also 402 (balance) on OpenRouter, and 429 or the
+ *   low-credit 400 (SKIPPED, 2026-10-20) on Anthropic. Production calls fail the same way until
+ *   the provider is back or topped up.
  */
 import process from 'node:process';
 import {
@@ -24,6 +26,8 @@ import {
   OpenRouterMessages,
   parseStructured,
   runLoop,
+  type MessagesRequest,
+  type MessagesResponse,
 } from '@custodes/llm';
 import { ProposalList } from '@custodes/schema';
 import { z } from 'zod';
@@ -45,6 +49,7 @@ import {
   SELECT_PROMPT,
   validateSelection,
 } from '../src/agents/specialists/select.js';
+import { smokeOutcome } from './smoke-outcome.js';
 
 // The generated Worker types describe process.env as the Worker's bindings; in CI it is the runner's.
 const env = process.env as unknown as Record<string, string | undefined>;
@@ -74,14 +79,22 @@ const gateway = new AnthropicGateway({
   gatewayToken: token,
 });
 
-// backlog-review's primary (#132, #178): the runtime request shape on GPT-6.2 Sol through
-// OpenRouter (tools, reasoning effort, data_collection deny). First, and the only blocking check.
-try {
-  const sol = new OpenRouterMessages({
-    accountId: env['AI_GATEWAY_ACCOUNT_ID'] ?? '5f62912564df344533c9563904c77662',
-    gatewayId: env['AI_GATEWAY_ID'] ?? 'custodes',
-    gatewayToken: token,
-  });
+/** A loop that stopped: the stop reason is an enum, safe to print. */
+class LoopStopError extends Error {
+  constructor(readonly reason: string) {
+    super(`runtime loop stopped: ${reason}`);
+    this.name = 'LoopStopError';
+  }
+}
+
+/**
+ * The runtime's request shape (ADR 0023): tool definitions from zod, a tool_use, then the
+ * tool_result inside untrusted() on the next round. A fixed read stands in for the broker.
+ */
+async function runtimeSmoke(
+  model: string,
+  send: (req: MessagesRequest) => Promise<MessagesResponse>,
+): Promise<void> {
   const readIssue = defineTool({
     name: 'issue',
     description: 'Read one issue with all its comments.',
@@ -91,7 +104,7 @@ try {
   let spent = 0;
   const loop = await runLoop(
     {
-      model: 'openai/gpt-6.2-sol',
+      model,
       system:
         'You review one OWASP Cheat Sheet Series issue. Read it with the issue tool, then answer with JSON {"proposals": []}.',
       task: 'Read issue OWASP/CheatSheetSeries#1, then answer {"proposals": []}.',
@@ -102,9 +115,9 @@ try {
       metadata: { agentId: 'smoke', runId: crypto.randomUUID() },
     },
     {
-      send: (req) => sol.messages(req),
+      send,
       guard: () => Promise.resolve(),
-      costOf: (u) => costOf('openai/gpt-6.2-sol', u),
+      costOf: (u) => costOf(model, u),
       daily: {
         ledger: {
           spentToday: () => Promise.resolve(spent),
@@ -118,14 +131,35 @@ try {
       record: () => undefined,
     },
   );
-  if (!loop.ok) throw new Error(`Sol runtime loop stopped: ${loop.stop}`);
+  if (!loop.ok) throw new LoopStopError(loop.stop);
   console.log(
-    `model smoke OK (runtime primary, gpt-6.2-sol): rounds=${String(loop.rounds)} tools=${String(loop.progress.calls.length)}`,
+    `model smoke OK (runtime, ${model}): rounds=${String(loop.rounds)} tools=${String(loop.progress.calls.length)} usd=${loop.usd.toFixed(4)}`,
   );
-} catch (err) {
-  // Blocking: backlog-review's hourly cron runs on this model (#132, 2026-12-01).
-  console.error(`model smoke FAILED (runtime primary, gpt-6.2-sol): ${describeError(err)}`);
+}
+
+/** Warns and returns, or fails the deploy. Prints class, status, provider error type or stop only. */
+function failed(check: string, provider: 'anthropic' | 'openrouter', err: unknown): void {
+  const what = err instanceof LoopStopError ? `stop=${err.reason}` : describeError(err);
+  if (smokeOutcome(provider, err) === 'warn') {
+    console.log(`::warning::model smoke (${check}) UNAVAILABLE: ${what}`);
+    return;
+  }
+  console.error(`model smoke FAILED (${check}): ${what}`);
   process.exit(1);
+}
+
+// backlog-review's primary (#132, #178): the runtime request shape on GPT-6.2 Sol through
+// OpenRouter (tools, reasoning effort, data_collection deny). First, so it runs even when
+// Anthropic's credit balance is out.
+const sol = new OpenRouterMessages({
+  accountId: env['AI_GATEWAY_ACCOUNT_ID'] ?? '5f62912564df344533c9563904c77662',
+  gatewayId: env['AI_GATEWAY_ID'] ?? 'custodes',
+  gatewayToken: token,
+});
+try {
+  await runtimeSmoke('openai/gpt-6.2-sol', (req) => sol.messages(req));
+} catch (err) {
+  failed('runtime primary, gpt-6.2-sol', 'openrouter', err);
 }
 
 try {
@@ -197,55 +231,13 @@ try {
     `model smoke OK (assess): model=${rev.model} stop=${rev.stop_reason} in=${rev.usage.input_tokens} out=${rev.usage.output_tokens} verdict=${review.verdict} dropped=${review.dropped.length}`,
   );
 
-  // The runtime's request shape (ADR 0023): tool definitions from zod, a tool_use, then the
-  // tool_result inside untrusted() on the next round. A fixed read stands in for the broker.
-  const readIssue = defineTool({
-    name: 'issue',
-    description: 'Read one issue with all its comments.',
-    args: z.strictObject({ repo: z.literal('OWASP/CheatSheetSeries'), number: z.number().int() }),
-    run: () => Promise.resolve({ content: JSON.stringify({ issue, comments: [] }) }),
-  });
-  let spent = 0;
-  const loop = await runLoop(
-    {
-      model: 'claude-sonnet-5-5',
-      system:
-        'You review one OWASP Cheat Sheet Series issue. Read it with the issue tool, then answer with JSON {"proposals": []}.',
-      task: 'Read issue OWASP/CheatSheetSeries#1, then answer {"proposals": []}.',
-      tools: [readIssue],
-      output: ProposalList,
-      caps: { rounds: 3, usd: 0.05 },
-      maxTokens: 2_000,
-      metadata: { agentId: 'smoke', runId: crypto.randomUUID() },
-    },
-    {
-      send: (req) => gateway.messages(req),
-      guard: () => Promise.resolve(),
-      costOf: (u) => costOf('claude-sonnet-5-5', u),
-      daily: {
-        ledger: {
-          spentToday: () => Promise.resolve(spent),
-          add: (usd) => {
-            spent += usd;
-            return Promise.resolve();
-          },
-        },
-        usd: 0.05,
-      },
-      record: () => undefined,
-    },
-  );
-  if (!loop.ok) throw new Error(`runtime loop stopped: ${loop.stop}`);
-  console.log(
-    `model smoke OK (runtime): rounds=${String(loop.rounds)} tools=${String(loop.progress.calls.length)} usd=${loop.usd.toFixed(4)}`,
-  );
+  await runtimeSmoke('claude-sonnet-5-5', (req) => gateway.messages(req));
 } catch (err) {
   if (err instanceof GatewayError && err.status === 400 && /credit balance/i.test(err.message)) {
     console.log(
       '::warning::model smoke SKIPPED: the Anthropic credit balance is too low, so the request shape was not checked',
     );
-    process.exit(0);
+  } else {
+    failed('Anthropic', 'anthropic', err);
   }
-  // A warning, not a failure: the Anthropic models are fallbacks or near-idle (#132, 2026-12-01).
-  console.log(`::warning::model smoke (Anthropic) FAILED: ${describeError(err)}`);
 }

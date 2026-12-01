@@ -72,7 +72,9 @@ At most 15 issues are assessed per run; a capped run resumes from the last issue
 `max_tokens` 700, thinking disabled (a short classification must not spend its budget thinking), and
 **no sampling parameters**: `temperature`, `top_p` and `top_k` are rejected with HTTP 400 by current
 models. The request is built in one place (`triage/model.ts`) and a smoke test sends exactly that
-request before every deploy.
+request before every deploy. Triage has no model fallback, so a rejected request, a bad BYOK key or an
+answer that does not parse fails the deploy; Anthropic being unavailable (5xx, 429, low credit) only
+warns.
 
 ## Failure modes
 

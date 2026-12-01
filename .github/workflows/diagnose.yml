@@ -19,7 +19,7 @@ jobs:
           node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - name: Model smoke test (the exact triage request through AI Gateway)
+      - name: Model smoke test (the exact agent requests through AI Gateway)
         env:
           AI_GATEWAY_TOKEN: ${{ secrets.AI_GATEWAY_TOKEN }}
         run: |

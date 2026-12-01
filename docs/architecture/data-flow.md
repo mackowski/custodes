@@ -8,8 +8,9 @@ gateway routes, not from memory; when they disagree, the code is right and this 
 
 Last checked against the code: 2026-12-01 (#132, cron on: `custodes-backlog-review` gets the hourly
 cron `41 * * * *` for the real instance `owasp-cheatsheetseries`; still shadow, `hitl`, kill switch and
-$3/day tree budget. No new Worker, binding, edge or secret. The deploy's model smoke now blocks on
-the Sol check only; Anthropic checks warn). Before that, 2026-12-01 (#180, #132 v2: no new Worker, binding, edge or secret.
+$3/day tree budget. A run already in progress answers `ok: false`. No new Worker, binding, edge or
+secret. The deploy's model smoke fails on a broken request for either provider and only warns when a
+provider is unavailable). Before that, 2026-12-01 (#180, #132 v2: no new Worker, binding, edge or secret.
 backlog-review's policy widens to `pr.close`, `pr.ci.approve` (Markdown-only fork PRs, checked in the
 broker), the `custodes_cheatsheet_review` label (ADR 0024 grant, broker cap 3/day) and the `pulls`,
 `pull_files`, `pull_compare`, `pull_runs` and `pull_review_comments` reads (the last one an operator
