@@ -2,15 +2,18 @@
  * Model smoke test, run by CI before every deploy and by the manual Diagnose workflow.
  *
  * Sends the exact requests the agents send (same builders, same prompts) for a synthetic issue
- * through AI Gateway: triage (Sonnet 5), the specialists' file selection (Sonnet 5), a
- * proposal review (Opus 5.5) and one agent-runtime loop (Sonnet 5.5 with a tool call and its
- * tool_result, ADR 0023). Each answer must parse and validate. A parameter the model rejects,
- * a missing BYOK key, a bad gateway token or a truncated answer fails the pipeline here instead of
- * failing every production call. Prints status, token counts and error classes, never content.
+ * through AI Gateway: one agent-runtime loop on backlog-review's primary (GPT-6.2 Sol through
+ * OpenRouter), then triage (Sonnet 5), the specialists' file selection (Sonnet 5), a proposal
+ * review (Opus 5.5) and one agent-runtime loop (Sonnet 5.5 with a tool call and its tool_result,
+ * ADR 0023). Each answer must parse and validate. Prints status, token counts and error classes,
+ * never content.
  *
- * An exhausted Anthropic credit balance is account state, not something a deploy broke: it is a
- * warning, so fixes to Jev-only agents (pr-gate) still ship (2026-10-20). Production calls fail
- * the same way until the balance is topped up.
+ * Exit code (operator decision on #132, 2026-12-01):
+ * - Sol check fails (rejected parameter, bad gateway token, truncated answer): exit 1, the deploy
+ *   stops. backlog-review runs hourly on it.
+ * - Any Anthropic check fails: `::warning::` and exit 0. The Anthropic balance is near zero and
+ *   every agent has a fallback; production calls fail the same way until it is topped up. An
+ *   exhausted credit balance prints its own SKIPPED warning (2026-10-20).
  */
 import process from 'node:process';
 import {
@@ -72,8 +75,7 @@ const gateway = new AnthropicGateway({
 });
 
 // backlog-review's primary (#132, #178): the runtime request shape on GPT-6.2 Sol through
-// OpenRouter (tools, reasoning effort, data_collection deny). First, so it runs even when
-// Anthropic's credit balance is out.
+// OpenRouter (tools, reasoning effort, data_collection deny). First, and the only blocking check.
 try {
   const sol = new OpenRouterMessages({
     accountId: env['AI_GATEWAY_ACCOUNT_ID'] ?? '5f62912564df344533c9563904c77662',
@@ -121,10 +123,9 @@ try {
     `model smoke OK (runtime primary, gpt-6.2-sol): rounds=${String(loop.rounds)} tools=${String(loop.progress.calls.length)}`,
   );
 } catch (err) {
-  // A warning, not a failure: OpenRouter being down must not block every Worker's deploy.
-  console.log(
-    `::warning::model smoke (runtime primary, gpt-6.2-sol) FAILED: ${describeError(err)}`,
-  );
+  // Blocking: backlog-review's hourly cron runs on this model (#132, 2026-12-01).
+  console.error(`model smoke FAILED (runtime primary, gpt-6.2-sol): ${describeError(err)}`);
+  process.exit(1);
 }
 
 try {
@@ -245,6 +246,6 @@ try {
     );
     process.exit(0);
   }
-  console.error(`model smoke FAILED: ${describeError(err)}`);
-  process.exit(1);
+  // A warning, not a failure: the Anthropic models are fallbacks or near-idle (#132, 2026-12-01).
+  console.log(`::warning::model smoke (Anthropic) FAILED: ${describeError(err)}`);
 }
