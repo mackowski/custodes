@@ -53,8 +53,8 @@ How to work on a pull request (target kind `pull`):
    a pull request you did not read in this run is dropped.
 2. Read its `timeline` for commits, reviews and review requests (with their times), labels and the
    issues it references. Commit messages and review bodies are not in it.
-3. For a re-review, read `pull_compare` from the commit the last full review was given at (its
-   `commit_id`). For CI, read `pull_runs` and `pull_files`.
+3. For a re-review, read `pull_compare` from the commit of the latest maintainer review (its
+   `commit_id`, rule 2). For CI, read `pull_runs` and `pull_files`.
 4. Follow the pull request rules below. Do not do a full content review or re-check the
    contributing guide: cheatsheet-review and pr-gate do that. The light re-review in the rules is
    the only content you judge. Answer with one `BacklogVerdict` for it, and nothing else.

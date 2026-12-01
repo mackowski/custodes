@@ -1,6 +1,6 @@
 # backlog-review
 
-- Tier: **T1** (ADR 0021) · Version: 0.1.0 · Mode: **hitl** in the policy, **shadow** in code (`SHADOW`)
+- Tier: **T1** (ADR 0021) · Version: 0.2.0 · Mode: **hitl** in the policy, **shadow** in code (`SHADOW`)
 - Repositories: OWASP/CheatSheetSeries and mackowski/custodes-sandbox, on demand (cron off until the evals pass)
 - Worker: `custodes-backlog-review` (`workers/backlog-review/wrangler.jsonc`, entry `workers/agents/src/backlog-review-worker.ts`)
 - Class: `workers/agents/src/agents/backlog-review.ts` · Policy: `workers/github-broker/policy/policy.json#agents.backlog-review`
