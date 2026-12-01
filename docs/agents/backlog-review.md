@@ -19,7 +19,8 @@ or otherwise in progress). For each one it decides whose move it is and proposes
 - fix labels or assignments.
 
 Since v2 (#132, decisions 2026-11-30) it also reviews open community **pull requests** that pr-gate
-has already let through: it asks for a status when a maintainer's requests go unanswered, marks
+has already let through: it asks for a status when a maintainer's requests (reviews, comments or
+inline review comments) go unanswered for 5 days without the author's activity, marks
 `WAITING_UPDATE`, hands a PR with no review to cheatsheet-review with the `custodes_cheatsheet_review`
 label (once; the broker caps it at 3 a day), points out a PR whose re-review is due, shows
 `ready_to_merge` in the digest (a maintainer's approval at the current head, or a light re-review
