@@ -1,6 +1,6 @@
 # 0021. Trust tiers for agents
 
-- Status: accepted
+- Status: accepted (amended 2026-12-01)
 - Date: 2026-11-23
 - Deciders: Jakub Maćkowski
 
@@ -53,7 +53,7 @@ kind of write.
 | T0   | Reads only through `/v1/read`; `untrusted()` and `parseStructured()`; `guard()` before every model call and report; evals with injection cases.                                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | T1   | Policy entry, kill switch, rate limits, signed attestation. May act under the operator's account: every body the broker posts carries its visible trailer (hidden only for `hitl` + `bundleOnly`, ADR 0019), every commit carries a `Custodes-Agent:` trailer in its message, and labels, assignees and state changes are attributed by the audit record only. A code-computed write has a broker diff validator and a snapshot check, and goes only to the head branch of a pull request from a fork or to a branch the agent created, never to a base-repository branch it did not create. |
 | T2   | Before the first T2 write **outside the sandbox repository**: a bot identity (#141), output guardrails (#136), a garak baseline (#137), broker content constraints (paths, size, new link domains; with the first T2 write action, #134), a review gate (cheatsheet-review plus the operator's approval), and the supervisor (#135) if the agent runs a loop.                                                                                                                                                                                                                                |
-| T3   | A sandbox with no credentials and network only to the broker and AI Gateway (#142).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| T3   | A sandbox with no credentials and no egress that only executes code and returns bounded results; the model loop stays in the agent Worker (ADR 0025, amended 2026-12-01).                                                                                                                                                                                                                                                                                                                                                                                                                    |
 
 **Approve and merge.** They are T1 by capability, and the riskiest T1 actions (#139). No agent has
 them today: `pr.review` was retired because it could approve (`security-controls.md`), and the
@@ -111,7 +111,7 @@ already enforces actions, so it does not check tiers per request.
   run HOTL as T1 under the operator's account without waiting for #141; its label handoff and any
   approve or merge still need their own ADRs (above).
 - #134 and #133b can be built on the sandbox; their first OWASP write waits for every T2 control.
-- #142 (sandbox) is not needed until an agent reaches T3.
+- The T3 sandbox is decided in ADR 0025 (#142); nothing uses it until an agent reaches T3.
 - Agent pages and `docs/agents/README.md` show a tier next to the mode.
 - Until #139 and #140 land, the tier is documented, not checked in CI: a policy change that adds a
   T2 action to a T1 agent is caught only in review (invariant 4 still applies).
@@ -127,3 +127,9 @@ already enforces actions, so it does not check tiers per request.
   prompt was broken, a rule in code never was.
 - Accepted gap: cheatsheet-review lacks guardrails, garak and content constraints (see the
   exception above); it is the first target of #136 and #137.
+
+## Amendment, 2026-12-01: T3 sandbox (ADR 0025)
+
+- The T3 row asked for a sandbox with network only to the broker and AI Gateway. ADR 0025 (#142)
+  narrows it: the model loop stays in the agent Worker, and the sandbox only executes code and
+  returns bounded results, with no egress and no credentials.
