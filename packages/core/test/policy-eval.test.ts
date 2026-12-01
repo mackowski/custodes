@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   AUTOMATION_TRIGGER_LABELS,
+  mayAddTriggerLabel,
   Policy as PolicySchema,
   type BrokerRequest,
   type Policy,
@@ -368,11 +369,26 @@ describe('evaluatePolicy for cheatsheet-review (real broker policy)', () => {
     expect(AUTOMATION_TRIGGER_LABELS).toEqual(['custodes_cheatsheet_review', 'jules']);
     for (const [id, a] of Object.entries(real.agents)) {
       if (!a.actions.includes('issue.label.add')) continue;
-      // triage-apply (ADR 0019) and backlog-review (#132); neither may add a trigger label here.
+      // triage-apply (ADR 0019) and backlog-review (#132). Only a TRIGGER_LABEL_GRANTS entry lets
+      // an agent add a trigger label: backlog-review's custodes_cheatsheet_review handoff (ADR 0024,
+      // used from #132 v2); never jules, never triage-apply.
       expect(['triage-apply', 'backlog-review']).toContain(id);
       // GitHub label names are case-insensitive.
       const allowed = (a.labels ?? []).map((l) => l.toLowerCase());
       for (const trigger of AUTOMATION_TRIGGER_LABELS) {
+        if (mayAddTriggerLabel(id, trigger)) {
+          expect([id, trigger]).toEqual(['backlog-review', 'custodes_cheatsheet_review']);
+          for (const repo of a.repos)
+            expect(
+              evaluatePolicy(real, {
+                ...base,
+                agentId: id,
+                action: { type: 'issue.label.add', repo, issue: 1, labels: [trigger] },
+              }).allow,
+              `${id} ${trigger} on ${repo}`,
+            ).toBe(true);
+          continue;
+        }
         expect(allowed, `${id} ${trigger}`).not.toContain(trigger.toLowerCase());
         for (const repo of a.repos)
           expect(

@@ -52,3 +52,23 @@ at most 1 of 24 may disagree.
 2987 is not scored (operator, 2026-11-26). It was accepted 23 minutes before T0, with no comment.
 Its expected `waiting_maintainer` step was a comment linking the PR 2901 discussion, which is
 neither in the issue nor in its timeline, so the snapshot alone cannot decide it.
+
+## Scoring backlog-review v2 (pull requests, #132)
+
+`to_pull_fixtures.py` turns the 9 scored pull requests of `snapshot.json` into `pulls/<number>.json`: the
+`pull` read (with `kind: "pull"`), its issue comments, its reviews, and a timeline of commits,
+reviews, review requests, labels and cross-references at T0. Expected states are in
+`expected-pulls.json`, normalised from `golden.json` `prs` to what the read tools show:
+
+- CI results and Index.md drift are not visible, so steps that rest on them (update the branch,
+  regenerate the index) are not scored. Held fork workflow runs are (`runs`, from golden's "fork
+  workflows held" for 2976, 2946 and 2901): only 2901 changes nothing but a cheat sheet in
+  Markdown, so its case scores a `pr.ci.approve` at its head and the other two score none.
+- Light re-review: `compares.json` holds what changed from each pull request's last
+  changes-requested commit to its head (`to_pull_fixtures.py --fetch`).
+- 2981: its only maintainer review was dismissed, so it has no standing review: `needs_full_review`
+  (golden: add the review label), or `needs_rereview`.
+- 2976: the author answered the requesting maintainer's threads and pushed; golden calls it
+  `waiting_maintainer` ("re-request review"), and `needs_rereview` names the same move.
+- 2934 is left out: its expected step rests on a merge conflict and a broken Index.md.
+- Merging is never an action (`ready_to_merge` is digest-only), and none of them is closed at T0.

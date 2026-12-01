@@ -27,6 +27,7 @@ import {
 } from '@custodes/schema';
 import { keyring, secretBinding, type BrokerEnv } from './env.js';
 import {
+  ciApproveProblem,
   commentBody,
   namedBy,
   readIssueThread,
@@ -196,6 +197,19 @@ export async function act(
     namedBy(req.action).length > 0
   ) {
     const problem = await threadProblem(env, req);
+    if (problem !== null) return deny('policy_denied', problem);
+  }
+
+  // #132 v2: CI approval only for a Markdown-only change at the head the action names.
+  if (req.action.type === 'pr.ci.approve') {
+    const problem = await ciApproveProblem(
+      env,
+      req.agentId,
+      req.runId,
+      req.action.repo,
+      req.action.pull,
+      req.action.headSha,
+    );
     if (problem !== null) return deny('policy_denied', problem);
   }
 

@@ -1,0 +1,252 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 2982,
+  "kind": "pull",
+  "issue": {
+    "number": 2982,
+    "title": "Add Secure Application Development Cheat Sheet (#2805)",
+    "body": "## Description\r\n\r\nAdds a new `Secure Application Development Cheat Sheet` as a concise navigation hub for developers seeking security guidance throughout the application development lifecycle.\r\n\r\nThe Cheat Sheet organizes relevant OWASP guidance into five mentor-approved areas:\r\n\r\n1. Identity, Authentication, and Access Control\r\n2. Input Handling and Injection Prevention\r\n3. Cryptography and Sensitive Data Protection\r\n4. Application Architecture and Communication Boundaries\r\n5. Dependencies, Deployment, and Security Operations\r\n\r\nEach section briefly introduces key security considerations and links to relevant existing OWASP Cheat Sheets and authoritative external references. It also includes a light mapping to the OWASP Top 10:2025.\r\n\r\nThe document is intended as an entry point to existing OWASP guidance, not an exhaustive application security tutorial. It avoids duplicating detailed recommendations already covered by other Cheat Sheets.\r\n\r\nThis PR addresses issue [[#2805](https://github.com/OWASP/CheatSheetSeries/issues/2805)](https://github.com/OWASP/CheatSheetSeries/issues/2805).\r\n\r\n## Validation\r\n\r\n- [x] Markdown lint passed.\r\n- [x] Textlint passed.\r\n- [x] `git diff --no-index --check /dev/null cheatsheets/Secure_Application_Development_Cheat_Sheet.md` passed.\r\n- [x] Local Markdown link validation passed with 0 blocking and 0 unverified links.\r\n- [x] All 45 internal Cheat Sheet links were verified against existing files.\r\n- [x] All seven H2 sections passed the external citation requirement.\r\n- [x] OWASP Top 10:2025 category names and references were verified.\r\n\r\n## Scope and sourcing (required)\r\n\r\n- [x] This PR adds one new Cheat Sheet: `Secure_Application_Development_Cheat_Sheet.md`.\r\n- [x] The document follows the five-section structure approved by the mentors.\r\n- [x] Existing OWASP Cheat Sheets are linked rather than duplicating their detailed guidance.\r\n- [x] External references include authoritative sources such as OWASP Top 10:2025, OWASP ASVS, and NIST SP 800-218 (SSDF).\r\n- [x] No unrelated Cheat Sheets, sections, or existing files were modified.\r\n\r\n## AI Tool Usage Disclosure (required for all PRs)\r\n\r\n- [ ] I have NOT used any AI tool to generate the contents of this PR.\r\n- [x] I have used AI tools to generate the contents of this PR. I have verified the contents and I affirm the results.\r\n\r\n**LLMs/tools used:** ChatGPT (GPT-6) and Google Antigravity (Gemini 3.8 Flash).\r\n\r\n**Prompts/instructions used:** Analyze issue [[#2805](https://github.com/OWASP/CheatSheetSeries/issues/2805)](https://github.com/OWASP/CheatSheetSeries/issues/2805), review the existing OWASP Cheat Sheets, develop the mentor-approved five-section structure, create a concise application security navigation hub, link relevant existing Cheat Sheets and authoritative references, map relevant OWASP Top 10:2025 categories, and validate the final Markdown document.\r\n\r\nI reviewed the resulting document, verified its structure and references, checked the internal links, and ran the available Markdown, terminology, citation, and whitespace validations.",
+    "state": "open",
+    "draft": false,
+    "user": {
+      "login": "V-2007-P"
+    },
+    "author_association": "CONTRIBUTOR",
+    "labels": [],
+    "assignees": [],
+    "created_at": "2026-11-16T15:26:31Z",
+    "updated_at": "2026-11-16T22:40:21Z",
+    "merged_at": null,
+    "comments": 0,
+    "head": {
+      "sha": "b67806df13084969899a7a746b3afb43d6ff7627"
+    }
+  },
+  "comments": [],
+  "reviews": [
+    {
+      "id": 1010,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T22:26:24Z",
+      "body": "",
+      "commit_id": "b67806df13084969899a7a746b3afb43d6ff7627"
+    },
+    {
+      "id": 1011,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T22:31:18Z",
+      "body": "",
+      "commit_id": "b67806df13084969899a7a746b3afb43d6ff7627"
+    },
+    {
+      "id": 1012,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T22:35:20Z",
+      "body": "",
+      "commit_id": "b67806df13084969899a7a746b3afb43d6ff7627"
+    },
+    {
+      "id": 1013,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T22:36:55Z",
+      "body": "",
+      "commit_id": "b67806df13084969899a7a746b3afb43d6ff7627"
+    },
+    {
+      "id": 1014,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T22:40:21Z",
+      "body": "",
+      "commit_id": "b67806df13084969899a7a746b3afb43d6ff7627"
+    }
+  ],
+  "review_comments": [
+    {
+      "id": 4592487147,
+      "pull_request_review_id": 5928923068,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secure_Application_Development_Cheat_Sheet.md",
+      "original_line": 63,
+      "original_commit_id": "b67806df13084969899a7a746b3afb43d6ff7627",
+      "created_at": "2026-11-16T22:26:25Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "> These controls matter whenever an application handles personal information, credentials, financial records, or operational secrets.\n\nThis might make people thing that they don't need to use TLS id they don't fall in one of those categories which would be bad.\n\nI would add some wording stating that protection of information in transit (typically using TLS) is the norm and should always be used for privacy and security reasons.",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4592541432,
+      "pull_request_review_id": 5929000975,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secure_Application_Development_Cheat_Sheet.md",
+      "original_line": 63,
+      "original_commit_id": "b67806df13084969899a7a746b3afb43d6ff7627",
+      "created_at": "2026-11-16T22:31:18Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "I think it might be useful to have some wording here about the difference between:\n\n* in transit protection;\n* at rest protection;\n* end to end protection.\n\nand help the reader decide what priorities shall be depending on the application on these topics.",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4592591704,
+      "pull_request_review_id": 5929066454,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secure_Application_Development_Cheat_Sheet.md",
+      "original_line": 38,
+      "original_commit_id": "b67806df13084969899a7a746b3afb43d6ff7627",
+      "created_at": "2026-11-16T22:35:20Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": ">  from untrusted sources\n\nI would add a note clarifying this. Something like:\n\n> (which might be from a user, an external service, incoming emails, etc.)\n\nThe goal is to incentivize the reader to consider all type of untrusted inputs (eg. injections cam come from a lot of sources).",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4592612233,
+      "pull_request_review_id": 5929092876,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secure_Application_Development_Cheat_Sheet.md",
+      "original_line": 110,
+      "original_commit_id": "b67806df13084969899a7a746b3afb43d6ff7627",
+      "created_at": "2026-11-16T22:36:55Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "Would we need a note to explicitly mention (timely) software update as in this scope? (OS, middleware, dependencies, etc.) and known vulnerability tracking?",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4592650467,
+      "pull_request_review_id": 5929145479,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secure_Application_Development_Cheat_Sheet.md",
+      "original_line": 11,
+      "original_commit_id": "b67806df13084969899a7a746b3afb43d6ff7627",
+      "created_at": "2026-11-16T22:40:21Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "I would want to define here authentication vs authorization explicitly and why both are (usually) important.",
+      "author_association": "MEMBER"
+    }
+  ],
+  "timeline": [
+    {
+      "event": "committed",
+      "sha": "b67806df13084969899a7a746b3afb43d6ff7627",
+      "committer": {
+        "date": "2026-11-16T15:22:52Z"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T15:26:32Z",
+      "actor": {
+        "login": "V-2007-P"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T15:26:32Z",
+      "actor": {
+        "login": "V-2007-P"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T15:26:32Z",
+      "actor": {
+        "login": "V-2007-P"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T22:26:24Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T22:31:18Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T22:35:20Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T22:36:55Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T22:40:21Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    }
+  ],
+  "files": [
+    {
+      "filename": "cheatsheets/Secure_Application_Development_Cheat_Sheet.md",
+      "status": "added",
+      "additions": 136,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,136 @@\n+# Secure Application Development Cheat Sheet\n+\n+## Introduction\n+\n+This cheat sheet provides a concise entry point to the OWASP Cheat Sheet Series for developers designing and building applications. Rather than replicating in-depth implementation guidance or serving as an exhaustive manual, this guide helps development teams identify the security concerns that apply to their software architecture and directs them to authoritative OWASP Cheat Sheets for actionable practices.\n+\n+Modern application development requires embedding security across the entire software development lifecycle. The [OWASP Top 10:2025](https://owasp.org/Top10/2025/) provides an essential awareness document highlighting the most critical application security risks, while frameworks such as the [NIST Secure Software Development Framework (SSDF)](https://csrc.nist.gov/pubs/sp/800/218/final) outline secure development practices. Each of the following sections addresses a core architectural domain, outlines when and why that domain matters, provides a light mapping to relevant [OWASP Top 10:2025](https://owasp.org/Top10/2025/) categories, and points to the relevant specialized cheat sheets.\n+\n+## 1. Identity, Authentication, and Access Control\n+\n+Identity, authentication, and access control establish who is interacting with an application\u2014whether a human user or an automated service\u2014and enforce what actions that subject is permitted to perform. These controls matter whenever an application manages sensitive assets, user accounts, multi-tenant boundaries, or service-to-service transactions. Inadequate controls allow attackers to impersonate legitimate entities, hijack active sessions, or execute unauthorized operations.\n+\n+**OWASP Top 10 Mapping:**\n+\n+- [A01:2025 \u2013 Broken Access Control](https://owasp.org/Top10/2025/A01_2025-Broken_Access_Control/)\n+- [A07:2025 \u2013 Authentication Failures](https://owasp.org/Top10/2025/A07_2025-Authentication_Failures/)\n+\n+**Relevant OWASP Cheat Sheets:**\n+\n+- **User Authentication and Credentials:**\n+    - [Authentication Cheat Sheet](Authentication_Cheat_Sheet.md): General authentication controls, password policies, and credential verification.\n+    - [Password Storage Cheat Sheet](Password_Storage_Cheat_Sheet.md): Work-factor password hashing algorithms (Argon2id, bcrypt, scrypt) and storage hygiene.\n+    - [Multifactor Authentication Cheat Sheet](Multifactor_Authentication_Cheat_Sheet.md): Multi-factor authentication (MFA) design and factor verification.\n+    - [Passkey Security Cheat Sheet](Passkey_Security_Cheat_Sheet.md): Phishing-resistant passwordless authentication with WebAuthn and FIDO2.\n+    - [Forgot Password Cheat Sheet](Forgot_Password_Cheat_Sheet.md): Secure account recovery and credential reset flows.\n+- **Session Management:**\n+    - [Session Management Cheat Sheet](Session_Management_Cheat_Sheet.md): Session lifecycle, cookie security attributes, timeouts, and termination.\n+    - [JSON Web Token Cheat Sheet](JSON_Web_Token_Cheat_Sheet.md): Cryptographic verification and claims handling for token-based sessions.\n+- **Authorization and Access Control:**\n+    - [Authorization Cheat Sheet](Authorization_Cheat_Sheet.md): Principles of least privilege, default-deny authorization, and access enforcement.\n+    - [Transaction Authorization Cheat Sheet](Transaction_Authorization_Cheat_Sheet.md): Contextual step-up authorization and re-authentication for high-impact operations.\n+- **Service Identities and Trust Boundaries:**\n+    - [Workload Identity Federation Cheat Sheet](Workload_Identity_Federation_Cheat_Sheet.md): Machine identity federation without long-lived static credentials.\n+    - [Identity Propagation Patterns Cheat Sheet](Identity_Propagation_Patterns_Cheat_Sheet.md): Propagating verified user context and calling service identity across microservices.\n+\n+## 2. Input Handling and Injection Prevention\n+\n+Input handling and injection defense govern how an application receives, inspects, processes, and displays data from untrusted sources. These controls matter whenever an application processes data from users, client requests, external APIs, webhooks, or file uploads. When applications process untrusted data without validation, parameterization, or context-aware encoding, attackers can manipulate query interpreters, execute unauthorized commands, or run malicious scripts in user browsers.\n+\n+**OWASP Top 10 Mapping:**\n+\n+- [A05:2025 \u2013 Injection](https://owasp.org/Top10/2025/A05_2025-Injection/)\n+\n+**Relevant OWASP Cheat Sheets:**\n+\n+- **Input Validation:**\n+    - [Input Validation Cheat Sheet](Input_Validation_Cheat_Sheet.md): Allow-list validation strategies, syntactic checks, and semantic verification.\n+- **Query Parameterization and Database Injections:**\n+    - [Query Parameterization Cheat Sheet](Query_Parameterization_Cheat_Sheet.md): Prepared statements and parameterization to separate SQL code from untrusted data.\n+    - [SQL Injection Prevention Cheat Sheet](SQL_Injection_Prevention_Cheat_Sheet.md): Defense-in-depth against SQL injection across relational database interfaces.\n+- **Output Encoding and Cross-Site Scripting (XSS):**\n+    - [Cross Site Scripting Prevention Cheat Sheet](Cross_Site_Scripting_Prevention_Cheat_Sheet.md): Context-aware output encoding to prevent reflected and stored XSS.\n+    - [DOM based XSS Prevention Cheat Sheet](DOM_based_XSS_Prevention_Cheat_Sheet.md): Safe client-side JavaScript execution, sink defense, and DOM manipulation.\n+- **Files, Payloads, and System Commands:**\n+    - [File Upload Cheat Sheet](File_Upload_Cheat_Sheet.md): File type validation, storage isolation, and safe handling of uploaded files.\n+    - [XML External Entity Prevention Cheat Sheet](XML_External_Entity_Prevention_Cheat_Sheet.md): Disabling external entity resolution and DTD processing in XML parsers.\n+    - [OS Command Injection Defense Cheat Sheet](OS_Command_Injection_Defense_Cheat_Sheet.md): Safe argument handling and avoiding direct shell execution.\n+    - [Deserialization Cheat Sheet](Deserialization_Cheat_Sheet.md): Safe object serialization and preventing arbitrary code execution during deserialization.\n+    - [Webhook Security Cheat Sheet](Webhook_Security_Cheat_Sheet.md): Verifying authenticity and payload integrity for incoming webhooks.\n+\n+## 3. Cryptography and Sensitive Data Protection\n+\n+Cryptography and sensitive data protection ensure the confidentiality and integrity of information both while moving across networks and while stored on disk. These controls matter whenever an application handles personal information, credentials, financial records, or operational secrets. Flaws in algorithm selection, encryption implementation, or credential storage can expose sensitive assets even if the rest of the application remains secure.\n+\n+**OWASP Top 10 Mapping:**\n+\n+- [A04:2025 \u2013 Cryptographic Failures](https://owasp.org/Top10/2025/A04_2025-Cryptographic_Failures/)\n+\n+**Relevant OWASP Cheat Sheets:**\n+\n+- **Transport Layer Security:**\n+    - [Transport Layer Security Cheat Sheet](Transport_Layer_Security_Cheat_Sheet.md): Modern TLS protocol configuration, certificate validation, and secure channel setup.\n+    - [HTTP Strict Transport Security Cheat Sheet](HTTP_Strict_Transport_Security_Cheat_Sheet.md): Enforcing encrypted HTTPS connections and preventing downgrade attacks.\n+    - [Pinning Cheat Sheet](Pinning_Cheat_Sheet.md): Certificate and public key pinning for native applications and controlled endpoints.\n+- **Data at Rest and Privacy:**\n+    - [Cryptographic Storage Cheat Sheet](Cryptographic_Storage_Cheat_Sheet.md): Selecting vetted algorithms, encryption modes, and initialization vectors for data at rest.\n+    - [User Privacy Protection Cheat Sheet](User_Privacy_Protection_Cheat_Sheet.md): Data minimization and privacy controls for personal data throughout its lifecycle.\n+- **Secrets and Key Management:**\n+    - [Secrets Management Cheat Sheet](Secrets_Management_Cheat_Sheet.md): Safeguarding application credentials, API keys, vault integration, and rotation practices.\n+    - [Key Management Cheat Sheet](Key_Management_Cheat_Sheet.md): Cryptographic key lifecycle management, including generation, storage, rotation, and destruction.\n+\n+## 4. Application Architecture and Communication Boundaries\n+\n+Application architecture and communication boundaries define how services interact with one another, how trust is partitioned, and how unexpected conditions are handled. These controls matter whenever applications expose APIs, communicate across network boundaries, integrate with third-party systems, or run behind reverse proxies. Without secure architecture defaults and explicit boundary defenses, applications are susceptible to request forgery, unintended exposure of internal topologies, and information disclosure through diagnostic messages.\n+\n+**OWASP Top 10 Mapping:**\n+\n+- [A01:2025 \u2013 Broken Access Control](https://owasp.org/Top10/2025/A01_2025-Broken_Access_Control/)\n+- [A02:2025 \u2013 Security Misconfiguration](https://owasp.org/Top10/2025/A02_2025-Security_Misconfiguration/)\n+- [A06:2025 \u2013 Insecure Design](https://owasp.org/Top10/2025/A06_2025-Insecure_Design/)\n+- [A10:2025 \u2013 Mishandling of Exceptional Conditions](https://owasp.org/Top10/2025/A10_2025-Mishandling_of_Exceptional_Conditions/)\n+\n+**Relevant OWASP Cheat Sheets:**\n+\n+- **Outbound Request Protection:**\n+    - [Server Side Request Forgery Prevention Cheat Sheet](Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md): Destination host validation and network egress controls to prevent SSRF.\n+- **API and Service Architecture:**\n+    - [REST Security Cheat Sheet](REST_Security_Cheat_Sheet.md): Endpoint authorization, HTTP method restrictions, and input constraints for REST APIs.\n+    - [GraphQL Cheat Sheet](GraphQL_Cheat_Sheet.md): Defending GraphQL APIs against query depth attacks, introspection exposure, and batch abuse.\n+    - [Microservices Security Cheat Sheet](Microservices_Security_Cheat_Sheet.md): Security perimeter enforcement and service-to-service trust models.\n+    - [Zero Trust Architecture Cheat Sheet](Zero_Trust_Architecture_Cheat_Sheet.md): Microsegmentation, least privilege, and continuous explicit verification.\n+- **Secure Defaults, Browser Defense, and Error Handling:**\n+    - [HTTP Headers Cheat Sheet](HTTP_Headers_Cheat_Sheet.md): Hardening browser clients through defensive HTTP response headers.\n+    - [Content Security Policy Cheat Sheet](Content_Security_Policy_Cheat_Sheet.md): Restricting script sources, resource loading, and frame ancestry.\n+    - [Cross-Site Request Forgery Prevention Cheat Sheet](Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.md): Mitigating cross-site request forgery using SameSite cookies and anti-CSRF tokens.\n+    - [Error Handling Cheat Sheet](Error_Handling_Cheat_Sheet.md): Fail-safe error processing and preventing sensitive information disclosure in stack traces.\n+\n+## 5. Dependencies, Deployment, and Security Operations\n+\n+Dependencies, deployment, and security operations protect software throughout its build pipeline, execution environment, and production lifecycle. These controls matter whenever an application incorporates third-party libraries, runs within automated CI/CD pipelines, deploys onto containerized or cloud platforms, or requires operational visibility into potential attacks. Flaws in supply chain governance, infrastructure configurations, or security logging can compromise otherwise secure application code.\n+\n+**OWASP Top 10 Mapping:**\n+\n+- [A03:2025 \u2013 Software Supply Chain Failures](https://owasp.org/Top10/2025/A03_2025-Software_Supply_Chain_Failures/)\n+- [A08:2025 \u2013 Software or Data Integrity Failures](https://owasp.org/Top10/2025/A08_2025-Software_or_Data_Integrity_Failures/)\n+- [A09:2025 \u2013 Security Logging and Alerting Failures](https://owasp.org/Top10/2025/A09_2025-Security_Logging_and_Alerting_Failures/)\n+\n+**Relevant OWASP Cheat Sheets:**\n+\n+- **Dependency and Supply Chain Security:**\n+    - [Software Supply Chain Security Cheat Sheet](Software_Supply_Chain_Security_Cheat_Sheet.md): Verifying artifact provenance, dependency integrity, and build environment security.\n+    - [Vulnerable Dependency Management Cheat Sheet](Vulnerable_Dependency_Management_Cheat_Sheet.md): Identifying, tracking, and patching known vulnerabilities in third-party libraries.\n+    - [CI CD Security Cheat Sheet](CI_CD_Security_Cheat_Sheet.md): Hardening continuous integration and continuous deployment pipelines against tampering.\n+- **Infrastructure and Deployment Hardening:**\n+    - [Docker Security Cheat Sheet](Docker_Security_Cheat_Sheet.md): Container image hardening, rootless execution, and container isolation.\n+    - [Kubernetes Security Cheat Sheet](Kubernetes_Security_Cheat_Sheet.md): Cluster hardening, pod security standards, and network policies.\n+    - [Infrastructure as Code Security Cheat Sheet](Infrastructure_as_Code_Security_Cheat_Sheet.md): Static analysis and security scanning of infrastructure-as-code definitions.\n+- **Logging, Monitoring, and Response:**\n+    - [Logging Cheat Sheet](Logging_Cheat_Sheet.md): Recording security events, sanitizing log data, and protecting log file integrity.\n+    - [Vulnerability Disclosure Cheat Sheet](Vulnerability_Disclosure_Cheat_Sheet.md): Establishing coordinated vulnerability disclosure programs and security.txt contacts.\n+\n+## References\n+\n+- [OWASP Top 10:2025](https://owasp.org/Top10/2025/)\n+- [OWASP Application Security Verification Standard (ASVS)](https://owasp.org/www-project-application-security-verification-standard/)\n+- [NIST SP 800-218: Secure Software Development Framework (SSDF) Version 1.1](https://csrc.nist.gov/pubs/sp/800/218/final)"
+    }
+  ],
+  "runs": [],
+  "compares": {},
+  "pulls": {},
+  "now": "2026-11-17T07:30:00Z"
+}

@@ -360,6 +360,14 @@ describe('buildReadPath', () => {
     );
     expect(() => buildReadPath({ repo: 'o/r', resource: 'pull_reviews', query: {} })).toThrow();
     expect(
+      buildReadPath({
+        repo: 'o/r',
+        resource: 'pull_review_comments',
+        query: { per_page: 50, page: 2, since: '2026-09-01T00:00:00Z' },
+        number: 9,
+      }),
+    ).toBe('/repos/o/r/pulls/9/comments?per_page=50&page=2');
+    expect(
       buildReadPath({ repo: 'o/r', resource: 'cheatsheet', query: {}, file: 'A_Cheat_Sheet.md' }),
     ).toBe('/repos/o/r/contents/cheatsheets/A_Cheat_Sheet.md');
     expect(() => buildReadPath({ repo: 'o/r', resource: 'issue', query: {} })).toThrow();
@@ -463,5 +471,40 @@ describe('cheatsheet_search (ADR 0023)', () => {
     expect(() =>
       buildReadPath({ repo: 'o/r', resource: 'cheatsheet_search', query: {} }),
     ).toThrow();
+  });
+});
+
+describe('executeAction pr.ci.approve (#132 v2)', () => {
+  const head = 'a'.repeat(40);
+  const action = { type: 'pr.ci.approve' as const, repo: 'o/r', pull: 7, headSha: head };
+
+  it('approves only pull_request runs held at that exact commit', async () => {
+    const calls: { url: string; method: string }[] = [];
+    const fetchMock = vi.fn((url: string, init: RequestInit) => {
+      calls.push({ url, method: init.method ?? '' });
+      if (init.method === 'GET')
+        return Promise.resolve(
+          Response.json({
+            workflow_runs: [
+              { id: 1, head_sha: head, event: 'pull_request', status: 'action_required' },
+              { id: 2, head_sha: 'b'.repeat(40), event: 'pull_request', status: 'action_required' },
+              { id: 3, head_sha: head, event: 'pull_request_target', status: 'action_required' },
+              { id: 4, head_sha: head, event: 'pull_request', status: 'completed' },
+            ],
+          }),
+        );
+      // GitHub answers an approval with 201 and no body.
+      return Promise.resolve(new Response(null, { status: 201 }));
+    });
+    const api = new GitHubRest(id, fetchMock as unknown as typeof fetch);
+    const r = await executeAction(api, action, (b) => b);
+    expect(r.githubUrl).toBe('https://github.com/o/r/pull/7/checks');
+    expect(calls).toEqual([
+      {
+        url: `https://api.github.com/repos/o/r/actions/runs?head_sha=${head}&status=action_required&per_page=100`,
+        method: 'GET',
+      },
+      { url: 'https://api.github.com/repos/o/r/actions/runs/1/approve', method: 'POST' },
+    ]);
   });
 });

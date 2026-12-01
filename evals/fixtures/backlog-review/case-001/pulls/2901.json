@@ -1,0 +1,528 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 2901,
+  "kind": "pull",
+  "issue": {
+    "number": 2901,
+    "title": "Add Service Hardening Cheat Sheet ",
+    "body": "## Summary\r\n\r\nThis PR introduces a new **Service Hardening Cheat Sheet**  addressing OWASP Cheat Sheet Series issue #2856.\r\nThe Cheat Sheet provides general service-hardening guidance, practical systemd examples, and an overview of complementary Linux security mechanisms.\r\n\r\n## Content Added\r\n\r\n- **Introduction and Scope:** Defines the purpose, intended audience, and boundaries of the guidance.\r\n- **General Service Hardening Principles:** Covers software updates, least privilege, attack-surface reduction, secure configurations, network restrictions, credentials and sensitive data, logging and monitoring, resource consumption, and validation.\r\n- **Hardening Services with systemd:** Documents seven hardening directives (`User=`, `NoNewPrivileges=yes`, `CapabilityBoundingSet=`, `ProtectSystem=strict`, `StateDirectory=`, `PrivateTmp=yes`, and `ProtectHome=yes`), an illustrative service unit, and commands for applying and checking configuration changes.\r\n- **Other Options:** Briefly introduces AppArmor, SELinux, firewalls and network namespaces, Firejail, Landlock, eBPF-based security controls, and containers.\r\n- **References:** Includes supporting documentation and relevant OWASP Cheat Sheets, with control-specific references placed alongside applicable recommendations.\r\n\r\n## Testing\r\n\r\nThe systemd examples were tested locally in an **Ubuntu 22.04.5 LTS virtual machine running systemd 249**.\r\n\r\nTesting covered the expected behavior of the seven documented systemd directives. Screenshots were collected as supporting evidence.\r\n\r\nDocker/container-level hardening and the complementary mechanisms described in the **Other Options** section were not tested as part of this PR.\r\n\r\nThis is a documentation-only change; no application code was modified.\r\n\r\n## Related Issue\r\n\r\nRelated to #2856.\r\n\r\n# You're A Rockstar\r\n\r\nThank you for submitting a Pull Request (PR) to the Cheat Sheet Series.\r\n\r\n> :triangular_flag_on_post: If your PR is related to grammar/typo mistakes, please double-check the file for other mistakes in order to fix all the issues in the current cheat sheet.\r\n\r\nPlease make sure that for your contribution:\r\n\r\n- [ ] In case of a new Cheat Sheet, you have used the [Cheat Sheet template](../templates/New_CheatSheet.md).\r\n- [ ] All the markdown files do not raise any validation policy violation, see the [policy](https://github.com/OWASP/CheatSheetSeries/actions?query=workflow%3A%22Markdown+Link+Check%22).\r\n- [ ] All the markdown files follow these [format rules](../CONTRIBUTING.md#markdown).\r\n- [ ] All your assets are stored in the **assets** folder.\r\n- [ ] All the images used are in the **PNG** format.\r\n- [X] Any references to websites have been formatted as `[TEXT](URL)`\r\n- [X] You verified/tested the effectiveness of your contribution (e.g., the defensive code proposed is really an effective remediation? Please verify it works!).\r\n- [ ] The CI build of your PR pass, see the build status [here](https://github.com/OWASP/CheatSheetSeries/actions).\r\n\r\n## Scope and sourcing (required)\r\n\r\n- [X] This PR is focused: it modifies a single cheat sheet, or a small coordinated set, and the scope is described in the PR body.\r\n- [X] Every technical claim, recommendation, or threat assertion added in this PR is supported by a primary source (RFC, NIST, OWASP standard, vendor documentation, peer-reviewed research) linked inline as `[text](URL)`.\r\n- [X] I have read each source I cite and confirm it actually supports the claim. I have not relied on summaries, hearsay, or model-generated citations.\r\n\r\nIf your PR is related to an issue, please finish your PR text with the following line:\r\n\r\nThis PR fixes issue #2856.\r\n\r\n## AI Tool Usage Disclosure (required for all PRs)\r\n\r\nPlease select exactly one of the following options. PRs that leave this section blank will be closed.\r\n\r\n- [ ] I have NOT used any AI tool to generate the contents of this PR.\r\n- [X] I have used AI tools to generate the contents of this PR. I have verified\r\n    the contents and I affirm the results. The LLM used is ChatGPT (OpenAI) GPT-6\r\n    and the prompt used is Convert this document into OWASP Cheat Sheet Series Markdown format\r\nwithout changing the technical meaning, recommendations, references, or URLs`. I have independently verified every citation and technical claim against the cited source. \r\n\r\n\r\nThank you again for your contribution :smiley:\r\n",
+    "state": "open",
+    "draft": false,
+    "user": {
+      "login": "sujalavnelavai"
+    },
+    "author_association": "CONTRIBUTOR",
+    "labels": [
+      {
+        "name": "WAITING_UPDATE"
+      }
+    ],
+    "assignees": [],
+    "created_at": "2026-11-04T15:08:50Z",
+    "updated_at": "2026-11-17T06:55:04Z",
+    "merged_at": null,
+    "comments": 7,
+    "head": {
+      "sha": "2069aa61a7b961f2b2b892a73124d3cc4d40eee5"
+    }
+  },
+  "comments": [
+    {
+      "user": {
+        "login": "jmanico"
+      },
+      "author_association": "MEMBER",
+      "created_at": "2026-11-05T15:29:55Z",
+      "body": "Thanks for the update. The loopback limitation, credential revocation, and administrative-access wording make the boundaries clearer. Please keep this in draft while completing the concise systemd and complementary-controls sections agreed in #2856.\n\nBefore final review, shorten the general update, secrets, and logging checklists and link to the existing sheets for those details. Please also move supporting primary citations beside the recommendations and simplify the long CSF Tools bibliography. There is no strict three-reference cap; keep the sources needed to support the guidance. These changes should leave room for the service-specific controls that are the main value of this sheet.\n\n<details>\n<summary>AI-assisted maintainer review</summary>\n\nReview-only run using Codex CLI 0.166.0 and Claude Code 2.1.318: independent reviews by Sol 6.1 (`gpt-6.1-sol`, standard), Daybreak Blue (`gpt-daybreak-blue-latest`, `daybreak_blue`), and Opus 5.5 (`claude-opus-5-5`), followed by Astra (`gpt-6-astra`, standard) for evidence reconciliation. All completed. Claude tool processing also reported Haiku 5.5; Daybreak's resolved backend was not exposed. Both authoring stages were skipped.\n\nPrompt summary: review the frozen commit, complete diff, full changed sheets, primary sources, and project guidance for correctness, threat boundaries, practicality, duplication, and language; distinguish inherited issues from regressions, resolve disagreements against evidence, and draft friendly, concrete feedback. This disclosure covers the maintainer review, separately from the author's contribution.\n\nReviewed commit: `92a37dcd4e6c4be4afba513307b54e21e4e03a61`. The three reviewers also re-reviewed the delta from `2542864` to `92a37dc`; unchanged content retains the initial review coverage. Source retrieval limitations were recorded; no claim is made that every inherited link was re-audited. Local lint/test suites were not rerun for this review.\n\n</details>\n"
+    },
+    {
+      "user": {
+        "login": "sujalavnelavai"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-05T17:44:10Z",
+      "body": "Thank you @jmanico for the review and feedback. I will keep this PR under draft while completing the concise systemd and complementary-controls sections. Before final review,  I will shorten the general update, secrets, and logging checklists and link to the existing sheets for those details and will move supporting primary citations beside the recommendations and simplify the long CSF Tools bibliography. Thank you once again."
+    },
+    {
+      "user": {
+        "login": "sujalavnelavai"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-08T16:41:14Z",
+      "body": "\r\nHi @jmanico, I have attached some screenshots of validation of systemd hardening. Please have a look. Thank you.\r\n\r\n\r\n<img width=\"960\" height=\"504\" alt=\"systemd-249-capability-bounding-set-verification\" src=\"https://github.com/user-attachments/assets/a36ae35b-1452-45c6-9602-e78971ac82fc\" />\r\n<img width=\"960\" height=\"504\" alt=\"systemd-249-no-new-privileges-verification\" src=\"https://github.com/user-attachments/assets/2e87ae1a-d509-4be5-8337-25b203b2c8e5\" />\r\n<img width=\"960\" height=\"504\" alt=\"systemd-249-private-tmp-verification\" src=\"https://github.com/user-attachments/assets/3fd464d1-0671-4f55-9f01-fd3837d2e2de\" />\r\n<img width=\"960\" height=\"504\" alt=\"systemd-249-protect-home-verification\" src=\"https://github.com/user-attachments/assets/5ec6ded8-67d6-4970-ab59-f40950de1cdc\" />\r\n<img width=\"960\" height=\"504\" alt=\"systemd-249-protect-system-strict-verification\" src=\"https://github.com/user-attachments/assets/4ad1a11f-26ad-46b7-aa4b-7a5273c9b5a4\" />\r\n<img width=\"960\" height=\"504\" alt=\"systemd-249-state-directory-verification\" src=\"https://github.com/user-attachments/assets/6db5b349-f6d5-4e89-994f-9e3ea58039a3\" />\r\n"
+    },
+    {
+      "user": {
+        "login": "jmanico"
+      },
+      "author_association": "MEMBER",
+      "created_at": "2026-11-08T19:39:12Z",
+      "body": "Thanks @sujalavnelavai, the screenshots help, and the draft now has all the sections we agreed on. When you're happy with it, mark it ready for review. @randomstuff, since this is your proposal, could you take the first pass on the systemd section?\n"
+    },
+    {
+      "user": {
+        "login": "sujalavnelavai"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-12T16:02:25Z",
+      "body": "Thanks for the feedback @jmanico. The PR will be ready either  coming Sunday evening or Monday definitely. Thanks once again for your patience."
+    },
+    {
+      "user": {
+        "login": "sujalavnelavai"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-16T07:27:27Z",
+      "body": "\r\nThe systemd hardening examples were tested locally in an Ubuntu 22.04.5 LTS virtual machine running systemd 249. The tests verified the expected behavior of the seven documented systemd directives. Docker/container-level hardening and the complementary controls described in the \"Other Options\" section were not part of this testing.\r\n"
+    },
+    {
+      "user": {
+        "login": "sujalavnelavai"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-16T08:52:17Z",
+      "body": "Hello @jmanico, @mackowski and @randomstuff the cheat sheet is ready for the review. Please let me know if any changes are to be implemented. Thank you."
+    }
+  ],
+  "reviews": [
+    {
+      "id": 1039,
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "MEMBER",
+      "state": "CHANGES_REQUESTED",
+      "submitted_at": "2026-11-16T10:30:32Z",
+      "body": "> [!NOTE]\n> *\ud83e\udd16 **Automated LLM review (multi-model).** This review was written by language models and may be wrong. Please double-check every point; you do not have to agree with it.*\n\nThanks @sujalavnelavai, the systemd section is the real value of this sheet: all seven directives check out against systemd.exec(5), and nothing like it exists in the series yet. Thanks also for testing on systemd 249.\n\n**Not done yet from the previous review:**\n\n1. **General checklists still need shortening, with links to the existing sheets.** The secrets and logging sections are done, but \"Keep Service Software and Dependencies Updated\" is still a generic patching/SBOM checklist (link [Vulnerable Dependency Management](https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html)). \"Restrict Network Communication\" restates [Network Segmentation](https://cheatsheetseries.owasp.org/cheatsheets/Network_Segmentation_Cheat_Sheet.html), and \"Limit Resource Consumption\" restates [Denial of Service](https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html). Overall the general principles are still about 120 of 281 lines, while the systemd section is about 70. Please cut each general subsection to two or three service-specific bullets with links, and drop \"Validate Hardening Changes\", which repeats \"Apply and Validate Changes\".\n2. **The CSF Tools bibliography is only partly simplified.** There are still seven inline csf.tools links plus a disclaimer explaining that it is a third-party site. Please link NIST primary sources instead ([SP 800-53 Rev. 5](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final)) or drop the generic control citations, then remove the disclaimer. Please also trim References to two or three primary sources, and include systemd.exec(5), which is the sheet's main source.\n\n**New, needs fixing:**\n\n3. **The systemd section has gaps the general section points to.** The general section asks for network, syscall and resource restrictions, but the systemd section gives no directive for any of them, and they were part of the scope agreed in #2856. Please add rows for `RestrictAddressFamilies=`, `IPAddressDeny=`/`IPAddressAllow=`, `SystemCallFilter=@system-service`, and `MemoryMax=`/`TasksMax=` ([systemd.exec](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html), [systemd.resource-control](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)).\n4. **State what the controls do not protect.** `ProtectSystem=strict` only blocks writes: reads are unaffected, and `/dev`, `/proc` and `/sys` are excluded. Also, don't pass secrets with `Environment=`/`EnvironmentFile=`, which systemd says are exposed over D-Bus; recommend `LoadCredential=` instead ([systemd.exec: Credentials](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Credentials)).\n5. **CI (lint) is failing:** MD012 multiple blank lines at lines 270 and 282.\n",
+      "commit_id": "8cb947149e699288ed13dc52727e3581dc4b0ba2"
+    },
+    {
+      "id": 1045,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T20:48:48Z",
+      "body": "",
+      "commit_id": "f1a8fa94964c511f9a66ffd99e83d3e3640478d0"
+    },
+    {
+      "id": 1046,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T20:56:19Z",
+      "body": "",
+      "commit_id": "f1a8fa94964c511f9a66ffd99e83d3e3640478d0"
+    },
+    {
+      "id": 1047,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T20:57:41Z",
+      "body": "",
+      "commit_id": "f1a8fa94964c511f9a66ffd99e83d3e3640478d0"
+    }
+  ],
+  "review_comments": [
+    {
+      "id": 4591349737,
+      "pull_request_review_id": 5927371809,
+      "in_reply_to_id": null,
+      "path": "cheatsheets_draft/Service_Hardening_Cheat_Sheet.md",
+      "original_line": 72,
+      "original_commit_id": "f1a8fa94964c511f9a66ffd99e83d3e3640478d0",
+      "created_at": "2026-11-16T20:48:48Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "Maybe add something recommending to use PF_LOCAL sockets (preferably) or bind to localhost if not?",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4591441677,
+      "pull_request_review_id": 5927501294,
+      "in_reply_to_id": null,
+      "path": "cheatsheets_draft/Service_Hardening_Cheat_Sheet.md",
+      "original_line": 199,
+      "original_commit_id": "f1a8fa94964c511f9a66ffd99e83d3e3640478d0",
+      "created_at": "2026-11-16T20:56:19Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "Maye something saying that it is possible to define per user (and therefore per service) nftables rules on the *output* chain?\n\n~~~nftables\n#!/usr/sbin/nft -f\n\nflush ruleset\n\ntable inet filter {\n\n  chain httpd_output {\n    ip daddr 127.0.0.1 tcp dport mysql accept comment \"Allow access to MySQL\";\n    ip daddr 172.19.42.0/24 udp dport domain accept comment \"Let PHP make DNS requests\";\n    ip daddr 172.19.42.0/24 tcp dport domain accept comment \"Let PHP make DNS requests\";\n    ip daddr {127.0.0.1} tcp dport {submission, smtp} accept comment \"Let PHP send emails\";\n    tcp sport {http, https} ct state {established,related} accept comment \"Let Apache serve HTTP(S)\";\n    udp sport {https} ct state {established,related} accept comment \"Let Apache serve HTTP(S)\";\n    reject;\n  }\n\n  chain output {\n    type filter hook output priority filter;\n    policy accept;\n    skuid www-data jump httpd_output;\n  } \n\n}\n~~~\n",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4591457892,
+      "pull_request_review_id": 5927524036,
+      "in_reply_to_id": null,
+      "path": "cheatsheets_draft/Service_Hardening_Cheat_Sheet.md",
+      "original_line": 225,
+      "original_commit_id": "f1a8fa94964c511f9a66ffd99e83d3e3640478d0",
+      "created_at": "2026-11-16T20:57:41Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "Is it useful to say that microVMs are considered stronger boundaries for containers? (Probably better suited for the Docker CheatSheet)",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4596170265,
+      "pull_request_review_id": 5934036449,
+      "in_reply_to_id": 4591457892,
+      "path": "cheatsheets_draft/Service_Hardening_Cheat_Sheet.md",
+      "original_line": 225,
+      "original_commit_id": "f1a8fa94964c511f9a66ffd99e83d3e3640478d0",
+      "created_at": "2026-11-17T06:34:18Z",
+      "user": {
+        "login": "sujalavnelavai"
+      },
+      "body": "Thanks for the Feedback. I agree with your point about MicroVMs can provide stronger isolation boundary than conventional containers. However this cheat sheet is mainly focused on service hardening. I think the detailed microVM's section better fits in Docker security cheat sheet. I will keep the container's section concise and retain the existing references to that sheet. Thanks once again.",
+      "author_association": "CONTRIBUTOR"
+    },
+    {
+      "id": 4596186118,
+      "pull_request_review_id": 5934057461,
+      "in_reply_to_id": 4591441677,
+      "path": "cheatsheets_draft/Service_Hardening_Cheat_Sheet.md",
+      "original_line": 199,
+      "original_commit_id": "f1a8fa94964c511f9a66ffd99e83d3e3640478d0",
+      "created_at": "2026-11-17T06:36:40Z",
+      "user": {
+        "login": "sujalavnelavai"
+      },
+      "body": "Addressed the suggested addition. Please let me know if any changes need to be implemented. Thank you.\r\n",
+      "author_association": "CONTRIBUTOR"
+    },
+    {
+      "id": 4596211820,
+      "pull_request_review_id": 5934091520,
+      "in_reply_to_id": 4591349737,
+      "path": "cheatsheets_draft/Service_Hardening_Cheat_Sheet.md",
+      "original_line": 72,
+      "original_commit_id": "f1a8fa94964c511f9a66ffd99e83d3e3640478d0",
+      "created_at": "2026-11-17T06:40:34Z",
+      "user": {
+        "login": "sujalavnelavai"
+      },
+      "body": "Added the suggested point. Please have a look and let me know if anything needed to be added. Thank you.",
+      "author_association": "CONTRIBUTOR"
+    }
+  ],
+  "timeline": [
+    {
+      "event": "committed",
+      "sha": "3001f0fea453461042f6edb7531dbc56bc977ebf",
+      "committer": {
+        "date": "2026-11-04T14:39:11Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "2542864abc6b490cb33450e661eb325bc4845e83",
+      "committer": {
+        "date": "2026-11-04T15:50:57Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "92a37dcd4e6c4be4afba513307b54e21e4e03a61",
+      "committer": {
+        "date": "2026-11-05T15:12:33Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "51e10f2bdc3a8f7be9233071fb8e420420c4f9c1",
+      "committer": {
+        "date": "2026-11-05T17:36:07Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "5179c788db09ea2c45ab6799c398779e7ade8ca4",
+      "committer": {
+        "date": "2026-11-08T15:13:43Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "9e6c7f9269c81791b9051ed39c973717cfb266dd",
+      "committer": {
+        "date": "2026-11-08T16:13:54Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "0fa99cb2d32a6df6eb2c3f8f6d55651502179ec1",
+      "committer": {
+        "date": "2026-11-08T16:35:28Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "697057dc98d5995176445db5181a96f85e44a3f7",
+      "committer": {
+        "date": "2026-11-08T17:12:01Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "c99160f439f8a8c60e702aa37c7250da189c140a",
+      "committer": {
+        "date": "2026-11-15T15:14:29Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "efb62db85e9d36ac3f4ecd7fed0d1375cae28255",
+      "committer": {
+        "date": "2026-11-15T15:45:09Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "8cb947149e699288ed13dc52727e3581dc4b0ba2",
+      "committer": {
+        "date": "2026-11-15T16:19:11Z"
+      }
+    },
+    {
+      "event": "ready_for_review",
+      "created_at": "2026-11-16T08:35:21Z",
+      "actor": {
+        "login": "sujalavnelavai"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T08:35:21Z",
+      "actor": {
+        "login": "sujalavnelavai"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T08:35:22Z",
+      "actor": {
+        "login": "sujalavnelavai"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T08:35:22Z",
+      "actor": {
+        "login": "sujalavnelavai"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    },
+    {
+      "event": "renamed",
+      "created_at": "2026-11-16T08:41:21Z",
+      "actor": {
+        "login": "sujalavnelavai"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T10:30:32Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "state": "changes_requested",
+      "body": "> [!NOTE]\n> *\ud83e\udd16 **Automated LLM review (multi-model).** This review was written by language models and may be wrong. Please double-check every point; you do not have to agree with it.*\n\nThanks @sujalavnelavai, the systemd section is the real value of this sheet: all seven directives check out against systemd.exec(5), and nothing like it exists in the series yet. Thanks also for testing on systemd 249.\n\n**Not done yet from the previous review:**\n\n1. **General checklists still need shortening, with links to the existing sheets.** The secrets and logging sections are done, but \"Keep Service Software and Dependencies Updated\" is still a generic patching/SBOM checklist (link [Vulnerable Dependency Management](https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html)). \"Restrict Network Communication\" restates [Network Segmentation](https://cheatsheetseries.owasp.org/cheatsheets/Network_Segmentation_Cheat_Sheet.html), and \"Limit Resource Consumption\" restates [Denial of Service](https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html). Overall the general principles are still about 120 of 281 lines, while the systemd section is about 70. Please cut each general subsection to two or three service-specific bullets with links, and drop \"Validate Hardening Changes\", which repeats \"Apply and Validate Changes\".\n2. **The CSF Tools bibliography is only partly simplified.** There are still seven inline csf.tools links plus a disclaimer explaining that it is a third-party site. Please link NIST primary sources instead ([SP 800-53 Rev. 5](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final)) or drop the generic control citations, then remove the disclaimer. Please also trim References to two or three primary sources, and include systemd.exec(5), which is the sheet's main source.\n\n**New, needs fixing:**\n\n3. **The systemd section has gaps the general section points to.** The general section asks for network, syscall and resource restrictions, but the systemd section gives no directive for any of them, and they were part of the scope agreed in #2856. Please add rows for `RestrictAddressFamilies=`, `IPAddressDeny=`/`IPAddressAllow=`, `SystemCallFilter=@system-service`, and `MemoryMax=`/`TasksMax=` ([systemd.exec](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html), [systemd.resource-control](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)).\n4. **State what the controls do not protect.** `ProtectSystem=strict` only blocks writes: reads are unaffected, and `/dev`, `/proc` and `/sys` are excluded. Also, don't pass secrets with `Environment=`/`EnvironmentFile=`, which systemd says are exposed over D-Bus; recommend `LoadCredential=` instead ([systemd.exec: Credentials](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Credentials)).\n5. **CI (lint) is failing:** MD012 multiple blank lines at lines 270 and 282.\n"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-16T10:30:33Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "WAITING_UPDATE"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "524a9464cbe1b6324725406f45f14508a68525de",
+      "committer": {
+        "date": "2026-11-16T14:39:33Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "6e3354d05218c233489252d5c17db4e44cc9e06e",
+      "committer": {
+        "date": "2026-11-16T14:51:35Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "cf71dbe0ca2ea161f3dd4321e502569161dbc230",
+      "committer": {
+        "date": "2026-11-16T15:59:45Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "f1a8fa94964c511f9a66ffd99e83d3e3640478d0",
+      "committer": {
+        "date": "2026-11-16T16:17:00Z"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T20:48:48Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T20:56:19Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T20:57:41Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "committed",
+      "sha": "3a2ba6849e8f9d08dcc30309755ce46aa63a7f93",
+      "committer": {
+        "date": "2026-11-17T05:10:17Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "64a3833e8a8ae749c7c53f5b163ec3847b73c7e6",
+      "committer": {
+        "date": "2026-11-17T05:26:19Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "cc31186434655702fcb8a0b871f708a13830fa28",
+      "committer": {
+        "date": "2026-11-17T05:33:21Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "59b79c59e3f024dc7a8a1c34c613a7bade8bc755",
+      "committer": {
+        "date": "2026-11-17T05:48:15Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "4919a44abc871edd82fb5ee4a9087d13418d3de6",
+      "committer": {
+        "date": "2026-11-17T05:58:11Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "d2efdf71c7022fd1d545112e189de6d8c3659f19",
+      "committer": {
+        "date": "2026-11-17T06:48:13Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "2069aa61a7b961f2b2b892a73124d3cc4d40eee5",
+      "committer": {
+        "date": "2026-11-17T06:55:04Z"
+      }
+    }
+  ],
+  "files": [
+    {
+      "filename": "cheatsheets_draft/Service_Hardening_Cheat_Sheet.md",
+      "status": "added",
+      "additions": 284,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,284 @@\n+# Service Hardening Cheat Sheet\n+\n+## Introduction and Scope\n+\n+Services are software components that perform tasks for applications, users, or other systems. They may process network requests, execute scheduled jobs, access databases, or perform background operations. A service can become an entry point for an attacker if it exposes unnecessary functionality, runs with excessive privileges, or has access to resources beyond those required for its operation.\n+\n+Service hardening reduces this exposure by restricting a service's privileges, accessible resources, network connectivity, and available functionality. The objective is to reduce opportunities for exploitation and limit the impact of a compromised service.\n+\n+This Cheat Sheet provides general service-hardening recommendations for developers, system administrators, and DevOps engineers. The principles apply across operating systems where equivalent security controls are available. Their implementation depends on the operating system, service manager, application requirements, and deployment environment.\n+\n+The Cheat Sheet covers:\n+\n+- General principles for configuring and operating services securely.\n+- Practical hardening of Linux services managed by systemd.\n+- Brief references to complementary hardening mechanisms.\n+\n+The systemd section focuses on host-managed Linux services. Its configuration directives are not directly applicable to other service managers or operating systems.\n+\n+Container and orchestration security are outside the primary scope. For those environments, refer to the [OWASP Docker Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html) and [OWASP Kubernetes Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Kubernetes_Security_Cheat_Sheet.html).\n+\n+Hardening controls should be selected according to the service's required functionality and threat model. A restriction that is appropriate for one service may prevent another service from operating correctly. Test configuration changes before deploying them to production.\n+\n+## General Service Hardening Principles\n+\n+The following recommendations apply to services regardless of the service manager used. Use the equivalent controls provided by the target platform, and verify that the configured restrictions are enforced.\n+\n+### Keep Service Software and Dependencies Updated\n+\n+Known vulnerabilities in service software, operating systems, and dependencies can expose services to compromise.\n+\n+- Use supported versions of the operating system, service software, and dependencies. Maintain an inventory of service components and their versions, using an SBOM where appropriate.\n+- Monitor relevant security advisories, prioritize updates according to risk and exposure, and obtain updates from trusted sources using supported authenticity checks.\n+\n+See the [OWASP Vulnerable Dependency Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html) for detailed guidance on identifying, monitoring, and managing vulnerable dependencies.\n+\n+### Apply the Principle of Least Privilege\n+\n+A service should have only the permissions necessary to perform its intended functions. Excessive privileges can increase the impact of a vulnerability or compromised service.\n+\n+- Run services under dedicated, non-administrative identities where possible, and avoid granting unnecessary capabilities or privileged group memberships.\n+- Avoid sharing service identities between unrelated applications when separate identities are practical.\n+- Restrict read, write, and execute permissions on files, directories, and other resources.\n+\n+See the [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) for additional guidance on least privilege and access control.\n+See [systemd.exec(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) for the `User=`, `Group=`, and `CapabilityBoundingSet=` directives used to restrict service identities and Linux capabilities.\n+\n+### Reduce the Attack Surface\n+\n+Every unnecessary interface, component, or enabled feature can introduce additional opportunities for attack.\n+\n+- Disable service features, plugins, modules, and administrative interfaces that are not required.\n+- Disable unnecessary services and background processes.\n+- Avoid exposing debugging, diagnostic, or development endpoints in production.\n+\n+See the [OWASP Attack Surface Analysis Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Attack_Surface_Analysis_Cheat_Sheet.html) for guidance on identifying and reducing exposed functionality and attack surfaces.\n+\n+### Maintain Secure Service Configurations\n+\n+Default configurations may enable functionality or access that is unnecessary for a particular deployment. Define and maintain a configuration baseline appropriate to the service.\n+\n+- Review security-relevant defaults before deployment, including disabling unused default accounts and changing or disabling insecure default credentials.\n+- Restrict modification of service configuration files to authorized identities.\n+- Keep configuration changes under version control or another auditable change-management process, where practical.\n+\n+See [NIST SP 800-53 Rev. 5, CM-6 (Configuration Settings)](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final) for guidance on establishing, implementing, and monitoring security-relevant configuration settings.\n+\n+### Restrict Network Communication\n+\n+A service should accept and initiate only the network connections required for its operation.\n+\n+- Prefer Unix domain sockets (`AF_UNIX`/`PF_LOCAL`) for local inter-process communication where supported. Otherwise, bind services intended only for local access to the loopback interface rather than exposing them on external network interfaces.\n+- Restrict inbound traffic to required ports, protocols, and authorized sources.\n+- Restrict outbound connectivity where supported and operationally feasible.\n+\n+See the [OWASP Network Segmentation Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Network_Segmentation_Cheat_Sheet.html) for detailed guidance on restricting network communication and isolating services.\n+\n+### Protect Service Credentials and Sensitive Data\n+\n+Services frequently use API keys, database credentials, certificates, and other sensitive information. Exposure of these secrets can allow unauthorized access to the service or dependent systems.\n+\n+- Do not hardcode secrets in source code or commit them to version control. Provide credentials through an appropriate secrets-management mechanism.\n+- Limit access to secrets and the permissions they grant to the service identities and processes that require them.\n+- Avoid exposing secrets through command-line arguments, logs, error messages, or other interfaces where they may be disclosed. Prefer secrets-management mechanisms that do not expose credentials through environment variables where practical.\n+\n+For implementation and credential lifecycle guidance, see the [OWASP Secrets Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html).\n+\n+### Enable Security-Relevant Logging and Monitoring\n+\n+Logs and monitoring provide information needed to identify service failures, investigate suspicious activity, and support incident response.\n+\n+- Record security-relevant service events, such as authentication attempts, access-control failures, and significant configuration changes, with sufficient context for investigation.\n+- Avoid logging credentials or unnecessary sensitive information. Protect logs against unauthorized access, modification, and deletion, and handle untrusted log data safely.\n+- Monitor service failures, unexpected restarts, unusual resource consumption, and logging failures. Define retention and alerting requirements and verify that important events can be retrieved.\n+\n+See the [OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) for detailed logging, protection, retention, and monitoring guidance.\n+\n+### Limit Resource Consumption\n+\n+A service that consumes excessive memory, CPU time, processes, or other resources can affect its own availability and that of other workloads.\n+\n+- Identify the service's expected resource requirements under normal and peak load.\n+- Configure resource limits using controls supported by the operating system or service manager.\n+- Test limits under representative workloads, including expected peak conditions.\n+\n+See the [OWASP Denial of Service Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html) for guidance on mitigating resource-exhaustion and denial-of-service risks and [systemd.resource-control(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html) for service-level resource limits using `MemoryMax=` and `TasksMax=`.\n+\n+## Hardening Services with systemd\n+\n+On Linux systems using systemd, service unit settings can restrict a service's privileges and access to system resources. Apply restrictions according to the service's requirements, and test them before deployment. These settings provide defense in depth; they do not replace secure application configuration, patching, or other operating-system security controls.\n+\n+### Apply Least Privilege and Filesystem Restrictions\n+\n+The following directives are useful starting points for services that support them:\n+\n+| Directive | Purpose |\n+| --- | --- |\n+| `User=` | Run the service under a dedicated, non-root account rather than as root. |\n+| `NoNewPrivileges=yes` | Set the kernel's `no_new_privs` restriction for the service and its descendants, preventing privilege gains through mechanisms such as set-user-ID binaries and file capabilities during program execution. |\n+| `CapabilityBoundingSet=` | Restrict the Linux capabilities available to the service. An empty value removes all capabilities from the bounding set. |\n+| `ProtectSystem=strict` | Make most of the filesystem hierarchy read-only within the service's mount namespace, subject to documented exceptions and additional writable paths. |\n+| `StateDirectory=` | Create and manage a service state directory under `/var/lib`, with write access even when `ProtectSystem=strict` is enabled. |\n+| `PrivateTmp=yes` | Give the service private `/tmp` and `/var/tmp` directories, separate from the host's corresponding directories. |\n+| `ProtectHome=yes` | Make `/home`, `/root`, and `/run/user` inaccessible within the service's filesystem namespace. |\n+\n+For example, a service that does not require root privileges, Linux capabilities, or access to home directories might use the following settings in its unit configuration:\n+\n+```ini\n+[Service]\n+User=example-service\n+NoNewPrivileges=yes\n+CapabilityBoundingSet=\n+ProtectSystem=strict\n+StateDirectory=example-service\n+PrivateTmp=yes\n+ProtectHome=yes\n+```\n+\n+This is an **illustrative configuration, not a universal baseline**. The service account must exist, and the restrictions must be compatible with the application's actual requirements. An empty capability bounding set can break operations requiring Linux capabilities. Filesystem restrictions can also prevent access to required configuration, data, sockets, or other resources.\n+\n+Prefer explicitly managed writable directories, such as `StateDirectory=`, over granting broad write access. If the service needs additional writable paths, evaluate narrowly scoped exceptions rather than disabling filesystem protection altogether.\n+\n+`ProtectSystem=strict` restricts filesystem writes but does not prevent reading accessible files. The `/dev`, `/proc`, and `/sys` subtrees are excluded from its read-only protection. Additional controls may be needed to restrict access to these resources. Writable-directory exceptions and other filesystem namespace limitations must also be considered.\n+\n+See the [systemd.exec manual](https://www.freedesktop.org/software/systemd/man/systemd.exec.html) for directive semantics, exceptions, and interactions.\n+\n+### Restrict Network Communication\n+\n+systemd can restrict the network address families and IP destinations available to a service.\n+\n+| Directive | Purpose |\n+| --- | --- |\n+| `RestrictAddressFamilies=` | Restrict the socket address families a service can create, such as `AF_UNIX`, `AF_INET`, and `AF_INET6`. Allow only those required by the service. |\n+| `IPAddressDeny=` / `IPAddressAllow=` | Restrict inbound and outbound IPv4 and IPv6 traffic using denied and permitted address ranges. |\n+\n+`RestrictAddressFamilies=` does not restrict sockets passed to a service through socket activation. IP address filtering requires supported kernel functionality and may have no effect where the necessary eBPF support is unavailable. For socket-activated services, configure appropriate IP restrictions on both the socket and service units.\n+\n+See [systemd.exec(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) and [systemd.resource-control(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html) for network restriction options and their limitations.\n+\n+### Restrict System Calls\n+\n+systemd can restrict the system calls available to a service using seccomp filtering.\n+\n+| Directive | Purpose |\n+| --- | --- |\n+| `SystemCallFilter=@system-service` | Apply a system-call allowlist using the `@system-service` group. System calls outside the permitted set are blocked, subject to systemd's filtering behavior and exceptions. |\n+\n+This filter is suitable for consideration by many system services, but it can prevent applications from using required system calls. Test compatibility before enabling it. By default, prohibited system calls cause the affected process to receive `SIGSYS`.\n+\n+See [systemd.exec(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) for system-call filtering behavior and supported system-call groups.\n+\n+### Limit Service Resource Consumption\n+\n+systemd can use Linux control groups to limit resources consumed by a service.\n+\n+| Directive | Purpose |\n+| --- | --- |\n+| `MemoryMax=` | Set an absolute memory usage limit for the service. Exceeding the limit can trigger out-of-memory termination within the unit. |\n+| `TasksMax=` | Limit the number of tasks, including processes and threads, that the service can create. |\n+\n+Select limits based on the service's expected workload and test them under representative conditions. `MemoryMax=` is a final safeguard rather than a substitute for appropriate memory management; `MemoryHigh=` is recommended as the primary memory-control mechanism.\n+\n+See [systemd.resource-control(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html) for resource limits and control-group requirements.\n+\n+### Protect Service Credentials\n+\n+Do not pass secrets through `Environment=` or `EnvironmentFile=`. systemd warns that environment variables may be exposed through D-Bus IPC and inherited by processes that should not receive them.\n+\n+Use `LoadCredential=` to provide credentials through a restricted, read-only credential directory instead. The service must be configured to read the supplied credential files.\n+\n+See [systemd.exec(5): Credentials](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Credentials) for credential-loading options and their security properties.\n+\n+### Apply and Validate Changes\n+\n+Use a service-specific drop-in rather than editing a package-managed unit file directly:\n+\n+```bash\n+sudo systemctl edit example.service\n+```\n+\n+Add only the directives appropriate for that service. Saving changes through `systemctl edit` normally reloads the systemd manager configuration automatically. If unit files or drop-ins are modified manually, reload the configuration before restarting the service:\n+\n+```bash\n+sudo systemctl daemon-reload\n+```\n+\n+Restart the service and inspect its status and logs:\n+\n+```bash\n+sudo systemctl restart example.service\n+systemctl status example.service\n+journalctl -u example.service --no-pager\n+```\n+\n+Verify that the service still performs its required operations, including reading necessary files, writing persistent state, and handling expected requests. Where possible, test the relevant restriction directly: compare access or behavior before and after enabling a directive, while keeping other conditions unchanged.\n+\n+The following command provides an additional review of a unit's sandboxing and security-related settings:\n+\n+```bash\n+systemd-analyze security example.service\n+```\n+\n+Its exposure score is a **heuristic assessment of unit settings**, not proof that the service is secure or vulnerable. It does not replace functional testing, application review, or verification of the effective restrictions.\n+\n+Consult the [systemd-analyze manual](https://www.freedesktop.org/software/systemd/man/systemd-analyze.html) and the [systemctl manual](https://www.freedesktop.org/software/systemd/man/systemctl.html) for further details.\n+\n+Review hardening settings when service requirements change, and validate compatibility with the systemd version and Linux kernel used in the deployment.\n+\n+## Other Options\n+\n+Service hardening can also use controls outside systemd. The appropriate mechanisms depend on the operating system, deployment environment, and service requirements. These controls can complement one another, but each must be configured and validated for the service being protected.\n+\n+### AppArmor and SELinux\n+\n+AppArmor and SELinux are Linux mandatory access control (MAC) mechanisms that can restrict what a service is permitted to access or perform, beyond traditional file permissions.\n+\n+For AppArmor, apply an appropriate enforced profile to the service. Processes without an applicable profile may run unconfined. For SELinux, use an enforcing policy and ensure that the service runs in an appropriately confined domain with correct resource labels. An enabled security module does not necessarily mean that a particular service is confined.\n+\n+See the [Linux kernel AppArmor documentation](https://docs.kernel.org/admin-guide/LSM/apparmor.html) and [Red Hat's SELinux documentation](https://docs.redhat.com/en/documentation/red_hat_enterprise_linux/9/html/using_selinux/).\n+\n+### Firewalls and Network Namespaces\n+\n+Use host or network firewalls to restrict traffic to the ports, protocols, sources, and destinations required by the service. Consider both inbound and outbound traffic according to the service's communication requirements.\n+\n+On Linux, nftables can apply service-specific outbound traffic restrictions using the `output` chain and socket user identity matching (`meta skuid`). This can help restrict network connections initiated by services running under dedicated user accounts. When multiple services share an account, user-based rules cannot distinguish between them.\n+\n+Linux network namespaces can provide separate network interfaces, routing tables, and network stacks for services. However, a network namespace alone does not establish an appropriate traffic-filtering policy. Configure and verify network connectivity and firewall rules explicitly.\n+\n+See the [nftables documentation](https://wiki.nftables.org/wiki-nftables/index.php/Main_Page) and [network_namespaces(7)](https://man7.org/linux/man-pages/man7/network_namespaces.7.html).\n+\n+### Application Sandboxing\n+\n+Application sandboxing tools, such as Firejail, can restrict a service's execution environment using Linux namespaces, seccomp filters, and capability controls.\n+\n+Evaluate the sandbox's privileges, configuration, security implications, and compatibility before deployment. A sandboxing tool does not automatically provide complete isolation, and some implementations introduce their own privileged components.\n+\n+See the [Firejail manual](https://man7.org/linux/man-pages/man1/firejail.1.html).\n+\n+### Landlock\n+\n+Landlock is a Linux security module that allows processes, including unprivileged processes, to apply additional restrictions to themselves and their descendants.\n+\n+Developers can use Landlock to limit supported operations on resources such as files. Available restrictions depend on the running kernel and supported Landlock ABI version. Applications should check supported features rather than assume that every restriction is available.\n+\n+See the [Linux kernel Landlock documentation](https://docs.kernel.org/userspace-api/landlock.html).\n+\n+### eBPF-Based Security Controls\n+\n+Security tools built on extended Berkeley Packet Filter (eBPF) can support runtime monitoring and, with appropriate kernel facilities such as BPF LSM, enforcement of security policies.\n+\n+The protection provided depends on the specific tool, its policies, privileges, and kernel support. eBPF itself is not a security policy, and monitoring alone does not prevent prohibited operations.\n+\n+See the [Linux kernel BPF LSM documentation](https://docs.kernel.org/bpf/prog_lsm.html).\n+\n+### Containers\n+\n+Containers can provide additional isolation for services through Linux namespaces, control groups, and other security mechanisms. However, containerization alone does not guarantee that a service is secure. Apply least privilege, restrict unnecessary capabilities, and avoid privileged containers unless explicitly required.\n+\n+For Docker-specific hardening guidance, see the [OWASP Docker Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html).\n+\n+## References\n+\n+- [systemd.exec(5) \u2014 Execution Environment Configuration](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html)\n+- [systemd.resource-control(5) \u2014 Resource Control Unit Settings](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)\n+- [NIST SP 800-53 Rev. 5 \u2014 Security and Privacy Controls](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final)"
+    }
+  ],
+  "runs": [
+    {
+      "id": 44034759179,
+      "name": "Markdown Lint Check",
+      "event": "pull_request",
+      "status": "action_required",
+      "head_sha": "2069aa61a7b961f2b2b892a73124d3cc4d40eee5"
+    },
+    {
+      "id": 44034759150,
+      "name": "Markdown Link Check",
+      "event": "pull_request",
+      "status": "action_required",
+      "head_sha": "2069aa61a7b961f2b2b892a73124d3cc4d40eee5"
+    },
+    {
+      "id": 44034759109,
+      "name": "Citation Density Check",
+      "event": "pull_request",
+      "status": "action_required",
+      "head_sha": "2069aa61a7b961f2b2b892a73124d3cc4d40eee5"
+    },
+    {
+      "id": 44034759271,
+      "name": "Build website",
+      "event": "pull_request",
+      "status": "action_required",
+      "head_sha": "2069aa61a7b961f2b2b892a73124d3cc4d40eee5"
+    },
+    {
+      "id": 44034759047,
+      "name": "PR Scope Check",
+      "event": "pull_request",
+      "status": "action_required",
+      "head_sha": "2069aa61a7b961f2b2b892a73124d3cc4d40eee5"
+    }
+  ],
+  "compares": {
+    "8cb947149e699288ed13dc52727e3581dc4b0ba2": {
+      "status": "ahead",
+      "total_commits": 11,
+      "files": [
+        {
+          "filename": "cheatsheets_draft/Service_Hardening_Cheat_Sheet.md",
+          "status": "modified",
+          "additions": 62,
+          "deletions": 59,
+          "patch": "@@ -30,10 +30,8 @@ Known vulnerabilities in service software, operating systems, and dependencies c\n \n - Use supported versions of the operating system, service software, and dependencies. Maintain an inventory of service components and their versions, using an SBOM where appropriate.\n - Monitor relevant security advisories, prioritize updates according to risk and exposure, and obtain updates from trusted sources using supported authenticity checks.\n-- Test updates before production deployment where practical. For urgent fixes, use an expedited deployment and rollback procedure and verify successful installation.\n-- Remove or replace unsupported components when security fixes are unavailable; apply compensating controls if immediate replacement is not feasible.\n \n-See [NIST SP 800-40 Rev. 4](https://csrc.nist.gov/pubs/sp/800/40/r4/final) for patch-management guidance and the [OWASP Software Supply Chain Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html) for dependency and supply-chain practices.\n+See the [OWASP Vulnerable Dependency Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Vulnerable_Dependency_Management_Cheat_Sheet.html) for detailed guidance on identifying, monitoring, and managing vulnerable dependencies.\n \n ### Apply the Principle of Least Privilege\n \n@@ -42,59 +40,39 @@ A service should have only the permissions necessary to perform its intended fun\n - Run services under dedicated, non-administrative identities where possible, and avoid granting unnecessary capabilities or privileged group memberships.\n - Avoid sharing service identities between unrelated applications when separate identities are practical.\n - Restrict read, write, and execute permissions on files, directories, and other resources.\n-- Grant privileged operations only when required, and minimize the duration and scope of elevated access where the application architecture permits.\n-- Review service permissions when functionality, dependencies, or deployment requirements change.\n-- Periodically verify the service's effective privileges and resource access rather than relying solely on its intended configuration.\n \n-For example, a service that only reads configuration files should not require permission to modify them. A service that writes application data should not automatically receive write access to application executables or unrelated system directories.\n-\n-See [NIST SP 800-53 Rev. 5, AC-6 (Least Privilege)](https://csf.tools/reference/nist-sp-800-53/r5/ac/ac-6/) for supporting guidance.\n+See the [OWASP Authorization Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Authorization_Cheat_Sheet.html) for additional guidance on least privilege and access control.\n+See [systemd.exec(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) for the `User=`, `Group=`, and `CapabilityBoundingSet=` directives used to restrict service identities and Linux capabilities.\n \n ### Reduce the Attack Surface\n \n Every unnecessary interface, component, or enabled feature can introduce additional opportunities for attack.\n \n - Disable service features, plugins, modules, and administrative interfaces that are not required.\n-- Remove unused software components and dependencies where doing so is operationally safe.\n - Disable unnecessary services and background processes.\n - Avoid exposing debugging, diagnostic, or development endpoints in production.\n \n-For example, a service used only by applications on the same host should not listen on all network interfaces unless remote access is explicitly required. Binding to a loopback interface does not prevent access by other local processes.\n-\n-See [NIST SP 800-53 Rev. 5, CM-7 (Least Functionality)](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-7/) for supporting guidance.\n+See the [OWASP Attack Surface Analysis Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Attack_Surface_Analysis_Cheat_Sheet.html) for guidance on identifying and reducing exposed functionality and attack surfaces.\n \n ### Maintain Secure Service Configurations\n \n Default configurations may enable functionality or access that is unnecessary for a particular deployment. Define and maintain a configuration baseline appropriate to the service.\n \n - Review security-relevant defaults before deployment, including disabling unused default accounts and changing or disabling insecure default credentials.\n-- Disable unnecessary features and replace insecure settings with supported, secure alternatives.\n - Restrict modification of service configuration files to authorized identities.\n - Keep configuration changes under version control or another auditable change-management process, where practical.\n-- Review configuration changes during application updates and deployment changes.\n-- Avoid relying solely on configuration-file contents as proof of enforcement; verify the effective behavior of relevant security controls.\n-\n-For example, when changing a service's permitted filesystem access, verify both that required application operations still succeed and that prohibited operations are denied.\n \n-See [NIST SP 800-53 Rev. 5, CM-6 (Configuration Settings)](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-6/) for establishing, implementing, and monitoring security-relevant configuration settings.\n+See [NIST SP 800-53 Rev. 5, CM-6 (Configuration Settings)](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final) for guidance on establishing, implementing, and monitoring security-relevant configuration settings.\n \n ### Restrict Network Communication\n \n A service should accept and initiate only the network connections required for its operation.\n \n-- Bind listening sockets to the necessary network interfaces.\n+- Prefer Unix domain sockets (`AF_UNIX`/`PF_LOCAL`) for local inter-process communication where supported. Otherwise, bind services intended only for local access to the loopback interface rather than exposing them on external network interfaces.\n - Restrict inbound traffic to required ports, protocols, and authorized sources.\n - Restrict outbound connectivity where supported and operationally feasible.\n-- Restrict administrative interfaces to authorized access paths, require strong authentication and authorization, and prevent exposure to untrusted networks unless explicitly required and adequately protected.\n-- Review communication paths between services and remove unnecessary network access.\n-- Test network restrictions from relevant source networks rather than assuming that configured rules provide the intended isolation.\n-- Use appropriate authentication and authorization for service-to-service communication, including communication over internal or otherwise trusted networks.\n-\n-For example, a database service used exclusively by an application on an internal network should not be directly accessible from the public internet.\n-\n-Network restrictions reduce exposure but do not replace authentication, authorization, or transport protection where those controls are required.\n \n-See [NIST SP 800-53 Rev. 5, SC-7 (Boundary Protection)](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-7/) and [NIST SP 800-207 (Zero Trust Architecture)](https://csrc.nist.gov/pubs/sp/800/207/final) for supporting guidance.\n+See the [OWASP Network Segmentation Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Network_Segmentation_Cheat_Sheet.html) for detailed guidance on restricting network communication and isolating services.\n \n ### Protect Service Credentials and Sensitive Data\n \n@@ -103,7 +81,6 @@ Services frequently use API keys, database credentials, certificates, and other\n - Do not hardcode secrets in source code or commit them to version control. Provide credentials through an appropriate secrets-management mechanism.\n - Limit access to secrets and the permissions they grant to the service identities and processes that require them.\n - Avoid exposing secrets through command-line arguments, logs, error messages, or other interfaces where they may be disclosed. Prefer secrets-management mechanisms that do not expose credentials through environment variables where practical.\n-- Revoke and replace credentials when compromise is suspected, ensuring that exposed credentials are no longer valid. Follow organizational requirements for routine rotation.\n \n For implementation and credential lifecycle guidance, see the [OWASP Secrets Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html).\n \n@@ -115,34 +92,17 @@ Logs and monitoring provide information needed to identify service failures, inv\n - Avoid logging credentials or unnecessary sensitive information. Protect logs against unauthorized access, modification, and deletion, and handle untrusted log data safely.\n - Monitor service failures, unexpected restarts, unusual resource consumption, and logging failures. Define retention and alerting requirements and verify that important events can be retrieved.\n \n-Logging alone does not prevent compromise. It supports detection and investigation when relevant events are collected, reviewed, and acted upon. See the [OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) for detailed logging, protection, retention, and monitoring guidance.\n+See the [OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) for detailed logging, protection, retention, and monitoring guidance.\n \n ### Limit Resource Consumption\n \n A service that consumes excessive memory, CPU time, processes, or other resources can affect its own availability and that of other workloads.\n \n - Identify the service's expected resource requirements under normal and peak load.\n - Configure resource limits using controls supported by the operating system or service manager.\n-- Limit resource consumption without preventing legitimate workloads from completing.\n - Test limits under representative workloads, including expected peak conditions.\n-- Monitor resource-limit events and resulting service failures, and adjust limits or recovery behavior when justified by operational evidence.\n-\n-Resource limits can reduce the impact of some resource-exhaustion conditions, but they do not guarantee availability or replace application-level protections against denial-of-service attacks.\n-\n-See [NIST SP 800-53 Rev. 5, SC-6 (Resource Availability)](https://csf.tools/reference/nist-sp-800-53/r5/sc/sc-6/) for the general principle and [systemd.resource-control(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html) for a Linux/systemd implementation.\n-\n-### Validate Hardening Changes\n-\n-Hardening should be introduced in a controlled manner. A configuration that appears restrictive may not provide the expected protection, and an overly restrictive configuration may interrupt legitimate operations.\n-\n-- Identify the resources and operations required by the service before applying restrictions.\n-- Apply controls incrementally so that compatibility problems can be isolated.\n-- Verify that required service functionality continues to work.\n-- Where safe and practical, test that operations intended to be prohibited are actually denied.\n-- Record the platform version, configuration, test procedure, and results for reproducibility.\n-- Reassess hardening settings after significant application, operating-system, or service-manager changes.\n \n-See [NIST SP 800-53 Rev. 5, CA-2 (Control Assessments)](https://csf.tools/reference/nist-sp-800-53/r5/ca/ca-2/) for assessing whether controls operate as intended, and [CM-3 (Configuration Change Control)](https://csf.tools/reference/nist-sp-800-53/r5/cm/cm-3/) for managing configuration changes.\n+See the [OWASP Denial of Service Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Denial_of_Service_Cheat_Sheet.html) for guidance on mitigating resource-exhaustion and denial-of-service risks and [systemd.resource-control(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html) for service-level resource limits using `MemoryMax=` and `TasksMax=`.\n \n ## Hardening Services with systemd\n \n@@ -179,8 +139,56 @@ This is an **illustrative configuration, not a universal baseline**. The service\n \n Prefer explicitly managed writable directories, such as `StateDirectory=`, over granting broad write access. If the service needs additional writable paths, evaluate narrowly scoped exceptions rather than disabling filesystem protection altogether.\n \n+`ProtectSystem=strict` restricts filesystem writes but does not prevent reading accessible files. The `/dev`, `/proc`, and `/sys` subtrees are excluded from its read-only protection. Additional controls may be needed to restrict access to these resources. Writable-directory exceptions and other filesystem namespace limitations must also be considered.\n+\n See the [systemd.exec manual](https://www.freedesktop.org/software/systemd/man/systemd.exec.html) for directive semantics, exceptions, and interactions.\n \n+### Restrict Network Communication\n+\n+systemd can restrict the network address families and IP destinations available to a service.\n+\n+| Directive | Purpose |\n+| --- | --- |\n+| `RestrictAddressFamilies=` | Restrict the socket address families a service can create, such as `AF_UNIX`, `AF_INET`, and `AF_INET6`. Allow only those required by the service. |\n+| `IPAddressDeny=` / `IPAddressAllow=` | Restrict inbound and outbound IPv4 and IPv6 traffic using denied and permitted address ranges. |\n+\n+`RestrictAddressFamilies=` does not restrict sockets passed to a service through socket activation. IP address filtering requires supported kernel functionality and may have no effect where the necessary eBPF support is unavailable. For socket-activated services, configure appropriate IP restrictions on both the socket and service units.\n+\n+See [systemd.exec(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) and [systemd.resource-control(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html) for network restriction options and their limitations.\n+\n+### Restrict System Calls\n+\n+systemd can restrict the system calls available to a service using seccomp filtering.\n+\n+| Directive | Purpose |\n+| --- | --- |\n+| `SystemCallFilter=@system-service` | Apply a system-call allowlist using the `@system-service` group. System calls outside the permitted set are blocked, subject to systemd's filtering behavior and exceptions. |\n+\n+This filter is suitable for consideration by many system services, but it can prevent applications from using required system calls. Test compatibility before enabling it. By default, prohibited system calls cause the affected process to receive `SIGSYS`.\n+\n+See [systemd.exec(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html) for system-call filtering behavior and supported system-call groups.\n+\n+### Limit Service Resource Consumption\n+\n+systemd can use Linux control groups to limit resources consumed by a service.\n+\n+| Directive | Purpose |\n+| --- | --- |\n+| `MemoryMax=` | Set an absolute memory usage limit for the service. Exceeding the limit can trigger out-of-memory termination within the unit. |\n+| `TasksMax=` | Limit the number of tasks, including processes and threads, that the service can create. |\n+\n+Select limits based on the service's expected workload and test them under representative conditions. `MemoryMax=` is a final safeguard rather than a substitute for appropriate memory management; `MemoryHigh=` is recommended as the primary memory-control mechanism.\n+\n+See [systemd.resource-control(5)](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html) for resource limits and control-group requirements.\n+\n+### Protect Service Credentials\n+\n+Do not pass secrets through `Environment=` or `EnvironmentFile=`. systemd warns that environment variables may be exposed through D-Bus IPC and inherited by processes that should not receive them.\n+\n+Use `LoadCredential=` to provide credentials through a restricted, read-only credential directory instead. The service must be configured to read the supplied credential files.\n+\n+See [systemd.exec(5): Credentials](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html#Credentials) for credential-loading options and their security properties.\n+\n ### Apply and Validate Changes\n \n Use a service-specific drop-in rather than editing a package-managed unit file directly:\n@@ -233,6 +241,8 @@ See the [Linux kernel AppArmor documentation](https://docs.kernel.org/admin-guid\n \n Use host or network firewalls to restrict traffic to the ports, protocols, sources, and destinations required by the service. Consider both inbound and outbound traffic according to the service's communication requirements.\n \n+On Linux, nftables can apply service-specific outbound traffic restrictions using the `output` chain and socket user identity matching (`meta skuid`). This can help restrict network connections initiated by services running under dedicated user accounts. When multiple services share an account, user-based rules cannot distinguish between them.\n+\n Linux network namespaces can provide separate network interfaces, routing tables, and network stacks for services. However, a network namespace alone does not establish an appropriate traffic-filtering policy. Configure and verify network connectivity and firewall rules explicitly.\n \n See the [nftables documentation](https://wiki.nftables.org/wiki-nftables/index.php/Main_Page) and [network_namespaces(7)](https://man7.org/linux/man-pages/man7/network_namespaces.7.html).\n@@ -267,15 +277,8 @@ Containers can provide additional isolation for services through Linux namespace\n \n For Docker-specific hardening guidance, see the [OWASP Docker Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Docker_Security_Cheat_Sheet.html).\n \n-\n ## References\n \n-- [OWASP Secrets Management Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Secrets_Management_Cheat_Sheet.html)\n-- [OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html)\n-- [OWASP Software Supply Chain Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Software_Supply_Chain_Security_Cheat_Sheet.html)\n-- [NIST SP 800-53 Rev. 5 \u2014 Security and Privacy Controls for Information Systems and Organizations](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final)\n-- [NIST SP 800-40 Rev. 4 \u2014 Guide to Enterprise Patch Management Planning](https://csrc.nist.gov/pubs/sp/800/40/r4/final)\n-- [NIST SP 800-207 \u2014 Zero Trust Architecture](https://csrc.nist.gov/pubs/sp/800/207/final)\n-  \n-The control-specific NIST SP 800-53 links use CSF Tools, a third-party reference site. The authoritative source is the [official NIST SP 800-53 publication](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final).\n-\n+- [systemd.exec(5) \u2014 Execution Environment Configuration](https://www.freedesktop.org/software/systemd/man/latest/systemd.exec.html)\n+- [systemd.resource-control(5) \u2014 Resource Control Unit Settings](https://www.freedesktop.org/software/systemd/man/latest/systemd.resource-control.html)\n+- [NIST SP 800-53 Rev. 5 \u2014 Security and Privacy Controls](https://csrc.nist.gov/pubs/sp/800/53/r5/upd1/final)"
+        }
+      ]
+    }
+  },
+  "pulls": {},
+  "now": "2026-11-17T07:30:00Z"
+}

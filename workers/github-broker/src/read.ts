@@ -1,5 +1,11 @@
 import { KillSwitch } from '@custodes/core';
-import { buildReadPath, GitHubReadClient, PatIdentity } from '@custodes/github';
+import {
+  buildReadPath,
+  compareAfter,
+  GitHubReadClient,
+  heldRunsAt,
+  PatIdentity,
+} from '@custodes/github';
 import type { BrokerReadRequest, BrokerReadResponse } from '@custodes/schema';
 import { secretBinding, type BrokerEnv } from './env.js';
 import { policy } from './policy.js';
@@ -38,7 +44,18 @@ export async function read(
     new PatIdentity(req.agentId, secretBinding(env, rp.tokenBinding)),
     fetchImpl,
   );
-  const result = await client.get(path);
+  let result = await client.get(path);
+  // #132 v2: compare and held runs use the head the broker read, never one the caller gave.
+  if (result.ok && (req.resource === 'pull_compare' || req.resource === 'pull_runs')) {
+    const head = (result.data as { head?: { sha?: unknown } } | null)?.head?.sha;
+    if (typeof head !== 'string' || !/^[0-9a-f]{40}$/.test(head))
+      return { ok: false, code: 'github_error', reason: `no head SHA on ${req.resource}` };
+    result = await client.get(
+      req.resource === 'pull_compare'
+        ? compareAfter(req.repo, req.ref ?? '', head)
+        : heldRunsAt(req.repo, head),
+    );
+  }
   console.log(
     JSON.stringify({
       event: 'broker.read',

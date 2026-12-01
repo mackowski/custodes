@@ -1,5 +1,6 @@
 // Deterministic CONTRIBUTING.md checks. Pure functions over GitHub data; no I/O, no model.
 // Everything they read (PR body, file names) is untrusted, so they only ever count and match.
+import { MAINTAINER_ASSOCIATIONS } from '@custodes/core';
 import type { IssueComment, PublicIssue, PublicPull, PullFile } from '../triage/github.js';
 
 export const ACK_LABEL = 'ACK_OBTAINED';
@@ -7,16 +8,8 @@ export const WAITING_UPDATE_LABEL = 'WAITING_UPDATE';
 
 /** Authors who are never gated: dependabot first (the operator's explicit rule), then any bot. */
 export const DEPENDABOT = 'dependabot[bot]';
-/**
- * `author_association` values that make someone a maintainer (ADR 0013): write access or
- * organisation membership. One set for every agent: pr-gate's exemption, cheatsheet-review's
- * maintainer requests and the specialists' maintainer comments must not drift apart.
- */
-export const MAINTAINER_ASSOCIATIONS: ReadonlySet<string> = new Set([
-  'OWNER',
-  'MEMBER',
-  'COLLABORATOR',
-]);
+/** Defined in `@custodes/core` (one set for every agent, ADR 0013); re-exported for the agents. */
+export { MAINTAINER_ASSOCIATIONS };
 
 export type CloseRule = 'ai_disclosure' | 'assigned_to_other' | 'no_approved_issue';
 

@@ -141,6 +141,67 @@ describe('routeProposal', () => {
     });
   });
 
+  it('takes CI approval only for the head read in this run (#132 v2)', async () => {
+    const pol: Policy = policyWith(agent({ actions: ['pr.ci.approve'] }));
+    const pullRead: TargetRead = { target: pullTarget, snapshot: PULL_SNAP };
+    const ci = (headSha: string): BrokerAction => ({
+      type: 'pr.ci.approve',
+      repo: REPO,
+      pull: 7,
+      headSha,
+    });
+    const onPull = (a: BrokerAction) =>
+      run({
+        reads: [pullRead],
+        policy: pol,
+        proposal: { ...proposal(), target: pullTarget, actions: [a] },
+      });
+    expect((await onPull(ci('a'.repeat(40))))[0]).not.toMatchObject({ route: 'drop' });
+    expect((await onPull(ci('b'.repeat(40))))[0]).toMatchObject({
+      route: 'drop',
+      reason: 'CI approval is not for the head read in this run',
+    });
+  });
+
+  it('takes a trigger label only as an add on a pull request (security review of #180)', async () => {
+    // A policy where the label passes rule 2, so only the kind rule can drop it.
+    // backlog-review holds the ADR 0024 grant, so the policy rule passes the label.
+    const pol: Policy = {
+      ...policyWith(agent()),
+      agents: {
+        'backlog-review': agent({
+          actions: ['issue.label.add', 'issue.label.remove'],
+          labels: ['custodes_cheatsheet_review'],
+        }),
+      },
+    };
+    const add: BrokerAction = {
+      type: 'issue.label.add',
+      repo: REPO,
+      issue: 7,
+      labels: ['custodes_cheatsheet_review'],
+    };
+    const remove: BrokerAction = { ...add, type: 'issue.label.remove' };
+    const pullRead: TargetRead = { target: pullTarget, snapshot: PULL_SNAP };
+    const onPull = (a: BrokerAction) =>
+      run({
+        reads: [pullRead],
+        policy: pol,
+        agentId: 'backlog-review',
+        proposal: { ...proposal(), target: pullTarget, actions: [a] },
+      });
+    const onIssue = (a: BrokerAction) =>
+      run({ policy: pol, agentId: 'backlog-review', proposal: { ...proposal(), actions: [a] } });
+    const why = 'trigger label only as an add on a pull request';
+    expect((await onPull(add))[0]).not.toMatchObject({ route: 'drop' });
+    // Since the policy refuses removing a granted trigger label (#180), rule 2 drops it first.
+    expect((await onPull(remove))[0]).toMatchObject({
+      route: 'drop',
+      reason: 'label custodes_cheatsheet_review may only be added',
+    });
+    expect((await onIssue(add))[0]).toMatchObject({ route: 'drop', reason: why });
+  });
+
   it("drops an action the policy does not grant, with the broker's own reason", async () => {
     const close: BrokerAction = { type: 'pr.close', repo: REPO, pull: 7, body: 'x' };
     const r = await run({ proposal: proposal({ actions: [close] }) });

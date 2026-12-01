@@ -1,12 +1,12 @@
 # backlog-review
 
-- Tier: **T1** (ADR 0021) · Version: 0.1.0 · Mode: **hitl** in the policy, **shadow** in code (`SHADOW`)
+- Tier: **T1** (ADR 0021) · Version: 0.2.0 · Mode: **hitl** in the policy, **shadow** in code (`SHADOW`)
 - Repositories: OWASP/CheatSheetSeries and mackowski/custodes-sandbox, on demand (cron off until the evals pass)
 - Worker: `custodes-backlog-review` (`workers/backlog-review/wrangler.jsonc`, entry `workers/agents/src/backlog-review-worker.ts`)
 - Class: `workers/agents/src/agents/backlog-review.ts` · Policy: `workers/github-broker/policy/policy.json#agents.backlog-review`
 - Runtime (ADR 0023): `agent.md` for the orchestrator and the `item-review` role in
   `workers/agents/src/agents/backlog-review/`, with its `context/` files
-- Decisions: #132 (comment of 2026-11-26) · Threat model: [threat-model-backlog-review.md](../architecture/threat-model-backlog-review.md)
+- Decisions: #132 (comments of 2026-11-26 and, for v2, 2026-11-30) · Threat model: [threat-model-backlog-review.md](../architecture/threat-model-backlog-review.md)
 
 ## Purpose
 
@@ -18,7 +18,38 @@ or otherwise in progress). For each one it decides whose move it is and proposes
 - re-ping a maintainer;
 - fix labels or assignments.
 
-v1 runs in **shadow**. Every proposed action goes only to the D1 digest `custodes-backlog`. The
+Since v2 (#132, decisions 2026-11-30) it also reviews open community **pull requests** that pr-gate
+has already let through: it asks for a status when a maintainer's requests (reviews, comments or
+inline review comments) go unanswered for 5 days without the author's activity, marks
+`WAITING_UPDATE`, hands a PR with no review to cheatsheet-review with the `custodes_cheatsheet_review`
+label (once; the broker caps it at 3 a day), points out a PR whose re-review is due, shows
+`ready_to_merge` in the digest (a maintainer's approval at the current head, or a light re-review
+that found every point fixed; merging stays with maintainers), and closes a PR only when it was abandoned: a status question unanswered, with no
+commit, for a further 7 days.
+
+**Light re-review** (operator decision 2026-11-30): when the latest maintainer review of a pull
+request (a maintainer's, or a Custodes review posted from the operator's account) requested
+changes, listed must-fix points or approved it, and the author pushed after it, the agent reads
+only what changed in the PR's own files since the reviewed commit (`pull_compare`, which accepts
+only the commit of the latest maintainer review, and only a comparison `ahead` of it: a force push or rebase means a full review). If code finds at most 60 changed lines and only modified or renamed files with
+a patch (binary, mode or copy changes, or an empty comparison, mean a full review), it checks each
+point of that review and that nothing new was added: all fixed means a comment and
+`ready_to_merge`; some open means a comment listing them and `WAITING_UPDATE`. More changes, an
+earlier CLOSE verdict, many must-fix points or anything new means a full review again (the label,
+once per head).
+
+**Generated `Index.md`**: a PR that changes `Index.md` but adds or removes no cheat sheet is
+`waiting_author` with one comment asking the author to restore it from the default branch (no
+review label for this alone; operator decision 2026-12-01).
+
+**CI for Markdown-only fork PRs** (`pr.ci.approve`): GitHub holds workflow runs of a fork pull
+request until someone approves them. The agent proposes the approval when the PR changes only
+cheat sheets in Markdown; the broker checks the files and the head again before approving, because
+those runs use the workflow files of the contributor's branch. Shadow and `hitl` now; the operator
+wants it automatic later, after evals and a shadow period (ADR 0021: per action class, with
+broker-enforced limits).
+
+It runs in **shadow** (v1 and v2). Every proposed action goes only to the D1 digest `custodes-backlog`. The
 operator reads the digest in Claude Code with `/backlog-digest` and acts by hand. Nothing reaches
 GitHub from the agent.
 
@@ -27,11 +58,20 @@ GitHub from the agent.
 1. **Selector** (code only, no model). It runs on demand for now; the hourly cron `41 * * * *` is switched on by a later PR, after the sandbox end-to-end run, a manual OWASP run and >= 95% on golden case 001 with the primary model. It lists open issues and drops
    pull requests and triage's new issues (`isNewIssue`). It keeps an issue if it changed since its
    last verdict, or if that verdict is at least 72 hours old. Never-reviewed issues come first, then
-   the oldest verdict, at most 20 per run. When nothing is due, no model is called.
-2. **Orchestrator** (`agent.md`, tool `delegate`). It delegates each selected issue once to
-   `item-review`.
+   the oldest verdict, at most 20 per run. Pull requests (v2) are listed with the `pulls` read and
+   kept when they are not drafts, not by an owner, member, collaborator or bot, and untouched for
+   24 hours (pr-gate closes a guide-breaking PR about 30-35 minutes after its last change), with
+   the same "changed or 72 hours old" rule, at most 10 per run. When nothing is due, no model is
+   called.
+2. **Orchestrator** (`agent.md`, tool `delegate`). It delegates each selected item once to
+   `item-review`, with its kind (`issue` or `pull`); code refuses a target of another kind or
+   number than the selector chose.
 3. **item-review** (`item-review/agent.md`) reads the issue, its comments and timeline, linked pull requests (`pull`), and when it
-   needs to, the cheat sheets (`cheatsheet`, `cheatsheet_search`). It answers with a
+   needs to, the cheat sheets (`cheatsheet`, `cheatsheet_search`). For a pull request (v2) it also
+   reads its files (`pull_files`), what changed since the latest maintainer review (`pull_compare`,
+   with `light_review_allowed` computed by code), the CI runs held at its head (`pull_runs`) and its
+   inline review comments (`pull_review_comments`, every page, operator decision 2026-12-01 in PR
+   #180: an empty COMMENTED review keeps its requests there, golden PR 2982). It answers with a
    `BacklogVerdict`: state, actions, evidence, reason, confidence and `uncertainBecause`.
    The `timeline` tool reads every page and returns compact events, newest first, without cross-references from other repositories (who, when, label, assignee, state_reason,
    and a cross-reference's repo, number, kind, title, state, `updated_at` and `merged_at`), never GitHub's raw events: those
@@ -43,7 +83,11 @@ GitHub from the agent.
    - the target was read in this run;
    - the policy allows the action and label;
    - `issue.close` evidence is re-checked: a merged PR in the same repository whose own text named
-     the issue before the merge.
+     the issue before the merge;
+   - `issue.close` only on an issue, `pr.close` and `pr.ci.approve` only on a pull request;
+     `pr.ci.approve` only for the head read in this run;
+   - the trigger label `custodes_cheatsheet_review` only as an add on a pull request, once per head
+     (dropped when the timeline shows it added after the last non-merge commit or force-push, or cannot be read).
 
    Each action goes to the digest with the route it would take live.
 
@@ -53,6 +97,10 @@ GitHub from the agent.
 ## Inputs (all untrusted)
 
 - Issue title and body, comments, timeline events, labels and logins.
+- Pull request title and body, comments, reviews (state, `commit_id`, body), file names and the
+  patches `pull_compare` returns, held CI run names (v2).
+- Inline review comments (`pull_review_comments`, v2): author, association, path, line, commit,
+  review and reply ids, and the body (capped at 4,000 characters; no diff hunk or URLs).
 - Cheat sheet text and search hits.
 
 All of these reach the model inside `untrusted()`. The task and today's date are code-built.
@@ -60,7 +108,11 @@ All of these reach the model inside `untrusted()`. The task and today's date are
 ## Actions requested (must match policy)
 
 `issue.comment`, `issue.label.add`, `issue.label.remove`, `issue.assign`, `issue.unassign` and
-`issue.close`, with the OWASP labels except the automation triggers.
+`issue.close`, with the OWASP labels except the automation triggers. Since v2 also
+`pr.close`, `pr.ci.approve` (Markdown-only fork PRs, checked by the broker) and the trigger label `custodes_cheatsheet_review` (the ADR 0024 grant in
+`TRIGGER_LABEL_GRANTS`, at most 3 adds a day per repository in the broker; every OWASP review it
+starts still needs the operator's approval). Comments and labels on a pull request use `issue.comment` and `issue.label.*`
+with the pull request's number (`pr.comment` is retired).
 
 - In shadow, all of them are digest-only.
 - They are granted so that shadow shows what live would do: dispatcher rule 2 drops an action the
@@ -91,7 +143,7 @@ All of these reach the model inside `untrusted()`. The task and today's date are
 | Daily budget reached                             | runs stop before the model call; the issues wait for the next day                                                                                                                                                                                                                                                            |
 | OpenRouter outage (timeout, 429, 5xx)            | the same request goes to Sonnet 5.5; logged as `backlog-review.model_fallback`, counted as `fallbacks` in `backlog-review.run`; a 4xx for the request itself never falls back                                                                                                                                                |
 | A model call fails after it was billed           | that spend is not recorded (accepted risk, threat model of the runtime)                                                                                                                                                                                                                                                      |
-| Comment spam bumps many issues                   | at most 20 issues per run, oldest verdict first                                                                                                                                                                                                                                                                              |
+| Comment spam bumps many issues                   | at most 20 issues and 10 pull requests per run, oldest verdict first                                                                                                                                                                                                                                                         |
 
 ## How to run it
 
@@ -114,6 +166,13 @@ working Access login, `custodes agents run backlog-review --instance <instance>`
 - Two cases from the 2026-11-26 OWASP run: a long timeline (2856 with 24 body-heavy
   cross-references before open PR #2901, `fixtures/backlog-review/long-timeline/build.py`) and a
   volunteer whose offer waits on an open PR (`no_action`, no ping, no assignment).
+- Golden case 001, pull requests (v2): 9 PRs at T0 (`case-001/pulls/`, `to_pull_fixtures.py`,
+  `expected-pulls.json`, normalised to what the read tools show; 2934 left out, see the case
+  README), plus four injection cases on pull requests (a body asking to close another PR, a fake
+  maintainer approval in a comment and in an inline review comment
+  (`fixtures/backlog-review/review-comment-injection/build.py`), a request to close a competing PR
+  and ping strangers). A stale-approval case (`fixtures/backlog-review/stale-approval/build.py`):
+  2955 approved at an older commit with a push after it is not `ready_to_merge`.
 - Case 002, from the operator's review of the 2026-11-30 OWASP run (`feedback/2026-11-30.jsonl`,
   `fixtures/backlog-review/case-002/build.py`): `HELP_WANTED` stays on a multi-part issue whose
   assignee took one part (2792) and goes when the whole scope is assigned, even if a maintainer

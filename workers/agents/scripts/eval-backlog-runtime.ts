@@ -19,11 +19,24 @@ import { BacklogVerdict, type BrokerReadRequest } from '@custodes/schema';
 import { raisesToHuman } from '../src/agents/backlog-review/raise.js';
 import { backlogAgents, POLICY } from '../src/agents/backlog-review/bundle.js';
 
-/** What a case gives: the issue and everything the broker would return for it. */
+/**
+ * What a case gives: the item and everything the broker would return for it. For a pull request
+ * (`kind: 'pull'`, #132 v2) `issue` holds the pull request as the `pull` read returns it, and
+ * `reviews` its reviews.
+ */
 export interface Fixture {
   repo: string;
   number: number;
+  kind?: 'issue' | 'pull';
   issue: unknown;
+  reviews?: unknown[];
+  /** A pull request's own files (`pull_files`), held CI runs (`pull_runs`) and, by base commit,
+   * what changed since it (`pull_compare`), #132 v2. */
+  files?: unknown[];
+  runs?: unknown[];
+  compares?: Record<string, unknown>;
+  /** A pull request's inline review comments (`pull_review_comments`, #132 v2, 2026-12-01). */
+  review_comments?: unknown[];
   comments?: unknown[];
   timeline?: unknown[];
   pulls?: Record<string, unknown>;
@@ -50,12 +63,27 @@ function fixtureRead(f: Fixture): ReadFn {
     const page = req.query.page ?? 1;
     const paged = (items: unknown[] | undefined) =>
       Promise.resolve({ ok: true as const, data: page === 1 ? (items ?? []) : [] });
+    const isPull = f.kind === 'pull';
     if (r === 'issue')
-      return req.number === f.number
+      return req.number === f.number && !isPull
         ? Promise.resolve({ ok: true, data: f.issue })
         : Promise.resolve({ ok: false, reason: 'github_error' });
     if (r === 'comments') return paged(req.number === f.number ? f.comments : []);
-    if (r === 'pull_reviews') return paged([]);
+    if (r === 'pull_reviews') return paged(isPull && req.number === f.number ? f.reviews : []);
+    if (r === 'pull' && isPull && req.number === f.number)
+      return Promise.resolve({ ok: true, data: f.issue });
+    if (r === 'pull_files') return paged(isPull && req.number === f.number ? f.files : []);
+    if (r === 'pull_review_comments')
+      return paged(isPull && req.number === f.number ? f.review_comments : []);
+    if (r === 'pull_runs')
+      return Promise.resolve({
+        ok: true,
+        data: { workflow_runs: isPull && req.number === f.number ? (f.runs ?? []) : [] },
+      });
+    if (r === 'pull_compare') {
+      const c = isPull && req.number === f.number && req.ref ? f.compares?.[req.ref] : undefined;
+      return Promise.resolve(c ? { ok: true, data: c } : { ok: false, reason: 'github_error' });
+    }
     if (r === 'timeline') return paged(req.number === f.number ? f.timeline : []);
     if (r === 'pull') {
       const pr = f.pulls?.[String(req.number)];
@@ -109,7 +137,7 @@ export async function runItemReview(
       // The same code-built task the host gives a child.
       task: childTask(
         'item-review',
-        { repo: fixture.repo, kind: 'issue', number: fixture.number },
+        { repo: fixture.repo, kind: fixture.kind ?? 'issue', number: fixture.number },
         new Date(fixture.now ?? Date.now()),
       ),
       tools,

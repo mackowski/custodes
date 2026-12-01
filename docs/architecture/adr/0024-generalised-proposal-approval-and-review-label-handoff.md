@@ -170,3 +170,24 @@ listed).
   even though GitHub shows the operator.
 - **Kill switch:** `halt:<agent>` stops new approvals and their execution, as in ADR 0019.
   `halt:cheatsheet-review` stops reviews whoever added the label.
+
+## Update, 2026-11-30 (#180, backlog-review v2)
+
+The grant is now used. The check above is implemented more strictly than worded: before an
+`issue.label.add` of a trigger label, backlog-review's evidence check reads the pull request's
+timeline and allows it once per head: it drops the add when the label was added after the last
+commit or force-push, and when the timeline cannot be read (a later push is a new head, so a full
+review can be asked for again; #132's rule of 2026-11-18). The dispatcher also takes a trigger label only as an add on a
+pull request target: an add on an issue or any remove is dropped. The broker refuses an
+`issue.label.remove` of a trigger label by an agent that holds its grant (`actionDenial`): removing
+it would cancel a review someone started. Comments on a pull request use
+`issue.comment` with its number, because `pr.comment` is retired.
+
+`pr.ci.approve` (also #180) approves the workflow runs GitHub holds for a fork pull request. It is
+T1, not T3 ("executes code that is not ours", ADR 0021), because the broker allows it only when
+every changed file of the pull request is a cheat sheet in Markdown (`ciApproveProblem`): the runs
+use this repository's own workflow files over contributor text, the way a maintainer's click does.
+On OWASP/CheatSheetSeries (checked 2026-11-30) the `pull_request` workflows get no secrets and
+`contents: read` only, and no `workflow_run` or `pull_request_target` workflow exists that an
+approved run could start with secrets. Both must be checked again before the action runs without
+an approval (ADR 0021).

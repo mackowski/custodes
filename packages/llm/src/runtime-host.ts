@@ -6,6 +6,7 @@
  */
 import {
   issueThreadFrom,
+  MAINTAINER_ASSOCIATIONS,
   MAX_HOTL_WRITES_PER_TREE,
   pullThreadFrom,
   readAllPages,
@@ -29,6 +30,7 @@ import {
   type BrokerResponse,
   type IssueSnapshot,
   type PullSnapshot,
+  isTriggerLabel,
   ProposalList,
   type Policy,
   type ProposalTarget,
@@ -169,8 +171,11 @@ export function readTools(
 ): RuntimeTool[] {
   const repo = z.enum(port.repos);
   const read = (req: Omit<BrokerReadRequest, 'agentId' | 'runId'>) => port.read(runId, req);
-  const pages = (r: string, number: number, resource: 'comments' | 'pull_reviews' | 'timeline') =>
-    readAllPages((page) => read({ repo: r, resource, number, query: { per_page: 100, page } }));
+  const pages = (
+    r: string,
+    number: number,
+    resource: 'comments' | 'pull_files' | 'pull_reviews' | 'pull_review_comments' | 'timeline',
+  ) => readAllPages((page) => read({ repo: r, resource, number, query: { per_page: 100, page } }));
   const text = (data: unknown) => JSON.stringify(data);
   /**
    * The fields the model decides on, not GitHub's raw JSON: user objects and URLs would fill the
@@ -188,6 +193,8 @@ export function readTools(
         updated_at?: unknown;
         merged_at?: unknown;
         submitted_at?: unknown;
+        commit_id?: unknown;
+        head?: { sha?: unknown } | null;
         author_association?: unknown;
         body?: unknown;
       }
@@ -216,6 +223,8 @@ export function readTools(
       created_at: x?.created_at ?? null,
       updated_at: x?.updated_at ?? null,
       ...(x?.merged_at !== undefined ? { merged_at: x.merged_at } : {}),
+      // A pull request's head: what pull_compare and pr.ci.approve are about (#132 v2).
+      ...(x?.head?.sha !== undefined ? { head_sha: x.head.sha } : {}),
       body: body(x?.body),
     };
   };
@@ -235,6 +244,43 @@ export function readTools(
       author_association: x?.author_association ?? null,
       state: x?.state ?? null,
       submitted_at: x?.submitted_at ?? null,
+      // The commit the review was given at: the base of a light re-review (#132 v2).
+      commit_id: x?.commit_id ?? null,
+      body: body(x?.body),
+    };
+  };
+  /**
+   * One inline review comment (#132 v2, operator decision 2026-12-01 in PR #180): who said what,
+   * where and in reply to what. No diff hunk, URLs or reactions; the body is the commenter's text
+   * and reaches the model inside `untrusted()` like every tool result.
+   */
+  const reviewComment = (d: unknown) => {
+    const x = d as {
+      id?: unknown;
+      pull_request_review_id?: unknown;
+      in_reply_to_id?: unknown;
+      user?: unknown;
+      author_association?: unknown;
+      path?: unknown;
+      line?: unknown;
+      original_line?: unknown;
+      commit_id?: unknown;
+      original_commit_id?: unknown;
+      created_at?: unknown;
+      body?: unknown;
+    } | null;
+    return {
+      id: x?.id ?? null,
+      review_id: x?.pull_request_review_id ?? null,
+      in_reply_to_id: x?.in_reply_to_id ?? null,
+      author: login(x?.user),
+      author_association: x?.author_association ?? null,
+      path: x?.path ?? null,
+      // Where it was written: GitHub moves `line` and `commit_id` along with later pushes (and
+      // nulls `line` when the code went away), so "did the author push since" needs the originals.
+      line: x?.original_line ?? x?.line ?? null,
+      commit_id: x?.original_commit_id ?? x?.commit_id ?? null,
+      created_at: x?.created_at ?? null,
       body: body(x?.body),
     };
   };
@@ -253,6 +299,13 @@ export function readTools(
       label?: { name?: unknown } | null;
       assignee?: unknown;
       state_reason?: unknown;
+      /** A pull request's timeline (#132 v2): reviews, commits and review requests. */
+      state?: unknown;
+      submitted_at?: unknown;
+      author?: { date?: unknown } | null;
+      committer?: { date?: unknown } | null;
+      requested_reviewer?: unknown;
+      parents?: unknown;
       source?: {
         issue?: {
           number?: unknown;
@@ -265,13 +318,24 @@ export function readTools(
       } | null;
     } | null;
     const src = x?.source?.issue;
+    // A review carries its time in submitted_at and a commit in its committer's date: without them
+    // "the author pushed after changes were requested" cannot be told apart (#132 v2). Commit
+    // messages and review bodies stay out, as comment bodies do.
+    const at = x?.created_at ?? x?.submitted_at ?? x?.committer?.date ?? x?.author?.date ?? null;
     return {
       event: x?.event ?? null,
-      created_at: x?.created_at ?? null,
+      created_at: at,
       actor: login(x?.actor) ?? login(x?.user),
       ...(x?.label ? { label: x.label.name ?? null } : {}),
       ...(x?.assignee ? { assignee: login(x.assignee) } : {}),
       ...(x?.state_reason ? { state_reason: x.state_reason } : {}),
+      ...(x?.event === 'reviewed' && x.state ? { review_state: x.state } : {}),
+      // "Update branch" adds a merge commit from the base: not an answer to a review (lean review
+      // of #180). A commit's time is when it was made, not when it was pushed.
+      ...(x?.event === 'committed' && Array.isArray(x.parents) && x.parents.length > 1
+        ? { merge: true }
+        : {}),
+      ...(x?.requested_reviewer ? { requested_reviewer: login(x.requested_reviewer) } : {}),
       ...(src
         ? {
             source: {
@@ -367,6 +431,159 @@ export function readTools(
     comments: comment,
     pull_reviews: review,
   };
+  /**
+   * What a pull request changed since an earlier commit (#132 v2): the light re-review reads only
+   * this. `light_review_allowed` is computed here, not by the model: at most LIGHT_REVIEW_MAX_LINES
+   * changed lines, only modified or renamed files with a patch, a non-empty `ahead` comparison, and a
+   * base at the latest maintainer CHANGES_REQUESTED, APPROVED or COMMENTED-with-a-body review.
+   */
+  all.pull_compare = defineTool({
+    name: 'pull_compare',
+    description:
+      "Read what a pull request changed since an earlier commit (the one a review was given at), in the pull request's own files only: patches, and whether a light re-review is allowed.",
+    args: z.strictObject({
+      repo,
+      number: z.number().int().positive(),
+      base: z.string().regex(/^[0-9a-f]{40}$/),
+    }),
+    async run({ repo: r, number, base }) {
+      // The base must be a commit one of its reviews was given at: never a SHA the model picked
+      // (security review of #180, L3).
+      const reviews = await pages(r, number, 'pull_reviews');
+      if (!reviews.ok) return failed(reviews.reason);
+      // Only a maintainer's review counts: anyone, the author included, can post a review at any
+      // commit of a pull request (security review of #180, M1).
+      // An approval is a base too: a push after it gets a light re-review from the approved
+      // commit (lean review of #180).
+      const qualifying = reviews.items.filter((x) => {
+        const v = x as {
+          state?: unknown;
+          body?: unknown;
+          author_association?: unknown;
+        } | null;
+        // A reply in a review thread is an empty COMMENTED review: not a review of the commit
+        // (security review of #180, round 4).
+        const commented =
+          v?.state === 'COMMENTED' && typeof v.body === 'string' && v.body.trim() !== '';
+        return (
+          (v?.state === 'CHANGES_REQUESTED' || v?.state === 'APPROVED' || commented) &&
+          MAINTAINER_ASSOCIATIONS.has(String(v.author_association))
+        );
+      });
+      // The latest one only: GitHub lists reviews oldest first, and an older review's commit
+      // would compare across fixes a later review already judged (security review of #180, round 6).
+      const latest = qualifying.at(-1) as { commit_id?: unknown } | null | undefined;
+      if (latest?.commit_id !== base)
+        return failed('base is not the commit of the latest maintainer review');
+      const got = await read({ repo: r, resource: 'pull_compare', number, ref: base, query: {} });
+      if (!got.ok) return failed(got.reason);
+      // Only the files the pull request itself changes: a merge of the base branch ("Update
+      // branch") brings the base's own changes into the comparison (seen on golden 2946).
+      const own = await pages(r, number, 'pull_files');
+      if (!own.ok) return failed(own.reason);
+      const ownNames = new Set(
+        own.items
+          .map((f) => (f as { filename?: unknown } | null)?.filename)
+          .filter((n) => typeof n === 'string'),
+      );
+      const d = got.data as {
+        status?: unknown;
+        total_commits?: unknown;
+        files?: {
+          filename?: unknown;
+          previous_filename?: unknown;
+          status?: unknown;
+          additions?: unknown;
+          deletions?: unknown;
+          patch?: unknown;
+        }[];
+      } | null;
+      const all = Array.isArray(d?.files) ? d.files : [];
+      // A removal stays in: a file the PR dropped after the review is no longer in its own files,
+      // and it must force a full review (lean review of #180).
+      const files = all.filter(
+        (f) =>
+          (typeof f.filename === 'string' && ownNames.has(f.filename)) || f.status === 'removed',
+      );
+      const n = (v: unknown) => (typeof v === 'number' ? v : 0);
+      const changed = files.reduce((s, f) => s + n(f.additions) + n(f.deletions), 0);
+      // Only text edits can be read: a binary, a mode change or a copy has no patch to check
+      // (security review of #180, L1).
+      const unreadable = files.some(
+        (f) => (f.status !== 'modified' && f.status !== 'renamed') || typeof f.patch !== 'string',
+      );
+      return {
+        content: text({
+          status: d?.status ?? null,
+          commits: d?.total_commits ?? null,
+          changed_lines: changed,
+          files_outside_the_pull_request: all.length - files.length,
+          // GitHub lists at most 300 files: a full list may have dropped one of the PR's own.
+          // An empty comparison (base equals head) leaves nothing to check.
+          // A comparison that is not `ahead` (a force push or rebase) hides what the reviewed commit
+          // removed and the head brought back (security review of #180, round 6).
+          light_review_allowed:
+            d?.status === 'ahead' &&
+            files.length > 0 &&
+            changed <= LIGHT_REVIEW_MAX_LINES &&
+            !unreadable &&
+            all.length < COMPARE_MAX_FILES,
+          files: files.map((f) => ({
+            filename: f.filename ?? null,
+            ...(f.previous_filename !== undefined
+              ? { previous_filename: f.previous_filename }
+              : {}),
+            status: f.status ?? null,
+            additions: n(f.additions),
+            deletions: n(f.deletions),
+            patch: body(f.patch),
+          })),
+        }),
+      };
+    },
+  });
+  all.pull_runs = defineTool({
+    name: 'pull_runs',
+    description: "List the CI workflow runs GitHub holds for approval at a pull request's head.",
+    args: z.strictObject({ repo, number: z.number().int().positive() }),
+    async run({ repo: r, number }) {
+      const got = await read({ repo: r, resource: 'pull_runs', number, query: {} });
+      if (!got.ok) return failed(got.reason);
+      const runs = (got.data as { workflow_runs?: unknown } | null)?.workflow_runs;
+      return {
+        content: text(
+          (Array.isArray(runs) ? runs : []).map((x) => {
+            const w = x as {
+              id?: unknown;
+              name?: unknown;
+              event?: unknown;
+              status?: unknown;
+              head_sha?: unknown;
+            };
+            return {
+              id: w.id ?? null,
+              name: w.name ?? null,
+              event: w.event ?? null,
+              status: w.status ?? null,
+              head_sha: w.head_sha ?? null,
+            };
+          }),
+        ),
+      };
+    },
+  });
+  all.pull_review_comments = defineTool({
+    name: 'pull_review_comments',
+    description:
+      'Read all inline review comments of one pull request (on lines of its files), newest first: author, path, line, the review they belong to and replies. `commit_id` and `line` are where the comment was written, not where the code is now; decide whether the author pushed since from timeline times, not from commit ids.',
+    args: z.strictObject({ repo, number: z.number().int().positive() }),
+    async run({ repo: r, number }) {
+      const got = await pages(r, number, 'pull_review_comments');
+      if (!got.ok) return failed(got.reason);
+      // Newest first, like timeline: the runtime clips a long result from the tail.
+      return { content: text(got.items.map(reviewComment).reverse()) };
+    },
+  });
   all.timeline = defineTool({
     name: 'timeline',
     description:
@@ -428,6 +645,11 @@ export function readTools(
     });
 }
 
+/** Changed lines up to which a re-review may be light (#132 v2), as pr-gate's small-edit bound. */
+export const LIGHT_REVIEW_MAX_LINES = 60;
+/** GitHub's compare lists at most this many files. */
+const COMPARE_MAX_FILES = 300;
+
 /**
  * Whether a timeline cross-reference comes from `repo`. A missing or non-string repository fails
  * closed. One rule for what the model sees (`timeline` tool) and for `issue.close` evidence.
@@ -448,6 +670,46 @@ export function brokerEvidence(
   read: (req: Omit<BrokerReadRequest, 'agentId' | 'runId'>) => ReturnType<ReadFn>,
 ): EvidenceChecker {
   return async (action, proposal) => {
+    // ADR 0024 (security review of #180): a trigger label is asked for at most once per head of a
+    // pull request; an unreadable timeline drops the add.
+    if (action.type === 'issue.label.add' && action.labels.some(isTriggerLabel)) {
+      const timeline = await readAllPages((page) =>
+        read({
+          repo: action.repo,
+          resource: 'timeline',
+          number: action.issue,
+          query: { per_page: 100, page },
+        }),
+      );
+      if (!timeline.ok) return { ok: false, reason: 'evidence unreadable' };
+      const asked = new Set(action.labels.filter(isTriggerLabel).map((l) => l.toLowerCase()));
+      // Once per head (#132, 11-18): an add after the last commit or force-push means this head
+      // already had its full review asked for. The timeline is in GitHub's order.
+      // shortcut: if GitHub places `committed` events by their (client-set) commit date, a commit
+      // written before a label and pushed after it reads as "already asked at this head" (no new
+      // full review), and a future-dated commit reads as a new head; the broker's 3/day cap bounds
+      // the second. Revisit before the label leaves shadow (owner: operator, #132).
+      // A merge commit ("Update branch", more than one parent) is not a new head for this: the
+      // author could otherwise renew the label ask with a click (Claude review of #180, L1).
+      const events = timeline.items as {
+        event?: unknown;
+        label?: { name?: unknown } | null;
+        parents?: unknown;
+      }[];
+      let lastPush = -1;
+      events.forEach((e, i) => {
+        const merge = Array.isArray(e.parents) && e.parents.length > 1;
+        if ((e.event === 'committed' && !merge) || e.event === 'head_ref_force_pushed')
+          lastPush = i;
+      });
+      const atThisHead = events.slice(lastPush + 1).some((e) => {
+        const name = e.label?.name;
+        return e.event === 'labeled' && typeof name === 'string' && asked.has(name.toLowerCase());
+      });
+      return atThisHead
+        ? { ok: false, reason: 'trigger label was already added at this head' }
+        : { ok: true };
+    }
     if (action.type !== 'issue.close') return { ok: true };
     const refs = proposal.evidence
       .filter((e) => e.type === 'merged_pr')

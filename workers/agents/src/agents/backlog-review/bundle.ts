@@ -6,6 +6,13 @@ import itemReviewMd from './item-review/agent.md';
 import backlogRules from './context/backlog-rules.md';
 import operatorPreferences from './context/operator-preferences.md';
 
+/**
+ * The operator's GitHub account: digest comments are posted from it, so none may mention it
+ * (#179). One constant for the gate in `scripts/check-digest-action.ts`; a test pins that
+ * `operator-preferences.md` names the same account.
+ */
+export const OPERATOR_LOGIN = 'mackowski';
+
 /** The bundled broker policy: the dispatcher routes with it, the broker still decides (ADR 0023). */
 export const POLICY: Policy = Policy.parse(rawPolicy);
 

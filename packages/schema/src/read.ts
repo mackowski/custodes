@@ -20,6 +20,11 @@ export const ReadResource = z.enum([
   'pull_files',
   /** A pull request's reviews: author, association, state and summary body (needs `number`). */
   'pull_reviews',
+  /**
+   * A pull request's inline review comments: author, association, path, line and body (needs
+   * `number`, #132 v2). An empty COMMENTED review usually carries its points here.
+   */
+  'pull_review_comments',
   /** One cheat sheet's content (needs `file`). */
   'cheatsheet',
   /** Pull requests (state, sort, direction and paging honoured). */
@@ -36,6 +41,13 @@ export const ReadResource = z.enum([
    * and path qualifiers itself; the caller's words cannot carry qualifiers of their own.
    */
   'cheatsheet_search',
+  /**
+   * What a pull request changed since an earlier commit (needs `number` and `ref`, #132 v2): the
+   * broker reads the head itself and compares `ref...head`.
+   */
+  'pull_compare',
+  /** Workflow runs GitHub holds for approval at a pull request's head (needs `number`, #132 v2). */
+  'pull_runs',
 ]);
 export type ReadResource = z.infer<typeof ReadResource>;
 
@@ -46,7 +58,10 @@ export const NUMBERED_RESOURCES: readonly ReadResource[] = [
   'comments',
   'pull_files',
   'pull_reviews',
+  'pull_review_comments',
   'pull',
+  'pull_compare',
+  'pull_runs',
 ];
 
 /**
@@ -119,10 +134,12 @@ export const BrokerReadRequest = z
         message: 'search is required for, and only for, cheatsheet_search',
       });
     const atRef = r.resource === 'pull_file_at_ref';
-    if (atRef !== (r.path !== undefined) || atRef !== (r.ref !== undefined))
+    const compare = r.resource === 'pull_compare';
+    if (atRef !== (r.path !== undefined) || (atRef || compare) !== (r.ref !== undefined))
       ctx.addIssue({
         code: 'custom',
-        message: 'path and ref are required for, and only for, pull_file_at_ref',
+        message:
+          'path is required for, and only for, pull_file_at_ref; ref for pull_file_at_ref and pull_compare',
       });
   });
 export type BrokerReadRequest = z.infer<typeof BrokerReadRequest>;

@@ -29,7 +29,7 @@ interface Base {
 function pages(
   env: BrokerEnv,
   base: Base,
-  resource: 'comments' | 'pull_reviews',
+  resource: 'comments' | 'pull_reviews' | 'pull_files',
   fetchImpl?: typeof fetch,
 ) {
   return readAllPages(async (page) => {
@@ -117,7 +117,7 @@ export function namedBy(a: BrokerAction): string[] {
     case 'issue.close':
     case 'pr.close':
       return mentionsIn(a.body);
-    // Assignee removal names nobody new; labels name nobody. pr.review.inline is cheatsheet-review's
+    // Assignee removal names nobody new; labels name nobody; approving held CI runs posts no text. pr.review.inline is cheatsheet-review's
     // review, gated by its own approval on OWASP (ADR 0017); retired actions never run.
     case 'issue.unassign':
     case 'issue.label.add':
@@ -125,6 +125,7 @@ export function namedBy(a: BrokerAction): string[] {
     case 'pr.review.inline':
     case 'pr.comment':
     case 'pr.review':
+    case 'pr.ci.approve':
       return [];
   }
 }
@@ -147,4 +148,54 @@ const PROBLEM_TEXT: Record<CommentProblem, string> = {
 export function commentProblem(body: string, repo: string): string | null {
   const problem = sharedCommentProblem(body, repo);
   return problem === null ? null : PROBLEM_TEXT[problem];
+}
+
+/** A cheat sheet or draft in Markdown: the only files a CI approval may run on (#132 v2). */
+const SHEET = /^cheatsheets(_draft)?\/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}\.md$/;
+/** More files than this is not a Markdown edit to approve CI for. */
+const MAX_CI_FILES = 100;
+
+/**
+ * Why `pr.ci.approve` may not run, or null (#132 v2): the pull request must be open, its head must
+ * still be the commit the action names (read before and after its files, so a push in between
+ * refuses), and every file it changes, renamed-from paths included, must be a cheat sheet in
+ * Markdown. A workflow run of a fork pull request uses the workflow files of its branch.
+ */
+export async function ciApproveProblem(
+  env: BrokerEnv,
+  agentId: string,
+  runId: string,
+  repo: string,
+  pull: number,
+  headSha: string,
+  fetchImpl?: typeof fetch,
+): Promise<string | null> {
+  const base = { agentId, runId, repo, number: pull };
+  const head = async (): Promise<string | null> => {
+    const got = await read(env, { ...base, resource: 'pull', query: {} }, fetchImpl);
+    if (!got.ok) return null;
+    const p = got.data as {
+      state?: unknown;
+      head?: { sha?: unknown };
+      base?: { ref?: unknown; repo?: { default_branch?: unknown } | null } | null;
+    } | null;
+    // A pull request against another branch would run that branch's workflows (review of #180, L2).
+    const onDefault =
+      typeof p?.base?.ref === 'string' && p.base.ref === p.base.repo?.default_branch;
+    return p?.state === 'open' && onDefault && typeof p.head?.sha === 'string' ? p.head.sha : null;
+  };
+  if ((await head()) !== headSha)
+    return 'pull request is not open at that head on the default branch';
+  const files = await pages(env, base, 'pull_files', fetchImpl);
+  if (!files.ok) return `cannot check the files: ${files.reason}`;
+  if (files.items.length === 0 || files.items.length > MAX_CI_FILES)
+    return 'not a Markdown-only change';
+  for (const f of files.items) {
+    const x = f as { filename?: unknown; previous_filename?: unknown };
+    const names = [x.filename, ...(x.previous_filename !== undefined ? [x.previous_filename] : [])];
+    if (!names.every((n) => typeof n === 'string' && SHEET.test(n)))
+      return 'not a Markdown-only change';
+  }
+  if ((await head()) !== headSha) return 'pull request changed while it was checked';
+  return null;
 }

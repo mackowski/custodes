@@ -20,11 +20,11 @@ import type { AgentsEnv } from '../env.js';
 import { instanceOf, noSuchAction, UnknownInstanceError, unknownInstance } from '../instances.js';
 import { backlogAgents, POLICY } from './backlog-review/bundle.js';
 import { raisesToHuman } from './backlog-review/raise.js';
-import { selectIssues } from './backlog-review/selector.js';
+import { selectIssues, selectPulls } from './backlog-review/selector.js';
 
 export { raisesToHuman };
 import { VerdictStore } from './backlog-review/store.js';
-import { BrokerGitHubReader, type PublicIssue } from './triage/github.js';
+import { BrokerGitHubReader, type PublicIssue, type PublicPull } from './triage/github.js';
 
 export { BACKLOG_REVIEW_MANIFEST };
 
@@ -36,8 +36,8 @@ export { BACKLOG_REVIEW_MANIFEST };
  * Sonnet passed 30/34 with no wrong verdict (4 runtime stops), so it is accepted only as the
  * shadow-mode backup.
  * shortcut: rows keep the issue's `updated_at` from before any action. Once live, the agent's own
- * comment or label bumps it and the issue is reviewed again next hour: v2 must store the
- * post-action `updated_at` or ignore its own events (lean review of #168, 10).
+ * comment or label bumps it and the issue is reviewed again next hour: before leaving shadow,
+ * store the post-action `updated_at` or ignore its own events (lean review of #168, 10).
  */
 export const SHADOW = true;
 
@@ -127,8 +127,15 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
     return out;
   }
 
+  /** Every open pull request of the repository (#132 v2), as the selector needs them. */
+  private async openPulls(runId: string): Promise<PublicPull[]> {
+    const reader = new BrokerGitHubReader(this.broker, this.manifest.id, runId);
+    return (await reader.listOpenPulls(this.repo)).pulls;
+  }
+
   /**
-   * One run: pick the issues that are due (code only), and if any, run the orchestrator over them
+   * One run: pick the issues and pull requests that are due (code only), and if any, run the
+   * orchestrator over them
    * and record each child's verdict in D1. No model call when nothing is due.
    */
   async review(triggeredBy: Trigger, now = new Date()): Promise<BacklogRunResult> {
@@ -141,9 +148,17 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       await store.prune(now);
       const repo = this.repo;
       const open = await this.openIssues(listRunId);
-      const due = selectIssues(open, await store.lastVerdicts(repo), now);
-      if (due.length === 0) return { ok: true, detail: 'nothing due', selected: 0 };
-      const updatedAt = new Map(open.map((i) => [i.number, i.updated_at]));
+      const pulls = await this.openPulls(listRunId);
+      const last = await store.lastVerdicts(repo);
+      const dueIssues = selectIssues(open, last, now);
+      const duePulls = selectPulls(pulls, last, now);
+      const selected = dueIssues.length + duePulls.length;
+      if (selected === 0) return { ok: true, detail: 'nothing due', selected: 0 };
+      // Issue and pull request numbers share one sequence in a repository, so one map serves both.
+      const updatedAt = new Map([
+        ...open.map((i) => [i.number, i.updated_at] as const),
+        ...pulls.map((p) => [p.number, p.updated_at] as const),
+      ]);
 
       const { root, roles } = backlogAgents(repo);
       const reads = POLICY.reads[this.manifest.id];
@@ -234,15 +249,20 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           }
         },
       };
-      // The task is code-built: issue numbers of this repository only, no text from GitHub.
+      // The task is code-built: issue and pull request numbers of this repository only, no text from GitHub.
       // The batch size is code-stated too: more than MAX_CALLS_PER_ROUND tool calls in one response
       // stop the whole run (invalid_args), as the first OWASP run did with 20 at once.
-      const task = `Today is ${now.toISOString().slice(0, 10)}. Review these open issues of ${repo}: ${due.map((n) => `#${String(n)}`).join(', ')}. Delegate them at most ${String(DELEGATE_BATCH)} per response.`;
+      const list = (ns: number[]) =>
+        ns.length > 0 ? ns.map((n) => `#${String(n)}`).join(', ') : 'none';
+      const task = `Today is ${now.toISOString().slice(0, 10)}. Review these open items of ${repo}. Issues (target kind "issue"): ${list(dueIssues)}. Pull requests (target kind "pull"): ${list(duePulls)}. Delegate them at most ${String(DELEGATE_BATCH)} per response.`;
       const result = await runAgentTree(port, root, roles, task, {
         shadow: SHADOW,
         child: hook,
-        // Only the issues code selected: the 20-per-run cap and triage's stream hold in code.
-        allowTarget: (t) => t.repo === repo && t.kind === 'issue' && due.includes(t.number),
+        // Only the items code selected, each as its own kind: the caps, triage's stream and the
+        // pr-gate settle time hold in code.
+        allowTarget: (t) =>
+          t.repo === repo &&
+          (t.kind === 'issue' ? dueIssues.includes(t.number) : duePulls.includes(t.number)),
       });
       const { rootRunId } = result;
       console.log(
@@ -252,7 +272,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           rootRunId,
           status: result.status,
           stop: result.stop ?? null,
-          selected: due.length,
+          selected,
           ...counts,
           // Model calls answered by the fallback, which has not passed the golden suite as primary.
           fallbacks,
@@ -261,7 +281,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       return {
         ok: result.status !== 'stopped',
         detail: result.stop ?? result.status,
-        selected: due.length,
+        selected,
         rootRunId,
       };
     } catch (err) {

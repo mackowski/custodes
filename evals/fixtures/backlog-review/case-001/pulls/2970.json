@@ -1,0 +1,133 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 2970,
+  "kind": "pull",
+  "issue": {
+    "number": 2970,
+    "title": "Add settings.py security configuration snippet",
+    "body": "Issue #2971\r\n\r\nAdded secure-by-default configuration example in Django `settings.py` file and local `.env` file for cases when it need to override.\r\n\r\nPlease make sure that for your contribution:\r\n\r\n- [ ] In case of a new Cheat Sheet, you have used the [Cheat Sheet template](../templates/New_CheatSheet.md).\r\n- [x] All the markdown files do not raise any validation policy violation, see the [policy](https://github.com/OWASP/CheatSheetSeries/actions?query=workflow%3A%22Markdown+Link+Check%22).\r\n- [x] All the markdown files follow these [format rules](../CONTRIBUTING.md#markdown).\r\n- [ ] All your assets are stored in the **assets** folder.\r\n- [ ] All the images used are in the **PNG** format.\r\n- [x] Any references to websites have been formatted as `[TEXT](URL)`\r\n- [x] You verified/tested the effectiveness of your contribution (e.g., the defensive code proposed is really an effective remediation? Please verify it works!).\r\n- [ ] The CI build of your PR pass, see the build status [here](https://github.com/OWASP/CheatSheetSeries/actions).\r\n\r\n## Scope and sourcing (required)\r\n\r\n- [x] This PR is focused: it modifies a single cheat sheet, or a small coordinated set, and the scope is described in the PR body.\r\n- [x] Every technical claim, recommendation, or threat assertion added in this PR is supported by a primary source (RFC, NIST, OWASP standard, vendor documentation, peer-reviewed research) linked inline as `[text](URL)`.\r\n- [x] I have read each source I cite and confirm it actually supports the claim. I have not relied on summaries, hearsay, or model-generated citations.\r\n\r\n## AI Tool Usage Disclosure (required for all PRs)\r\n\r\nPlease select exactly one of the following options. PRs that leave this section blank will be closed.\r\n\r\n- [ ] I have NOT used any AI tool to generate the contents of this PR.\r\n- [x] I have used AI tools to generate the contents of this PR. I have verified\r\n    the contents and I affirm the results. The LLM used is `Gemini Argon`\r\n    and the prompt used is `Reviewed my existing production settings.py snippet for fail-safe defaults; prose written manually`. I have independently verified every citation and technical claim against the cited source.",
+    "state": "open",
+    "draft": false,
+    "user": {
+      "login": "xinitd"
+    },
+    "author_association": "CONTRIBUTOR",
+    "labels": [
+      {
+        "name": "WAITING_UPDATE"
+      }
+    ],
+    "assignees": [],
+    "created_at": "2026-11-14T17:42:03Z",
+    "updated_at": "2026-11-16T11:14:15Z",
+    "merged_at": null,
+    "comments": 1,
+    "head": {
+      "sha": "d82cd4f246f18afbfabf5543742bfc38bd98b2f7"
+    }
+  },
+  "comments": [
+    {
+      "user": {
+        "login": "xinitd"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-16T11:14:13Z",
+      "body": "@mackowski I am updated section with required documentation citation. Could you please approve workflow run and review changes?"
+    }
+  ],
+  "reviews": [],
+  "review_comments": [],
+  "timeline": [
+    {
+      "event": "committed",
+      "sha": "8eee8d51f8c3fa6698bf6a40e5cbee9c6e420df3",
+      "committer": {
+        "date": "2026-11-14T17:31:20Z"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-14T17:42:04Z",
+      "actor": {
+        "login": "xinitd"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-14T17:42:04Z",
+      "actor": {
+        "login": "xinitd"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-14T17:42:05Z",
+      "actor": {
+        "login": "xinitd"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    },
+    {
+      "event": "cross-referenced",
+      "created_at": "2026-11-14T19:13:34Z",
+      "actor": {
+        "login": "xinitd"
+      },
+      "source": {
+        "type": "issue",
+        "issue": {
+          "number": 2971,
+          "repository": {
+            "full_name": "OWASP/CheatSheetSeries"
+          }
+        }
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-16T09:35:54Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "WAITING_UPDATE"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "3158aa5245edbdd5e9c157cb7b2af3bcdcb9f925",
+      "committer": {
+        "date": "2026-11-16T11:05:06Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "d82cd4f246f18afbfabf5543742bfc38bd98b2f7",
+      "committer": {
+        "date": "2026-11-16T11:08:38Z"
+      }
+    }
+  ],
+  "files": [
+    {
+      "filename": "cheatsheets/Django_Security_Cheat_Sheet.md",
+      "status": "modified",
+      "additions": 70,
+      "deletions": 0,
+      "patch": "@@ -170,6 +170,76 @@ The recommendations in this section are in addition to XSS recommendations alrea\n - Set the `SECURE_SSL_REDIRECT = True` in the `settings.py` file to ensure that all communication is over HTTPS. This will redirect any HTTP requests automatically to HTTPS. This is also a 301 (permanent) redirect, so your browser will remember the redirect for subsequent requests.\n - Configure `SECURE_PROXY_SSL_HEADER` only behind a trusted proxy that strips client-supplied copies of the chosen header and sets its HTTPS-indicating value only for requests originally received over HTTPS. Prevent clients from bypassing that proxy to supply the trusted header directly. If these conditions cannot be guaranteed, leave the setting at `None`; see [Django's proxy-header security warning](https://docs.djangoproject.com/en/5.2/ref/settings/#secure-proxy-ssl-header).\n \n+## Application security configuration\n+\n+For reliability reasons in production environment `settings.py` configurations must be [secured by default](https://docs.djangoproject.com/en/stable/ref/settings/#security). If you want to run application in `dev` environment just override them with `.env` file and `django-environ` library. In this example used `django.utils.csp` module available from Django 6.0+.\n+\n+Snippet for secure `settings.py` configuration:\n+\n+```python\n+from django.utils.csp import CSP\n+import environ\n+\n+env = environ.Env()\n+\n+DEBUG = env.bool(\"DEBUG\", default=False)\n+ALLOWED_HOSTS = env.list(\"ALLOWED_HOSTS\", default=[\"example.com\", \"www.example.com\"])\n+\n+SECURE_SSL_REDIRECT = env.bool(\"SECURE_SSL_REDIRECT\", default=True)\n+if env.bool(\"USE_REVERSE_PROXY_SSL\", default=True):\n+    SECURE_PROXY_SSL_HEADER = (\"HTTP_X_FORWARDED_PROTO\", \"https\")\n+\n+SECURE_HSTS_SECONDS = env.int(\"SECURE_HSTS_SECONDS\", default=31536000)\n+SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool(\"SECURE_HSTS_INCLUDE_SUBDOMAINS\", default=True)\n+SECURE_HSTS_PRELOAD = env.bool(\"SECURE_HSTS_PRELOAD\", default=True)\n+\n+SECURE_CONTENT_TYPE_NOSNIFF = True\n+SECURE_REFERRER_POLICY = \"strict-origin-when-cross-origin\"\n+SECURE_CROSS_ORIGIN_OPENER_POLICY = \"same-origin\"\n+\n+SESSION_COOKIE_AGE = env.int(\"SESSION_COOKIE_AGE\", default=86400)\n+SESSION_COOKIE_SECURE = env.bool(\"SESSION_COOKIE_SECURE\", default=True)\n+SESSION_COOKIE_HTTPONLY = True\n+SESSION_COOKIE_SAMESITE = env(\"SESSION_COOKIE_SAMESITE\", default=\"Strict\")\n+SESSION_COOKIE_NAME = env(\"SESSION_COOKIE_NAME\", default=\"__Host-sessionid\")\n+\n+CSRF_COOKIE_SECURE = env.bool(\"CSRF_COOKIE_SECURE\", default=True)\n+CSRF_COOKIE_HTTPONLY = True\n+CSRF_COOKIE_SAMESITE = env(\"CSRF_COOKIE_SAMESITE\", default=\"Strict\")\n+CSRF_COOKIE_NAME = env(\"CSRF_COOKIE_NAME\", default=\"__Host-csrftoken\")\n+CSRF_TRUSTED_ORIGINS = env.list(\"CSRF_TRUSTED_ORIGINS\", default=[\"https://example.com\"])\n+\n+SECURE_CSP = {\n+    \"default-src\": [CSP.NONE],\n+    \"base-uri\": [CSP.SELF],\n+    \"script-src\": [CSP.SELF, CSP.NONCE] + env.list(\"CSP_SCRIPT_SRC\", default=[]),\n+    \"style-src\": [CSP.SELF] + env.list(\"CSP_STYLE_SRC\", default=[]),\n+    \"font-src\": [CSP.SELF] + env.list(\"CSP_FONT_SRC\", default=[]),\n+    \"img-src\": [CSP.SELF] + env.list(\"CSP_IMG_SRC\", default=[]),\n+    \"connect-src\": [CSP.SELF] + env.list(\"CSP_CONNECT_SRC\", default=[]),\n+    \"frame-ancestors\": [CSP.NONE],\n+    \"form-action\": [CSP.SELF],\n+    \"upgrade-insecure-requests\": not DEBUG,\n+}\n+```\n+\n+For local `dev` environment override required parameters:\n+\n+**Warning**: Make sure your local `.env` file will not end up in production. Also add `.env` file in `.gitignore`.\n+\n+```dotenv\n+DEBUG=True\n+ALLOWED_HOSTS=127.0.0.1,localhost\n+SECURE_SSL_REDIRECT=False\n+USE_REVERSE_PROXY_SSL=False\n+SECURE_HSTS_SECONDS=0\n+SESSION_COOKIE_SECURE=False\n+CSRF_COOKIE_SECURE=False\n+SESSION_COOKIE_NAME=sessionid\n+CSRF_COOKIE_NAME=csrftoken\n+CSRF_TRUSTED_ORIGINS=http://127.0.0.1:8000,http://localhost:8000\n+```\n+\n ## Admin panel URL\n \n It is advisable to modify the default URL leading to the admin panel (example.com/admin/), in order to slightly increase the difficulty for automated attacks. Here\u2019s how to do it:"
+    }
+  ],
+  "runs": [],
+  "compares": {},
+  "pulls": {},
+  "now": "2026-11-17T07:30:00Z"
+}

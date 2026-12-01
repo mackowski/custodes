@@ -6,7 +6,12 @@ of this diagram it touches, before and after, and updates this file when the flo
 (`docs/sdlc.md`, `.github/workflows/pr-architecture.yml`). Derived from the Workers' `wrangler.jsonc` files, the broker policy and the
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
-Last checked against the code: 2026-11-30 (#178: no new Worker, binding, edge or secret. agents
+Last checked against the code: 2026-12-01 (#180, #132 v2: no new Worker, binding, edge or secret.
+backlog-review's policy widens to `pr.close`, `pr.ci.approve` (Markdown-only fork PRs, checked in the
+broker), the `custodes_cheatsheet_review` label (ADR 0024 grant, broker cap 3/day) and the `pulls`,
+`pull_files`, `pull_compare`, `pull_runs` and `pull_review_comments` reads (the last one an operator
+decision of 2026-12-01 in #180), all digest-only in shadow and `hitl`).
+Before that, 2026-11-30 (#178: no new Worker, binding, edge or secret. agents
 0.34 adds sub-agent routing (`/sub/<class>/<name>`) behind the existing `/agents/*` route;
 `CustodesAgent.onBeforeSubAgent` refuses it with 404 for every agent, and the gateway strips the
 SDK's `x-cf-agents-*` and `x-agents-*` headers (a sub-agent URL header skips the hook on a WebSocket connect), so
@@ -103,11 +108,11 @@ flowchart LR
   GW -- "/agents/:class after Access" --> PRG
   GW -- "/agents/:class after Access" --> CSR
   GW -- "/agents/:class after Access: run, run kill, events" --> BLR
-  BLR -- "signed, BacklogReviewBroker: reads (cheatsheet_search limited)" --> BR
+  BLR -- "signed, BacklogReviewBroker: reads (issues, pulls, pull_files,<br/>pull_compare, pull_runs, pull_review_comments;<br/>cheatsheet_search limited)" --> BR
   BLR -- "untrusted text inside untrusted();<br/>OpenRouter (GPT-6.2 Sol), Anthropic as fallback" --> AIG
   BLR -- "verdicts and shadow routes" --> BLD
   BLD -- "Cloudflare API, SELECT only: untrusted data" --> SESS
-  SESS -- "gh as the operator, one consent per checked action" --> GH
+  SESS -- "gh as the operator, one consent per checked action<br/>(comments, labels, closes; CI approval only for Markdown-only PRs)" --> GH
   GW -- "KeyAdmin: public keys, Rotate" --> AGENTS
   GW -- "GET /registry" --> REG
   GW -- "BrokerAdmin + operator's Access token:<br/>decide, rotate, halt, resume; audit" --> BR

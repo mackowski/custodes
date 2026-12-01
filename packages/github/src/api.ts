@@ -5,6 +5,7 @@ import {
 } from '@custodes/schema';
 import { GITHUB_API, githubHeaders, unboundFetch } from './http.js';
 import type { GitHubIdentity } from './identity.js';
+import { heldRunsAt } from './read.js';
 
 export class GitHubApiError extends Error {
   constructor(
@@ -41,7 +42,9 @@ export class GitHubRest {
       // Never include the request body in the error: it may contain untrusted content.
       throw new GitHubApiError(res.status, path, (await res.text()).slice(0, 500));
     }
-    return res.json<T>();
+    // Some writes answer 201 with no body (approving a workflow run).
+    const text = await res.text();
+    return (text === '' ? {} : JSON.parse(text)) as T;
   }
 
   createIssueComment(repo: string, issue: number, body: string) {
@@ -106,7 +109,21 @@ export class GitHubRest {
       state: 'closed',
     });
   }
+
+  /** Workflow runs GitHub holds for approval at one commit (#132 v2). */
+  heldRuns(repo: string, headSha: string) {
+    return this.call<{
+      workflow_runs?: { id: number; head_sha: string; event: string; status: string }[];
+    }>('GET', heldRunsAt(repo, headSha));
+  }
+
+  approveRun(repo: string, runId: number) {
+    return this.call<unknown>('POST', `/repos/${repo}/actions/runs/${String(runId)}/approve`);
+  }
 }
+
+/** Held runs approved per action at most: a pull request has a handful of workflows. */
+export const MAX_RUNS_APPROVED = 20;
 
 /** Executes one already-authorised action. `decorate` appends trailers to any text body. */
 export async function executeAction(
@@ -177,6 +194,21 @@ export async function executeAction(
       const r = await api.createIssueComment(action.repo, action.pull, decorate(action.body));
       await api.closePull(action.repo, action.pull);
       return { githubUrl: r.html_url };
+    }
+    case 'pr.ci.approve': {
+      // The broker checked the head and the Markdown-only files before this runs (act.ts). Only
+      // pull_request runs held at that exact commit are approved.
+      const { workflow_runs: runs = [] } = await api.heldRuns(action.repo, action.headSha);
+      const held = runs
+        .filter(
+          (r) =>
+            r.head_sha === action.headSha &&
+            r.status === 'action_required' &&
+            r.event === 'pull_request',
+        )
+        .slice(0, MAX_RUNS_APPROVED);
+      for (const r of held) await api.approveRun(action.repo, r.id);
+      return { githubUrl: `https://github.com/${action.repo}/pull/${String(action.pull)}/checks` };
     }
   }
 }

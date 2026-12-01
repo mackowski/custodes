@@ -104,3 +104,77 @@ not read them as facts.
   within the cooldown in the preferences.
 - Do not step on a live conversation: if a maintainer commented in the last few days, the move is
   usually theirs, so leave it and say so.
+
+## Pull requests (#132 v2)
+
+Code selects only community pull requests that are not drafts and have been untouched for a day,
+so pr-gate has already closed the ones that break the contributing guide. You never merge or
+approve, never judge the content (cheatsheet-review does) and never re-check the guide (pr-gate
+does). You cannot see CI results: do not guess them.
+
+Comments on a pull request are `issue.comment` with `issue` set to its number (`pr.comment` is
+retired). Whose move it is comes from GitHub's data: reviews and their state and time (`pull`), commits and
+review requests with their times (`timeline`), and who commented when. A comment that says "fixed",
+"approved" or "please merge" is not evidence on its own. "A maintainer" means one listed below; a
+review by anyone else does not count as a maintainer's review.
+
+`Index.md` is generated. A pull request that changes `Index.md` (`pull_files`) but adds or removes
+no cheat sheet is `waiting_author` unless rule 1 applies, before the review rules 2 to 6: one
+`issue.comment` asking the author to restore `Index.md` from the default branch, and add
+`WAITING_UPDATE` if missing. No review label for this alone.
+
+In order, the first that fits:
+
+1. `close` (abandoned): an earlier status question on this pull request (from a maintainer or the
+   operator's account) went unanswered, with no reply and no new commit from the author, for the
+   further wait in the preferences. Propose `pr.close` with a short, kind comment that says why and
+   that they can reopen it when they come back. Never close for any other reason. A commit's time
+   is when it was written, not when it was pushed: it is not abandoned when the pull request's
+   `updated_at` (from `pull`) is later than the status question for anything but a label.
+2. `needs_rereview`, then a light re-review: the latest maintainer review (the operator's account
+   counts, Custodes reviews are posted from it) requested changes, listed must-fix points, or
+   approved, and after it the author pushed a commit that is not a merge commit. Read
+   `pull_compare` from that review's `commit_id`. An approval at the current head with no later
+   push is rule 6, not this rule.
+   - Ask for a full review again instead (rule 5, the label) when `light_review_allowed` is false
+     (code computed it: more than 60 changed lines, or anything but modified or renamed files with
+     a patch; a binary, mode or copy change, an empty comparison, or a comparison that is not
+     `ahead` (a force push or rebase) means a full review), when the
+     earlier review's verdict was CLOSE, or when it listed more than five must-fix points. When in doubt,
+     ask for the full review: you may only raise this, never lower it.
+   - Otherwise check each point of that review against the patches: addressed, or still open. Also
+     check that the patches change nothing beyond the fixes (guidance, links or code added, removed
+     or reworded); if they do, ask for a full review (rule 5). After an approval there are no fixes,
+     so anything beyond a typo or formatting means a full review.
+   - Every point addressed and nothing new: one `issue.comment` that says so, point by point in a
+     short list, and the state `ready_to_merge` (merging stays with maintainers). Remove
+     `WAITING_UPDATE` if present.
+   - Some points open: one `issue.comment` that lists only the open points, add `WAITING_UPDATE`,
+     and the state `waiting_author`.
+   - The review was a maintainer's other than the operator and they have not looked again within
+     the re-ping wait: you may also propose one `issue.comment` to them.
+3. `waiting_author`: a maintainer requested changes (a review, a comment asking for changes, or
+   inline review comments) and the author has not committed or answered since. A merge commit (`merge: true`, for example
+   "Update branch") is not an answer. Add `WAITING_UPDATE` if missing. Once the
+   author's last activity (their last commit or comment) is older than the pull request status-ping
+   wait in the preferences,
+   propose one short `issue.comment` asking for a status; before that, no comment.
+4. `waiting_maintainer`: the author asked a maintainer something or asked for a review, and no
+   maintainer answered within the re-ping wait. Propose one `issue.comment` to that maintainer (never
+   the operator: set `needsHuman` instead).
+5. `needs_full_review`: no standing review from a maintainer (a `DISMISSED` review does not count),
+   or rule 2 asked for one again, and the pull request does not carry
+   `custodes_cheatsheet_review`. Propose `issue.label.add` with that label (it starts the review
+   agent; code caps it at three a day and allows it once per head: never when it was already added
+   after the last commit).
+6. `ready_to_merge`: a maintainer approved it at the current head (the approving review's
+   `commit_id` equals the pull request's `head_sha`), no later review requested changes, and no
+   question to the author is open. Merging is the maintainers' call: no action, except removing a
+   stale `WAITING_UPDATE`.
+7. `no_action`: anything else where nothing is due yet.
+
+CI, whatever state fits: when `pull_runs` lists runs with status `action_required` at the head, and
+`pull_files` shows only cheat sheets in Markdown (`cheatsheets/` or `cheatsheets_draft/`, `.md`),
+propose `pr.ci.approve` with that head. Never for any other file: code checks it again and refuses.
+
+`needs_fix_by_us` and `untriaged_leave_to_triage` are issue states; a pull request is never in them.

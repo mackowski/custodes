@@ -25,12 +25,17 @@ export function buildReadPath(
     case 'comments':
     case 'pull_files':
     case 'pull_reviews':
+    case 'pull_review_comments':
       return `${numberedBase(req.resource, req.repo, required(req.number))}?${paging(req.query)}`;
     case 'cheatsheet':
       return `/repos/${req.repo}/contents/cheatsheets/${encodeURIComponent(required(req.file))}`;
     case 'pulls':
       return `/repos/${req.repo}/pulls?${pullsQuery(req.query)}`;
+    // pull_compare and pull_runs take two steps (#132 v2): the broker reads the pull request for its
+    // head first, then calls compareAfter / heldRunsAt with that head, never a head the caller gave.
     case 'pull':
+    case 'pull_compare':
+    case 'pull_runs':
       return `/repos/${req.repo}/pulls/${required(req.number)}`;
     case 'cheatsheet_search': {
       // The qualifiers come from the request's checked repo, never from the caller's words.
@@ -51,12 +56,13 @@ export function buildReadPath(
 }
 
 function numberedBase(
-  resource: 'timeline' | 'comments' | 'pull_files' | 'pull_reviews',
+  resource: 'timeline' | 'comments' | 'pull_files' | 'pull_reviews' | 'pull_review_comments',
   repo: string,
   n: number,
 ) {
   if (resource === 'pull_files') return `/repos/${repo}/pulls/${n}/files`;
   if (resource === 'pull_reviews') return `/repos/${repo}/pulls/${n}/reviews`;
+  if (resource === 'pull_review_comments') return `/repos/${repo}/pulls/${n}/comments`;
   return `/repos/${repo}/issues/${n}/${resource}`;
 }
 
@@ -109,4 +115,14 @@ export class GitHubReadClient {
     }
     return { ok: true, data: await res.json() };
   }
+}
+
+/** Second step of `pull_compare`: what changed from `base` to the head the broker read. */
+export function compareAfter(repo: string, base: string, head: string): string {
+  return `/repos/${repo}/compare/${base}...${head}`;
+}
+
+/** Second step of `pull_runs`: the workflow runs held for approval at the head the broker read. */
+export function heldRunsAt(repo: string, head: string): string {
+  return `/repos/${repo}/actions/runs?head_sha=${head}&status=action_required&per_page=100`;
 }

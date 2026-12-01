@@ -55,8 +55,10 @@ acts by hand and teaches the agent. Threat model: `docs/architecture/threat-mode
      confirm each one is a person in that thread (the broker checks assignees; this check does
      not).
 4. **Show** a table per state, in this order: `close`, `waiting_maintainer`, `waiting_author`,
-   `needs_fix_by_us`, `unknown`, then the rest collapsed. Each row has:
-   - the issue as `OWASP/CheatSheetSeries#N` with its link;
+   `needs_rereview`, `needs_full_review`, `ready_to_merge`, `needs_fix_by_us`, `unknown`, then the
+   rest collapsed. Each row has:
+   - the item as `OWASP/CheatSheetSeries#N` with its link (`/pull/N` for a pull request, #132 v2;
+     to tell, read only `gh api repos/REPO/issues/N --jq '.pull_request != null'`);
    - the state, the confidence and `needs_human`;
    - each action: its type, the route it would take live, and the check result;
    - the evidence ids.
@@ -67,14 +69,40 @@ acts by hand and teaches the agent. Threat model: `docs/architecture/threat-mode
 5. **Act** on the actions the operator picks, one at a time. Build each command **only from the
    checker's output line** for that action (`action` and `bodyFile`), never from D1 text again,
    so what runs is what was checked:
-   - Before running anything, check the issue did not change, reading only its timestamp:
-     `gh issue view N -R REPO --json updatedAt --jq .updatedAt`. Do not pull its text into the
-     session. If it changed since `issue_updated_at`, say so and ask again.
-   - `issue.comment`: `gh issue comment N -R REPO --body-file <bodyFile>`.
+   - Before running anything, check the item did not change, reading only its timestamp:
+     `gh issue view N -R REPO --json updatedAt --jq .updatedAt` (`gh pr view` for a pull request).
+     Do not pull its text into the session. If it changed since `issue_updated_at`, say so and ask
+     again.
+   - `issue.comment`: `gh issue comment N -R REPO --body-file <bodyFile>` (`gh pr comment` on a
+     pull request).
    - `issue.close`: if it has a `bodyFile`, first `gh issue comment N -R REPO --body-file <bodyFile>`,
      then `gh issue close N -R REPO --reason completed` (or `--reason "not planned"` for
      `stateReason: not_planned`), with no `--comment`.
-   - Labels: `gh issue edit N -R REPO --add-label X` (or `--remove-label X`), X from `action.labels`.
+   - `pr.ci.approve` (#132 v2): only after both checks below print exactly `true`, with SHA from
+     `action.headSha` (40 hex characters, checked by the gate) and BASE the default branch from
+     `gh repo view REPO --json defaultBranchRef --jq .defaultBranchRef.name`:
+     `gh pr view N -R REPO --json state,headRefOid,baseRefName,changedFiles --jq '.state == "OPEN" and .headRefOid == "SHA" and .changedFiles <= 100 and .baseRefName == "BASE"'`
+     (the file list below stops silently at 3000 files, so more than 100 is never approved) and, for every file and every rename-from path (`gh pr view` stops at 100 files),
+     `gh api --paginate repos/REPO/pulls/N/files --jq '.[] | [.filename, (.previous_filename // .filename)] | all(test("^cheatsheets(_draft)?/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}\\.md$"))' | sort -u`
+     (it must print exactly one line, `true`; nothing, or any `false`, means stop), then the first check again.
+     Then list the held runs: `gh api "repos/REPO/actions/runs?head_sha=SHA&status=action_required&per_page=100" --jq '[.workflow_runs[] | select(.event == "pull_request" and .head_sha == "SHA") | .id]'`,
+     and approve each id: `gh api -X POST repos/REPO/actions/runs/ID/approve`, at most 20 ids (the
+     broker's cap); if the list has more than 20, stop and leave it to the operator by hand. A pull request
+     that changes any other file (a workflow, a script, `Index.md`) is never approved: its runs
+     would use the workflow files of the contributor's branch.
+   - `pr.close`: first `gh pr comment N -R REPO --body-file <bodyFile>`, then `gh pr close N -R REPO`,
+     with no `--comment` and never `--delete-branch`.
+   - Labels: `gh issue edit N -R REPO --add-label X` (or `--remove-label X`), X from `action.labels`
+     (`gh pr edit` for a pull request). Adding `custodes_cheatsheet_review` starts a cheatsheet-review
+     run, whose OWASP review still waits for the operator's approval: run it only when the row is a
+     pull request (the one-boolean read above), never on an issue. Right before adding it, re-read
+     the labels (`gh pr view N -R REPO --json labels --jq '[.labels[].name] | index("custodes_cheatsheet_review") != null'`)
+     and skip the add when that prints `true`. At most three such adds a day across this skill's
+     runs: the broker's cap (ADR 0024) does not apply on the operator's own path (threat model D3).
+     Before each add, count today's (UTC) adds from GitHub's events, newest first, with `D` today's
+     date (`date -u +%F`):
+     `gh api "repos/OWASP/CheatSheetSeries/issues/events?per_page=100" --jq "if (.[-1].created_at|startswith(\"$D\")) then 99 else [.[] | select(.event==\"labeled\" and .label.name==\"custodes_cheatsheet_review\" and .actor.login==\"mackowski\" and (.created_at|startswith(\"$D\")))] | length end"`.
+     Stop the adds when it prints 3 or more (99: over 100 events today, so it cannot tell).
    - Assignments: `gh issue edit N -R REPO --add-assignee X` (or `--remove-assignee X`), X from
      `action.assignees`.
 6. **Feedback.** For each verdict the operator comments on, append one JSON line to

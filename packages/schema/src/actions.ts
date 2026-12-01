@@ -107,6 +107,13 @@ export const BrokerAction = z.discriminatedUnion('type', [
   }),
   /** Posts the (signed) reason as a comment, then closes the pull request. Never merges. */
   z.object({ type: z.literal('pr.close'), ...pullRef, body }),
+  /**
+   * Approves the workflow runs GitHub holds for a fork pull request at `headSha` (#132 v2). The
+   * broker runs it only when the pull request's head is still `headSha` and every file it changes is
+   * a cheat sheet in Markdown: a `pull_request` run uses the workflow files of the PR's own branch,
+   * so a changed workflow or script would run someone else's code in this repository's CI.
+   */
+  z.object({ type: z.literal('pr.ci.approve'), ...pullRef, headSha: CommitSha }),
 ]);
 export type BrokerAction = z.infer<typeof BrokerAction>;
 
