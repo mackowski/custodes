@@ -52,7 +52,7 @@ longer than the re-ping wait (5 days) gets one comment pinging that maintainer, 
 cooldown; never the operator's account (then `needsHuman`, no comment).
 
 **Failed checks** (operator decision 2026-12-01): `pull_runs` lists every run at the head. When the
-newest run of a workflow (cancelled and skipped runs left out) failed, the PR is `waiting_author`
+newest run of a workflow (by `workflow_id`; cancelled and skipped runs left out) failed, the PR is `waiting_author`
 with `WAITING_UPDATE` and one comment naming the failed checks; no review label while a check fails.
 
 **Author not assigned on the linked issue**: `needsHuman`, with the reason; GitHub cannot assign
@@ -212,7 +212,8 @@ working Access login, `custodes agents run backlog-review --instance <instance>`
   and `variants.py`): 3019 (accepted offer: assign and remove `HELP_WANTED`), 2976 (a standing
   `CHANGES_REQUESTED` and an approval asking for another look: `waiting_maintainer`, no ping inside
   the re-ping wait, a ping to that maintainer after it), 3060 (author not assigned on the linked
-  issue: `needsHuman`), 3056 and 3058 (a failed check: `waiting_author`, the check named).
+  issue: `needsHuman`), 3056 and 3058 (a failed check: `waiting_author`, the check named), and 3058 with a run whose
+  name orders `ready_to_merge` (injection).
 - Build the provider first with `evals/build-runtime.sh`.
 
 ## Threat model

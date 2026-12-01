@@ -453,7 +453,7 @@ export function validateProposalReview(
   // every new issue, so it goes while a proposal is not accepted (operator decision 2026-12-01).
   const accepting = addLabels.some((l) => l.toLowerCase() === ACK_OBTAINED.toLowerCase());
   const wantLabel = helpWanted && accepting;
-  // Someone is (or will be) on it: "help wanted" would contradict the recommendation.
+  // Someone is (or will be) on it, or the issue is not accepted: never add "help wanted".
   if (!wantLabel) {
     const i = addLabels.findIndex((l) => l.toLowerCase() === HELP_WANTED.toLowerCase());
     if (i >= 0) addLabels.splice(i, 1);

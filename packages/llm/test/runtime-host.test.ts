@@ -139,6 +139,17 @@ describe('standingChangesRequested (#132, operator review 2026-12-01)', () => {
 });
 
 describe('readTools', () => {
+  it('puts standing_changes_requested first in the pull result, ahead of any clip (security review L2)', async () => {
+    const { read } = fakeRead();
+    const [pull] = readTools(
+      { repos: [REPO], resources: ['pull', 'comments', 'pull_reviews'], read },
+      'r',
+      ['pull'],
+    );
+    const out = await pull!.run({ repo: REPO, number: 12 });
+    expect(Object.keys(JSON.parse(out.content) as object)[0]).toBe('standing_changes_requested');
+  });
+
   it('offers only what the read policy grants and the agent.md lists', () => {
     const { read } = fakeRead();
     const tools = readTools({ repos: [REPO], resources: ['issue', 'comments'], read }, 'r', [

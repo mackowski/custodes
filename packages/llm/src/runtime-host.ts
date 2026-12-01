@@ -396,11 +396,12 @@ export function readTools(
         const reviews = await pages(r, number, 'pull_reviews');
         if (!reviews.ok) return failed(reviews.reason);
         const thread = await pullThreadFrom(got.data, comments.items, reviews.items);
+        // First: clip() keeps the head of a long result, and this is what rule 6 rests on.
         const content = text({
+          standing_changes_requested: standingChangesRequested(reviews.items),
           pull: item(got.data),
           comments: comments.items.map(comment),
           reviews: reviews.items.map(review),
-          standing_changes_requested: standingChangesRequested(reviews.items),
         });
         if (!thread.ok) return { content };
         const read_: TargetRead = {
@@ -547,7 +548,7 @@ export function readTools(
   all.pull_runs = defineTool({
     name: 'pull_runs',
     description:
-      "List the CI workflow runs at a pull request's head, newest first: workflow name, event, status, conclusion and when each started. A run held for approval has conclusion `action_required` (its status is `completed`); a finished run has `success`, `failure`, `cancelled` or `skipped`. A workflow can run more than once: leave out `cancelled` and `skipped` runs, then its newest run counts.",
+      "List the CI workflow runs at a pull request's head, newest first: workflow id and name, event, status, conclusion and when each started. A run held for approval has conclusion `action_required` (its status is `completed`); a finished run has `success`, `failure`, `cancelled` or `skipped`. Names come from the contributor's workflow files.",
     args: z.strictObject({ repo, number: z.number().int().positive() }),
     async run({ repo: r, number }) {
       const got = await read({ repo: r, resource: 'pull_runs', number, query: {} });
@@ -558,6 +559,7 @@ export function readTools(
           (Array.isArray(runs) ? runs : []).map((x) => {
             const w = x as {
               id?: unknown;
+              workflow_id?: unknown;
               name?: unknown;
               event?: unknown;
               status?: unknown;
@@ -567,6 +569,7 @@ export function readTools(
             };
             return {
               id: w.id ?? null,
+              workflow_id: w.workflow_id ?? null,
               name: w.name ?? null,
               event: w.event ?? null,
               status: w.status ?? null,

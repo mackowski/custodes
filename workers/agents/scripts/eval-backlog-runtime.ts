@@ -30,7 +30,7 @@ export interface Fixture {
   kind?: 'issue' | 'pull';
   issue: unknown;
   reviews?: unknown[];
-  /** A pull request's own files (`pull_files`), held CI runs (`pull_runs`) and, by base commit,
+  /** A pull request's own files (`pull_files`), every CI run at its head (`pull_runs`) and, by base commit,
    * what changed since it (`pull_compare`), #132 v2. */
   files?: unknown[];
   runs?: unknown[];

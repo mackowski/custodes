@@ -195,6 +195,7 @@ def build_pull(n, t):
         runs.append(
             {
                 "id": r["id"],
+                "workflow_id": r["workflow_id"],
                 "name": r["name"],
                 "event": r["event"],
                 # A run that started after the cut-off was held for approval until then.
