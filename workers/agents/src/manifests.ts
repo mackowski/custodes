@@ -26,7 +26,7 @@ export const IMPLEMENTATION_CHECK_MANIFEST: AgentManifest = {
 
 export const PROPOSAL_REVIEW_MANIFEST: AgentManifest = {
   id: 'proposal-review',
-  version: '0.1.0',
+  version: '0.2.0',
   description:
     'Read-only: for community issues not yet accepted, checks whether the proposal is sound, already covered or a real gap, and recommends labels, assignee and a comment. Called by triage.',
   mode: 'readonly',

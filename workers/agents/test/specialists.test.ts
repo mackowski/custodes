@@ -400,6 +400,29 @@ describe('validateProposalReview', () => {
     expect(r.addLabels).not.toContain('HELP_WANTED');
   });
 
+  it('removes the template HELP_WANTED from an issue that is not accepted (operator decision 2026-12-01)', () => {
+    const ctx = { ...proposalCtx, current: ['ACK_WAITING', 'HELP_WANTED'] };
+    // Not accepted (no ACK_OBTAINED proposed): HELP_WANTED goes, even if help is wanted.
+    const waiting = validateProposalReview(
+      rawProposal({ addLabels: [], removeLabels: [], helpWanted: true }),
+      ctx,
+    );
+    expect(waiting.removeLabels).toEqual(['HELP_WANTED']);
+    expect(waiting.addLabels).not.toContain('HELP_WANTED');
+    // Accepted, but someone offered: it goes too.
+    const offered = validateProposalReview(rawProposal({ authorIntent: 'offered' }), ctx);
+    expect(offered.removeLabels).toEqual(['ACK_WAITING', 'HELP_WANTED']);
+    // Accepted and nobody on it: it stays.
+    const wanted = validateProposalReview(rawProposal({ helpWanted: true }), ctx);
+    expect(wanted.removeLabels).toEqual(['ACK_WAITING']);
+    // An open maintainer discussion drops every label change, this one included.
+    const open = validateProposalReview(
+      rawProposal({ discussion: 'open', openBecause: 'asked_maintainers' }),
+      ctx,
+    );
+    expect(open.removeLabels).toEqual([]);
+  });
+
   it('reports "already covered" without verified evidence as unclear', () => {
     expect(
       validateProposalReview(rawProposal({ verdict: 'already_covered' }), proposalCtx).verdict,

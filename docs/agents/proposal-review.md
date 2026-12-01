@@ -1,6 +1,6 @@
 # proposal-review
 
-- Tier: **T0** (ADR 0021) · Version: 0.1.0 · Mode: **readonly** · Repositories: OWASP/CheatSheetSeries; mackowski/custodes-sandbox for tests (ADR 0012, run on demand only)
+- Tier: **T0** (ADR 0021) · Version: 0.2.0 · Mode: **readonly** · Repositories: OWASP/CheatSheetSeries; mackowski/custodes-sandbox for tests (ADR 0012, run on demand only)
 - Class: `workers/agents/src/agents/proposal-review.ts` · Logic: `workers/agents/src/agents/specialists/`
 - Policy: no `agents` entry. `reads.proposal-review` allows `issue`, `comments`, `labels`,
   `cheatsheets`, `cheatsheet`, `timeline` (ADR 0010 and its 2026-10-13 amendment).
@@ -55,8 +55,9 @@ issue at most once a day.
    in a referenced issue, it reports `priorDecision` and follows it.
 5. `validateProposalReview`: labels must exist (removals must be on the issue), the assignee comes
    from the rule above and only when nobody is assigned yet, `reviewPr` must be an open
-   linked PR (then nobody is assigned), `HELP_WANTED` is added only when nobody is or will be on it,
-   and "covered" verdicts need verified evidence or become "unclear". `priorDecision` must name an
+   linked PR (then nobody is assigned), `HELP_WANTED` is added only when the proposal accepts the
+   issue (`ACK_OBTAINED`) and nobody is or will be on it; otherwise the `HELP_WANTED` the issue
+   template adds is proposed for removal (operator decision 2026-12-01), and "covered" verdicts need verified evidence or become "unclear". `priorDecision` must name an
    issue whose maintainer comments were shown, or it is dropped. The model also answers
    `discussion`: `open` when a maintainer proposed another direction, asked other maintainers or
    raised a question about the work that nobody settled since (only the code-built maintainer list

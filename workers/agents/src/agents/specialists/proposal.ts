@@ -237,6 +237,9 @@ export const ProposalReview = z.object({
 export type ProposalReview = z.infer<typeof ProposalReview>;
 
 const HELP_WANTED = 'HELP_WANTED';
+const ACK_OBTAINED = 'ACK_OBTAINED';
+/** triage-apply accepts at most six removals (ProposalInput). */
+const MAX_REMOVE_LABELS = 6;
 /** Referenced issues read per review, and the maintainer-comment budget for each. */
 export const MAX_REFERENCED = 3;
 const REFERENCED_CHARS = 2000;
@@ -446,20 +449,32 @@ export function validateProposalReview(
   // Nobody is needed when someone is assigned, already assigned, or a PR does the work.
   const helpWanted =
     raw.helpWanted && assignTo === null && assignees.length === 0 && reviewPr === null;
+  // HELP_WANTED belongs only on an accepted issue nobody works on: the issue template adds it to
+  // every new issue, so it goes while a proposal is not accepted (operator decision 2026-12-01).
+  const accepting = addLabels.some((l) => l.toLowerCase() === ACK_OBTAINED.toLowerCase());
+  const wantLabel = helpWanted && accepting;
   // Someone is (or will be) on it: "help wanted" would contradict the recommendation.
-  if (!helpWanted) {
+  if (!wantLabel) {
     const i = addLabels.findIndex((l) => l.toLowerCase() === HELP_WANTED.toLowerCase());
     if (i >= 0) addLabels.splice(i, 1);
   }
   const helpLabel = canonical.get(HELP_WANTED.toLowerCase());
   if (
-    helpWanted &&
+    wantLabel &&
     helpLabel &&
     !current.has(helpLabel.toLowerCase()) &&
     !addLabels.includes(helpLabel) &&
     addLabels.length < MAX_PROPOSAL_LABELS
   )
     addLabels.push(helpLabel);
+  if (
+    !wantLabel &&
+    helpLabel &&
+    current.has(helpLabel.toLowerCase()) &&
+    !removeLabels.includes(helpLabel) &&
+    removeLabels.length < MAX_REMOVE_LABELS
+  )
+    removeLabels.push(helpLabel);
   let priorDecision: ProposalReview['priorDecision'] = null;
   if (raw.priorDecision) {
     if ((ctx.referenced ?? []).includes(raw.priorDecision.issue))
