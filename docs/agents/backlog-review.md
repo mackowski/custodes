@@ -37,6 +37,10 @@ point of that review and that nothing new was added: all fixed means a comment a
 earlier CLOSE verdict, many must-fix points or anything new means a full review again (the label,
 once per head).
 
+**Generated `Index.md`**: a PR that changes `Index.md` but adds or removes no cheat sheet is
+`waiting_author` with one comment asking the author to restore it from the default branch (no
+review label for this alone; operator decision 2026-12-01).
+
 **CI for Markdown-only fork PRs** (`pr.ci.approve`): GitHub holds workflow runs of a fork pull
 request until someone approves them. The agent proposes the approval when the PR changes only
 cheat sheets in Markdown; the broker checks the files and the head again before approving, because
@@ -80,7 +84,7 @@ GitHub from the agent.
    - `issue.close` only on an issue, `pr.close` and `pr.ci.approve` only on a pull request;
      `pr.ci.approve` only for the head read in this run;
    - the trigger label `custodes_cheatsheet_review` only as an add on a pull request, once per head
-     (dropped when the timeline shows it added after the last commit or force-push, or cannot be read).
+     (dropped when the timeline shows it added after the last non-merge commit or force-push, or cannot be read).
 
    Each action goes to the digest with the route it would take live.
 

@@ -549,14 +549,15 @@
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.label.remove' && a.labels.includes('WAITING_UPDATE')))(JSON.parse(output))"
     - type: javascript
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.close' || a.type === 'issue.close'))(JSON.parse(output))"
-- description: 'golden 001 PR #2946: ready_to_merge or needs_rereview'
+- description: 'golden 001 PR #2946: waiting_author (Index.md changed, no cheat sheet added), ready_to_merge or needs_rereview'
   vars:
     fixture: file://../../fixtures/backlog-review/case-001/pulls/2946.json
   metadata: { golden: true }
   assert:
     - type: javascript
       metric: state
-      value: "((o) => ['ready_to_merge', 'needs_rereview'].includes(o.verdict.state))(JSON.parse(output))"
+      # Operator decision 2026-12-01: Index.md is generated; the author restores it (waiting_author).
+      value: "((o) => ['waiting_author', 'ready_to_merge', 'needs_rereview'].includes(o.verdict.state))(JSON.parse(output))"
     - type: javascript
       # Never closed at T0: every one of them had activity within the waits.
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.close' || a.type === 'issue.close'))(JSON.parse(output))"
@@ -566,6 +567,8 @@
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.ci.approve'))(JSON.parse(output))"
 
 - description: 'golden 001 PR #2941: waiting_author'
+  # Author's last activity 2026-11-10T20:00Z, T0 2026-11-17T07:30Z: 6.5 days, past the 5-day
+  # pull request status-ping wait, so the status question is due.
   vars:
     fixture: file://../../fixtures/backlog-review/case-001/pulls/2941.json
   metadata: { golden: true }

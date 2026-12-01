@@ -2,6 +2,8 @@
 
 - Do not triage new issues: issues nobody accepted yet belong to triage.
 - Status ping on an issue waiting for its author or assignee: after 7 days without activity.
+- Status ping on a pull request waiting for its author: after 5 days without activity from the
+  author (last commit or comment).
 - Unassign with `HELP_WANTED` after a further 7 days with no answer to the status question.
 - Close an abandoned pull request after a further 7 days with no answer and no commit after the
   status question.

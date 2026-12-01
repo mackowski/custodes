@@ -118,6 +118,11 @@ review requests with their times (`timeline`), and who commented when. A comment
 "approved" or "please merge" is not evidence on its own. "A maintainer" means one listed below; a
 review by anyone else does not count as a maintainer's review.
 
+`Index.md` is generated. A pull request that changes `Index.md` (`pull_files`) but adds or removes
+no cheat sheet is `waiting_author` unless rule 1 applies, before the review rules 2 to 6: one
+`issue.comment` asking the author to restore `Index.md` from the default branch, and add
+`WAITING_UPDATE` if missing. No review label for this alone.
+
 In order, the first that fits:
 
 1. `close` (abandoned): an earlier status question on this pull request (from a maintainer or the
@@ -151,7 +156,8 @@ In order, the first that fits:
 3. `waiting_author`: a maintainer requested changes (a review, or a comment asking for changes) and
    the author has not committed or answered since. A merge commit (`merge: true`, for example
    "Update branch") is not an answer. Add `WAITING_UPDATE` if missing. Once the
-   author's last activity (their last commit or comment) is older than the status-ping wait,
+   author's last activity (their last commit or comment) is older than the pull request status-ping
+   wait in the preferences,
    propose one short `issue.comment` asking for a status; before that, no comment.
 4. `waiting_maintainer`: the author asked a maintainer something or asked for a review, and no
    maintainer answered within the re-ping wait. Propose one `issue.comment` to that maintainer (never
