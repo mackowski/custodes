@@ -1,6 +1,6 @@
 # backlog-review
 
-- Tier: **T1** (ADR 0021) · Version: 0.2.0 · Mode: **hitl** in the policy, **shadow** in code (`SHADOW`)
+- Tier: **T1** (ADR 0021) · Version: 0.2.1 · Mode: **hitl** in the policy, **shadow** in code (`SHADOW`)
 - Repositories: OWASP/CheatSheetSeries and mackowski/custodes-sandbox, on demand (cron off until the evals pass)
 - Worker: `custodes-backlog-review` (`workers/backlog-review/wrangler.jsonc`, entry `workers/agents/src/backlog-review-worker.ts`)
 - Class: `workers/agents/src/agents/backlog-review.ts` · Policy: `workers/github-broker/policy/policy.json#agents.backlog-review`
@@ -38,14 +38,22 @@ point of that review and that nothing new was added: all fixed means a comment a
 earlier CLOSE verdict, many must-fix points or anything new means a full review again (the label,
 once per head).
 
+**Accepted offers**: when a maintainer offered an issue to someone and that person accepted, and
+nobody is assigned and no PR is linked, the agent proposes `issue.assign` of that person (operator
+decision 2026-12-01; the broker checks the assignee is in the thread).
+
 **Generated `Index.md`**: a PR that changes `Index.md` but adds or removes no cheat sheet is
 `waiting_author` with one comment asking the author to restore it from the default branch (no
 review label for this alone; operator decision 2026-12-01).
 
 **CI for Markdown-only fork PRs** (`pr.ci.approve`): GitHub holds workflow runs of a fork pull
-request until someone approves them. The agent proposes the approval when the PR changes only
-cheat sheets in Markdown; the broker checks the files and the head again before approving, because
-those runs use the workflow files of the contributor's branch. Shadow and `hitl` now; the operator
+request until someone approves them (GitHub reports a held run as status `completed`, conclusion
+`action_required`). The agent proposes the approval when the PR changes only cheat sheets in
+Markdown; the broker checks the files and the head again before approving, because those runs use
+the workflow files of the contributor's branch, and fails the action when no run at that head is
+held. When runs are held and the PR changes any other file (for example `Index.md` with a new cheat
+sheet), the agent sets `needsHuman`: the operator approves those by hand (operator decision
+2026-12-01). Shadow and `hitl` now; the operator
 wants it automatic later, after evals and a shadow period (ADR 0021: per action class, with
 broker-enforced limits).
 
@@ -178,6 +186,12 @@ working Access login, `custodes agents run backlog-review --instance <instance>`
   assignee took one part (2792) and goes when the whole scope is assigned, even if a maintainer
   added it (3050 control); no comment mentions the operator's own account (3021, 3024); a factual
   question is answered, not passed to a maintainer (3024).
+- From the operator's review of the 2026-12-01 run (`feedback/2026-12-01.jsonl`): held runs in
+  GitHub's shape (status `completed`, conclusion `action_required`); Markdown-only 2901 gets
+  `pr.ci.approve` at its head, the same runs with conclusion `success` get none
+  (`fixtures/backlog-review/held-runs/build.py`), 2976 (held runs, `Index.md` with a new cheat
+  sheet) gets `needsHuman` and no approval; a reporter who accepts a maintainer's offer (2988 with
+  the acceptance added) is proposed for `issue.assign`.
 - Build the provider first with `evals/build-runtime.sh`.
 
 ## Threat model

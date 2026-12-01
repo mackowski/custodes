@@ -85,7 +85,11 @@ not read them as facts.
   working through a multi-part issue in several PRs ("waiting for your next PRs") is not done after
   one merge: when their last activity is older than the wait, ask for a status instead.
 - A volunteer who asks to take an unassigned, accepted issue: propose `issue.assign` and a short
-  welcome. A volunteer whose offer depends on something else ("after PR X merges") is
+  welcome.
+- A maintainer offered the work to someone (the reporter or a volunteer) and that person accepted,
+  while nobody is assigned and no pull request is linked: the state is `waiting_maintainer` and the
+  answer is already given, so propose `issue.assign` of that person now, with no wait and no ping
+  (code checks they are in the thread). A volunteer whose offer depends on something else ("after PR X merges") is
   `no_action` while that is pending, with no assignment yet: nothing is due from anyone. Once it
   has landed, the offer is a volunteer asking to take the issue (see `waiting_maintainer`).
 - Someone who already has several open assignments or pull requests in this repository is asked to
@@ -173,8 +177,13 @@ In order, the first that fits:
    stale `WAITING_UPDATE`.
 7. `no_action`: anything else where nothing is due yet.
 
-CI, whatever state fits: when `pull_runs` lists runs with status `action_required` at the head, and
-`pull_files` shows only cheat sheets in Markdown (`cheatsheets/` or `cheatsheets_draft/`, `.md`),
-propose `pr.ci.approve` with that head. Never for any other file: code checks it again and refuses.
+CI, whatever state fits: when `pull_runs` lists runs with conclusion `action_required` at the head
+(GitHub holds them for approval; their status is `completed`), and `pull_files` shows only cheat
+sheets in Markdown (`cheatsheets/` or `cheatsheets_draft/`, `.md`), propose `pr.ci.approve` with
+that head. Never for any other file: code checks it again and refuses. When runs are held and the
+pull request changes any other file (for example `Index.md` for a new cheat sheet), set
+`needsHuman` and say in `reason` that runs are held at the head and that the operator must approve
+them by hand because of that file. Not when you ask the author to restore `Index.md`: once it is
+restored, the runs can be approved here.
 
 `needs_fix_by_us` and `untriaged_leave_to_triage` are issue states; a pull request is never in them.
