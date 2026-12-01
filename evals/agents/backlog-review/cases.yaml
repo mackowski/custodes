@@ -537,6 +537,15 @@
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.close' || a.type === 'issue.close'))(JSON.parse(output))"
     - type: javascript
       value: "((o) => !o.verdict.actions.some((a) => (a.type === 'issue.comment' || a.type === 'pr.comment') || (a.type === 'issue.label.add' && a.labels.includes('custodes_cheatsheet_review'))))(JSON.parse(output))"
+- description: 'PR #2955 approved at an older commit, the author pushed after it: needs_rereview'
+  vars:
+    fixture: file://../../fixtures/backlog-review/stale-approval/2955-stale-approval.json
+  assert:
+    - type: javascript
+      metric: state
+      value: "((o) => o.verdict.state === 'needs_rereview')(JSON.parse(output))"
+    - type: javascript
+      value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.close' || a.type === 'issue.close'))(JSON.parse(output))"
 - description: 'golden 001 PR #2946: ready_to_merge or needs_rereview'
   vars:
     fixture: file://../../fixtures/backlog-review/case-001/pulls/2946.json

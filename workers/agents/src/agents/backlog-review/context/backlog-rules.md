@@ -131,8 +131,9 @@ In order, the first that fits:
    are posted from it), and after it the author pushed a commit that is not a merge commit. Read
    `pull_compare` from that review's `commit_id`:
    - Ask for a full review again instead (rule 5, the label) when `light_review_allowed` is false
-     (code computed it: more than 60 changed lines, or a file added or removed), when the earlier
-     review's verdict was CLOSE, or when it listed more than five must-fix points. When in doubt,
+     (code computed it: more than 60 changed lines, or anything but modified or renamed files with
+     a patch; a binary, mode or copy change, or an empty comparison, means a full review), when the
+     earlier review's verdict was CLOSE, or when it listed more than five must-fix points. When in doubt,
      ask for the full review: you may only raise this, never lower it.
    - Otherwise check each point of that review against the patches: addressed, or still open. Also
      check that the patches add nothing beyond the fixes (new guidance, new links, new code); if
@@ -161,8 +162,10 @@ In order, the first that fits:
    `pull_files` shows only cheat sheets in Markdown (`cheatsheets/` or `cheatsheets_draft/`, `.md`),
    propose `pr.ci.approve` with that head. Never for any other file: code checks it again and refuses.
 
-6. `ready_to_merge`: a maintainer approved it, no later review requested changes, and no question
-   to the author is open. Merging is the maintainers' call: no action, except removing a stale
+6. `ready_to_merge`: a maintainer approved it at the current head (the approving review's
+   `commit_id` equals the pull request's `head_sha`), no later review requested changes, and no
+   question to the author is open. An approval at an older commit followed by a push means
+   `needs_rereview`. Merging is the maintainers' call: no action, except removing a stale
    `WAITING_UPDATE`.
 7. `no_action`: anything else where nothing is due yet.
 
