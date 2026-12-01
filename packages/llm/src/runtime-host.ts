@@ -395,7 +395,8 @@ export function readTools(
   /**
    * What a pull request changed since an earlier commit (#132 v2): the light re-review reads only
    * this. `light_review_allowed` is computed here, not by the model: at most LIGHT_REVIEW_MAX_LINES
-   * changed lines and no file added or removed, as pr-gate's small-edit bound.
+   * changed lines, only modified or renamed files with a patch, a non-empty comparison, and a base
+   * at a maintainer's CHANGES_REQUESTED review or COMMENTED review with a body.
    */
   all.pull_compare = defineTool({
     name: 'pull_compare',

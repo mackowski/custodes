@@ -22,8 +22,8 @@ Since v2 (#132, decisions 2026-11-30) it also reviews open community **pull requ
 has already let through: it asks for a status when a maintainer's requests go unanswered, marks
 `WAITING_UPDATE`, hands a PR with no review to cheatsheet-review with the `custodes_cheatsheet_review`
 label (once; the broker caps it at 3 a day), points out a PR whose re-review is due, shows
-`ready_to_merge` in the digest (a maintainer's approval at the current head; merging stays with
-maintainers), and closes a PR only when it was abandoned: a status question unanswered, with no
+`ready_to_merge` in the digest (a maintainer's approval at the current head, or a light re-review
+that found every point fixed; merging stays with maintainers), and closes a PR only when it was abandoned: a status question unanswered, with no
 commit, for a further 7 days.
 
 **Light re-review** (operator decision 2026-11-30): when a pull request already had a full review

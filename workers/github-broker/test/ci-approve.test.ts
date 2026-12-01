@@ -11,8 +11,11 @@ const testEnv = { ...env, PAT_READONLY: { get: () => Promise.resolve('ro-token')
 function github(files: unknown[], heads: string[] = [HEAD, HEAD], state = 'open'): typeof fetch {
   let pullReads = 0;
   const impl = (url: string) => {
-    if (url.includes('/files'))
-      return Promise.resolve(Response.json(url.includes('page=1') ? files : []));
+    if (url.includes('/files')) {
+      // 100 files a page, as GitHub serves them.
+      const page = Number(new URL(url).searchParams.get('page'));
+      return Promise.resolve(Response.json(files.slice((page - 1) * 100, page * 100)));
+    }
     const sha = heads[Math.min(pullReads++, heads.length - 1)];
     return Promise.resolve(
       Response.json({
@@ -87,5 +90,10 @@ describe('ciApproveProblem (#132 v2: CI approval for Markdown-only fork PRs)', (
 
   it('refuses an empty file list', async () => {
     expect(await check(github([]))).toBe('not a Markdown-only change');
+  });
+
+  it('refuses more than 100 files', async () => {
+    const files = Array.from({ length: 101 }, (_, i) => ({ filename: `cheatsheets/S${i}.md` }));
+    expect(await check(github(files))).toBe('not a Markdown-only change');
   });
 });

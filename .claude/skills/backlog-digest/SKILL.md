@@ -85,7 +85,8 @@ acts by hand and teaches the agent. Threat model: `docs/architecture/threat-mode
      `gh api --paginate repos/REPO/pulls/N/files --jq '.[] | [.filename, (.previous_filename // .filename)] | all(test("^cheatsheets(_draft)?/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}\\.md$"))' | sort -u`
      (it must print exactly one line, `true`; nothing, or any `false`, means stop), then the first check again.
      Then list the held runs: `gh api "repos/REPO/actions/runs?head_sha=SHA&status=action_required&per_page=100" --jq '[.workflow_runs[] | select(.event == "pull_request" and .head_sha == "SHA") | .id]'`,
-     and approve each id: `gh api -X POST repos/REPO/actions/runs/ID/approve`. A pull request
+     and approve each id: `gh api -X POST repos/REPO/actions/runs/ID/approve`, at most 20 ids (the
+     broker's cap); if the list has more than 20, stop and leave it to the operator by hand. A pull request
      that changes any other file (a workflow, a script, `Index.md`) is never approved: its runs
      would use the workflow files of the contributor's branch.
    - `pr.close`: first `gh pr comment N -R REPO --body-file <bodyFile>`, then `gh pr close N -R REPO`,

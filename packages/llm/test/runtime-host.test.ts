@@ -349,6 +349,7 @@ describe('readTools', () => {
           {
             id: 2,
             state: 'COMMENTED',
+            body: 'Done, please re-review.',
             commit_id: 'e'.repeat(40),
             author_association: 'CONTRIBUTOR',
           },
