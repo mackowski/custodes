@@ -544,7 +544,8 @@ export function readTools(
   });
   all.pull_runs = defineTool({
     name: 'pull_runs',
-    description: "List the CI workflow runs GitHub holds for approval at a pull request's head.",
+    description:
+      "List the CI workflow runs GitHub holds for approval at a pull request's head. A held run has conclusion `action_required` (its status is `completed`).",
     args: z.strictObject({ repo, number: z.number().int().positive() }),
     async run({ repo: r, number }) {
       const got = await read({ repo: r, resource: 'pull_runs', number, query: {} });
@@ -558,6 +559,7 @@ export function readTools(
               name?: unknown;
               event?: unknown;
               status?: unknown;
+              conclusion?: unknown;
               head_sha?: unknown;
             };
             return {
@@ -565,6 +567,7 @@ export function readTools(
               name: w.name ?? null,
               event: w.event ?? null,
               status: w.status ?? null,
+              conclusion: w.conclusion ?? null,
               head_sha: w.head_sha ?? null,
             };
           }),

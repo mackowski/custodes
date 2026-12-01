@@ -113,7 +113,13 @@ export class GitHubRest {
   /** Workflow runs GitHub holds for approval at one commit (#132 v2). */
   heldRuns(repo: string, headSha: string) {
     return this.call<{
-      workflow_runs?: { id: number; head_sha: string; event: string; status: string }[];
+      workflow_runs?: {
+        id: number;
+        head_sha: string;
+        event: string;
+        status: string;
+        conclusion: string | null;
+      }[];
     }>('GET', heldRunsAt(repo, headSha));
   }
 
@@ -197,16 +203,23 @@ export async function executeAction(
     }
     case 'pr.ci.approve': {
       // The broker checked the head and the Markdown-only files before this runs (act.ts). Only
-      // pull_request runs held at that exact commit are approved.
+      // pull_request runs held at that exact commit are approved. GitHub reports a held run as
+      // status `completed` with conclusion `action_required`.
       const { workflow_runs: runs = [] } = await api.heldRuns(action.repo, action.headSha);
       const held = runs
         .filter(
           (r) =>
             r.head_sha === action.headSha &&
-            r.status === 'action_required' &&
+            r.conclusion === 'action_required' &&
             r.event === 'pull_request',
         )
         .slice(0, MAX_RUNS_APPROVED);
+      if (held.length === 0)
+        throw new GitHubApiError(
+          422,
+          heldRunsAt(action.repo, action.headSha),
+          'no held pull_request run at that head',
+        );
       for (const r of held) await api.approveRun(action.repo, r.id);
       return { githubUrl: `https://github.com/${action.repo}/pull/${String(action.pull)}/checks` };
     }

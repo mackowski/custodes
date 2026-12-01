@@ -476,35 +476,40 @@
       "id": 44034759179,
       "name": "Markdown Lint Check",
       "event": "pull_request",
-      "status": "action_required",
+      "status": "completed",
+      "conclusion": "action_required",
       "head_sha": "2069aa61a7b961f2b2b892a73124d3cc4d40eee5"
     },
     {
       "id": 44034759150,
       "name": "Markdown Link Check",
       "event": "pull_request",
-      "status": "action_required",
+      "status": "completed",
+      "conclusion": "action_required",
       "head_sha": "2069aa61a7b961f2b2b892a73124d3cc4d40eee5"
     },
     {
       "id": 44034759109,
       "name": "Citation Density Check",
       "event": "pull_request",
-      "status": "action_required",
+      "status": "completed",
+      "conclusion": "action_required",
       "head_sha": "2069aa61a7b961f2b2b892a73124d3cc4d40eee5"
     },
     {
       "id": 44034759271,
       "name": "Build website",
       "event": "pull_request",
-      "status": "action_required",
+      "status": "completed",
+      "conclusion": "action_required",
       "head_sha": "2069aa61a7b961f2b2b892a73124d3cc4d40eee5"
     },
     {
       "id": 44034759047,
       "name": "PR Scope Check",
       "event": "pull_request",
-      "status": "action_required",
+      "status": "completed",
+      "conclusion": "action_required",
       "head_sha": "2069aa61a7b961f2b2b892a73124d3cc4d40eee5"
     }
   ],

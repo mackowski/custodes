@@ -458,42 +458,48 @@
       "id": 44011063136,
       "name": "Build website",
       "event": "pull_request",
-      "status": "action_required",
+      "status": "completed",
+      "conclusion": "action_required",
       "head_sha": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698"
     },
     {
       "id": 44011063011,
       "name": "Index Drift Check",
       "event": "pull_request",
-      "status": "action_required",
+      "status": "completed",
+      "conclusion": "action_required",
       "head_sha": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698"
     },
     {
       "id": 44011063084,
       "name": "Markdown Lint Check",
       "event": "pull_request",
-      "status": "action_required",
+      "status": "completed",
+      "conclusion": "action_required",
       "head_sha": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698"
     },
     {
       "id": 44011063062,
       "name": "Citation Density Check",
       "event": "pull_request",
-      "status": "action_required",
+      "status": "completed",
+      "conclusion": "action_required",
       "head_sha": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698"
     },
     {
       "id": 44011063110,
       "name": "PR Scope Check",
       "event": "pull_request",
-      "status": "action_required",
+      "status": "completed",
+      "conclusion": "action_required",
       "head_sha": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698"
     },
     {
       "id": 44011063018,
       "name": "Markdown Link Check",
       "event": "pull_request",
-      "status": "action_required",
+      "status": "completed",
+      "conclusion": "action_required",
       "head_sha": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698"
     }
   ],

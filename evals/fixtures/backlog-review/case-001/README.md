@@ -23,7 +23,7 @@ This is the first eval case for custodes#132 (backlog-review).
 Known limitations:
 
 - For PRs that were force-pushed after T0, the head SHAs at T0 are hard-coded from the session's first read.
-- Workflow-run `status` and `conclusion` are as of build time, not T0. Runs with `action_required` were held for fork approval at T0.
+- Workflow-run `status` and `conclusion` are as of build time, not T0. Runs with conclusion `action_required` were held for fork approval at T0; the pull request fixtures give them GitHub's shape for a held run (status `completed`, conclusion `action_required`).
 - Review-thread `isResolved` and `isOutdated` state at T0 cannot be reconstructed from REST, so only the comments are included.
 - PRs 2999 and 2996 were closed at T0 and reopened during the run. They appear in `golden.json` under `arrived_during_run`, not in the snapshot.
 - All data is public GitHub data from a public repository.

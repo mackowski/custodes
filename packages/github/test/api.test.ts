@@ -477,34 +477,45 @@ describe('cheatsheet_search (ADR 0023)', () => {
 describe('executeAction pr.ci.approve (#132 v2)', () => {
   const head = 'a'.repeat(40);
   const action = { type: 'pr.ci.approve' as const, repo: 'o/r', pull: 7, headSha: head };
-
-  it('approves only pull_request runs held at that exact commit', async () => {
+  const listUrl = `https://api.github.com/repos/o/r/actions/runs?head_sha=${head}&status=action_required&per_page=100`;
+  // GitHub's shape of a run held for approval: status completed, conclusion action_required.
+  const run = (id: number, over: Record<string, unknown> = {}) => ({
+    id,
+    head_sha: head,
+    event: 'pull_request',
+    status: 'completed',
+    conclusion: 'action_required',
+    ...over,
+  });
+  const mock = (runs: unknown[]) => {
     const calls: { url: string; method: string }[] = [];
     const fetchMock = vi.fn((url: string, init: RequestInit) => {
       calls.push({ url, method: init.method ?? '' });
-      if (init.method === 'GET')
-        return Promise.resolve(
-          Response.json({
-            workflow_runs: [
-              { id: 1, head_sha: head, event: 'pull_request', status: 'action_required' },
-              { id: 2, head_sha: 'b'.repeat(40), event: 'pull_request', status: 'action_required' },
-              { id: 3, head_sha: head, event: 'pull_request_target', status: 'action_required' },
-              { id: 4, head_sha: head, event: 'pull_request', status: 'completed' },
-            ],
-          }),
-        );
+      if (init.method === 'GET') return Promise.resolve(Response.json({ workflow_runs: runs }));
       // GitHub answers an approval with 201 and no body.
       return Promise.resolve(new Response(null, { status: 201 }));
     });
-    const api = new GitHubRest(id, fetchMock as unknown as typeof fetch);
+    return { calls, api: new GitHubRest(id, fetchMock as unknown as typeof fetch) };
+  };
+
+  it('approves only pull_request runs held at that exact commit', async () => {
+    const { calls, api } = mock([
+      run(1),
+      run(2, { head_sha: 'b'.repeat(40) }),
+      run(3, { event: 'pull_request_target' }),
+      run(4, { conclusion: 'success' }),
+    ]);
     const r = await executeAction(api, action, (b) => b);
     expect(r.githubUrl).toBe('https://github.com/o/r/pull/7/checks');
     expect(calls).toEqual([
-      {
-        url: `https://api.github.com/repos/o/r/actions/runs?head_sha=${head}&status=action_required&per_page=100`,
-        method: 'GET',
-      },
+      { url: listUrl, method: 'GET' },
       { url: 'https://api.github.com/repos/o/r/actions/runs/1/approve', method: 'POST' },
     ]);
+  });
+
+  it('approves nothing and fails when no run at the head is held', async () => {
+    const { calls, api } = mock([run(4, { conclusion: 'success' })]);
+    await expect(executeAction(api, action, (b) => b)).rejects.toBeInstanceOf(GitHubApiError);
+    expect(calls).toEqual([{ url: listUrl, method: 'GET' }]);
   });
 });
