@@ -16,7 +16,8 @@ GitHub (target repos)         Email (Cloudflare Email Service)         Operator 
            │ per-agent queues · service bindings           │ service binding (BrokerAdmin)
 ┌──────────▼──── one Worker per agent (ADR 0018) ──────┐  ┌▼──────── workers/github-broker ─────────────┐
 │ custodes-triage · custodes-triage-apply ·            │  │ policy.json · kill switch · approvals (D1)   │
-│ custodes-pr-gate · custodes-cheatsheet-review        │──▶ per-agent entrypoint: signature + nonce     │
+│ custodes-pr-gate · custodes-cheatsheet-review ·      │──▶ per-agent entrypoint: signature + nonce     │
+│ custodes-backlog-review (runtime, ADR 0023)          │  │                                              │
 │ Durable Object per instance (Agents SDK)             │  │ PATs (Secrets Store) · rate limit            │
 │ own Keyholder key signs every broker call            │  │ audit log (D1) · Ed25519 attestation         │
 │ LLM via AI Gateway · guard() · e-mail to operators   │  │ → api.github.com (the only place)            │
@@ -33,7 +34,8 @@ an agent's footer against the published keys.
 ### Agent Workers (`workers/<agent>`, code in `workers/agents`)
 
 Each agent runs in its own Worker (ADR 0018): `custodes-triage` (triage and its two read-only
-specialists), `custodes-triage-apply`, `custodes-pr-gate` and `custodes-cheatsheet-review`. Their
+specialists), `custodes-triage-apply`, `custodes-pr-gate`, `custodes-cheatsheet-review` and
+`custodes-backlog-review`. Their
 code lives in `workers/agents/src`; each Worker bundles only its entry point (`src/<agent>-worker.ts`)
 and has only its own bindings and secrets. Each agent is a Durable Object with SQLite state and
 scheduling, built on the Cloudflare Agents SDK through the `CustodesAgent` base class. Agents
@@ -45,6 +47,36 @@ agent ids it hosts, and its public key is pinned in `packages/schema/src/agent-k
 `custodes-agents` (`workers/agents/wrangler.jsonc`) remains, running no agent: it serves the agent
 registry for the gateway's `/admin/agents`; it declares no Durable Object class (its `exports` is
 empty since the tombstones were dropped, 2026-11-16).
+
+### Agent runtime (ADR 0023)
+
+The first agents (triage, triage-apply, pr-gate, cheatsheet-review) are workflows and are not
+rewritten. Newer agents run on a shared runtime: a bounded model loop over read tools (`packages/llm`) and a dispatcher that
+makes the policy decisions (`packages/core`).
+
+- **`agent.md`** declares an agent or role: JSON frontmatter (`tier`, `model`, `tools`, `agents`,
+  `context`, `outputSchema`, `budget`) and the system prompt as the body. Bundled at build time; CI
+  ties `tier` and `tools` to the policy, so the file cannot widen anything.
+- **Loop.** Read tools only; the runtime wraps every tool result in `untrusted()` and parses the
+  final answer with `parseStructured()`. A run ends with one typed `Proposal`.
+- **Caps.** Rounds and USD budgets per run and per day, set in `agent.md`; repeated or undeclared
+  tool calls, out-of-scope arguments and too many calls per response stop the run; tool results
+  are clipped.
+- **Run tree.** An orchestrator may `delegate(role, target)` to child roles of the same identity
+  (one Worker, key and policy entry), depth 1. A run that hits its round cap restarts from a
+  code-computed progress state, at most twice.
+- **Dispatcher.** Routes each proposed action by policy: shadow or T0 to the digest, `hitl` to an
+  approval bundle, `hotl` to `act()`. It refuses targets not read in the run, re-verifies evidence
+  through the broker and raises every HOTL write after the tenth in a run tree to HITL.
+- **Run-scoped kill and event channel.** Run state lives in the agent's Durable Object and is
+  checked before every round and tool call; killing a run kills its tree. Each round writes an
+  event (tool, arguments, result size, capped model text) kept 14 days. The operator kills runs and
+  lists events with `custodes runs` through the Access-protected `/agents/*` route.
+
+**backlog-review** (`docs/agents/backlog-review.md`) is the first agent on the runtime. It reviews
+the open issues of the backlog and runs in **shadow**: every proposed action goes only to the D1
+digest `custodes-backlog`, which the operator reads in Claude Code with `/backlog-digest` and acts on
+by hand. It runs on demand; its cron stays off until its evals pass.
 
 ### workers/github-broker
 
@@ -58,12 +90,13 @@ its own signed entrypoint (the unsigned default one refuses every agent).
 ### packages
 
 `schema` (zod wire formats), `core` (attestation, approval tokens, kill switch, policy evaluation,
-agent base class), `github`, `llm`, `email` (adapters), `config` (shared tsconfig).
+agent base class, runtime dispatcher), `github`, `llm` (adapters; `llm` also holds the runtime loop
+and host), `email` (adapters), `config` (shared tsconfig).
 
 ### apps/cli
 
-`custodes`: list/run/halt/resume agents, decide approvals, browse and verify the audit log, tail
-logs. Authenticates through Cloudflare Access (browser login or service token).
+`custodes`: list/run/halt/resume agents, kill runtime runs and list their events, decide
+approvals, browse and verify the audit log, tail logs. Authenticates through Cloudflare Access (browser login or service token).
 
 ## Human involvement
 
@@ -76,7 +109,17 @@ Mode says who approves; it is set per action class. What an agent may do at all 
 tier** (ADR 0021): T0 reads and reports, T1 acts on threads and state or writes code-computed
 content, T2 writes model-authored content into repository files, T3 executes code. Each tier names
 the controls an agent needs before it gets that capability, and an action class goes HOTL only with
-broker-enforced limits, evals and an agreement threshold in shadow.
+broker-enforced limits, evals and an agreement threshold in shadow. No agent is T3 yet; when one is,
+its code runs in Cloudflare Sandbox with no credentials and no egress, and the model loop stays in
+the agent Worker (ADR 0025).
+
+**Approvals** (ADR 0024, generalising ADR 0019). One approval link carries a **bundle** of actions on
+one issue or pull request, run in a fixed order with the closing action (`issue.close`, `pr.close`)
+last, bound to a snapshot of the target; the broker re-reads the target on approval and runs
+nothing if it changed. An agent comment may @-mention only the thread's people and the repository's
+`maintainers` from the policy. ADR 0024 also lets backlog-review hand a pull request to
+cheatsheet-review by adding its trigger label (at most 3 per repository per day, every OWASP review
+still waits for the operator); backlog-review v1's policy does not grant that label yet.
 
 ## Identity and attribution
 
