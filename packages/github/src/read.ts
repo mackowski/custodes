@@ -122,7 +122,15 @@ export function compareAfter(repo: string, base: string, head: string): string {
   return `/repos/${repo}/compare/${base}...${head}`;
 }
 
-/** Second step of `pull_runs`: the workflow runs held for approval at the head the broker read. */
+/**
+ * Second step of `pull_runs`: every workflow run at the head the broker read, so the agent sees CI
+ * results as well as held runs (operator decision 2026-12-01, #132). Newest first, one page.
+ */
+export function runsAt(repo: string, head: string): string {
+  return `/repos/${repo}/actions/runs?head_sha=${head}&per_page=100`;
+}
+
+/** The runs GitHub holds for approval at one commit: what `pr.ci.approve` approves, nothing else. */
 export function heldRunsAt(repo: string, head: string): string {
   return `/repos/${repo}/actions/runs?head_sha=${head}&status=action_required&per_page=100`;
 }

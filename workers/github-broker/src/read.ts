@@ -3,7 +3,7 @@ import {
   buildReadPath,
   compareAfter,
   GitHubReadClient,
-  heldRunsAt,
+  runsAt,
   PatIdentity,
 } from '@custodes/github';
 import type { BrokerReadRequest, BrokerReadResponse } from '@custodes/schema';
@@ -45,7 +45,7 @@ export async function read(
     fetchImpl,
   );
   let result = await client.get(path);
-  // #132 v2: compare and held runs use the head the broker read, never one the caller gave.
+  // #132 v2: compare and runs use the head the broker read, never one the caller gave.
   if (result.ok && (req.resource === 'pull_compare' || req.resource === 'pull_runs')) {
     const head = (result.data as { head?: { sha?: unknown } } | null)?.head?.sha;
     if (typeof head !== 'string' || !/^[0-9a-f]{40}$/.test(head))
@@ -53,7 +53,7 @@ export async function read(
     result = await client.get(
       req.resource === 'pull_compare'
         ? compareAfter(req.repo, req.ref ?? '', head)
-        : heldRunsAt(req.repo, head),
+        : runsAt(req.repo, head),
     );
   }
   console.log(
