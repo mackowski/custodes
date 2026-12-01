@@ -63,7 +63,8 @@ to GitHub. It runs with the triage poll and decides each open pull request again
 1. **Exempt (skip):** `dependabot[bot]` (checked first, never closed), other bots, drafts, owners,
    members, collaborators, and PRs labelled `WAITING_UPDATE`.
 2. **AI disclosure section with nothing ticked:** close (`ai_disclosure`). A missing section (the
-   template was not used, or upstream renamed the heading) is flagged instead.
+   template was not used, or upstream renamed the heading) is flagged instead. _Amended
+   2026-12-01 (operator decision, #132): a missing section closes the same way._
 3. **Linked issues** (`#N` or issue URLs in the body, outside code spans; up to five are read, and a
    body with more is never closed):
    - Approved and assigned to the author: skip.

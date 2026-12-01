@@ -469,12 +469,13 @@ describe('decide', () => {
     expect(d.listFiles).not.toHaveBeenCalled();
   });
 
-  it('flags a missing disclosure section (template not used, or renamed upstream), never closes', async () => {
+  it('closes a missing disclosure section like a blank one (operator decision 2026-12-01)', async () => {
     for (const body of ['no template at all', null]) {
       const d = deps();
       const r = await decide(REPO, pull({ body }), d);
-      expect(r).toMatchObject({ outcome: 'flag', reason: 'disclosure_missing' });
+      expect(r).toMatchObject({ outcome: 'close', rule: 'ai_disclosure', rung: 'rule' });
       expect(d.getIssue).not.toHaveBeenCalled();
+      expect(d.listFiles).not.toHaveBeenCalled();
     }
   });
 

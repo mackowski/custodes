@@ -35,7 +35,7 @@ export const PROPOSAL_REVIEW_MANIFEST: AgentManifest = {
 
 export const PR_GATE_MANIFEST: AgentManifest = {
   id: 'pr-gate',
-  version: '0.1.0',
+  version: '0.2.0',
   description:
     'Checks open community PRs against CONTRIBUTING.md (approved and assigned issue, minor fix, AI disclosure) and closes those that break it with a signed comment. Daily e-mail summary.',
   mode: 'hotl',

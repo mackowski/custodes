@@ -1,6 +1,6 @@
 # pr-gate
 
-- Tier: **T1** (ADR 0021) · Version: 0.1.0 · Mode: **hotl**, closing enabled (`PR_GATE_ENFORCE="true"`)
+- Tier: **T1** (ADR 0021) · Version: 0.2.0 · Mode: **hotl**, closing enabled (`PR_GATE_ENFORCE="true"`)
 - Repositories: OWASP/CheatSheetSeries, and mackowski/custodes-sandbox for tests (ADR 0012)
 - Class: `workers/agents/src/agents/pr-gate.ts` · Logic: `workers/agents/src/agents/pr-gate/`
 - Policy: `agents.pr-gate` (`pr.close`, 5/h) and `reads.pr-gate` (`pulls`, `pull_files`, `issue`,
@@ -18,7 +18,7 @@ The decision ladder is deterministic rules first, then Jev, then a human. No LLM
 | Step | Check                                                                                                                      | Outcome                                                                   |
 | ---- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | 1    | Author is `dependabot[bot]` (checked first), another bot, owner, member or collaborator; PR is a draft or `WAITING_UPDATE` | skip                                                                      |
-| 2    | "AI Tool Usage Disclosure" section with nothing ticked (a missing section is flagged)                                      | **close** `ai_disclosure`                                                 |
+| 2    | "AI Tool Usage Disclosure" section missing or with nothing ticked (operator decision 2026-12-01)                                      | **close** `ai_disclosure`                                                 |
 | 3    | A linked `ACK_OBTAINED` issue is assigned to the author                                                                    | skip (compliant)                                                          |
 | 3    | A linked `ACK_OBTAINED` issue is assigned only to others                                                                   | **close** `assigned_to_other`                                             |
 | 3    | A linked `ACK_OBTAINED` issue is unassigned                                                                                | flag                                                                      |

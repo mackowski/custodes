@@ -20,7 +20,6 @@ import {
 
 export type SkipReason = Exemption | 'compliant' | 'minor_fix' | 'maintainer_approved';
 export type FlagReason =
-  | 'disclosure_missing'
   | 'disclosure_multiple'
   | 'approved_unassigned'
   | 'out_of_scope'
@@ -73,15 +72,9 @@ export async function decide(
     return { outcome: 'skip', reason: exempt, rung: 'rule', trace: ruleTrace({ exempt }) };
 
   const disc = disclosure(pr.body);
-  // The template promises to close PRs that leave the section blank. A missing section usually
-  // means the template was not used (or upstream renamed the heading): a maintainer decides.
-  if (disc === 'missing')
-    return {
-      outcome: 'flag',
-      reason: 'disclosure_missing',
-      trace: ruleTrace({ disclosure: disc }),
-    };
-  if (disc === 'blank')
+  // The template promises to close PRs that leave the section blank. A missing section (the
+  // template was not used) closes the same way: operator decision 2026-12-01 (#132).
+  if (disc === 'missing' || disc === 'blank')
     return {
       outcome: 'close',
       rule: 'ai_disclosure',
