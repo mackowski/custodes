@@ -119,7 +119,8 @@ last, bound to a snapshot of the target; the broker re-reads the target on appro
 nothing if it changed. An agent comment may @-mention only the thread's people and the repository's
 `maintainers` from the policy. ADR 0024 also lets backlog-review hand a pull request to
 cheatsheet-review by adding its trigger label (at most 3 per repository per day, every OWASP review
-still waits for the operator); backlog-review v1's policy does not grant that label yet.
+still waits for the operator); the grant is in code (`TRIGGER_LABEL_GRANTS`) and the label must
+also be in the agent's policy `labels`.
 
 ## Identity and attribution
 
