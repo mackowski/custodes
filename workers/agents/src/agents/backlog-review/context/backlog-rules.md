@@ -133,12 +133,14 @@ In order, the first that fits:
    push is rule 6, not this rule.
    - Ask for a full review again instead (rule 5, the label) when `light_review_allowed` is false
      (code computed it: more than 60 changed lines, or anything but modified or renamed files with
-     a patch; a binary, mode or copy change, or an empty comparison, means a full review), when the
+     a patch; a binary, mode or copy change, an empty comparison, or a comparison that is not
+     `ahead` (a force push or rebase) means a full review), when the
      earlier review's verdict was CLOSE, or when it listed more than five must-fix points. When in doubt,
      ask for the full review: you may only raise this, never lower it.
    - Otherwise check each point of that review against the patches: addressed, or still open. Also
-     check that the patches add nothing beyond the fixes (new guidance, new links, new code); if
-     they do, ask for a full review (rule 5).
+     check that the patches change nothing beyond the fixes (guidance, links or code added, removed
+     or reworded); if they do, ask for a full review (rule 5). After an approval there are no fixes,
+     so anything beyond a typo or formatting means a full review.
    - Every point addressed and nothing new: one `issue.comment` that says so, point by point in a
      short list, and the state `ready_to_merge` (merging stays with maintainers). Remove
      `WAITING_UPDATE` if present.

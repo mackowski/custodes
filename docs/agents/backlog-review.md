@@ -30,7 +30,7 @@ commit, for a further 7 days.
 request (a maintainer's, or a Custodes review posted from the operator's account) requested
 changes, listed must-fix points or approved it, and the author pushed after it, the agent reads
 only what changed in the PR's own files since the reviewed commit (`pull_compare`, which accepts
-only a commit a maintainer's review was given at). If code finds at most 60 changed lines and only modified or renamed files with
+only the commit of the latest maintainer review, and only a comparison `ahead` of it: a force push or rebase means a full review). If code finds at most 60 changed lines and only modified or renamed files with
 a patch (binary, mode or copy changes, or an empty comparison, mean a full review), it checks each
 point of that review and that nothing new was added: all fixed means a comment and
 `ready_to_merge`; some open means a comment listing them and `WAITING_UPDATE`. More changes, an

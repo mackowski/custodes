@@ -331,61 +331,30 @@ describe('readTools', () => {
   });
 
   it('compares from a reviewed commit and computes in code whether a light re-review is allowed (#132 v2)', async () => {
-    const compare = (files: unknown[]) => {
+    const review = (state: string, sha: string, association = 'MEMBER', body = '') => ({
+      state,
+      body,
+      commit_id: sha.repeat(40),
+      author_association: association,
+    });
+    // Reviews oldest first, as GitHub lists them: the maintainer's request for changes at `a` is
+    // the latest qualifying review; the later ones are not reviews of a commit by a maintainer.
+    const reviewsAtA = [
+      review('CHANGES_REQUESTED', 'a'),
+      // The author's own review at a later commit: never a base (security review of #180, M1).
+      review('COMMENTED', 'e', 'CONTRIBUTOR', 'Done, please re-review.'),
+      // A maintainer's thread reply is an empty COMMENTED review: never a base (round 4).
+      review('COMMENTED', 'b', 'MEMBER', '  '),
+      // Anyone else's approval is not a base.
+      review('APPROVED', '9', 'CONTRIBUTOR', 'LGTM'),
+    ];
+    const compare = (files: unknown[], reviews: unknown[] = reviewsAtA, status = 'ahead') => {
       const calls: ReadReq[] = [];
       const read = (_runId: string, req: ReadReq) => {
         calls.push(req);
         // The pull request's own files: the sheets; a base-branch merge also brought Other.md.
         const own = [{ filename: 'cheatsheets/A.md' }, { filename: 'cheatsheets/B.md' }];
         const merged = { filename: 'cheatsheets/Other.md', status: 'modified', additions: 500 };
-        const reviews = [
-          {
-            id: 1,
-            state: 'CHANGES_REQUESTED',
-            commit_id: 'a'.repeat(40),
-            author_association: 'MEMBER',
-          },
-          // The author's own review at a later commit: never a base (security review of #180, M1).
-          {
-            id: 2,
-            state: 'COMMENTED',
-            body: 'Done, please re-review.',
-            commit_id: 'e'.repeat(40),
-            author_association: 'CONTRIBUTOR',
-          },
-          // A maintainer's thread reply is an empty COMMENTED review: never a base (round 4).
-          {
-            id: 3,
-            state: 'COMMENTED',
-            body: '  ',
-            commit_id: 'b'.repeat(40),
-            author_association: 'MEMBER',
-          },
-          // A maintainer's COMMENTED review with a body is a base.
-          {
-            id: 4,
-            state: 'COMMENTED',
-            body: 'Please fix the links.',
-            commit_id: 'c'.repeat(40),
-            author_association: 'MEMBER',
-          },
-          // A maintainer's approval is a base: a push after it gets a light re-review (lean
-          // review of #180); anyone else's approval is not.
-          {
-            id: 5,
-            state: 'APPROVED',
-            body: '',
-            commit_id: 'd'.repeat(40),
-            author_association: 'MEMBER',
-          },
-          {
-            id: 6,
-            state: 'APPROVED',
-            body: 'LGTM',
-            commit_id: '9'.repeat(40),
-            author_association: 'CONTRIBUTOR',
-          },
-        ];
         return Promise.resolve({
           ok: true as const,
           data:
@@ -397,7 +366,7 @@ describe('readTools', () => {
                 ? req.query.page === 1
                   ? reviews
                   : []
-                : { status: 'ahead', total_commits: 2, files: [...files, merged] },
+                : { status, total_commits: 2, files: [...files, merged] },
         });
       };
       const [tool] = readTools(
@@ -445,9 +414,6 @@ describe('readTools', () => {
       JSON.parse((await added.tool.run({ repo: REPO, number: 12, base })).content),
     ).toMatchObject({ light_review_allowed: false });
     expect(small.tool.args.safeParse({ repo: REPO, number: 12, base: 'main' }).success).toBe(false);
-    expect((await small.tool.run({ repo: REPO, number: 12, base: 'e'.repeat(40) })).content).toBe(
-      'read failed: base is not a commit a review of this pull request was given at',
-    );
     // A binary or mode-only change has no patch to check: no light review.
     const binary = compare([{ filename: 'cheatsheets/A.md', status: 'changed', additions: 0 }]);
     expect(
@@ -459,23 +425,44 @@ describe('readTools', () => {
       JSON.parse((await empty.tool.run({ repo: REPO, number: 12, base })).content),
     ).toMatchObject({ light_review_allowed: false, changed_lines: 0 });
     // A maintainer's empty-body COMMENTED review (a thread reply) is not a base; one with a body is.
+    const refused = 'read failed: base is not the commit of the latest maintainer review';
     expect((await small.tool.run({ repo: REPO, number: 12, base: 'b'.repeat(40) })).content).toBe(
-      'read failed: base is not a commit a review of this pull request was given at',
+      refused,
     );
+    const sheet = [{ filename: 'cheatsheets/A.md', status: 'modified', additions: 1, patch: '@@' }];
+    const commented = compare(sheet, [review('COMMENTED', 'c', 'MEMBER', 'Please fix the links.')]);
     expect(
-      JSON.parse((await small.tool.run({ repo: REPO, number: 12, base: 'c'.repeat(40) })).content),
+      JSON.parse(
+        (await commented.tool.run({ repo: REPO, number: 12, base: 'c'.repeat(40) })).content,
+      ),
     ).toMatchObject({ light_review_allowed: true });
-    // A maintainer's approval is a base; a contributor's is not.
+    // A maintainer's approval is a base (lean review of #180); a contributor's is not.
+    const approved = compare(sheet, [review('APPROVED', 'd')]);
     expect(
-      JSON.parse((await small.tool.run({ repo: REPO, number: 12, base: 'd'.repeat(40) })).content),
+      JSON.parse(
+        (await approved.tool.run({ repo: REPO, number: 12, base: 'd'.repeat(40) })).content,
+      ),
     ).toMatchObject({ light_review_allowed: true });
     expect((await small.tool.run({ repo: REPO, number: 12, base: '9'.repeat(40) })).content).toBe(
-      'read failed: base is not a commit a review of this pull request was given at',
+      refused,
+    );
+    // An author's review is not a base either.
+    expect((await small.tool.run({ repo: REPO, number: 12, base: 'e'.repeat(40) })).content).toBe(
+      refused,
     );
     // A base no review was given at (for example the head, which would show no change) is refused.
     expect((await small.tool.run({ repo: REPO, number: 12, base: 'f'.repeat(40) })).content).toBe(
-      'read failed: base is not a commit a review of this pull request was given at',
+      refused,
     );
+    // Only the latest maintainer review is a base: an older one would compare across fixes a later
+    // review already judged (security review of #180, round 6).
+    const later = compare(sheet, [review('CHANGES_REQUESTED', 'a'), review('APPROVED', 'd')]);
+    expect((await later.tool.run({ repo: REPO, number: 12, base })).content).toBe(refused);
+    // A force push or rebase (not `ahead`) hides what the reviewed commit removed: full review.
+    const diverged = compare(sheet, reviewsAtA, 'diverged');
+    expect(
+      JSON.parse((await diverged.tool.run({ repo: REPO, number: 12, base })).content),
+    ).toMatchObject({ status: 'diverged', light_review_allowed: false });
   });
 
   it('names no target when the comments cannot be read', async () => {

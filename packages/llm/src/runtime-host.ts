@@ -399,8 +399,8 @@ export function readTools(
   /**
    * What a pull request changed since an earlier commit (#132 v2): the light re-review reads only
    * this. `light_review_allowed` is computed here, not by the model: at most LIGHT_REVIEW_MAX_LINES
-   * changed lines, only modified or renamed files with a patch, a non-empty comparison, and a base
-   * at a maintainer's CHANGES_REQUESTED review or COMMENTED review with a body.
+   * changed lines, only modified or renamed files with a patch, a non-empty `ahead` comparison, and a
+   * base at the latest maintainer CHANGES_REQUESTED, APPROVED or COMMENTED-with-a-body review.
    */
   all.pull_compare = defineTool({
     name: 'pull_compare',
@@ -420,9 +420,8 @@ export function readTools(
       // commit of a pull request (security review of #180, M1).
       // An approval is a base too: a push after it gets a light re-review from the approved
       // commit (lean review of #180).
-      const reviewed = reviews.items.some((x) => {
+      const qualifying = reviews.items.filter((x) => {
         const v = x as {
-          commit_id?: unknown;
           state?: unknown;
           body?: unknown;
           author_association?: unknown;
@@ -432,13 +431,15 @@ export function readTools(
         const commented =
           v?.state === 'COMMENTED' && typeof v.body === 'string' && v.body.trim() !== '';
         return (
-          v?.commit_id === base &&
-          (v.state === 'CHANGES_REQUESTED' || v.state === 'APPROVED' || commented) &&
+          (v?.state === 'CHANGES_REQUESTED' || v?.state === 'APPROVED' || commented) &&
           MAINTAINER_ASSOCIATIONS.has(String(v.author_association))
         );
       });
-      if (!reviewed)
-        return failed('base is not a commit a review of this pull request was given at');
+      // The latest one only: GitHub lists reviews oldest first, and an older review's commit
+      // would compare across fixes a later review already judged (security review of #180, round 6).
+      const latest = qualifying.at(-1) as { commit_id?: unknown } | null | undefined;
+      if (latest?.commit_id !== base)
+        return failed('base is not the commit of the latest maintainer review');
       const got = await read({ repo: r, resource: 'pull_compare', number, ref: base, query: {} });
       if (!got.ok) return failed(got.reason);
       // Only the files the pull request itself changes: a merge of the base branch ("Update
@@ -484,7 +485,10 @@ export function readTools(
           files_outside_the_pull_request: all.length - files.length,
           // GitHub lists at most 300 files: a full list may have dropped one of the PR's own.
           // An empty comparison (base equals head) leaves nothing to check.
+          // A comparison that is not `ahead` (a force push or rebase) hides what the reviewed commit
+          // removed and the head brought back (security review of #180, round 6).
           light_review_allowed:
+            d?.status === 'ahead' &&
             files.length > 0 &&
             changed <= LIGHT_REVIEW_MAX_LINES &&
             !unreadable &&
