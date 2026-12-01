@@ -46,8 +46,9 @@ thread).
 **Waiting on a maintainer** (operator decisions 2026-12-01): `ready_to_merge` needs every
 maintainer's latest review to be clear: `standing_changes_requested` (computed by code in the `pull`
 tool, from the latest review per maintainer by association; a later approval or a dismissal clears
-it) must be empty, and no approval may ask another maintainer to look again; otherwise the PR is
-`waiting_maintainer`. Any issue or PR waiting on a maintainer's answer, decision or re-review for
+it) must be empty, and nobody may have asked another maintainer to look again in or after the
+approval; otherwise the PR is `waiting_maintainer`. With no standing maintainer review the PR is
+`needs_full_review` even when the author asked for a review. Any issue or PR waiting on a maintainer's answer, decision or re-review for
 longer than the re-ping wait (5 days) gets one comment pinging that maintainer, within the comment
 cooldown; never the operator's account (then `needsHuman`, no comment).
 

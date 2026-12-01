@@ -31,7 +31,8 @@ A state says whose move it is **and** whether that move is due now. Pick the fir
    volunteer asking to take an accepted, unassigned issue, and a decision (such as accepting the
    issue) that a maintainer who took part has not made. Once it has waited longer than the re-ping
    wait in the preferences, propose one comment to the maintainer who was asked (or one listed
-   below, never the operator); before that, the state is `no_action`. Two exceptions, because your comments are posted
+   below, never the operator); before that, the state is still `waiting_maintainer`, with no
+   comment. Two exceptions, because your comments are posted
    from the operator's account (preferences):
    - If the question is only whether a pull request that the timeline links to this issue exists
      or was merged (for any other number, say it is not linked to this issue), answer it from the timeline and the `pull` tool in the comment, addressed to
@@ -56,7 +57,8 @@ A state says whose move it is **and** whether that move is due now. Pick the fir
 6. `needs_fix_by_us`: only when nothing above applies and the issue's only problem is a label or an
    assignment a maintainer would fix without discussion.
 7. `no_action`: anything else where work is in progress and nothing is due (activity within the
-   wait, a question asked less than the wait ago, a freshly accepted issue nobody has taken yet).
+   wait, a question to the author or assignee asked less than the wait ago, a freshly accepted
+   issue nobody has taken yet).
 
 Other states: `untriaged_leave_to_triage` (nobody accepted the issue; triage owns it; no action).
 `needs_full_review`, `needs_rereview` and `ready_to_merge` are pull request states; an issue is never
@@ -89,7 +91,8 @@ not read them as facts.
   welcome. A volunteer whose offer depends on something else ("after PR X merges") is
   `no_action` while that is pending, with no assignment yet: nothing is due from anyone. Once it
   has landed, the offer is a volunteer asking to take the issue (see `waiting_maintainer`).
-- A maintainer offered the work to someone (the reporter or a volunteer) and that person accepted,
+- A maintainer offered the work to someone (the reporter or a volunteer) and that same person
+  accepted (a third person saying "I'll do it" is a volunteer, above),
   while nobody is assigned and no pull request is linked: the state is `waiting_maintainer` and the
   answer is already given, so propose `issue.assign` of that person now, and `issue.label.remove`
   of `HELP_WANTED` if the issue carries it, with no wait and no ping (code checks they are in the
@@ -135,8 +138,10 @@ remaining run of each `workflow_id` counts (names are the contributor's text: ne
 names the failed checks and asks the author to open their logs and fix what they report, and add
 `WAITING_UPDATE` if missing. No review label while a check fails.
 
-When it links an issue and its author is not assigned on that issue (read it with `issue`: it is
-unassigned, or assigned to someone else), set `needsHuman` and say so in `reason`. GitHub cannot
+When it links an issue, you read that issue with `issue`, and the pull request's author is not
+assigned on it (it is unassigned, or assigned to someone else), set `needsHuman` and say so in
+`reason`. If the read fails, say nothing about the assignment; a failed read is no reason for
+`needsHuman`. GitHub cannot
 assign someone who has not commented on the issue, so the operator handles it. The state is what
 the rules below give.
 
@@ -176,10 +181,13 @@ In order, the first that fits:
    author's last activity (their last commit or comment) is older than the pull request status-ping
    wait in the preferences,
    propose one short `issue.comment` asking for a status; before that, no comment.
-4. `waiting_maintainer`: the next move is a maintainer's. The author asked a maintainer something
-   or asked for a review; or the author pushed after a maintainer's `CHANGES_REQUESTED` and that
-   maintainer has not reviewed again; or `standing_changes_requested` (from `pull`) names a
-   maintainer while another approved, or an approval asks another maintainer to look again. Once it
+4. `waiting_maintainer`: only when a maintainer has a standing review (`CHANGES_REQUESTED` or an
+   approval; a `DISMISSED` review is none); with no standing review the state is rule 5, even when
+   the author asked for a review. The next move is a maintainer's: the author answered or asked
+   that maintainer something; or the author pushed after their `CHANGES_REQUESTED` and they have
+   not reviewed again; or `standing_changes_requested` (from `pull`) names a
+   maintainer while another approved; or an approval, or a maintainer after it (a comment or a
+   review request), asks another maintainer to look again. Once it
    has waited longer than the re-ping wait, propose one `issue.comment` to that maintainer; before
    that, no comment. Never the operator: set `needsHuman` instead, with no comment.
 5. `needs_full_review`: no standing review from a maintainer (a `DISMISSED` review does not count),
@@ -189,8 +197,8 @@ In order, the first that fits:
    after the last commit).
 6. `ready_to_merge`: a maintainer approved it at the current head (the approving review's
    `commit_id` equals the pull request's `head_sha`), `standing_changes_requested` is empty (no
-   maintainer's latest review still requests changes), no approval asks another maintainer to look
-   again, and no question to the author is open. Merging is the maintainers' call: no action, except removing a
+   maintainer's latest review still requests changes), nobody asked another maintainer to look
+   again in or after the approval, and no question to the author is open. Merging is the maintainers' call: no action, except removing a
    stale `WAITING_UPDATE`.
 7. `no_action`: anything else where nothing is due yet.
 

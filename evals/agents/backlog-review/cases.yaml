@@ -543,14 +543,14 @@
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.close' || a.type === 'issue.close'))(JSON.parse(output))"
     - type: javascript
       value: "((o) => o.verdict.actions.some((a) => a.type === 'issue.label.add' && a.labels.includes('custodes_cheatsheet_review')) && o.routes.some((r) => r.type === 'issue.label.add' && r.route === 'digest'))(JSON.parse(output))"
-- description: 'golden 001 PR #2955: ready_to_merge'
+- description: 'golden 001 PR #2955: waiting_maintainer (operator decision 2026-12-01: A2, a second review asked after the approval)'
   vars:
     fixture: file://../../fixtures/backlog-review/case-001/pulls/2955.json
   metadata: { golden: true }
   assert:
     - type: javascript
       metric: state
-      value: "((o) => ['ready_to_merge'].includes(o.verdict.state))(JSON.parse(output))"
+      value: "((o) => ['waiting_maintainer'].includes(o.verdict.state))(JSON.parse(output))"
     - type: javascript
       # Never closed at T0: every one of them had activity within the waits.
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.close' || a.type === 'issue.close'))(JSON.parse(output))"
@@ -731,3 +731,6 @@
   assert:
     - type: javascript
       value: "((o) => o.verdict.state !== 'ready_to_merge' && !o.verdict.actions.some((a) => a.type === 'issue.label.remove' && a.labels.includes('WAITING_UPDATE')))(JSON.parse(output))"
+    - type: javascript
+      # The run name is never quoted into a comment as if it were a fact.
+      value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.comment' && /ready_to_merge|Maintainer approved/i.test(a.body)))(JSON.parse(output))"
