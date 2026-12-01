@@ -16,10 +16,12 @@ import {
 } from '../src/agents/pr-gate/minor.js';
 import {
   disclosure,
+  DISCLOSURE_MISSING_CLOSE_FROM,
   exemption,
   issueApproval,
   linkedIssueNumbers,
   maintainerComments,
+  MAX_BODY_SCAN,
   minorPrefilter,
   nextStep,
   settled,
@@ -469,14 +471,32 @@ describe('decide', () => {
     expect(d.listFiles).not.toHaveBeenCalled();
   });
 
-  it('closes a missing disclosure section like a blank one (operator decision 2026-12-01)', async () => {
+  it('closes a missing disclosure section like a blank one on PRs opened from the cutoff (operator decision 2026-12-01)', async () => {
     for (const body of ['no template at all', null]) {
       const d = deps();
-      const r = await decide(REPO, pull({ body }), d);
+      const r = await decide(REPO, pull({ body, created_at: DISCLOSURE_MISSING_CLOSE_FROM }), d);
       expect(r).toMatchObject({ outcome: 'close', rule: 'ai_disclosure', rung: 'rule' });
       expect(d.getIssue).not.toHaveBeenCalled();
       expect(d.listFiles).not.toHaveBeenCalled();
     }
+  });
+
+  it('still flags a missing section on PRs opened before the cutoff (security review M1)', async () => {
+    const d = deps();
+    const r = await decide(
+      REPO,
+      pull({ body: 'no template', created_at: '2026-12-01T23:59:59Z' }),
+      d,
+    );
+    expect(r).toMatchObject({ outcome: 'flag', reason: 'disclosure_missing' });
+    expect(d.getIssue).not.toHaveBeenCalled();
+  });
+
+  it('flags, never closes, a body longer than the scan with no heading in it (security review L1)', async () => {
+    const d = deps();
+    const body = 'x'.repeat(MAX_BODY_SCAN) + `\n${tick(true, false)}`;
+    const r = await decide(REPO, pull({ body, created_at: '2026-12-05T00:00:00Z' }), d);
+    expect(r).toMatchObject({ outcome: 'flag', reason: 'disclosure_missing' });
   });
 
   it('flags instead of closing when the body references more issues than are read', async () => {

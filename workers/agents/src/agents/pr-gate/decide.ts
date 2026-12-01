@@ -7,11 +7,13 @@ import { approvalCut, approvalState, approvalSteps, type ApprovalDeps } from './
 import { minorSteps, type MinorDeps } from './minor.js';
 import {
   diffText,
+  DISCLOSURE_MISSING_CLOSE_FROM,
   disclosure,
   exemption,
   issueApproval,
   linkedIssueNumbers,
   maintainerComments,
+  MAX_BODY_SCAN,
   MAX_LINKED,
   minorPrefilter,
   type CloseRule,
@@ -20,6 +22,7 @@ import {
 
 export type SkipReason = Exemption | 'compliant' | 'minor_fix' | 'maintainer_approved';
 export type FlagReason =
+  | 'disclosure_missing'
   | 'disclosure_multiple'
   | 'approved_unassigned'
   | 'out_of_scope'
@@ -73,7 +76,19 @@ export async function decide(
 
   const disc = disclosure(pr.body);
   // The template promises to close PRs that leave the section blank. A missing section (the
-  // template was not used) closes the same way: operator decision 2026-12-01 (#132).
+  // template was not used) closes the same way (operator decision 2026-12-01, #132), but only for
+  // PRs opened from the cutoff on: older ones were flagged until then and stay flagged. A body
+  // longer than the scan may hide the heading: flagged, never closed.
+  if (
+    disc === 'missing' &&
+    (!(Date.parse(pr.created_at) >= Date.parse(DISCLOSURE_MISSING_CLOSE_FROM)) ||
+      (pr.body ?? '').length > MAX_BODY_SCAN)
+  )
+    return {
+      outcome: 'flag',
+      reason: 'disclosure_missing',
+      trace: ruleTrace({ disclosure: disc }),
+    };
   if (disc === 'missing' || disc === 'blank')
     return {
       outcome: 'close',
