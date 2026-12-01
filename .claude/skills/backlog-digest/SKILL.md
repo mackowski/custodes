@@ -95,7 +95,10 @@ acts by hand and teaches the agent. Threat model: `docs/architecture/threat-mode
    - Labels: `gh issue edit N -R REPO --add-label X` (or `--remove-label X`), X from `action.labels`
      (`gh pr edit` for a pull request). Adding `custodes_cheatsheet_review` starts a cheatsheet-review
      run, whose OWASP review still waits for the operator's approval: run it only when the row is a
-     pull request (the one-boolean read above), never on an issue.
+     pull request (the one-boolean read above), never on an issue. Right before adding it, re-read
+     the labels (`gh pr view N -R REPO --json labels --jq '[.labels[].name] | index("custodes_cheatsheet_review") != null'`)
+     and skip the add when that prints `true`. At most three such adds a day across this skill's
+     runs: the broker's cap (ADR 0024) does not apply on the operator's own path (threat model D3).
    - Assignments: `gh issue edit N -R REPO --add-assignee X` (or `--remove-assignee X`), X from
      `action.assignees`.
 6. **Feedback.** For each verdict the operator comments on, append one JSON line to

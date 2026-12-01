@@ -642,10 +642,18 @@ export function brokerEvidence(
       // written before a label and pushed after it reads as "already asked at this head" (no new
       // full review), and a future-dated commit reads as a new head; the broker's 3/day cap bounds
       // the second. Revisit before the label leaves shadow (owner: operator, #132).
-      const events = timeline.items as { event?: unknown; label?: { name?: unknown } | null }[];
+      // A merge commit ("Update branch", more than one parent) is not a new head for this: the
+      // author could otherwise renew the label ask with a click (Claude review of #180, L1).
+      const events = timeline.items as {
+        event?: unknown;
+        label?: { name?: unknown } | null;
+        parents?: unknown;
+      }[];
       let lastPush = -1;
       events.forEach((e, i) => {
-        if (e.event === 'committed' || e.event === 'head_ref_force_pushed') lastPush = i;
+        const merge = Array.isArray(e.parents) && e.parents.length > 1;
+        if ((e.event === 'committed' && !merge) || e.event === 'head_ref_force_pushed')
+          lastPush = i;
       });
       const atThisHead = events.slice(lastPush + 1).some((e) => {
         const name = e.label?.name;

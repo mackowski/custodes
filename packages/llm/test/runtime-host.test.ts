@@ -575,6 +575,14 @@ describe('brokerEvidence (never ok by default for issue.close)', () => {
     expect(await withTimeline([...labelled, { event: 'head_ref_force_pushed' }])).toEqual({
       ok: true,
     });
+    // "Update branch" (a merge commit, two parents) is not a new head (Claude review of #180, L1).
+    expect(await withTimeline([...labelled, { event: 'committed', parents: [{}, {}] }])).toEqual({
+      ok: false,
+      reason: 'trigger label was already added at this head',
+    });
+    expect(await withTimeline([...labelled, { event: 'committed', parents: [{}] }])).toEqual({
+      ok: true,
+    });
     expect(await withTimeline(null)).toEqual({ ok: false, reason: 'evidence unreadable' });
   });
 
