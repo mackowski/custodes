@@ -360,6 +360,14 @@ describe('buildReadPath', () => {
     );
     expect(() => buildReadPath({ repo: 'o/r', resource: 'pull_reviews', query: {} })).toThrow();
     expect(
+      buildReadPath({
+        repo: 'o/r',
+        resource: 'pull_review_comments',
+        query: { per_page: 50, page: 2, since: '2026-09-01T00:00:00Z' },
+        number: 9,
+      }),
+    ).toBe('/repos/o/r/pulls/9/comments?per_page=50&page=2');
+    expect(
       buildReadPath({ repo: 'o/r', resource: 'cheatsheet', query: {}, file: 'A_Cheat_Sheet.md' }),
     ).toBe('/repos/o/r/contents/cheatsheets/A_Cheat_Sheet.md');
     expect(() => buildReadPath({ repo: 'o/r', resource: 'issue', query: {} })).toThrow();

@@ -169,7 +169,8 @@
         "cheatsheet_search",
         "pull_files",
         "pull_compare",
-        "pull_runs"
+        "pull_runs",
+        "pull_review_comments"
       ]
     }
   }

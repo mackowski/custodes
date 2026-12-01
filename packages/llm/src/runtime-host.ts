@@ -174,7 +174,7 @@ export function readTools(
   const pages = (
     r: string,
     number: number,
-    resource: 'comments' | 'pull_files' | 'pull_reviews' | 'timeline',
+    resource: 'comments' | 'pull_files' | 'pull_reviews' | 'pull_review_comments' | 'timeline',
   ) => readAllPages((page) => read({ repo: r, resource, number, query: { per_page: 100, page } }));
   const text = (data: unknown) => JSON.stringify(data);
   /**
@@ -246,6 +246,41 @@ export function readTools(
       submitted_at: x?.submitted_at ?? null,
       // The commit the review was given at: the base of a light re-review (#132 v2).
       commit_id: x?.commit_id ?? null,
+      body: body(x?.body),
+    };
+  };
+  /**
+   * One inline review comment (#132 v2, operator decision 2026-12-01 in PR #180): who said what,
+   * where and in reply to what. No diff hunk, URLs or reactions; the body is the commenter's text
+   * and reaches the model inside `untrusted()` like every tool result.
+   */
+  const reviewComment = (d: unknown) => {
+    const x = d as {
+      id?: unknown;
+      pull_request_review_id?: unknown;
+      in_reply_to_id?: unknown;
+      user?: unknown;
+      author_association?: unknown;
+      path?: unknown;
+      line?: unknown;
+      original_line?: unknown;
+      commit_id?: unknown;
+      original_commit_id?: unknown;
+      created_at?: unknown;
+      body?: unknown;
+    } | null;
+    return {
+      id: x?.id ?? null,
+      review_id: x?.pull_request_review_id ?? null,
+      in_reply_to_id: x?.in_reply_to_id ?? null,
+      author: login(x?.user),
+      author_association: x?.author_association ?? null,
+      path: x?.path ?? null,
+      // Where it was written: GitHub moves `line` and `commit_id` along with later pushes (and
+      // nulls `line` when the code went away), so "did the author push since" needs the originals.
+      line: x?.original_line ?? x?.line ?? null,
+      commit_id: x?.original_commit_id ?? x?.commit_id ?? null,
+      created_at: x?.created_at ?? null,
       body: body(x?.body),
     };
   };
@@ -535,6 +570,17 @@ export function readTools(
           }),
         ),
       };
+    },
+  });
+  all.pull_review_comments = defineTool({
+    name: 'pull_review_comments',
+    description:
+      'Read all inline review comments of one pull request (on lines of its files), oldest first: author, path, line, the review they belong to and replies.',
+    args: z.strictObject({ repo, number: z.number().int().positive() }),
+    async run({ repo: r, number }) {
+      const got = await pages(r, number, 'pull_review_comments');
+      if (!got.ok) return failed(got.reason);
+      return { content: text(got.items.map(reviewComment)) };
     },
   });
   all.timeline = defineTool({

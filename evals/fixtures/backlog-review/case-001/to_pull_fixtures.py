@@ -2,10 +2,12 @@
 
     python3 -I to_pull_fixtures.py            # from snapshot.json and compares.json
     python3 -I to_pull_fixtures.py --fetch    # first refresh compares.json with `gh api` (read-only)
+    python3 -I to_pull_fixtures.py --fetch-review-comments   # first refresh review_comments.json
 
 Reads snapshot.json (state at T0, see the README) and writes pulls/<number>.json in the shape the
 runtime's read tools get for a pull request: the `pull` read (as `issue`, with `kind: "pull"`), its
-issue comments, its reviews, and a timeline with commits, reviews, review requests, labels and
+issue comments, its reviews, its inline review comments (`review_comments`, from
+review_comments.json: created at or before T0), and a timeline with commits, reviews, review requests, labels and
 cross-references, in GitHub's API shapes. Expected states are in expected-pulls.json; see the
 README, "Scoring backlog-review v2".
 """
@@ -59,6 +61,27 @@ def fetch_compares(prs):
     return out
 
 
+# The fields of an inline review comment the `pull_review_comments` tool shows (no diff hunk, URLs).
+# Only where it was written: GitHub moves `line` and `commit_id` along with pushes made after T0.
+REVIEW_COMMENT_FIELDS = ("id", "pull_request_review_id", "in_reply_to_id", "path", "original_line",
+                         "original_commit_id", "created_at")
+
+
+def fetch_review_comments(numbers, t0):
+    out = {}
+    for n in numbers:
+        raw = subprocess.run(
+            ["gh", "api", f"repos/{REPO}/pulls/{n}/comments?per_page=100", "--paginate", "--slurp"],
+            check=True, capture_output=True, text=True,
+        ).stdout
+        out[str(n)] = [
+            {**{k: c.get(k) for k in REVIEW_COMMENT_FIELDS}, "user": {"login": c["user"]["login"]},
+             "body": scrub(c.get("body"))}
+            for page in json.loads(raw) for c in page if c["created_at"] <= t0
+        ]
+    return out
+
+
 def assoc(login, author):
     if login in MAINTAINERS:
         return "MEMBER"
@@ -74,6 +97,10 @@ def main():
     if "--fetch" in sys.argv:
         compares_path.write_text(json.dumps(fetch_compares(prs), indent=1) + "\n")
     compares = json.loads(compares_path.read_text())
+    review_comments_path = HERE / "review_comments.json"
+    if "--fetch-review-comments" in sys.argv:
+        review_comments_path.write_text(json.dumps(fetch_review_comments(expected, t0), indent=2) + "\n")
+    review_comments = json.loads(review_comments_path.read_text())
     out = HERE / "pulls"
     out.mkdir(exist_ok=True)
     for n in expected:
@@ -189,6 +216,10 @@ def main():
             "issue": pull,
             "comments": comments,
             "reviews": reviews,
+            # The association as for comments and reviews here (the API now says COLLABORATOR).
+            "review_comments": [
+                {**c, "author_association": assoc(c["user"]["login"], author)} for c in review_comments.get(n, [])
+            ],
             "timeline": timeline,
             "files": [
                 {

@@ -1,0 +1,655 @@
+{
+  "2982": [
+    {
+      "id": 4592487147,
+      "pull_request_review_id": 5928923068,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secure_Application_Development_Cheat_Sheet.md",
+      "original_line": 63,
+      "original_commit_id": "b67806df13084969899a7a746b3afb43d6ff7627",
+      "created_at": "2026-11-16T22:26:25Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "> These controls matter whenever an application handles personal information, credentials, financial records, or operational secrets.\n\nThis might make people thing that they don't need to use TLS id they don't fall in one of those categories which would be bad.\n\nI would add some wording stating that protection of information in transit (typically using TLS) is the norm and should always be used for privacy and security reasons."
+    },
+    {
+      "id": 4592541432,
+      "pull_request_review_id": 5929000975,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secure_Application_Development_Cheat_Sheet.md",
+      "original_line": 63,
+      "original_commit_id": "b67806df13084969899a7a746b3afb43d6ff7627",
+      "created_at": "2026-11-16T22:31:18Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "I think it might be useful to have some wording here about the difference between:\n\n* in transit protection;\n* at rest protection;\n* end to end protection.\n\nand help the reader decide what priorities shall be depending on the application on these topics."
+    },
+    {
+      "id": 4592591704,
+      "pull_request_review_id": 5929066454,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secure_Application_Development_Cheat_Sheet.md",
+      "original_line": 38,
+      "original_commit_id": "b67806df13084969899a7a746b3afb43d6ff7627",
+      "created_at": "2026-11-16T22:35:20Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": ">  from untrusted sources\n\nI would add a note clarifying this. Something like:\n\n> (which might be from a user, an external service, incoming emails, etc.)\n\nThe goal is to incentivize the reader to consider all type of untrusted inputs (eg. injections cam come from a lot of sources)."
+    },
+    {
+      "id": 4592612233,
+      "pull_request_review_id": 5929092876,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secure_Application_Development_Cheat_Sheet.md",
+      "original_line": 110,
+      "original_commit_id": "b67806df13084969899a7a746b3afb43d6ff7627",
+      "created_at": "2026-11-16T22:36:55Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "Would we need a note to explicitly mention (timely) software update as in this scope? (OS, middleware, dependencies, etc.) and known vulnerability tracking?"
+    },
+    {
+      "id": 4592650467,
+      "pull_request_review_id": 5929145479,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secure_Application_Development_Cheat_Sheet.md",
+      "original_line": 11,
+      "original_commit_id": "b67806df13084969899a7a746b3afb43d6ff7627",
+      "created_at": "2026-11-16T22:40:21Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "I would want to define here authentication vs authorization explicitly and why both are (usually) important."
+    }
+  ],
+  "2981": [
+    {
+      "id": 4587788664,
+      "pull_request_review_id": 5922676719,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Multi_Tenant_Security_Cheat_Sheet.md",
+      "original_line": 206,
+      "original_commit_id": "cc9c97635a9e801c3c77d868ac072c22284a26b4",
+      "created_at": "2026-11-16T15:34:51Z",
+      "user": {
+        "login": "Copilot"
+      },
+      "body": "This predicate enforces tenant scoping, but it does not by itself establish that the authenticated principal may read this particular document. If users in one tenant have different roles or resource permissions, this example can still permit an in-tenant IDOR while appearing to be the complete fix. Please state that `verified_tenant_id` is produced only after authorizing the caller for the tenant and that any additional object-level permission check must also be applied."
+    }
+  ],
+  "2976": [
+    {
+      "id": 4592723247,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 7,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T22:47:05Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "I would formulate as:\n\n> This *may* let \u2026\n\nbecause I think the practical impact really depends on the application, doesn't it?"
+    },
+    {
+      "id": 4592738711,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 10,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T22:48:29Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "I think it would add a introduction paragraph saying that these are example of desync pathways (not necessarily exhaustive)."
+    },
+    {
+      "id": 4592768668,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 11,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T22:51:03Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "> These are the CL.TE, TE.CL, and TE.TE variants \n\nInclude a ref for this wording?\n\n(Also the TE.TE may sound surprising given the explanation here \ud83d\ude04 )"
+    },
+    {
+      "id": 4592835514,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 13,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T22:56:32Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "Add an entry of EOL (CR/LF) based request smuggling?\n\nhttps://infosec.zeyu2001.com/2022/http-request-smuggling-in-the-multiverse-of-parsing-flaws\n\nhttps://spaces-cdn.owlstown.com/blobs/9vqns4ywe2edvcn0xyufmg7t6uhn"
+    },
+    {
+      "id": 4592849936,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 13,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T22:58:03Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "Maybe add paragraph saying that more generally any discrepancy in the interpretation (and therefore any lax interpretation) of the requests may lead to HTTP Request Smuggling."
+    },
+    {
+      "id": 4592899601,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 19,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:03:33Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "I dont like the term \"front end\" and \"back end\" so much because for maybe reader it actually means \"browser side code vs. server side code\". Shall we use instead inbound vs outbound server?\n\nAs per RFC 9110:\n\n> The terms \"inbound\" and \"outbound\" are used to describe directional requirements in relation to the request route: inbound means \"toward the origin server\", whereas outbound means \"toward the user agent\"."
+    },
+    {
+      "id": 4592929096,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 29,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:06:42Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "AFAIU, all this is typically handled by the reverse proxy and outside the scope of the typical application. It may be worth stating somewhere which concerns are (typically) in the scope of:\n\n* the application developer,\n* the reverse proxy developer / HTTP server developer;\n* the administrator.\n\nMy concerne is that, if I take an application developer for exemple he might be at loss wrt the handling of some of those."
+    },
+    {
+      "id": 4592951185,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 44,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:08:57Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "\u2026 and hurts performance so it might not be desirable"
+    },
+    {
+      "id": 4593078227,
+      "pull_request_review_id": 5929702400,
+      "in_reply_to_id": 4592723247,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 7,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:26Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "body": "Agreed, it now says \"may let\", f94b77f4."
+    },
+    {
+      "id": 4593078613,
+      "pull_request_review_id": 5929702890,
+      "in_reply_to_id": 4592738711,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 10,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:28Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "body": "Added a line at the top of that section saying these are common ways and not a complete list. f94b77f4."
+    },
+    {
+      "id": 4593079001,
+      "pull_request_review_id": 5929703394,
+      "in_reply_to_id": 4592768668,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 11,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:31Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "body": "Linked PortSwigger for the CL.TE, TE.CL and TE.TE names and reworded TE.TE so it says both sides support Transfer-Encoding but one can be made to ignore an obfuscated one. f94b77f4."
+    },
+    {
+      "id": 4593079411,
+      "pull_request_review_id": 5929703983,
+      "in_reply_to_id": 4592835514,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 13,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:33Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "body": "Added a bullet on line endings parsed differently, with the Zeyu write-up as the reference. f94b77f4."
+    },
+    {
+      "id": 4593079798,
+      "pull_request_review_id": 5929704443,
+      "in_reply_to_id": 4592849936,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 13,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:36Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "body": "Added to the same section: more generally any difference in how two components read a request, and so any lax parsing, can lead to smuggling. f94b77f4."
+    },
+    {
+      "id": 4593080163,
+      "pull_request_review_id": 5929705051,
+      "in_reply_to_id": 4592899601,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 19,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:38Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "body": "I kept front end and back end because they're what most sources use, but the intro now says they mean the outbound and inbound sides in RFC 9110 terms, not browser and server code. Happy to switch to inbound/outbound everywhere if you'd rather."
+    },
+    {
+      "id": 4593080557,
+      "pull_request_review_id": 5929705542,
+      "in_reply_to_id": 4592929096,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 29,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:41Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "body": "Good point. Prevention now opens with a paragraph saying most of this lives in the proxy or server, that admins choose and configure those and their developers implement the framing rules, and what is left for application developers. f94b77f4."
+    },
+    {
+      "id": 4593080884,
+      "pull_request_review_id": 5929706053,
+      "in_reply_to_id": 4592951185,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 44,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:43Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "body": "Added that it hurts performance, so it may not be worth it. f94b77f4."
+    }
+  ],
+  "2972": [],
+  "2970": [],
+  "2955": [
+    {
+      "id": 4550155570,
+      "pull_request_review_id": 5874118422,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 180,
+      "original_commit_id": "4c2a0f9147f3e73e53db9ff2c65dfd008efd62dc",
+      "created_at": "2026-11-12T12:01:54Z",
+      "user": {
+        "login": "Copilot"
+      },
+      "body": "The `DOCKER-USER` chain is not a universal control for the two publishing modes described here. Docker documents it as a hook in the `FORWARD` path, so it can filter routing-mesh traffic, but a `mode=host` service is a host-local listener whose inbound packets traverse `INPUT`; a rule in `DOCKER-USER` will not block that port. Please distinguish ingress-mode filtering from host-mode filtering (or state that host mode requires the host's `INPUT` chain/external firewall)."
+    },
+    {
+      "id": 4550155641,
+      "pull_request_review_id": 5874118422,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 181,
+      "original_commit_id": "4c2a0f9147f3e73e53db9ff2c65dfd008efd62dc",
+      "created_at": "2026-11-12T12:01:54Z",
+      "user": {
+        "login": "Copilot"
+      },
+      "body": "The listed ports are defaults, not fixed for every Swarm: Docker documents 4789/udp as configurable with `--data-path-port` and 2377/tcp as configurable, while 7946 is the non-configurable port. As written, an operator who changes either setting can firewall the defaults and leave the actual Swarm data or control port exposed. Say these are defaults and instruct readers to restrict the configured ports instead."
+    },
+    {
+      "id": 4550155698,
+      "pull_request_review_id": 5874118422,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 182,
+      "original_commit_id": "4c2a0f9147f3e73e53db9ff2c65dfd008efd62dc",
+      "created_at": "2026-11-12T12:01:55Z",
+      "user": {
+        "login": "Copilot"
+      },
+      "body": "Enabling `--opt encrypted` on an application overlay does not encrypt the default `ingress` overlay used by routing-mesh published services. A Swarm using published services can therefore still send sensitive traffic over cleartext VXLAN despite following this advice. Call out that the ingress network must also be customized with encryption when it carries sensitive traffic, or tell readers to keep that traffic off the ingress network."
+    },
+    {
+      "id": 4557320890,
+      "pull_request_review_id": 5883177648,
+      "in_reply_to_id": 4550155570,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 180,
+      "original_commit_id": "4c2a0f9147f3e73e53db9ff2c65dfd008efd62dc",
+      "created_at": "2026-11-12T22:46:57Z",
+      "user": {
+        "login": "SkillDMonkey"
+      },
+      "body": "Measured on a disposable Swarm (Engine 29.1.3): a DROP in `DOCKER-USER` blocks inbound IPv4 to both a `mode=host` and an ingress port, because both are DNATed in PREROUTING and forwarded. You are right for IPv6: with an IPv4-only bridge the userland proxy serves the port on the host's IPv6 addresses, which goes through `INPUT`. The note now says so."
+    },
+    {
+      "id": 4557327714,
+      "pull_request_review_id": 5883186115,
+      "in_reply_to_id": 4550155641,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 181,
+      "original_commit_id": "4c2a0f9147f3e73e53db9ff2c65dfd008efd62dc",
+      "created_at": "2026-11-12T22:47:45Z",
+      "user": {
+        "login": "SkillDMonkey"
+      },
+      "body": "Agreed. The note now says these are the defaults, names `--data-path-port` and `--listen-addr`, and asks to restrict the ports the swarm actually uses."
+    },
+    {
+      "id": 4557334378,
+      "pull_request_review_id": 5883193997,
+      "in_reply_to_id": 4550155698,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 182,
+      "original_commit_id": "4c2a0f9147f3e73e53db9ff2c65dfd008efd62dc",
+      "created_at": "2026-11-12T22:48:33Z",
+      "user": {
+        "login": "SkillDMonkey"
+      },
+      "body": "Agreed. The note now says `--opt encrypted` applies only to the network it is set on, and that the default `ingress` network stays unencrypted unless it is recreated with encryption (link to \"Customize the ingress network\")."
+    }
+  ],
+  "2946": [
+    {
+      "id": 4549508449,
+      "pull_request_review_id": 5873217567,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Headers_Cheat_Sheet.md",
+      "original_line": 164,
+      "original_commit_id": "e8bd9fce8e648f4fcdfd313dc08bf7ed3274ee2f",
+      "created_at": "2026-11-12T10:59:28Z",
+      "user": {
+        "login": "Copilot"
+      },
+      "body": "The wildcard restriction is a central CORS rule, but the only citation in this subsection for the header itself does not document the `*` restriction. Link this sentence to the CORS credentialed-requests guidance or the Fetch standard so the claim is directly supported."
+    },
+    {
+      "id": 4549508516,
+      "pull_request_review_id": 5873217567,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Headers_Cheat_Sheet.md",
+      "original_line": 166,
+      "original_commit_id": "e8bd9fce8e648f4fcdfd313dc08bf7ed3274ee2f",
+      "created_at": "2026-11-12T10:59:28Z",
+      "user": {
+        "login": "Copilot"
+      },
+      "body": "Allowlisting an origin usually means reflecting the matched origin in `Access-Control-Allow-Origin`, so this response varies by the `Origin` request header. Without `Vary: Origin` (or equivalent shared-cache isolation), a shared cache can reuse a response generated for one allowed origin for another origin. Please document adding `Vary: Origin` whenever the response reflects the allowlisted origin."
+    },
+    {
+      "id": 4549508582,
+      "pull_request_review_id": 5873217567,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Headers_Cheat_Sheet.md",
+      "original_line": 168,
+      "original_commit_id": "e8bd9fce8e648f4fcdfd313dc08bf7ed3274ee2f",
+      "created_at": "2026-11-12T10:59:28Z",
+      "user": {
+        "login": "Copilot"
+      },
+      "body": "`SameSite=None; Secure` is necessary for a cookie that must be sent cross-site, but it does not override browser third-party-cookie policies; those policies can still prevent the cookie from being sent. Please state this limitation so this recommendation is not read as sufficient to make credentialed CORS cookies work."
+    }
+  ],
+  "2941": [
+    {
+      "id": 4550050752,
+      "pull_request_review_id": 5873971245,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 40,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-12T11:52:42Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "body": "\ud83e\udd16 _Custodes LLM suggestion: please double-check._\n\nCorrects cutover semantics while preserving key-retention and privileged-rotation safeguards.\n\n````suggestion\nDesign automated rotation to minimize disruption and handle partial failures:\n\n- **Dual-Credential Phased Rotation:** For services supporting multiple active authentication credentials, introduce the new credential, migrate consumers within a bounded transition period, and revoke the old credential. For cryptographic keys, stop using the old key for new encryption or signing, but retain keys needed to decrypt retained data or verify existing signatures under appropriate access restrictions and retention and compromise-response policies. Client migration alone does not make historical keys safe to delete.\n- **Orchestrated Multi-Step Rotation:** For target services supporting only one active credential per identity, create a pending credential, update the target service, test authentication, and promote the tested version in the secrets store. Before changing credentials, validate that the rotation request and pending version are authorized and target the intended service and identity. Handle repeated or already-completed requests safely. Updating the target invalidates the previous credential immediately, so coordinate consumer refresh and define retry and recovery behavior for failures between steps. This sequence alone does not guarantee uninterrupted authentication; use overlapping credentials or separate identities where supported when continuity is required.\n````"
+    },
+    {
+      "id": 4550050770,
+      "pull_request_review_id": 5873971245,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 42,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-12T11:52:42Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "body": "\ud83e\udd16 _Custodes LLM suggestion: please double-check._\n\nDistinguishes secret delivery from backing-service rotation and application reload.\n\n````suggestion\nSidecars and local agents can deliver secrets from a secrets manager into access-restricted, shared in-memory mounts. Long-running agents can refresh delivered secrets when configured to do so; fetch-and-terminate containers provide only initial delivery (see [Short-Lived Sidecar Containers](#52-short-lived-sidecar-containers)). Delivery does not itself rotate credentials at the backing service or update credentials cached by applications. Consumers must support reloading refreshed secrets and updating connections, or require a coordinated restart.\n````"
+    },
+    {
+      "id": 4550050782,
+      "pull_request_review_id": 5873971245,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 75,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-12T11:52:42Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "body": "\ud83e\udd16 _Custodes LLM suggestion: please double-check._\n\nLimits expiration guidance to enforceable mechanisms and preserves the human-password exception.\n\n````suggestion\n- **Expiration:** Use short, explicit validity periods for machine credentials where supported, with expiration enforced by the accepting service or revocation performed by the issuing system. A secrets-store TTL alone does not invalidate a credential at the backing service. Coordinate renewal or rotation before expiration and monitor failures. Do not impose arbitrary periodic expiration on human passwords.\n````"
+    },
+    {
+      "id": 4550050796,
+      "pull_request_review_id": 5873971245,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 72,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-12T11:52:42Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "body": "\ud83e\udd16 _Custodes LLM suggestion: please double-check._\n\nQualifies environment-based delivery without implying that every out-of-band channel is insecure.\n\n````suggestion\n- **Distribution:** Provision secrets directly to authorized workloads over encrypted Transport Layer Security (TLS) channels or through access-restricted platform injection mechanisms, such as in-memory volume mounts. Avoid environment variables when safer delivery mechanisms are available, because they can expose secrets through process inspection, logs, or dumps. Never transmit credentials through unencrypted channels or ordinary email or SMS.\n````"
+    },
+    {
+      "id": 4563006089,
+      "pull_request_review_id": 5890604208,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 13,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-13T12:01:24Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "\"relies on *foundational* principles\" does not bear much meaning to me. Especially foundational which is somewhat filler content.\n\nI'd remove \"foundational\" at least and maybe change into a simpler wording.\n\nIn addition, I feel like this sentence moght need to be part of the introduction (previous section) and is somewhat redundant with previous sentences (\"prevent them from leaking\" vs \"prevent credential compromise and limit breach impact\")."
+    },
+    {
+      "id": 4563020657,
+      "pull_request_review_id": 5890628112,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 17,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-13T12:03:07Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "Maybe : \"High availability of the secret management solution is very important because secret management systems sits ...\""
+    },
+    {
+      "id": 4563034692,
+      "pull_request_review_id": 5890649971,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 17,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-13T12:04:41Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "> Deploy secrets management solutions with clustering, multi-region replication, and automated failover capable of reliably serving production traffic and disaster-recovery operations.\n\nIt really depends on the application. Not every application out there really need multi-region deployment (in fact many don't) so not all of these advice always apply."
+    },
+    {
+      "id": 4563088749,
+      "pull_request_review_id": 5890737896,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 51,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-13T12:10:59Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "> reliable zeroization in managed environments cannot always be guaranteed.\n\nThat advice has always seemed quite pointless in practice in a lot of applications because the secret is typically copied in a myriad of buffers in the runtime heap anyway.\n\nAnd the same can be said for \"unmanaged runtimes\" in many cases."
+    },
+    {
+      "id": 4563105141,
+      "pull_request_review_id": 5890764960,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 46,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-13T12:12:51Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "Another strategy which is usable in some cases is to use a separate process running as another system user for manipulating the secrets."
+    },
+    {
+      "id": 4563122807,
+      "pull_request_review_id": 5890792594,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 65,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-13T12:14:53Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "That advice is really a \"secure logging\" advice and I would not include it here for this reason. It can be repeated everytime we talk about logging as well as many other advices such as protect against logging corruption, log injection/pollution, etc."
+    },
+    {
+      "id": 4563165139,
+      "pull_request_review_id": 5890859772,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 72,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-13T12:19:45Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": ">  over encrypted transport channels (TLS)\n\n\"over a cryptographically secure channel (TLS)\" (?)\n\nIdea: we want anti replay protection, authentication, integrity as well as confidentiality."
+    },
+    {
+      "id": 4563172045,
+      "pull_request_review_id": 5890870651,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 73,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-13T12:20:33Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "> For human user passwords\n\nThat would apply as well things like TOTP secrets, WebAuthn credentials."
+    }
+  ],
+  "2901": [
+    {
+      "id": 4591349737,
+      "pull_request_review_id": 5927371809,
+      "in_reply_to_id": null,
+      "path": "cheatsheets_draft/Service_Hardening_Cheat_Sheet.md",
+      "original_line": 72,
+      "original_commit_id": "f1a8fa94964c511f9a66ffd99e83d3e3640478d0",
+      "created_at": "2026-11-16T20:48:48Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "Maybe add something recommending to use PF_LOCAL sockets (preferably) or bind to localhost if not?"
+    },
+    {
+      "id": 4591441677,
+      "pull_request_review_id": 5927501294,
+      "in_reply_to_id": null,
+      "path": "cheatsheets_draft/Service_Hardening_Cheat_Sheet.md",
+      "original_line": 199,
+      "original_commit_id": "f1a8fa94964c511f9a66ffd99e83d3e3640478d0",
+      "created_at": "2026-11-16T20:56:19Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "Maye something saying that it is possible to define per user (and therefore per service) nftables rules on the *output* chain?\n\n~~~nftables\n#!/usr/sbin/nft -f\n\nflush ruleset\n\ntable inet filter {\n\n  chain httpd_output {\n    ip daddr 127.0.0.1 tcp dport mysql accept comment \"Allow access to MySQL\";\n    ip daddr 172.19.42.0/24 udp dport domain accept comment \"Let PHP make DNS requests\";\n    ip daddr 172.19.42.0/24 tcp dport domain accept comment \"Let PHP make DNS requests\";\n    ip daddr {127.0.0.1} tcp dport {submission, smtp} accept comment \"Let PHP send emails\";\n    tcp sport {http, https} ct state {established,related} accept comment \"Let Apache serve HTTP(S)\";\n    udp sport {https} ct state {established,related} accept comment \"Let Apache serve HTTP(S)\";\n    reject;\n  }\n\n  chain output {\n    type filter hook output priority filter;\n    policy accept;\n    skuid www-data jump httpd_output;\n  } \n\n}\n~~~\n"
+    },
+    {
+      "id": 4591457892,
+      "pull_request_review_id": 5927524036,
+      "in_reply_to_id": null,
+      "path": "cheatsheets_draft/Service_Hardening_Cheat_Sheet.md",
+      "original_line": 225,
+      "original_commit_id": "f1a8fa94964c511f9a66ffd99e83d3e3640478d0",
+      "created_at": "2026-11-16T20:57:41Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "Is it useful to say that microVMs are considered stronger boundaries for containers? (Probably better suited for the Docker CheatSheet)"
+    },
+    {
+      "id": 4596170265,
+      "pull_request_review_id": 5934036449,
+      "in_reply_to_id": 4591457892,
+      "path": "cheatsheets_draft/Service_Hardening_Cheat_Sheet.md",
+      "original_line": 225,
+      "original_commit_id": "f1a8fa94964c511f9a66ffd99e83d3e3640478d0",
+      "created_at": "2026-11-17T06:34:18Z",
+      "user": {
+        "login": "sujalavnelavai"
+      },
+      "body": "Thanks for the Feedback. I agree with your point about MicroVMs can provide stronger isolation boundary than conventional containers. However this cheat sheet is mainly focused on service hardening. I think the detailed microVM's section better fits in Docker security cheat sheet. I will keep the container's section concise and retain the existing references to that sheet. Thanks once again."
+    },
+    {
+      "id": 4596186118,
+      "pull_request_review_id": 5934057461,
+      "in_reply_to_id": 4591441677,
+      "path": "cheatsheets_draft/Service_Hardening_Cheat_Sheet.md",
+      "original_line": 199,
+      "original_commit_id": "f1a8fa94964c511f9a66ffd99e83d3e3640478d0",
+      "created_at": "2026-11-17T06:36:40Z",
+      "user": {
+        "login": "sujalavnelavai"
+      },
+      "body": "Addressed the suggested addition. Please let me know if any changes need to be implemented. Thank you.\r\n"
+    },
+    {
+      "id": 4596211820,
+      "pull_request_review_id": 5934091520,
+      "in_reply_to_id": 4591349737,
+      "path": "cheatsheets_draft/Service_Hardening_Cheat_Sheet.md",
+      "original_line": 72,
+      "original_commit_id": "f1a8fa94964c511f9a66ffd99e83d3e3640478d0",
+      "created_at": "2026-11-17T06:40:34Z",
+      "user": {
+        "login": "sujalavnelavai"
+      },
+      "body": "Added the suggested point. Please have a look and let me know if anything needed to be added. Thank you."
+    }
+  ]
+}

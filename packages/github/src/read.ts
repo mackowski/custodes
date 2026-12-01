@@ -25,6 +25,7 @@ export function buildReadPath(
     case 'comments':
     case 'pull_files':
     case 'pull_reviews':
+    case 'pull_review_comments':
       return `${numberedBase(req.resource, req.repo, required(req.number))}?${paging(req.query)}`;
     case 'cheatsheet':
       return `/repos/${req.repo}/contents/cheatsheets/${encodeURIComponent(required(req.file))}`;
@@ -55,12 +56,13 @@ export function buildReadPath(
 }
 
 function numberedBase(
-  resource: 'timeline' | 'comments' | 'pull_files' | 'pull_reviews',
+  resource: 'timeline' | 'comments' | 'pull_files' | 'pull_reviews' | 'pull_review_comments',
   repo: string,
   n: number,
 ) {
   if (resource === 'pull_files') return `/repos/${repo}/pulls/${n}/files`;
   if (resource === 'pull_reviews') return `/repos/${repo}/pulls/${n}/reviews`;
+  if (resource === 'pull_review_comments') return `/repos/${repo}/pulls/${n}/comments`;
   return `/repos/${repo}/issues/${n}/${resource}`;
 }
 

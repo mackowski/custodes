@@ -68,7 +68,9 @@ GitHub from the agent.
 3. **item-review** (`item-review/agent.md`) reads the issue, its comments and timeline, linked pull requests (`pull`), and when it
    needs to, the cheat sheets (`cheatsheet`, `cheatsheet_search`). For a pull request (v2) it also
    reads its files (`pull_files`), what changed since the latest maintainer review (`pull_compare`,
-   with `light_review_allowed` computed by code) and the CI runs held at its head (`pull_runs`). It answers with a
+   with `light_review_allowed` computed by code), the CI runs held at its head (`pull_runs`) and its
+   inline review comments (`pull_review_comments`, every page, operator decision 2026-12-01 in PR
+   #180: an empty COMMENTED review keeps its requests there, golden PR 2982). It answers with a
    `BacklogVerdict`: state, actions, evidence, reason, confidence and `uncertainBecause`.
    The `timeline` tool reads every page and returns compact events, newest first, without cross-references from other repositories (who, when, label, assignee, state_reason,
    and a cross-reference's repo, number, kind, title, state, `updated_at` and `merged_at`), never GitHub's raw events: those
@@ -96,6 +98,8 @@ GitHub from the agent.
 - Issue title and body, comments, timeline events, labels and logins.
 - Pull request title and body, comments, reviews (state, `commit_id`, body), file names and the
   patches `pull_compare` returns, held CI run names (v2).
+- Inline review comments (`pull_review_comments`, v2): author, association, path, line, commit,
+  review and reply ids, and the body (capped at 4,000 characters; no diff hunk or URLs).
 - Cheat sheet text and search hits.
 
 All of these reach the model inside `untrusted()`. The task and today's date are code-built.

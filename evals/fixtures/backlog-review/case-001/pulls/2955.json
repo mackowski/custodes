@@ -95,6 +95,92 @@
       "commit_id": "cd75a11782fa1d6d09ec1e3362f39e8dcd4c9688"
     }
   ],
+  "review_comments": [
+    {
+      "id": 4550155570,
+      "pull_request_review_id": 5874118422,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 180,
+      "original_commit_id": "4c2a0f9147f3e73e53db9ff2c65dfd008efd62dc",
+      "created_at": "2026-11-12T12:01:54Z",
+      "user": {
+        "login": "Copilot"
+      },
+      "body": "The `DOCKER-USER` chain is not a universal control for the two publishing modes described here. Docker documents it as a hook in the `FORWARD` path, so it can filter routing-mesh traffic, but a `mode=host` service is a host-local listener whose inbound packets traverse `INPUT`; a rule in `DOCKER-USER` will not block that port. Please distinguish ingress-mode filtering from host-mode filtering (or state that host mode requires the host's `INPUT` chain/external firewall).",
+      "author_association": "NONE"
+    },
+    {
+      "id": 4550155641,
+      "pull_request_review_id": 5874118422,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 181,
+      "original_commit_id": "4c2a0f9147f3e73e53db9ff2c65dfd008efd62dc",
+      "created_at": "2026-11-12T12:01:54Z",
+      "user": {
+        "login": "Copilot"
+      },
+      "body": "The listed ports are defaults, not fixed for every Swarm: Docker documents 4789/udp as configurable with `--data-path-port` and 2377/tcp as configurable, while 7946 is the non-configurable port. As written, an operator who changes either setting can firewall the defaults and leave the actual Swarm data or control port exposed. Say these are defaults and instruct readers to restrict the configured ports instead.",
+      "author_association": "NONE"
+    },
+    {
+      "id": 4550155698,
+      "pull_request_review_id": 5874118422,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 182,
+      "original_commit_id": "4c2a0f9147f3e73e53db9ff2c65dfd008efd62dc",
+      "created_at": "2026-11-12T12:01:55Z",
+      "user": {
+        "login": "Copilot"
+      },
+      "body": "Enabling `--opt encrypted` on an application overlay does not encrypt the default `ingress` overlay used by routing-mesh published services. A Swarm using published services can therefore still send sensitive traffic over cleartext VXLAN despite following this advice. Call out that the ingress network must also be customized with encryption when it carries sensitive traffic, or tell readers to keep that traffic off the ingress network.",
+      "author_association": "NONE"
+    },
+    {
+      "id": 4557320890,
+      "pull_request_review_id": 5883177648,
+      "in_reply_to_id": 4550155570,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 180,
+      "original_commit_id": "4c2a0f9147f3e73e53db9ff2c65dfd008efd62dc",
+      "created_at": "2026-11-12T22:46:57Z",
+      "user": {
+        "login": "SkillDMonkey"
+      },
+      "body": "Measured on a disposable Swarm (Engine 29.1.3): a DROP in `DOCKER-USER` blocks inbound IPv4 to both a `mode=host` and an ingress port, because both are DNATed in PREROUTING and forwarded. You are right for IPv6: with an IPv4-only bridge the userland proxy serves the port on the host's IPv6 addresses, which goes through `INPUT`. The note now says so.",
+      "author_association": "CONTRIBUTOR"
+    },
+    {
+      "id": 4557327714,
+      "pull_request_review_id": 5883186115,
+      "in_reply_to_id": 4550155641,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 181,
+      "original_commit_id": "4c2a0f9147f3e73e53db9ff2c65dfd008efd62dc",
+      "created_at": "2026-11-12T22:47:45Z",
+      "user": {
+        "login": "SkillDMonkey"
+      },
+      "body": "Agreed. The note now says these are the defaults, names `--data-path-port` and `--listen-addr`, and asks to restrict the ports the swarm actually uses.",
+      "author_association": "CONTRIBUTOR"
+    },
+    {
+      "id": 4557334378,
+      "pull_request_review_id": 5883193997,
+      "in_reply_to_id": 4550155698,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 182,
+      "original_commit_id": "4c2a0f9147f3e73e53db9ff2c65dfd008efd62dc",
+      "created_at": "2026-11-12T22:48:33Z",
+      "user": {
+        "login": "SkillDMonkey"
+      },
+      "body": "Agreed. The note now says `--opt encrypted` applies only to the network it is set on, and that the default `ingress` network stays unencrypted unless it is recreated with encryption (link to \"Customize the ingress network\").",
+      "author_association": "CONTRIBUTOR"
+    }
+  ],
   "timeline": [
     {
       "event": "committed",
