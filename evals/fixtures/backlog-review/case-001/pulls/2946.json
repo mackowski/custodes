@@ -143,6 +143,50 @@
       "commit_id": "d2345aa35ad89322155685146790f49a1f1fa865"
     }
   ],
+  "review_comments": [
+    {
+      "id": 4549508449,
+      "pull_request_review_id": 5873217567,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Headers_Cheat_Sheet.md",
+      "original_line": 164,
+      "original_commit_id": "e8bd9fce8e648f4fcdfd313dc08bf7ed3274ee2f",
+      "created_at": "2026-11-12T10:59:28Z",
+      "user": {
+        "login": "Copilot"
+      },
+      "body": "The wildcard restriction is a central CORS rule, but the only citation in this subsection for the header itself does not document the `*` restriction. Link this sentence to the CORS credentialed-requests guidance or the Fetch standard so the claim is directly supported.",
+      "author_association": "NONE"
+    },
+    {
+      "id": 4549508516,
+      "pull_request_review_id": 5873217567,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Headers_Cheat_Sheet.md",
+      "original_line": 166,
+      "original_commit_id": "e8bd9fce8e648f4fcdfd313dc08bf7ed3274ee2f",
+      "created_at": "2026-11-12T10:59:28Z",
+      "user": {
+        "login": "Copilot"
+      },
+      "body": "Allowlisting an origin usually means reflecting the matched origin in `Access-Control-Allow-Origin`, so this response varies by the `Origin` request header. Without `Vary: Origin` (or equivalent shared-cache isolation), a shared cache can reuse a response generated for one allowed origin for another origin. Please document adding `Vary: Origin` whenever the response reflects the allowlisted origin.",
+      "author_association": "NONE"
+    },
+    {
+      "id": 4549508582,
+      "pull_request_review_id": 5873217567,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Headers_Cheat_Sheet.md",
+      "original_line": 168,
+      "original_commit_id": "e8bd9fce8e648f4fcdfd313dc08bf7ed3274ee2f",
+      "created_at": "2026-11-12T10:59:28Z",
+      "user": {
+        "login": "Copilot"
+      },
+      "body": "`SameSite=None; Secure` is necessary for a cookie that must be sent cross-site, but it does not override browser third-party-cookie policies; those policies can still prevent the cookie from being sent. Please state this limitation so this recommendation is not read as sufficient to make credentialed CORS cookies work.",
+      "author_association": "NONE"
+    }
+  ],
   "timeline": [
     {
       "event": "committed",

@@ -80,6 +80,78 @@
       "commit_id": "b67806df13084969899a7a746b3afb43d6ff7627"
     }
   ],
+  "review_comments": [
+    {
+      "id": 4592487147,
+      "pull_request_review_id": 5928923068,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secure_Application_Development_Cheat_Sheet.md",
+      "original_line": 63,
+      "original_commit_id": "b67806df13084969899a7a746b3afb43d6ff7627",
+      "created_at": "2026-11-16T22:26:25Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "> These controls matter whenever an application handles personal information, credentials, financial records, or operational secrets.\n\nThis might make people thing that they don't need to use TLS id they don't fall in one of those categories which would be bad.\n\nI would add some wording stating that protection of information in transit (typically using TLS) is the norm and should always be used for privacy and security reasons.",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4592541432,
+      "pull_request_review_id": 5929000975,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secure_Application_Development_Cheat_Sheet.md",
+      "original_line": 63,
+      "original_commit_id": "b67806df13084969899a7a746b3afb43d6ff7627",
+      "created_at": "2026-11-16T22:31:18Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "I think it might be useful to have some wording here about the difference between:\n\n* in transit protection;\n* at rest protection;\n* end to end protection.\n\nand help the reader decide what priorities shall be depending on the application on these topics.",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4592591704,
+      "pull_request_review_id": 5929066454,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secure_Application_Development_Cheat_Sheet.md",
+      "original_line": 38,
+      "original_commit_id": "b67806df13084969899a7a746b3afb43d6ff7627",
+      "created_at": "2026-11-16T22:35:20Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": ">  from untrusted sources\n\nI would add a note clarifying this. Something like:\n\n> (which might be from a user, an external service, incoming emails, etc.)\n\nThe goal is to incentivize the reader to consider all type of untrusted inputs (eg. injections cam come from a lot of sources).",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4592612233,
+      "pull_request_review_id": 5929092876,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secure_Application_Development_Cheat_Sheet.md",
+      "original_line": 110,
+      "original_commit_id": "b67806df13084969899a7a746b3afb43d6ff7627",
+      "created_at": "2026-11-16T22:36:55Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "Would we need a note to explicitly mention (timely) software update as in this scope? (OS, middleware, dependencies, etc.) and known vulnerability tracking?",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4592650467,
+      "pull_request_review_id": 5929145479,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secure_Application_Development_Cheat_Sheet.md",
+      "original_line": 11,
+      "original_commit_id": "b67806df13084969899a7a746b3afb43d6ff7627",
+      "created_at": "2026-11-16T22:40:21Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "I would want to define here authentication vs authorization explicitly and why both are (usually) important.",
+      "author_association": "MEMBER"
+    }
+  ],
   "timeline": [
     {
       "event": "committed",

@@ -73,6 +73,232 @@
       "commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612"
     }
   ],
+  "review_comments": [
+    {
+      "id": 4592723247,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 7,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T22:47:05Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "I would formulate as:\n\n> This *may* let \u2026\n\nbecause I think the practical impact really depends on the application, doesn't it?",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4592738711,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 10,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T22:48:29Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "I think it would add a introduction paragraph saying that these are example of desync pathways (not necessarily exhaustive).",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4592768668,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 11,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T22:51:03Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "> These are the CL.TE, TE.CL, and TE.TE variants \n\nInclude a ref for this wording?\n\n(Also the TE.TE may sound surprising given the explanation here \ud83d\ude04 )",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4592835514,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 13,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T22:56:32Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "Add an entry of EOL (CR/LF) based request smuggling?\n\nhttps://infosec.zeyu2001.com/2022/http-request-smuggling-in-the-multiverse-of-parsing-flaws\n\nhttps://spaces-cdn.owlstown.com/blobs/9vqns4ywe2edvcn0xyufmg7t6uhn",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4592849936,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 13,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T22:58:03Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "Maybe add paragraph saying that more generally any discrepancy in the interpretation (and therefore any lax interpretation) of the requests may lead to HTTP Request Smuggling.",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4592899601,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 19,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:03:33Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "I dont like the term \"front end\" and \"back end\" so much because for maybe reader it actually means \"browser side code vs. server side code\". Shall we use instead inbound vs outbound server?\n\nAs per RFC 9110:\n\n> The terms \"inbound\" and \"outbound\" are used to describe directional requirements in relation to the request route: inbound means \"toward the origin server\", whereas outbound means \"toward the user agent\".",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4592929096,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 29,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:06:42Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "AFAIU, all this is typically handled by the reverse proxy and outside the scope of the typical application. It may be worth stating somewhere which concerns are (typically) in the scope of:\n\n* the application developer,\n* the reverse proxy developer / HTTP server developer;\n* the administrator.\n\nMy concerne is that, if I take an application developer for exemple he might be at loss wrt the handling of some of those.",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4592951185,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 44,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:08:57Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "\u2026 and hurts performance so it might not be desirable",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4593078227,
+      "pull_request_review_id": 5929702400,
+      "in_reply_to_id": 4592723247,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 7,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:26Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "body": "Agreed, it now says \"may let\", f94b77f4.",
+      "author_association": "CONTRIBUTOR"
+    },
+    {
+      "id": 4593078613,
+      "pull_request_review_id": 5929702890,
+      "in_reply_to_id": 4592738711,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 10,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:28Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "body": "Added a line at the top of that section saying these are common ways and not a complete list. f94b77f4.",
+      "author_association": "CONTRIBUTOR"
+    },
+    {
+      "id": 4593079001,
+      "pull_request_review_id": 5929703394,
+      "in_reply_to_id": 4592768668,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 11,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:31Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "body": "Linked PortSwigger for the CL.TE, TE.CL and TE.TE names and reworded TE.TE so it says both sides support Transfer-Encoding but one can be made to ignore an obfuscated one. f94b77f4.",
+      "author_association": "CONTRIBUTOR"
+    },
+    {
+      "id": 4593079411,
+      "pull_request_review_id": 5929703983,
+      "in_reply_to_id": 4592835514,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 13,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:33Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "body": "Added a bullet on line endings parsed differently, with the Zeyu write-up as the reference. f94b77f4.",
+      "author_association": "CONTRIBUTOR"
+    },
+    {
+      "id": 4593079798,
+      "pull_request_review_id": 5929704443,
+      "in_reply_to_id": 4592849936,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 13,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:36Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "body": "Added to the same section: more generally any difference in how two components read a request, and so any lax parsing, can lead to smuggling. f94b77f4.",
+      "author_association": "CONTRIBUTOR"
+    },
+    {
+      "id": 4593080163,
+      "pull_request_review_id": 5929705051,
+      "in_reply_to_id": 4592899601,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 19,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:38Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "body": "I kept front end and back end because they're what most sources use, but the intro now says they mean the outbound and inbound sides in RFC 9110 terms, not browser and server code. Happy to switch to inbound/outbound everywhere if you'd rather.",
+      "author_association": "CONTRIBUTOR"
+    },
+    {
+      "id": 4593080557,
+      "pull_request_review_id": 5929705542,
+      "in_reply_to_id": 4592929096,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 29,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:41Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "body": "Good point. Prevention now opens with a paragraph saying most of this lives in the proxy or server, that admins choose and configure those and their developers implement the framing rules, and what is left for application developers. f94b77f4.",
+      "author_association": "CONTRIBUTOR"
+    },
+    {
+      "id": 4593080884,
+      "pull_request_review_id": 5929706053,
+      "in_reply_to_id": 4592951185,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 44,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:43Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "body": "Added that it hurts performance, so it may not be worth it. f94b77f4.",
+      "author_association": "CONTRIBUTOR"
+    }
+  ],
   "timeline": [
     {
       "event": "ready_for_review",

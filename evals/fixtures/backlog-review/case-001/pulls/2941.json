@@ -150,6 +150,176 @@
       "commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062"
     }
   ],
+  "review_comments": [
+    {
+      "id": 4550050752,
+      "pull_request_review_id": 5873971245,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 40,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-12T11:52:42Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "body": "\ud83e\udd16 _Custodes LLM suggestion: please double-check._\n\nCorrects cutover semantics while preserving key-retention and privileged-rotation safeguards.\n\n````suggestion\nDesign automated rotation to minimize disruption and handle partial failures:\n\n- **Dual-Credential Phased Rotation:** For services supporting multiple active authentication credentials, introduce the new credential, migrate consumers within a bounded transition period, and revoke the old credential. For cryptographic keys, stop using the old key for new encryption or signing, but retain keys needed to decrypt retained data or verify existing signatures under appropriate access restrictions and retention and compromise-response policies. Client migration alone does not make historical keys safe to delete.\n- **Orchestrated Multi-Step Rotation:** For target services supporting only one active credential per identity, create a pending credential, update the target service, test authentication, and promote the tested version in the secrets store. Before changing credentials, validate that the rotation request and pending version are authorized and target the intended service and identity. Handle repeated or already-completed requests safely. Updating the target invalidates the previous credential immediately, so coordinate consumer refresh and define retry and recovery behavior for failures between steps. This sequence alone does not guarantee uninterrupted authentication; use overlapping credentials or separate identities where supported when continuity is required.\n````",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4550050770,
+      "pull_request_review_id": 5873971245,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 42,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-12T11:52:42Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "body": "\ud83e\udd16 _Custodes LLM suggestion: please double-check._\n\nDistinguishes secret delivery from backing-service rotation and application reload.\n\n````suggestion\nSidecars and local agents can deliver secrets from a secrets manager into access-restricted, shared in-memory mounts. Long-running agents can refresh delivered secrets when configured to do so; fetch-and-terminate containers provide only initial delivery (see [Short-Lived Sidecar Containers](#52-short-lived-sidecar-containers)). Delivery does not itself rotate credentials at the backing service or update credentials cached by applications. Consumers must support reloading refreshed secrets and updating connections, or require a coordinated restart.\n````",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4550050782,
+      "pull_request_review_id": 5873971245,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 75,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-12T11:52:42Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "body": "\ud83e\udd16 _Custodes LLM suggestion: please double-check._\n\nLimits expiration guidance to enforceable mechanisms and preserves the human-password exception.\n\n````suggestion\n- **Expiration:** Use short, explicit validity periods for machine credentials where supported, with expiration enforced by the accepting service or revocation performed by the issuing system. A secrets-store TTL alone does not invalidate a credential at the backing service. Coordinate renewal or rotation before expiration and monitor failures. Do not impose arbitrary periodic expiration on human passwords.\n````",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4550050796,
+      "pull_request_review_id": 5873971245,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 72,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-12T11:52:42Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "body": "\ud83e\udd16 _Custodes LLM suggestion: please double-check._\n\nQualifies environment-based delivery without implying that every out-of-band channel is insecure.\n\n````suggestion\n- **Distribution:** Provision secrets directly to authorized workloads over encrypted Transport Layer Security (TLS) channels or through access-restricted platform injection mechanisms, such as in-memory volume mounts. Avoid environment variables when safer delivery mechanisms are available, because they can expose secrets through process inspection, logs, or dumps. Never transmit credentials through unencrypted channels or ordinary email or SMS.\n````",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4563006089,
+      "pull_request_review_id": 5890604208,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 13,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-13T12:01:24Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "\"relies on *foundational* principles\" does not bear much meaning to me. Especially foundational which is somewhat filler content.\n\nI'd remove \"foundational\" at least and maybe change into a simpler wording.\n\nIn addition, I feel like this sentence moght need to be part of the introduction (previous section) and is somewhat redundant with previous sentences (\"prevent them from leaking\" vs \"prevent credential compromise and limit breach impact\").",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4563020657,
+      "pull_request_review_id": 5890628112,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 17,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-13T12:03:07Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "Maybe : \"High availability of the secret management solution is very important because secret management systems sits ...\"",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4563034692,
+      "pull_request_review_id": 5890649971,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 17,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-13T12:04:41Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "> Deploy secrets management solutions with clustering, multi-region replication, and automated failover capable of reliably serving production traffic and disaster-recovery operations.\n\nIt really depends on the application. Not every application out there really need multi-region deployment (in fact many don't) so not all of these advice always apply.",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4563088749,
+      "pull_request_review_id": 5890737896,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 51,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-13T12:10:59Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "> reliable zeroization in managed environments cannot always be guaranteed.\n\nThat advice has always seemed quite pointless in practice in a lot of applications because the secret is typically copied in a myriad of buffers in the runtime heap anyway.\n\nAnd the same can be said for \"unmanaged runtimes\" in many cases.",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4563105141,
+      "pull_request_review_id": 5890764960,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 46,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-13T12:12:51Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "Another strategy which is usable in some cases is to use a separate process running as another system user for manipulating the secrets.",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4563122807,
+      "pull_request_review_id": 5890792594,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 65,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-13T12:14:53Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "That advice is really a \"secure logging\" advice and I would not include it here for this reason. It can be repeated everytime we talk about logging as well as many other advices such as protect against logging corruption, log injection/pollution, etc.",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4563165139,
+      "pull_request_review_id": 5890859772,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 72,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-13T12:19:45Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": ">  over encrypted transport channels (TLS)\n\n\"over a cryptographically secure channel (TLS)\" (?)\n\nIdea: we want anti replay protection, authentication, integrity as well as confidentiality.",
+      "author_association": "MEMBER"
+    },
+    {
+      "id": 4563172045,
+      "pull_request_review_id": 5890870651,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "original_line": 73,
+      "original_commit_id": "b40f5e2429ea468c8b027c9bba1278d7d8b7e062",
+      "created_at": "2026-11-13T12:20:33Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "body": "> For human user passwords\n\nThat would apply as well things like TOTP secrets, WebAuthn credentials.",
+      "author_association": "MEMBER"
+    }
+  ],
   "timeline": [
     {
       "event": "committed",

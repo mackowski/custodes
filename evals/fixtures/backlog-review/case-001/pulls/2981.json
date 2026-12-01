@@ -47,6 +47,22 @@
       "commit_id": "add441bcf44ff972b9496b0d6a1d8c96f0ff6480"
     }
   ],
+  "review_comments": [
+    {
+      "id": 4587788664,
+      "pull_request_review_id": 5922676719,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Multi_Tenant_Security_Cheat_Sheet.md",
+      "original_line": 206,
+      "original_commit_id": "cc9c97635a9e801c3c77d868ac072c22284a26b4",
+      "created_at": "2026-11-16T15:34:51Z",
+      "user": {
+        "login": "Copilot"
+      },
+      "body": "This predicate enforces tenant scoping, but it does not by itself establish that the authenticated principal may read this particular document. If users in one tenant have different roles or resource permissions, this example can still permit an in-tenant IDOR while appearing to be the complete fix. Please state that `verified_tenant_id` is produced only after authorizing the caller for the tenant and that any additional object-level permission check must also be applied.",
+      "author_association": "NONE"
+    }
+  ],
   "timeline": [
     {
       "event": "committed",
