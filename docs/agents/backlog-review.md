@@ -1,7 +1,7 @@
 # backlog-review
 
 - Tier: **T1** (ADR 0021) · Version: 0.3.0 · Mode: **hitl** in the policy, **shadow** in code (`SHADOW`)
-- Repositories: OWASP/CheatSheetSeries and mackowski/custodes-sandbox, on demand (cron off until the evals pass)
+- Repositories: OWASP/CheatSheetSeries (hourly cron `41 * * * *` and on demand) and mackowski/custodes-sandbox (on demand only)
 - Worker: `custodes-backlog-review` (`workers/backlog-review/wrangler.jsonc`, entry `workers/agents/src/backlog-review-worker.ts`)
 - Class: `workers/agents/src/agents/backlog-review.ts` · Policy: `workers/github-broker/policy/policy.json#agents.backlog-review`
 - Runtime (ADR 0023): `agent.md` for the orchestrator and the `item-review` role in
@@ -80,7 +80,7 @@ GitHub from the agent.
 
 ## How a run works
 
-1. **Selector** (code only, no model). It runs on demand for now; the hourly cron `41 * * * *` is switched on by a later PR, after the sandbox end-to-end run, a manual OWASP run and >= 95% on golden case 001 with the primary model. It lists open issues and drops
+1. **Selector** (code only, no model). It runs hourly from the cron `41 * * * *` (`CRON_BACKLOG_REVIEW`, switched on by operator decision on #132, 2026-12-01) for every real instance in `instances.ts` (today `owasp-cheatsheetseries`; the sandbox runs on demand only), and on demand through the gateway. An unattended run is still shadow and `hitl`, stops at `guard()` while the agent is halted, and shares the $3/day tree budget (`usdPerDay` in `agent.md`). It lists open issues and drops
    pull requests and triage's new issues (`isNewIssue`). It keeps an issue if it changed since its
    last verdict, or if that verdict is at least 72 hours old. Never-reviewed issues come first, then
    the oldest verdict, at most 20 per run. Pull requests (v2) are listed with the `pulls` read and
@@ -156,7 +156,7 @@ with the pull request's number (`pr.comment` is retired).
 - `item-review`: 20 rounds, $0.30 per child ($0.15 until 2026-11-30, ADR 0023 update).
 - Shared by all runs: $3 per day, per instance. There is one instance per repository; any other
   instance name is refused.
-- Model: `openai/gpt-6.2-sol` through OpenRouter on AI Gateway (since #178, 2026-11-30: 34/34 on the suite; Sonnet 5.5 stopped 4 of 34 runs on runtime caps, with no wrong verdict). Fallback: `claude-sonnet-5-5` via AI Gateway (BYOK) when an OpenRouter call fails. Only on a provider outage (timeout, network, 429, 5xx). OpenRouter out of credit (402, which a single long request can also cause) stops the run with no fallback, never on a 4xx for the request itself or an unusable answer. Same list price; each answer, unusable ones included, is priced at the model that gave it. Report-only eval provider `shadow:sonnet-runtime`; passing the suite is a precondition for leaving shadow. `model-smoke` sends one Sol runtime request (a warning if it fails) and one Sonnet 5.5 runtime request (operator decisions on #132, 2026-11-26, and #178, 2026-11-30, without a grill).
+- Model: `openai/gpt-6.2-sol` through OpenRouter on AI Gateway (since #178, 2026-11-30: 34/34 on the suite; Sonnet 5.5 stopped 4 of 34 runs on runtime caps, with no wrong verdict). Fallback: `claude-sonnet-5-5` via AI Gateway (BYOK) when an OpenRouter call fails. Only on a provider outage (timeout, network, 429, 5xx). OpenRouter out of credit (402, which a single long request can also cause) stops the run with no fallback, never on a 4xx for the request itself or an unusable answer. Same list price; each answer, unusable ones included, is priced at the model that gave it. Report-only eval provider `shadow:sonnet-runtime`; passing the suite is a precondition for leaving shadow. `model-smoke` sends one Sol runtime request (it fails the deploy if it fails, since 2026-12-01) and one Sonnet 5.5 runtime request (a warning if it fails, like every Anthropic check) (operator decisions on #132, 2026-11-26, and #178, 2026-11-30, without a grill).
 
 ## Failure modes and what happens
 

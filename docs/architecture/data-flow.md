@@ -6,7 +6,10 @@ of this diagram it touches, before and after, and updates this file when the flo
 (`docs/sdlc.md`, `.github/workflows/pr-architecture.yml`). Derived from the Workers' `wrangler.jsonc` files, the broker policy and the
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
-Last checked against the code: 2026-12-01 (#180, #132 v2: no new Worker, binding, edge or secret.
+Last checked against the code: 2026-12-01 (#132, cron on: `custodes-backlog-review` gets the hourly
+cron `41 * * * *` for the real instance `owasp-cheatsheetseries`; still shadow, `hitl`, kill switch and
+$3/day tree budget. No new Worker, binding, edge or secret. The deploy's model smoke now blocks on
+the Sol check only; Anthropic checks warn). Before that, 2026-12-01 (#180, #132 v2: no new Worker, binding, edge or secret.
 backlog-review's policy widens to `pr.close`, `pr.ci.approve` (Markdown-only fork PRs, checked in the
 broker), the `custodes_cheatsheet_review` label (ADR 0024 grant, broker cap 3/day) and the `pulls`,
 `pull_files`, `pull_compare`, `pull_runs` and `pull_review_comments` reads (the last one an operator
@@ -77,7 +80,7 @@ flowchart LR
     TAP["custodes-triage-apply<br/>no model, no secret"]
     PRG["custodes-pr-gate<br/>crons and queue<br/>secrets: AI_GATEWAY_TOKEN, OPENROUTER_API_KEY"]:::secret
     CSR["custodes-cheatsheet-review<br/>queue; secret: AI_GATEWAY_TOKEN<br/>Workers AI toMarkdown for PDF sources"]:::secret
-    BLR["custodes-backlog-review<br/>runtime agent (ADR 0023), shadow<br/>on demand (cron off until evals pass); secret: AI_GATEWAY_TOKEN"]:::secret
+    BLR["custodes-backlog-review<br/>runtime agent (ADR 0023), shadow<br/>hourly cron (OWASP) and on demand; secret: AI_GATEWAY_TOKEN"]:::secret
   end
 
   BLD[("D1: custodes-backlog<br/>verdicts, routed actions (90 days)")]:::store

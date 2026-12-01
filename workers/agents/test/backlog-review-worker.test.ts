@@ -1,0 +1,45 @@
+import { env } from 'cloudflare:workers';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import worker from '../src/backlog-review-worker.js';
+import { CRON_BACKLOG_REVIEW } from '../src/crons.js';
+import type { AgentsEnv } from '../src/env.js';
+import { INSTANCES, OWASP_INSTANCE } from '../src/instances.js';
+import { testKillSwitch } from './helpers/halt-state.js';
+
+/**
+ * The custodes-backlog-review entry point's cron (#132, switched on 2026-12-01). Runs against the
+ * agents test env; its own Worker config, cron included, is pinned by bindings.test. The agent is
+ * halted, so each run stops at guard() before any read or model call (no network).
+ */
+const testEnv = env as AgentsEnv;
+const tick = (cron: string) =>
+  worker.scheduled({ cron, scheduledTime: 0, noRetry: () => undefined }, testEnv);
+
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await testKillSwitch().resume('backlog-review');
+});
+
+describe('custodes-backlog-review cron', () => {
+  it('ignores unknown crons', async () => {
+    await expect(tick('* * * * *')).resolves.toBeUndefined();
+  });
+
+  it('runs every real instance, never the sandbox, through the kill switch', async () => {
+    await testKillSwitch().halt('backlog-review', 'test', 'tester');
+    const log = vi.spyOn(console, 'log');
+    await tick(CRON_BACKLOG_REVIEW);
+    const runs = log.mock.calls
+      .map(([line]) => String(line))
+      .filter((line) => line.startsWith('{'))
+      .map((line) => JSON.parse(line) as Record<string, unknown>)
+      .filter((l) => l['event'] === 'cron' && l['agent'] === 'backlog-review');
+    const real = Object.entries(INSTANCES)
+      .filter(([, i]) => !i.sandbox)
+      .map(([name]) => name);
+    expect(real).toEqual([OWASP_INSTANCE]);
+    expect(runs.map((r) => r['instance'])).toEqual(real);
+    // Halted: the run is refused by guard(), not run.
+    for (const r of runs) expect(r['ok']).toBe(false);
+  });
+});
