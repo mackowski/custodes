@@ -36,8 +36,8 @@ export { BACKLOG_REVIEW_MANIFEST };
  * Sonnet passed 30/34 with no wrong verdict (4 runtime stops), so it is accepted only as the
  * shadow-mode backup.
  * shortcut: rows keep the issue's `updated_at` from before any action. Once live, the agent's own
- * comment or label bumps it and the issue is reviewed again next hour: v2 must store the
- * post-action `updated_at` or ignore its own events (lean review of #168, 10).
+ * comment or label bumps it and the issue is reviewed again next hour: before leaving shadow,
+ * store the post-action `updated_at` or ignore its own events (lean review of #168, 10).
  */
 export const SHADOW = true;
 

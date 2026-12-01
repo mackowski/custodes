@@ -55,7 +55,8 @@ acts by hand and teaches the agent. Threat model: `docs/architecture/threat-mode
      confirm each one is a person in that thread (the broker checks assignees; this check does
      not).
 4. **Show** a table per state, in this order: `close`, `waiting_maintainer`, `waiting_author`,
-   `needs_fix_by_us`, `unknown`, then the rest collapsed. Each row has:
+   `needs_rereview`, `needs_full_review`, `ready_to_merge`, `needs_fix_by_us`, `unknown`, then the
+   rest collapsed. Each row has:
    - the item as `OWASP/CheatSheetSeries#N` with its link (`/pull/N` for a pull request, #132 v2;
      to tell, read only `gh api repos/REPO/issues/N --jq '.pull_request != null'`);
    - the state, the confidence and `needs_human`;
