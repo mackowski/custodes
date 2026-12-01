@@ -78,9 +78,10 @@ acts by hand and teaches the agent. Threat model: `docs/architecture/threat-mode
      then `gh issue close N -R REPO --reason completed` (or `--reason "not planned"` for
      `stateReason: not_planned`), with no `--comment`.
    - `pr.ci.approve` (#132 v2): only after both checks below print exactly `true`, with SHA from
-     `action.headSha` (40 hex characters, checked by the gate):
-     `gh pr view N -R REPO --json state,headRefOid --jq '.state == "OPEN" and .headRefOid == "SHA"'`
-     and, for every file and every rename-from path (`gh pr view` stops at 100 files),
+     `action.headSha` (40 hex characters, checked by the gate) and BASE the default branch from
+     `gh repo view REPO --json defaultBranchRef --jq .defaultBranchRef.name`:
+     `gh pr view N -R REPO --json state,headRefOid,baseRefName,changedFiles --jq '.state == "OPEN" and .headRefOid == "SHA" and .changedFiles <= 100 and .baseRefName == "BASE"'`
+     (the file list below stops silently at 3000 files, so more than 100 is never approved) and, for every file and every rename-from path (`gh pr view` stops at 100 files),
      `gh api --paginate repos/REPO/pulls/N/files --jq '.[] | [.filename, (.previous_filename // .filename)] | all(test("^cheatsheets(_draft)?/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}\\.md$"))' | sort -u`
      (it must print exactly one line, `true`; nothing, or any `false`, means stop), then the first check again.
      Then list the held runs: `gh api "repos/REPO/actions/runs?head_sha=SHA&status=action_required&per_page=100" --jq '[.workflow_runs[] | select(.event == "pull_request" and .head_sha == "SHA") | .id]'`,

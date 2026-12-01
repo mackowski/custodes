@@ -352,6 +352,22 @@ describe('readTools', () => {
             commit_id: 'e'.repeat(40),
             author_association: 'CONTRIBUTOR',
           },
+          // A maintainer's thread reply is an empty COMMENTED review: never a base (round 4).
+          {
+            id: 3,
+            state: 'COMMENTED',
+            body: '  ',
+            commit_id: 'b'.repeat(40),
+            author_association: 'MEMBER',
+          },
+          // A maintainer's COMMENTED review with a body is a base.
+          {
+            id: 4,
+            state: 'COMMENTED',
+            body: 'Please fix the links.',
+            commit_id: 'c'.repeat(40),
+            author_association: 'MEMBER',
+          },
         ];
         return Promise.resolve({
           ok: true as const,
@@ -420,6 +436,18 @@ describe('readTools', () => {
     expect(
       JSON.parse((await binary.tool.run({ repo: REPO, number: 12, base })).content),
     ).toMatchObject({ light_review_allowed: false });
+    // An empty comparison leaves nothing to check: no light review.
+    const empty = compare([]);
+    expect(
+      JSON.parse((await empty.tool.run({ repo: REPO, number: 12, base })).content),
+    ).toMatchObject({ light_review_allowed: false, changed_lines: 0 });
+    // A maintainer's empty-body COMMENTED review (a thread reply) is not a base; one with a body is.
+    expect((await small.tool.run({ repo: REPO, number: 12, base: 'b'.repeat(40) })).content).toBe(
+      'read failed: base is not a commit a review of this pull request was given at',
+    );
+    expect(
+      JSON.parse((await small.tool.run({ repo: REPO, number: 12, base: 'c'.repeat(40) })).content),
+    ).toMatchObject({ light_review_allowed: true });
     // A base no review was given at (for example the head, which would show no change) is refused.
     expect((await small.tool.run({ repo: REPO, number: 12, base: 'f'.repeat(40) })).content).toBe(
       'read failed: base is not a commit a review of this pull request was given at',

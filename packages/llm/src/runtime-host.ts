@@ -417,11 +417,16 @@ export function readTools(
         const v = x as {
           commit_id?: unknown;
           state?: unknown;
+          body?: unknown;
           author_association?: unknown;
         } | null;
+        // A reply in a review thread is an empty COMMENTED review: not a review of the commit
+        // (security review of #180, round 4).
+        const commented =
+          v?.state === 'COMMENTED' && typeof v.body === 'string' && v.body.trim() !== '';
         return (
           v?.commit_id === base &&
-          (v.state === 'CHANGES_REQUESTED' || v.state === 'COMMENTED') &&
+          (v.state === 'CHANGES_REQUESTED' || commented) &&
           MAINTAINER_ROLES.has(String(v.author_association))
         );
       });
@@ -473,8 +478,12 @@ export function readTools(
           changed_lines: changed,
           files_outside_the_pull_request: all.length - files.length,
           // GitHub lists at most 300 files: a full list may have dropped one of the PR's own.
+          // An empty comparison (base equals head) leaves nothing to check.
           light_review_allowed:
-            changed <= LIGHT_REVIEW_MAX_LINES && !unreadable && all.length < COMPARE_MAX_FILES,
+            files.length > 0 &&
+            changed <= LIGHT_REVIEW_MAX_LINES &&
+            !unreadable &&
+            all.length < COMPARE_MAX_FILES,
           files: files.map((f) => ({
             filename: f.filename ?? null,
             ...(f.previous_filename !== undefined
