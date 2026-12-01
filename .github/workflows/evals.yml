@@ -14,6 +14,10 @@ on:
         description: 'Suites to run, space-separated folder names under evals/agents, or "all"'
         required: true
         default: all
+      providers:
+        description: 'Optional: only these providers (promptfoo --filter-providers regex over id or label, e.g. "sol-runtime"); empty = all'
+        required: false
+        default: ''
   pull_request:
     types: [opened, ready_for_review]
     paths:
@@ -115,12 +119,20 @@ jobs:
           # Unset: the Clef rows error out, report only.
           CF_WORKERS_AI_EVAL_TOKEN: ${{ secrets.CF_WORKERS_AI_EVAL_TOKEN }}
           SUITES: ${{ steps.suites.outputs.list }}
+          # Only workflow_dispatch sets it: a re-run of one provider saves paid calls (#180).
+          PROVIDERS: ${{ inputs.providers }}
         run: |
+          if ! [[ "$PROVIDERS" =~ ^[A-Za-z0-9:|._-]*$ ]]; then
+            echo "invalid providers filter"
+            exit 1
+          fi
+          filter=()
+          [ -z "$PROVIDERS" ] || filter=(--filter-providers "$PROVIDERS")
           # backlog-review's provider runs the agent runtime itself: bundle it first (#132).
           case " $SUITES " in *" backlog-review "*) ./build-runtime.sh ;; esac
           # One config per agent that calls a model: evals/agents/<agent>/promptfooconfig.yaml
           for name in $SUITES; do
-            pnpm dlx promptfoo@0.123.1 eval -c "agents/$name/promptfooconfig.yaml" --no-cache -o "output/$name.json" || true
+            pnpm dlx promptfoo@0.123.1 eval -c "agents/$name/promptfooconfig.yaml" --no-cache "${filter[@]}" -o "output/$name.json" || true
           done
       - name: Summarize results
         if: always() && steps.suites.outputs.list != ''
