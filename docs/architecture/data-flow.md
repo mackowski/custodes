@@ -10,7 +10,10 @@ Last checked against the code: 2026-12-01 (#180, #132 v2: no new Worker, binding
 backlog-review's policy widens to `pr.close`, `pr.ci.approve` (Markdown-only fork PRs, checked in the
 broker), the `custodes_cheatsheet_review` label (ADR 0024 grant, broker cap 3/day) and the `pulls`,
 `pull_files`, `pull_compare`, `pull_runs` and `pull_review_comments` reads (the last one an operator
-decision of 2026-12-01 in #180), all digest-only in shadow and `hitl`).
+decision of 2026-12-01 in #180), all digest-only in shadow and `hitl`). Later on 2026-12-01 (#132,
+operator decisions): `pull_runs` lists every run at the head (not only held ones) so CI results are
+visible; `pr.ci.approve` in the broker still approves only held runs. No new Worker, binding, edge or
+secret.
 Before that, 2026-11-30 (#178: no new Worker, binding, edge or secret. agents
 0.34 adds sub-agent routing (`/sub/<class>/<name>`) behind the existing `/agents/*` route;
 `CustodesAgent.onBeforeSubAgent` refuses it with 404 for every agent, and the gateway strips the

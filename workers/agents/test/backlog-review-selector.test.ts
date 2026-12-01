@@ -86,13 +86,13 @@ function pull(number: number, over: Partial<PublicPull> = {}): PublicPull {
 }
 
 describe('selectPulls (#132 v2)', () => {
-  it('takes a community PR untouched for a day, so pr-gate has judged it', () => {
+  it('takes a community PR untouched for six hours, so pr-gate has judged it', () => {
     expect(selectPulls([pull(1)], new Map(), NOW)).toEqual([1]);
   });
 
-  it('waits until a PR is untouched for 24 hours (pr-gate closes within about 35 minutes)', () => {
-    expect(selectPulls([pull(1, { updated_at: ago(23) })], new Map(), NOW)).toEqual([]);
-    expect(selectPulls([pull(1, { updated_at: ago(24) })], new Map(), NOW)).toEqual([1]);
+  it('waits until a PR is untouched for 6 hours (pr-gate closes within about 35 minutes)', () => {
+    expect(selectPulls([pull(1, { updated_at: ago(5) })], new Map(), NOW)).toEqual([]);
+    expect(selectPulls([pull(1, { updated_at: ago(6) })], new Map(), NOW)).toEqual([1]);
   });
 
   it('skips drafts, bots and PRs by owners, members and collaborators, as pr-gate does', () => {

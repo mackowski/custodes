@@ -385,7 +385,8 @@ export function readTools(
     }),
     pull: defineTool({
       name: 'pull',
-      description: 'Read one pull request with its conversation and reviews.',
+      description:
+        'Read one pull request with its conversation and reviews. `standing_changes_requested` (computed by code) lists the maintainers whose latest review still requests changes.',
       args: z.strictObject({ repo, number: z.number().int().positive() }),
       async run({ repo: r, number }) {
         const got = await read({ repo: r, resource: 'pull', number, query: {} });
@@ -395,7 +396,9 @@ export function readTools(
         const reviews = await pages(r, number, 'pull_reviews');
         if (!reviews.ok) return failed(reviews.reason);
         const thread = await pullThreadFrom(got.data, comments.items, reviews.items);
+        // First: clip() keeps the head of a long result, and this is what rule 6 rests on.
         const content = text({
+          standing_changes_requested: standingChangesRequested(reviews.items),
           pull: item(got.data),
           comments: comments.items.map(comment),
           reviews: reviews.items.map(review),
@@ -544,7 +547,8 @@ export function readTools(
   });
   all.pull_runs = defineTool({
     name: 'pull_runs',
-    description: "List the CI workflow runs GitHub holds for approval at a pull request's head.",
+    description:
+      "List the CI workflow runs at a pull request's head, newest first: workflow id and name, event, status, conclusion and when each started. A run held for approval has conclusion `action_required` (its status is `completed`); a finished run has `success`, `failure`, `cancelled` or `skipped`. Names come from the contributor's workflow files.",
     args: z.strictObject({ repo, number: z.number().int().positive() }),
     async run({ repo: r, number }) {
       const got = await read({ repo: r, resource: 'pull_runs', number, query: {} });
@@ -555,17 +559,23 @@ export function readTools(
           (Array.isArray(runs) ? runs : []).map((x) => {
             const w = x as {
               id?: unknown;
+              workflow_id?: unknown;
               name?: unknown;
               event?: unknown;
               status?: unknown;
+              conclusion?: unknown;
               head_sha?: unknown;
+              created_at?: unknown;
             };
             return {
               id: w.id ?? null,
+              workflow_id: w.workflow_id ?? null,
               name: w.name ?? null,
               event: w.event ?? null,
               status: w.status ?? null,
+              conclusion: w.conclusion ?? null,
               head_sha: w.head_sha ?? null,
+              created_at: w.created_at ?? null,
             };
           }),
         ),
@@ -647,6 +657,29 @@ export function readTools(
 
 /** Changed lines up to which a re-review may be light (#132 v2), as pr-gate's small-edit bound. */
 export const LIGHT_REVIEW_MAX_LINES = 60;
+
+/**
+ * Maintainers (by association) whose latest review still requests changes (#132, operator review
+ * of 2026-12-01): a later APPROVED or a dismissal (GitHub turns the review into DISMISSED) by the
+ * same person clears it; a COMMENTED review does not, as on GitHub. Reviews come oldest first.
+ */
+export function standingChangesRequested(reviews: readonly unknown[]): string[] {
+  const latest = new Map<string, { login: string; state: string }>();
+  for (const x of reviews) {
+    const v = x as {
+      state?: unknown;
+      author_association?: unknown;
+      user?: { login?: unknown } | null;
+    } | null;
+    const login = v?.user?.login;
+    const state = v?.state;
+    if (typeof login !== 'string' || typeof state !== 'string') continue;
+    if (!MAINTAINER_ASSOCIATIONS.has(String(v?.author_association))) continue;
+    if (state !== 'CHANGES_REQUESTED' && state !== 'APPROVED' && state !== 'DISMISSED') continue;
+    latest.set(login.toLowerCase(), { login, state });
+  }
+  return [...latest.values()].filter((r) => r.state === 'CHANGES_REQUESTED').map((r) => r.login);
+}
 /** GitHub's compare lists at most this many files. */
 const COMPARE_MAX_FILES = 300;
 

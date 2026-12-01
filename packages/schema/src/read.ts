@@ -46,7 +46,10 @@ export const ReadResource = z.enum([
    * broker reads the head itself and compares `ref...head`.
    */
   'pull_compare',
-  /** Workflow runs GitHub holds for approval at a pull request's head (needs `number`, #132 v2). */
+  /**
+   * Workflow runs at a pull request's head, held or finished (needs `number`, #132 v2; every run
+   * since operator decision 2026-12-01, so CI results are visible).
+   */
   'pull_runs',
 ]);
 export type ReadResource = z.infer<typeof ReadResource>;

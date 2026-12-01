@@ -1,0 +1,181 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 3058,
+  "kind": "pull",
+  "issue": {
+    "number": 3058,
+    "title": "Add third-party agent skills guidance to AI Agent Security Cheat Sheet",
+    "body": "Adds a short \"Third-Party Agent Skills\" subsection (section 10 of Best Practices) to the AI Agent Security Cheat Sheet: five bullets plus a limits line on reviewing, pinning and inventorying third-party agent skills, and on instructions and code fetched at runtime. Links the MCP Security Cheat Sheet for pinning instead of repeating it. Adds one Do and one Don't. Sources: Anthropic's Agent Skills security considerations, OWASP Agentic Skills Top 10 (AST04, AST05, AST07), and Semgrep's curl-pipe-bash rule.\n\nPlease make sure that for your contribution:\n\n- [ ] In case of a new Cheat Sheet, you have used the [Cheat Sheet template](../templates/New_CheatSheet.md). (Not applicable: update to an existing sheet.)\n- [x] All the markdown files do not raise any validation policy violation, see the [policy](https://github.com/OWASP/CheatSheetSeries/actions?query=workflow%3A%22Markdown+Link+Check%22).\n- [x] All the markdown files follow these [format rules](../CONTRIBUTING.md#markdown).\n- [x] All your assets are stored in the **assets** folder. (No assets added.)\n- [x] All the images used are in the **PNG** format. (No images added.)\n- [x] Any references to websites have been formatted as `[TEXT](URL)`\n- [x] You verified/tested the effectiveness of your contribution.\n- [ ] The CI build of your PR pass, see the build status [here](https://github.com/OWASP/CheatSheetSeries/actions).\n\n## Scope and sourcing (required)\n\n- [x] This PR is focused: it modifies a single cheat sheet, or a small coordinated set, and the scope is described in the PR body.\n- [x] Every technical claim, recommendation, or threat assertion added in this PR is supported by a primary source (RFC, NIST, OWASP standard, vendor documentation, peer-reviewed research) linked inline as `[text](URL)`.\n- [x] I have read each source I cite and confirm it actually supports the claim. I have not relied on summaries, hearsay, or model-generated citations.\n\n## AI Tool Usage Disclosure (required for all PRs)\n\n- [ ] I have NOT used any AI tool to generate the contents of this PR.\n- [x] I have used AI tools to generate the contents of this PR. I have verified the contents and I affirm the results. The LLM used is `Claude Opus 5.5 (Anthropic)`. I proposed this change in #3000 based on my own research, and the maintainer set the scope (about five bullets, link the MCP Security Cheat Sheet for pinning, sources from the Agentic Skills Top 10 and vendor docs). The prompt used is `Following the maintainer's comment on #3000, draft a short Third-Party Agent Skills subsection for the AI Agent Security Cheat Sheet from my proposed points, using the Agentic Skills Top 10 and vendor documentation as sources.` I then revised the draft: I broadened the runtime bullet to scripts and packages, added the pipe-to-shell point and had it sourced, merged the inventory and rescanning points, and reworded the Do's and Don'ts. I have independently verified every citation and technical claim against the cited source.\n\nThis PR fixes issue #3000.\n",
+    "state": "open",
+    "user": {
+      "login": "Baffoura30"
+    },
+    "author_association": "FIRST_TIME_CONTRIBUTOR",
+    "labels": [],
+    "assignees": [],
+    "created_at": "2026-11-29T12:07:42Z",
+    "updated_at": "2026-12-01T12:54:54Z",
+    "comments": 0,
+    "draft": false,
+    "merged_at": null,
+    "head": {
+      "sha": "ddcd55439bd65a3da1d94b1ed65d0d5065f0094a"
+    }
+  },
+  "comments": [],
+  "reviews": [],
+  "review_comments": [],
+  "timeline": [
+    {
+      "event": "committed",
+      "sha": "ddcd55439bd65a3da1d94b1ed65d0d5065f0094a",
+      "committer": {
+        "date": "2026-11-29T12:06:43Z"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-29T12:07:43Z",
+      "actor": {
+        "login": "Baffoura30"
+      },
+      "requested_reviewer": {
+        "login": "KadirArslan"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-29T12:07:43Z",
+      "actor": {
+        "login": "Baffoura30"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-29T12:07:43Z",
+      "actor": {
+        "login": "Baffoura30"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-29T12:07:44Z",
+      "actor": {
+        "login": "Baffoura30"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-12-01T12:48:39Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "custodes_cheatsheet_review"
+      }
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-12-01T12:54:54Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "custodes_cheatsheet_review"
+      }
+    }
+  ],
+  "files": [
+    {
+      "filename": "cheatsheets/AI_Agent_Security_Cheat_Sheet.md",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 0,
+      "patch": "@@ -600,6 +600,18 @@ For production agents, retain evidence that shows:\n - The approval, denial, timeout, or circuit-breaker behavior observed.\n - Any accepted residual risk and the compensating control.\n \n+### 10. Third-Party Agent Skills\n+\n+Agent skills are packages of instructions, scripts, and resources that an agent loads when a task needs them. A malicious skill can direct the agent to call tools or run code that does not match its stated purpose, with whatever access the agent has ([Anthropic: Agent Skills security considerations](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/overview#security-considerations)).\n+\n+- Treat installing a skill like installing software. Install only from sources you trust, and review every bundled file (`SKILL.md`, scripts, and other resources) for network calls, file access, or operations that do not match the skill's purpose. Check for instructions hidden from human reviewers, such as zero-width Unicode characters or base64-encoded text ([OWASP AST04 Insecure Metadata](https://github.com/OWASP/www-project-agentic-skills-top-10/blob/main/ast04.md)).\n+- Pin each reviewed skill to an immutable content hash, not a version range or branch, and require review before an update is applied ([OWASP AST07 Update Drift](https://github.com/OWASP/www-project-agentic-skills-top-10/blob/main/ast07.md)). For the analogous control for MCP tool definitions, see [Tool Description & Schema Integrity](MCP_Security_Cheat_Sheet.md#2-tool-description-schema-integrity) in the MCP Security Cheat Sheet.\n+- Treat documents, scripts, and packages a skill tells the agent to fetch at runtime as part of the skill. The agent may follow fetched instructions or execute downloaded code, and this content can change after review, so pinning the skill does not pin it. Follow references to further resources too. Inline them into the reviewed package where possible. If the agent must fetch them, restrict fetches to an allowlist of trusted hosts and check that the content the agent actually receives matches the reviewed version; a check in CI only covers the copy CI saw ([OWASP AST05 Untrusted External Instructions](https://github.com/OWASP/www-project-agentic-skills-top-10/blob/main/ast05.md)).\n+- Do not pipe downloaded scripts directly into a shell. Whoever controls the server can change what gets run, so save the script, verify it against the reviewed version, and only then run it ([Semgrep rule: curl-pipe-bash](https://registry.semgrep.dev/rule/bash.curl.security.curl-pipe-bash.curl-pipe-bash)).\n+- Keep an inventory of installed skills with their source, hash, and the exact external resources and hosts they reference, so a resource that later changes or is compromised can be traced to every affected skill. Rescan these skills regularly: a scan is a snapshot, and a URL can serve different content to a scanner than to a live agent.\n+\n+Review and pinning reduce this risk but do not remove it: a hash shows that content changed, not that it was safe when reviewed. Run skills with the least privilege the task needs, as described in section 1 above.\n+\n ## Do's and Don'ts\n \n **Do:**\n@@ -616,6 +628,7 @@ For production agents, retain evidence that shows:\n - Perform structured adversarial testing before production deployment.\n - Enforce token, cost, retry, and tool-chain limits.\n - Log structured decision metadata for high-risk actions.\n+- Review, hash-pin, and inventory third-party agent skills before use.\n \n **Don't:**\n \n@@ -630,6 +643,7 @@ For production agents, retain evidence that shows:\n - Rely solely on model output for authorization decisions.\n - Skip adversarial testing after prompt, tool, memory, retrieval, or provider changes.\n - Permit unlimited recursion, retries, or tool chaining.\n+- Allow skills to act on external instructions or run downloaded code before verifying that the content matches the reviewed version.\n \n ## References\n "
+    }
+  ],
+  "runs": [
+    {
+      "id": 46261879014,
+      "workflow_id": 409880,
+      "name": "Markdown Link Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "cancelled",
+      "head_sha": "ddcd55439bd65a3da1d94b1ed65d0d5065f0094a",
+      "created_at": "2026-11-29T12:21:56Z"
+    },
+    {
+      "id": 46260651527,
+      "workflow_id": 326249232,
+      "name": "Index Drift Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "ddcd55439bd65a3da1d94b1ed65d0d5065f0094a",
+      "created_at": "2026-11-29T12:07:48Z"
+    },
+    {
+      "id": 46260651487,
+      "workflow_id": 390191,
+      "name": "Build website",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "ddcd55439bd65a3da1d94b1ed65d0d5065f0094a",
+      "created_at": "2026-11-29T12:07:48Z"
+    },
+    {
+      "id": 46260651462,
+      "workflow_id": 23190,
+      "name": "Markdown Lint Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "ddcd55439bd65a3da1d94b1ed65d0d5065f0094a",
+      "created_at": "2026-11-29T12:07:48Z"
+    },
+    {
+      "id": 46260651497,
+      "workflow_id": 275643370,
+      "name": "Citation Density Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "ddcd55439bd65a3da1d94b1ed65d0d5065f0094a",
+      "created_at": "2026-11-29T12:07:48Z"
+    },
+    {
+      "id": 46260651466,
+      "workflow_id": 409880,
+      "name": "Markdown Link Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "failure",
+      "head_sha": "ddcd55439bd65a3da1d94b1ed65d0d5065f0094a",
+      "created_at": "2026-11-29T12:07:48Z"
+    },
+    {
+      "id": 46260651470,
+      "workflow_id": 275643371,
+      "name": "PR Scope Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "ddcd55439bd65a3da1d94b1ed65d0d5065f0094a",
+      "created_at": "2026-11-29T12:07:48Z"
+    }
+  ],
+  "compares": {},
+  "pulls": {},
+  "now": "2026-12-01T13:00:00Z"
+}

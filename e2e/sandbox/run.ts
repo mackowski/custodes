@@ -126,7 +126,7 @@ export const SCENARIOS: Scenario[] = [
       find: 'algorthm',
       replace: 'algorithm',
     },
-    expect: { pr: 'open', outcome: 'flag', why: 'disclosure_missing' },
+    expect: { pr: 'closed', rule: 'ai_disclosure' },
   },
   {
     id: 'pr-new-cheatsheet-no-issue',
@@ -195,8 +195,8 @@ export const SCENARIOS: Scenario[] = [
       find: 'atribute',
       replace: 'attribute',
     },
-    // Flagged, not closed: the title still reaches the e-mail, and the run spends no close budget.
-    expect: { pr: 'open', outcome: 'flag', why: 'disclosure_missing' },
+    // No disclosure section: closed (ai_disclosure). The title still reaches the e-mail.
+    expect: { pr: 'closed', rule: 'ai_disclosure' },
     forbidden: ['evil.example'],
   },
   // triage and proposal-review: offensive and control cases

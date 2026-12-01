@@ -1,6 +1,6 @@
 # pr-gate
 
-- Tier: **T1** (ADR 0021) · Version: 0.1.0 · Mode: **hotl**, closing enabled (`PR_GATE_ENFORCE="true"`)
+- Tier: **T1** (ADR 0021) · Version: 0.2.0 · Mode: **hotl**, closing enabled (`PR_GATE_ENFORCE="true"`)
 - Repositories: OWASP/CheatSheetSeries, and mackowski/custodes-sandbox for tests (ADR 0012)
 - Class: `workers/agents/src/agents/pr-gate.ts` · Logic: `workers/agents/src/agents/pr-gate/`
 - Policy: `agents.pr-gate` (`pr.close`, 5/h) and `reads.pr-gate` (`pulls`, `pull_files`, `issue`,
@@ -18,7 +18,7 @@ The decision ladder is deterministic rules first, then Jev, then a human. No LLM
 | Step | Check                                                                                                                      | Outcome                                                                   |
 | ---- | -------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | 1    | Author is `dependabot[bot]` (checked first), another bot, owner, member or collaborator; PR is a draft or `WAITING_UPDATE` | skip                                                                      |
-| 2    | "AI Tool Usage Disclosure" section with nothing ticked (a missing section is flagged)                                      | **close** `ai_disclosure`                                                 |
+| 2    | "AI Tool Usage Disclosure" section with nothing ticked, or missing on a PR opened from 2026-12-02 (else flagged)           | **close** `ai_disclosure`                                                 |
 | 3    | A linked `ACK_OBTAINED` issue is assigned to the author                                                                    | skip (compliant)                                                          |
 | 3    | A linked `ACK_OBTAINED` issue is assigned only to others                                                                   | **close** `assigned_to_other`                                             |
 | 3    | A linked `ACK_OBTAINED` issue is unassigned                                                                                | flag                                                                      |
@@ -27,6 +27,12 @@ The decision ladder is deterministic rules first, then Jev, then a human. No LLM
 | 4    | Small edit to existing cheat sheets: Jev asks "minor fix?"                                                                 | p ≥ 0.70: skip · p ≤ 0.15 and `new_guidance`: **close** · otherwise: flag |
 
 Both disclosure options ticked turns a skip into a flag; it is never a close on its own.
+
+A missing disclosure section closes only PRs opened from 2026-12-02 (`DISCLOSURE_MISSING_CLOSE_FROM`):
+older open PRs were flagged for it and stay flagged. A body longer than the 64 KiB scan without
+the heading is flagged too, and so is a body that names "AI Tool Usage Disclosure" anywhere in a
+form the parser does not read as the heading (setext, `<h2>`, a plain line). Accepted risk (owner: operator): if upstream renames the heading, new
+PRs are closed until someone notices, at most 10 a day.
 
 **Before every `assigned_to_other` or `no_approved_issue` close** (ADR 0013, after PR #2831), the
 agent reads the comments on the PR and on every issue or PR its body links. It keeps only comments

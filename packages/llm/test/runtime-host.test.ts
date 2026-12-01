@@ -20,6 +20,7 @@ import {
   brokerEvidence,
   readTools,
   runAgentTree,
+  standingChangesRequested,
   type BundledAgent,
   type HostPort,
 } from '../src/runtime-host.js';
@@ -106,7 +107,49 @@ function fakeRead(
   return { read, calls };
 }
 
+describe('standingChangesRequested (#132, operator review 2026-12-01)', () => {
+  const r = (login: string, state: string, author_association = 'MEMBER') => ({
+    user: { login },
+    state,
+    author_association,
+  });
+  it('keeps a maintainer whose latest review requests changes, even after an approval by another', () => {
+    // PR #2976: randomstuff requested changes, jmanico approved later asking them to look again.
+    expect(
+      standingChangesRequested([
+        r('randomstuff', 'CHANGES_REQUESTED'),
+        r('randomstuff', 'COMMENTED'),
+        r('jmanico', 'APPROVED', 'OWNER'),
+      ]),
+    ).toEqual(['randomstuff']);
+  });
+  it('clears it by a later approval or dismissal by the same person; ignores non-maintainers', () => {
+    expect(
+      standingChangesRequested([
+        r('a', 'CHANGES_REQUESTED'),
+        r('a', 'APPROVED'),
+        r('b', 'DISMISSED', 'COLLABORATOR'),
+        r('c', 'CHANGES_REQUESTED', 'CONTRIBUTOR'),
+        r('D', 'APPROVED'),
+        r('d', 'CHANGES_REQUESTED'),
+        { state: 'CHANGES_REQUESTED', author_association: 'MEMBER', user: null },
+      ]),
+    ).toEqual(['d']);
+  });
+});
+
 describe('readTools', () => {
+  it('puts standing_changes_requested first in the pull result, ahead of any clip (security review L2)', async () => {
+    const { read } = fakeRead();
+    const [pull] = readTools(
+      { repos: [REPO], resources: ['pull', 'comments', 'pull_reviews'], read },
+      'r',
+      ['pull'],
+    );
+    const out = await pull!.run({ repo: REPO, number: 12 });
+    expect(Object.keys(JSON.parse(out.content) as object)[0]).toBe('standing_changes_requested');
+  });
+
   it('offers only what the read policy grants and the agent.md lists', () => {
     const { read } = fakeRead();
     const tools = readTools({ repos: [REPO], resources: ['issue', 'comments'], read }, 'r', [

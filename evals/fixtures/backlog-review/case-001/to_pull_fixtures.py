@@ -236,7 +236,10 @@ def main():
                     "id": r["id"],
                     "name": r["workflow"],
                     "event": "pull_request",
-                    "status": "action_required",
+                    # GitHub's shape of a run held for approval (the `?status=` filter matches the
+                    # conclusion): status completed, conclusion action_required.
+                    "status": "completed",
+                    "conclusion": "action_required",
                     "head_sha": p["pr"]["head_sha_at_t0"],
                 }
                 for r in p["pr"]["workflow_runs"]

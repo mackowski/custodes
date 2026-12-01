@@ -101,6 +101,10 @@ signed calls only for the ids it hosts, and its unsigned default entrypoint refu
 ## Accepted risks
 
 - PATs are long-lived by nature; mitigated by minimal scopes, expiry, and rotation runbook. Owner: operator.
+- pr-gate closes PRs with no AI disclosure section (opened from 2026-12-02, ADR 0011 amendment):
+  if upstream renames the template heading, every new community PR is closed until someone
+  notices, bounded by 10 closes a day, each signed, reversible and listed in the daily summary.
+  Owner: operator.
 - triage-apply comments carry no visible disclaimer or mention of Custodes (only a hidden trailer),
   so readers cannot tell a model drafted them; the operator approves each one (#108, ADR 0019).
   Owner: operator.

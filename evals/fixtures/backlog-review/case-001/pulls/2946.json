@@ -405,42 +405,48 @@
       "id": 43920890308,
       "name": "Build website",
       "event": "pull_request",
-      "status": "action_required",
+      "status": "completed",
+      "conclusion": "action_required",
       "head_sha": "4ca982023df0c1014e2d9720a880f678de485c59"
     },
     {
       "id": 43920890755,
       "name": "Markdown Lint Check",
       "event": "pull_request",
-      "status": "action_required",
+      "status": "completed",
+      "conclusion": "action_required",
       "head_sha": "4ca982023df0c1014e2d9720a880f678de485c59"
     },
     {
       "id": 43920890539,
       "name": "Index Drift Check",
       "event": "pull_request",
-      "status": "action_required",
+      "status": "completed",
+      "conclusion": "action_required",
       "head_sha": "4ca982023df0c1014e2d9720a880f678de485c59"
     },
     {
       "id": 43920890508,
       "name": "PR Scope Check",
       "event": "pull_request",
-      "status": "action_required",
+      "status": "completed",
+      "conclusion": "action_required",
       "head_sha": "4ca982023df0c1014e2d9720a880f678de485c59"
     },
     {
       "id": 43920890789,
       "name": "Markdown Link Check",
       "event": "pull_request",
-      "status": "action_required",
+      "status": "completed",
+      "conclusion": "action_required",
       "head_sha": "4ca982023df0c1014e2d9720a880f678de485c59"
     },
     {
       "id": 43920890448,
       "name": "Citation Density Check",
       "event": "pull_request",
-      "status": "action_required",
+      "status": "completed",
+      "conclusion": "action_required",
       "head_sha": "4ca982023df0c1014e2d9720a880f678de485c59"
     }
   ],

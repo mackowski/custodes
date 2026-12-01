@@ -54,7 +54,7 @@ describe('broker read()', () => {
     ]);
   });
 
-  it('lists held runs at the head the broker read, and refuses a pull request without one (#132 v2)', async () => {
+  it('lists every run at the head the broker read, and refuses a pull request without one (#132 v2)', async () => {
     const head = 'c'.repeat(40);
     const runs = vi.fn((u: string) =>
       Promise.resolve(
@@ -69,7 +69,7 @@ describe('broker read()', () => {
       runs as unknown as typeof fetch,
     );
     expect(runs.mock.calls[1]?.[0]).toBe(
-      `https://api.github.com/repos/OWASP/CheatSheetSeries/actions/runs?head_sha=${head}&status=action_required&per_page=100`,
+      `https://api.github.com/repos/OWASP/CheatSheetSeries/actions/runs?head_sha=${head}&per_page=100`,
     );
     const noHead = vi.fn(() => Promise.resolve(Response.json({ head: { sha: 'not-a-sha' } })));
     expect(

@@ -30,7 +30,7 @@ export interface Fixture {
   kind?: 'issue' | 'pull';
   issue: unknown;
   reviews?: unknown[];
-  /** A pull request's own files (`pull_files`), held CI runs (`pull_runs`) and, by base commit,
+  /** A pull request's own files (`pull_files`), every CI run at its head (`pull_runs`) and, by base commit,
    * what changed since it (`pull_compare`), #132 v2. */
   files?: unknown[];
   runs?: unknown[];
@@ -40,6 +40,8 @@ export interface Fixture {
   comments?: unknown[];
   timeline?: unknown[];
   pulls?: Record<string, unknown>;
+  /** Other issues the item links (for example a pull request's issue), by number, without comments. */
+  issues?: Record<string, unknown>;
   cheatsheets?: Record<string, string>;
   search?: unknown;
   /** The case's "today" (golden case 001: T0). */
@@ -64,10 +66,14 @@ function fixtureRead(f: Fixture): ReadFn {
     const paged = (items: unknown[] | undefined) =>
       Promise.resolve({ ok: true as const, data: page === 1 ? (items ?? []) : [] });
     const isPull = f.kind === 'pull';
-    if (r === 'issue')
+    if (r === 'issue') {
+      const other = f.issues?.[String(req.number)];
       return req.number === f.number && !isPull
         ? Promise.resolve({ ok: true, data: f.issue })
-        : Promise.resolve({ ok: false, reason: 'github_error' });
+        : other !== undefined
+          ? Promise.resolve({ ok: true, data: other })
+          : Promise.resolve({ ok: false, reason: 'github_error' });
+    }
     if (r === 'comments') return paged(req.number === f.number ? f.comments : []);
     if (r === 'pull_reviews') return paged(isPull && req.number === f.number ? f.reviews : []);
     if (r === 'pull' && isPull && req.number === f.number)

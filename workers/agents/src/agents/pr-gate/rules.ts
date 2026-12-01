@@ -35,7 +35,13 @@ export function exemption(
 
 export type Disclosure = 'ok' | 'missing' | 'blank' | 'multiple';
 
-const MAX_BODY_SCAN = 65_536;
+export const MAX_BODY_SCAN = 65_536;
+
+/**
+ * A missing disclosure section closes only PRs opened from this time on (operator decision
+ * 2026-12-01, security review M1): older open PRs were flagged for it and stay flagged.
+ */
+export const DISCLOSURE_MISSING_CLOSE_FROM = '2026-12-02T00:00:00Z';
 
 /**
  * The template's "AI Tool Usage Disclosure" section must have exactly one ticked option.

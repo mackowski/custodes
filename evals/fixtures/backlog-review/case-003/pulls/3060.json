@@ -1,0 +1,428 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 3060,
+  "kind": "pull",
+  "issue": {
+    "number": 3060,
+    "title": "Add VM-based container isolation section to Docker Security Cheat Sheet",
+    "body": "# You're A Rockstar\n\nThank you for submitting a Pull Request (PR) to the Cheat Sheet Series.\n\n> :triangular_flag_on_post: If your PR is related to grammar/typo mistakes, please double-check the file for other mistakes in order to fix all the issues in the current cheat sheet.\n\nPlease make sure that for your contribution:\n\n- [ ] In case of a new Cheat Sheet, you have used the [Cheat Sheet template](../templates/New_CheatSheet.md).\n- [x] All the markdown files do not raise any validation policy violation, see the [policy](https://github.com/OWASP/CheatSheetSeries/actions?query=workflow%3A%22Markdown+Link+Check%22).\n- [x] All the markdown files follow these [format rules](../CONTRIBUTING.md#markdown).\n- [ ] All your assets are stored in the **assets** folder.\n- [ ] All the images used are in the **PNG** format.\n- [x] Any references to websites have been formatted as `[TEXT](URL)`\n- [x] You verified/tested the effectiveness of your contribution (e.g., the defensive code proposed is really an effective remediation? Please verify it works!).\n- [x] The CI build of your PR pass, see the build status [here](https://github.com/OWASP/CheatSheetSeries/actions).\n\n## Scope and sourcing (required)\n\n- [x] This PR is focused: it modifies a single cheat sheet, or a small coordinated set, and the scope is described in the PR body.\n- [x] Every technical claim, recommendation, or threat assertion added in this PR is supported by a primary source (RFC, NIST, OWASP standard, vendor documentation, peer-reviewed research) linked inline as `[text](URL)`.\n- [x] I have read each source I cite and confirm it actually supports the claim. I have not relied on summaries, hearsay, or model-generated citations.\n\nIf your PR is related to an issue, please finish your PR text with the following line:\n\nThis PR fixes issue #`<REPLACE WITH ISSUE NUMBER>`.\n\n## AI Tool Usage Disclosure (required for all PRs)\n\nPlease select exactly one of the following options. PRs that leave this section blank will be closed.\n\n- [ ] I have NOT used any AI tool to generate the contents of this PR.\n- [x] I have used AI tools to generate the contents of this PR. I have verified\n    the contents and I affirm the results. The LLM used is `Muse Spark`\n    and the prompt used is `Research approved open issues in this repository, check the Docker Security Cheat Sheet, and draft a concise section on VM-based container isolation (Kata Containers and Docker Sandboxes) with security considerations, following the issue's requested scope.`. I have independently verified every citation and technical claim against the cited source. [Feel free to add more details if needed]\n\nThank you again for your contribution :smiley:\n\nThis PR fixes issue #2987.",
+    "state": "open",
+    "user": {
+      "login": "Tsfuture2"
+    },
+    "author_association": "FIRST_TIME_CONTRIBUTOR",
+    "labels": [],
+    "assignees": [],
+    "created_at": "2026-11-29T22:38:23Z",
+    "updated_at": "2026-11-30T23:47:20Z",
+    "comments": 0,
+    "draft": false,
+    "merged_at": null,
+    "head": {
+      "sha": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed"
+    }
+  },
+  "comments": [],
+  "reviews": [
+    {
+      "id": 6122314250,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-30T23:20:17Z",
+      "body": "",
+      "commit_id": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed"
+    },
+    {
+      "id": 6122331387,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-30T23:22:06Z",
+      "body": "",
+      "commit_id": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed"
+    },
+    {
+      "id": 6122339005,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-30T23:22:54Z",
+      "body": "",
+      "commit_id": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed"
+    },
+    {
+      "id": 6122348436,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-30T23:23:54Z",
+      "body": "",
+      "commit_id": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed"
+    },
+    {
+      "id": 6122373426,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-30T23:26:33Z",
+      "body": "",
+      "commit_id": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed"
+    },
+    {
+      "id": 6122527406,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-30T23:41:56Z",
+      "body": "",
+      "commit_id": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed"
+    },
+    {
+      "id": 6122569862,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-30T23:46:21Z",
+      "body": "",
+      "commit_id": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed"
+    },
+    {
+      "id": 6122578924,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-30T23:47:20Z",
+      "body": "Misc comments",
+      "commit_id": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed"
+    }
+  ],
+  "review_comments": [
+    {
+      "id": 4746909904,
+      "pull_request_review_id": 6122314250,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 402,
+      "original_commit_id": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed",
+      "created_at": "2026-11-30T23:20:17Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "About:\n\n> Containers share the host kernel\n\nIt is not really correct to state it that way. It is an implementation detail.\n\nMore precisely:\n\n> *Some implementations* of containers share the host kernel [\u2026]\n\nAnother related issue is that in some cases, unrelated containers are isolated by the host using a VM but this VM is shared for all containers (and so they all share the share kernel, but not the guest's one)."
+    },
+    {
+      "id": 4746925043,
+      "pull_request_review_id": 6122331387,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 402,
+      "original_commit_id": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed",
+      "created_at": "2026-11-30T23:22:06Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "> For workloads that need a stronger isolation boundary\n\nI would say \"for workload that need *strong* isolation boundary\" maybe instead? \n\nand maybe expand the recommendation slightly (?):\n\n> For workloads that need a strong isolation boundary or for hardening"
+    },
+    {
+      "id": 4746931804,
+      "pull_request_review_id": 6122339005,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 402,
+      "original_commit_id": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed",
+      "created_at": "2026-11-30T23:22:54Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "> consider running containers inside a lightweight virtual machine\n\nActually, I think we want a stronger requirement:\n\n> consider running each containers (or pod) inside its own lightweight virtual machine"
+    },
+    {
+      "id": 4746939818,
+      "pull_request_review_id": 6122348436,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 404,
+      "original_commit_id": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed",
+      "created_at": "2026-11-30T23:23:54Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "> inside a lightweight VM.\n\nMore precisely:\n\n> inside its own dedicated lightweight VM\n\n?"
+    },
+    {
+      "id": 4746961674,
+      "pull_request_review_id": 6122373426,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 404,
+      "original_commit_id": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed",
+      "created_at": "2026-11-30T23:26:34Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "Use 'microVM' instead of 'lightweight VM'?"
+    },
+    {
+      "id": 4747092900,
+      "pull_request_review_id": 6122527406,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 405,
+      "original_commit_id": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed",
+      "created_at": "2026-11-30T23:41:56Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "So I've tried looking at Docker Sandboxed are either I'm getting stupid or their documentation is not so great. Anyway, AFAI what this does is creating a microVM and running a complete Docker Daemon inside it. So each container in the Docker Sandbox use a shared kernel. It might be useful to make this nuance explicit."
+    },
+    {
+      "id": 4747128976,
+      "pull_request_review_id": 6122569862,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "original_line": 405,
+      "original_commit_id": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed",
+      "created_at": "2026-11-30T23:46:21Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "Maybe worth mentioning other \"containers in VM\" solution (eg. podman machine)? \n\nThis to me seems more similar to the Docker Sandboxed model (one podman machine = une Docker Sandbox = une VM share for several containers) than the microVM model."
+    }
+  ],
+  "timeline": [
+    {
+      "event": "committed",
+      "sha": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed",
+      "committer": {
+        "date": "2026-11-29T22:37:32Z"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-29T22:38:24Z",
+      "actor": {
+        "login": "Tsfuture2"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-29T22:38:24Z",
+      "actor": {
+        "login": "Tsfuture2"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-29T22:38:24Z",
+      "actor": {
+        "login": "Tsfuture2"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-30T23:20:17Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-30T23:22:06Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-30T23:22:54Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-30T23:23:54Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-30T23:26:33Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-30T23:41:56Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-30T23:46:21Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": ""
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-30T23:47:20Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "commented",
+      "body": "Misc comments"
+    }
+  ],
+  "files": [
+    {
+      "filename": "cheatsheets/Docker_Security_Cheat_Sheet.md",
+      "status": "modified",
+      "additions": 15,
+      "deletions": 0,
+      "patch": "@@ -397,9 +397,24 @@ Building on the principles in [Rule \\#9](#rule-9-integrate-container-scanning-to\n 2. Rootless Containers: The fork-exec model facilitates Podman's ability to run containers without requiring root privileges. When a non-root user initiates a container start, Podman forks and execs under the user's permissions.\n 3. SELinux Integration: Podman is built to work with SELinux, which provides an additional layer of security by enforcing mandatory access controls on containers and their interactions with the host system.\n \n+## Stronger isolation with VM-based containers\n+\n+Containers share the host kernel, so a kernel vulnerability or a container escape can expose the host and every other container on it. For workloads that need a stronger isolation boundary - for example untrusted or multi-tenant workloads, or code written and executed by AI agents - consider running containers inside a lightweight virtual machine, so that each workload gets its own guest kernel:\n+\n+- [Kata Containers](https://katacontainers.io/) is an open source runtime that runs each container or pod inside a lightweight VM. It works with Docker and with Kubernetes through containerd and CRI-O.\n+- [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) run containers inside a microVM and are designed for isolating AI coding agents and other untrusted workloads.\n+\n+Keep the following considerations in mind:\n+\n+- A VM boundary limits the impact of a container escape: an attacker who breaks out of the container still has to cross the guest kernel and hypervisor boundary to reach the host.\n+- VM isolation does not replace the other rules in this cheat sheet. Least privilege, read-only filesystems, image scanning, and secrets management still apply inside the VM.\n+- The trade-offs are slower container startup, higher memory usage per workload, and some performance overhead, especially for I/O-heavy workloads. Depending on the host environment, nested virtualization support may also be required.\n+\n ## References\n \n - [Docker Engine Security](https://docs.docker.com/engine/security/)\n+- [Kata Containers](https://katacontainers.io/)\n+- [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/)\n - [Docker Build Attestations](https://docs.docker.com/build/metadata/attestations/)\n - [Docker Build Secrets](https://docs.docker.com/build/building/secrets/)\n - [NIST SP 800-190: Application Container Security Guide](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-190.pdf)"
+    }
+  ],
+  "runs": [
+    {
+      "id": 46318912786,
+      "workflow_id": 326249232,
+      "name": "Index Drift Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed",
+      "created_at": "2026-11-29T22:38:28Z"
+    },
+    {
+      "id": 46318912895,
+      "workflow_id": 23190,
+      "name": "Markdown Lint Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed",
+      "created_at": "2026-11-29T22:38:28Z"
+    },
+    {
+      "id": 46318912947,
+      "workflow_id": 409880,
+      "name": "Markdown Link Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed",
+      "created_at": "2026-11-29T22:38:28Z"
+    },
+    {
+      "id": 46318912887,
+      "workflow_id": 275643370,
+      "name": "Citation Density Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed",
+      "created_at": "2026-11-29T22:38:28Z"
+    },
+    {
+      "id": 46318912905,
+      "workflow_id": 390191,
+      "name": "Build website",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed",
+      "created_at": "2026-11-29T22:38:28Z"
+    },
+    {
+      "id": 46318912823,
+      "workflow_id": 275643371,
+      "name": "PR Scope Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "b278c856e0cfbee5d40dc920c2dc2078a4d313ed",
+      "created_at": "2026-11-29T22:38:28Z"
+    }
+  ],
+  "compares": {},
+  "pulls": {},
+  "now": "2026-12-01T09:00:00Z",
+  "issues": {
+    "2987": {
+      "number": 2987,
+      "title": "Update: Docker Security Cheat Sheet / add reference to container-in-VM option",
+      "body": "## What is missing or needs to be updated?\n\nContainer-in-a-VM are considered to have stronger isolation than containers executing directly on top of the host kernel:\n\n* [Docker Sandbox](https://docs.docker.com/ai/sandboxes/)\n* [Kata Containers](https://katacontainers.io/)\n\n## How should this be resolved?\n\nAdd some info (reference) about these.\n\nSome additional security considerations for this kind of use case?\n",
+      "state": "open",
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "labels": [
+        {
+          "name": "UPDATE_CS"
+        },
+        {
+          "name": "HELP_WANTED"
+        },
+        {
+          "name": "ACK_OBTAINED"
+        }
+      ],
+      "assignees": [],
+      "created_at": "2026-11-16T23:22:41Z",
+      "updated_at": "2026-12-01T06:22:25Z",
+      "comments": 5
+    }
+  }
+}

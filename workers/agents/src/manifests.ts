@@ -26,7 +26,7 @@ export const IMPLEMENTATION_CHECK_MANIFEST: AgentManifest = {
 
 export const PROPOSAL_REVIEW_MANIFEST: AgentManifest = {
   id: 'proposal-review',
-  version: '0.1.0',
+  version: '0.2.0',
   description:
     'Read-only: for community issues not yet accepted, checks whether the proposal is sound, already covered or a real gap, and recommends labels, assignee and a comment. Called by triage.',
   mode: 'readonly',
@@ -35,7 +35,7 @@ export const PROPOSAL_REVIEW_MANIFEST: AgentManifest = {
 
 export const PR_GATE_MANIFEST: AgentManifest = {
   id: 'pr-gate',
-  version: '0.1.0',
+  version: '0.2.0',
   description:
     'Checks open community PRs against CONTRIBUTING.md (approved and assigned issue, minor fix, AI disclosure) and closes those that break it with a signed comment. Daily e-mail summary.',
   mode: 'hotl',
@@ -63,7 +63,7 @@ export const TRIAGE_APPLY_MANIFEST: AgentManifest = {
 
 export const BACKLOG_REVIEW_MANIFEST: AgentManifest = {
   id: 'backlog-review',
-  version: '0.2.0',
+  version: '0.3.0',
   description:
     'Reviews the open issues past triage and the open community pull requests on the agent runtime (ADR 0023, #132 v2): whose move it is and the move. Shadow: every proposal goes to its D1 digest, read by the operator in Claude Code.',
   mode: 'hitl',
