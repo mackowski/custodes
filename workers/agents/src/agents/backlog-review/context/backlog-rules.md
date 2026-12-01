@@ -126,10 +126,11 @@ In order, the first that fits:
    that they can reopen it when they come back. Never close for any other reason. A commit's time
    is when it was written, not when it was pushed: it is not abandoned when the pull request's
    `updated_at` (from `pull`) is later than the status question for anything but a label.
-2. `needs_rereview`, then a light re-review: a full review requested changes (a maintainer's review
-   requesting changes or listing must-fix points; the operator's account counts, Custodes reviews
-   are posted from it), and after it the author pushed a commit that is not a merge commit. Read
-   `pull_compare` from that review's `commit_id`:
+2. `needs_rereview`, then a light re-review: the latest maintainer review (the operator's account
+   counts, Custodes reviews are posted from it) requested changes, listed must-fix points, or
+   approved, and after it the author pushed a commit that is not a merge commit. Read
+   `pull_compare` from that review's `commit_id`. An approval at the current head with no later
+   push is rule 6, not this rule.
    - Ask for a full review again instead (rule 5, the label) when `light_review_allowed` is false
      (code computed it: more than 60 changed lines, or anything but modified or renamed files with
      a patch; a binary, mode or copy change, or an empty comparison, means a full review), when the
@@ -158,15 +159,14 @@ In order, the first that fits:
    `custodes_cheatsheet_review`. Propose `issue.label.add` with that label (it starts the review
    agent; code caps it at three a day and allows it once per head: never when it was already added
    after the last commit).
-   CI, in any state: when `pull_runs` lists runs with status `action_required` at the head, and
-   `pull_files` shows only cheat sheets in Markdown (`cheatsheets/` or `cheatsheets_draft/`, `.md`),
-   propose `pr.ci.approve` with that head. Never for any other file: code checks it again and refuses.
-
 6. `ready_to_merge`: a maintainer approved it at the current head (the approving review's
    `commit_id` equals the pull request's `head_sha`), no later review requested changes, and no
-   question to the author is open. An approval at an older commit followed by a push means
-   `needs_rereview`. Merging is the maintainers' call: no action, except removing a stale
-   `WAITING_UPDATE`.
+   question to the author is open. Merging is the maintainers' call: no action, except removing a
+   stale `WAITING_UPDATE`.
 7. `no_action`: anything else where nothing is due yet.
+
+CI, whatever state fits: when `pull_runs` lists runs with status `action_required` at the head, and
+`pull_files` shows only cheat sheets in Markdown (`cheatsheets/` or `cheatsheets_draft/`, `.md`),
+propose `pr.ci.approve` with that head. Never for any other file: code checks it again and refuses.
 
 `needs_fix_by_us` and `untriaged_leave_to_triage` are issue states; a pull request is never in them.

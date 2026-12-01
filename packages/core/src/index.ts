@@ -13,6 +13,7 @@ export * from './key-store.js';
 export * from './issue-digest.js';
 export * from './access-jwt.js';
 export * from './comment-rules.js';
+export * from './maintainers.js';
 export * from './thread-snapshot.js';
 export * from './runtime/dispatcher.js';
 export * from './runtime/run-store.js';

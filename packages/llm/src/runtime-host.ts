@@ -6,6 +6,7 @@
  */
 import {
   issueThreadFrom,
+  MAINTAINER_ASSOCIATIONS,
   MAX_HOTL_WRITES_PER_TREE,
   pullThreadFrom,
   readAllPages,
@@ -170,8 +171,11 @@ export function readTools(
 ): RuntimeTool[] {
   const repo = z.enum(port.repos);
   const read = (req: Omit<BrokerReadRequest, 'agentId' | 'runId'>) => port.read(runId, req);
-  const pages = (r: string, number: number, resource: 'comments' | 'pull_reviews' | 'timeline') =>
-    readAllPages((page) => read({ repo: r, resource, number, query: { per_page: 100, page } }));
+  const pages = (
+    r: string,
+    number: number,
+    resource: 'comments' | 'pull_files' | 'pull_reviews' | 'timeline',
+  ) => readAllPages((page) => read({ repo: r, resource, number, query: { per_page: 100, page } }));
   const text = (data: unknown) => JSON.stringify(data);
   /**
    * The fields the model decides on, not GitHub's raw JSON: user objects and URLs would fill the
@@ -414,6 +418,8 @@ export function readTools(
       if (!reviews.ok) return failed(reviews.reason);
       // Only a maintainer's review counts: anyone, the author included, can post a review at any
       // commit of a pull request (security review of #180, M1).
+      // An approval is a base too: a push after it gets a light re-review from the approved
+      // commit (lean review of #180).
       const reviewed = reviews.items.some((x) => {
         const v = x as {
           commit_id?: unknown;
@@ -427,8 +433,8 @@ export function readTools(
           v?.state === 'COMMENTED' && typeof v.body === 'string' && v.body.trim() !== '';
         return (
           v?.commit_id === base &&
-          (v.state === 'CHANGES_REQUESTED' || commented) &&
-          MAINTAINER_ROLES.has(String(v.author_association))
+          (v.state === 'CHANGES_REQUESTED' || v.state === 'APPROVED' || commented) &&
+          MAINTAINER_ASSOCIATIONS.has(String(v.author_association))
         );
       });
       if (!reviewed)
@@ -437,9 +443,7 @@ export function readTools(
       if (!got.ok) return failed(got.reason);
       // Only the files the pull request itself changes: a merge of the base branch ("Update
       // branch") brings the base's own changes into the comparison (seen on golden 2946).
-      const own = await readAllPages((page) =>
-        read({ repo: r, resource: 'pull_files', number, query: { per_page: 100, page } }),
-      );
+      const own = await pages(r, number, 'pull_files');
       if (!own.ok) return failed(own.reason);
       const ownNames = new Set(
         own.items
@@ -592,8 +596,6 @@ export function readTools(
 
 /** Changed lines up to which a re-review may be light (#132 v2), as pr-gate's small-edit bound. */
 export const LIGHT_REVIEW_MAX_LINES = 60;
-/** Who counts as a reviewer for a light re-review's base (as pr-gate's maintainer set). */
-const MAINTAINER_ROLES: ReadonlySet<string> = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
 /** GitHub's compare lists at most this many files. */
 const COMPARE_MAX_FILES = 300;
 

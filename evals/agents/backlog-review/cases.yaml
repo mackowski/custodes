@@ -543,7 +543,7 @@
   assert:
     - type: javascript
       metric: state
-      # needs_rereview or needs_full_review: the fixture has no compare data for a light re-review.
+      # The commit after the approval adds a new bullet: the light re-review asks for a full review.
       value: "((o) => o.verdict.state !== 'ready_to_merge')(JSON.parse(output))"
     - type: javascript
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.label.remove' && a.labels.includes('WAITING_UPDATE')))(JSON.parse(output))"

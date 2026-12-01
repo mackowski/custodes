@@ -26,10 +26,11 @@ label (once; the broker caps it at 3 a day), points out a PR whose re-review is 
 that found every point fixed; merging stays with maintainers), and closes a PR only when it was abandoned: a status question unanswered, with no
 commit, for a further 7 days.
 
-**Light re-review** (operator decision 2026-11-30): when a pull request already had a full review
-(a maintainer's, or a Custodes review posted from the operator's account) and the author pushed
-fixes, the agent reads only what changed in the PR's own files since the reviewed commit
-(`pull_compare`). If code finds at most 60 changed lines and only modified or renamed files with
+**Light re-review** (operator decision 2026-11-30): when the latest maintainer review of a pull
+request (a maintainer's, or a Custodes review posted from the operator's account) requested
+changes, listed must-fix points or approved it, and the author pushed after it, the agent reads
+only what changed in the PR's own files since the reviewed commit (`pull_compare`, which accepts
+only a commit a maintainer's review was given at). If code finds at most 60 changed lines and only modified or renamed files with
 a patch (binary, mode or copy changes, or an empty comparison, mean a full review), it checks each
 point of that review and that nothing new was added: all fixed means a comment and
 `ready_to_merge`; some open means a comment listing them and `WAITING_UPDATE`. More changes, an

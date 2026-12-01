@@ -369,6 +369,22 @@ describe('readTools', () => {
             commit_id: 'c'.repeat(40),
             author_association: 'MEMBER',
           },
+          // A maintainer's approval is a base: a push after it gets a light re-review (lean
+          // review of #180); anyone else's approval is not.
+          {
+            id: 5,
+            state: 'APPROVED',
+            body: '',
+            commit_id: 'd'.repeat(40),
+            author_association: 'MEMBER',
+          },
+          {
+            id: 6,
+            state: 'APPROVED',
+            body: 'LGTM',
+            commit_id: '9'.repeat(40),
+            author_association: 'CONTRIBUTOR',
+          },
         ];
         return Promise.resolve({
           ok: true as const,
@@ -449,6 +465,13 @@ describe('readTools', () => {
     expect(
       JSON.parse((await small.tool.run({ repo: REPO, number: 12, base: 'c'.repeat(40) })).content),
     ).toMatchObject({ light_review_allowed: true });
+    // A maintainer's approval is a base; a contributor's is not.
+    expect(
+      JSON.parse((await small.tool.run({ repo: REPO, number: 12, base: 'd'.repeat(40) })).content),
+    ).toMatchObject({ light_review_allowed: true });
+    expect((await small.tool.run({ repo: REPO, number: 12, base: '9'.repeat(40) })).content).toBe(
+      'read failed: base is not a commit a review of this pull request was given at',
+    );
     // A base no review was given at (for example the head, which would show no change) is refused.
     expect((await small.tool.run({ repo: REPO, number: 12, base: 'f'.repeat(40) })).content).toBe(
       'read failed: base is not a commit a review of this pull request was given at',
