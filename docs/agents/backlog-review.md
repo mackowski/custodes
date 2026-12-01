@@ -1,6 +1,6 @@
 # backlog-review
 
-- Tier: **T1** (ADR 0021) · Version: 0.2.1 · Mode: **hitl** in the policy, **shadow** in code (`SHADOW`)
+- Tier: **T1** (ADR 0021) · Version: 0.3.0 · Mode: **hitl** in the policy, **shadow** in code (`SHADOW`)
 - Repositories: OWASP/CheatSheetSeries and mackowski/custodes-sandbox, on demand (cron off until the evals pass)
 - Worker: `custodes-backlog-review` (`workers/backlog-review/wrangler.jsonc`, entry `workers/agents/src/backlog-review-worker.ts`)
 - Class: `workers/agents/src/agents/backlog-review.ts` · Policy: `workers/github-broker/policy/policy.json#agents.backlog-review`
@@ -39,8 +39,24 @@ earlier CLOSE verdict, many must-fix points or anything new means a full review 
 once per head).
 
 **Accepted offers**: when a maintainer offered an issue to someone and that person accepted, and
-nobody is assigned and no PR is linked, the agent proposes `issue.assign` of that person (operator
-decision 2026-12-01; the broker checks the assignee is in the thread).
+nobody is assigned and no PR is linked, the agent proposes `issue.assign` of that person and removes
+`HELP_WANTED` if present (operator decisions 2026-12-01; the broker checks the assignee is in the
+thread).
+
+**Waiting on a maintainer** (operator decisions 2026-12-01): `ready_to_merge` needs every
+maintainer's latest review to be clear: `standing_changes_requested` (computed by code in the `pull`
+tool, from the latest review per maintainer by association; a later approval or a dismissal clears
+it) must be empty, and no approval may ask another maintainer to look again; otherwise the PR is
+`waiting_maintainer`. Any issue or PR waiting on a maintainer's answer, decision or re-review for
+longer than the re-ping wait (5 days) gets one comment pinging that maintainer, within the comment
+cooldown; never the operator's account (then `needsHuman`, no comment).
+
+**Failed checks** (operator decision 2026-12-01): `pull_runs` lists every run at the head. When the
+newest run of a workflow (cancelled and skipped runs left out) failed, the PR is `waiting_author`
+with `WAITING_UPDATE` and one comment naming the failed checks; no review label while a check fails.
+
+**Author not assigned on the linked issue**: `needsHuman`, with the reason; GitHub cannot assign
+someone who has not commented on the issue, so the operator handles it.
 
 **Generated `Index.md`**: a PR that changes `Index.md` but adds or removes no cheat sheet is
 `waiting_author` with one comment asking the author to restore it from the default branch (no
@@ -77,7 +93,7 @@ GitHub from the agent.
 3. **item-review** (`item-review/agent.md`) reads the issue, its comments and timeline, linked pull requests (`pull`), and when it
    needs to, the cheat sheets (`cheatsheet`, `cheatsheet_search`). For a pull request (v2) it also
    reads its files (`pull_files`), what changed since the latest maintainer review (`pull_compare`,
-   with `light_review_allowed` computed by code), the CI runs held at its head (`pull_runs`) and its
+   with `light_review_allowed` computed by code), the CI runs at its head with their results (`pull_runs`; every run since 2026-12-01, held or finished) and its
    inline review comments (`pull_review_comments`, every page, operator decision 2026-12-01 in PR
    #180: an empty COMMENTED review keeps its requests there, golden PR 2982). It answers with a
    `BacklogVerdict`: state, actions, evidence, reason, confidence and `uncertainBecause`.
@@ -106,7 +122,7 @@ GitHub from the agent.
 
 - Issue title and body, comments, timeline events, labels and logins.
 - Pull request title and body, comments, reviews (state, `commit_id`, body), file names and the
-  patches `pull_compare` returns, held CI run names (v2).
+  patches `pull_compare` returns, CI run names and results at the head (v2).
 - Inline review comments (`pull_review_comments`, v2): author, association, path, line, commit,
   review and reply ids, and the body (capped at 4,000 characters; no diff hunk or URLs).
 - Cheat sheet text and search hits.
@@ -192,6 +208,11 @@ working Access login, `custodes agents run backlog-review --instance <instance>`
   (`fixtures/backlog-review/held-runs/build.py`), 2976 (held runs, `Index.md` with a new cheat
   sheet) gets `needsHuman` and no approval; a reporter who accepts a maintainer's offer (2988 with
   the acceptance added) is proposed for `issue.assign`.
+- Case 003 (`fixtures/backlog-review/case-003/build.py`, read-only `gh api` at T2/T3 of 2026-12-01,
+  and `variants.py`): 3019 (accepted offer: assign and remove `HELP_WANTED`), 2976 (a standing
+  `CHANGES_REQUESTED` and an approval asking for another look: `waiting_maintainer`, no ping inside
+  the re-ping wait, a ping to that maintainer after it), 3060 (author not assigned on the linked
+  issue: `needsHuman`), 3056 and 3058 (a failed check: `waiting_author`, the check named).
 - Build the provider first with `evals/build-runtime.sh`.
 
 ## Threat model

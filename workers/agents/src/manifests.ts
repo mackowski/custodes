@@ -63,7 +63,7 @@ export const TRIAGE_APPLY_MANIFEST: AgentManifest = {
 
 export const BACKLOG_REVIEW_MANIFEST: AgentManifest = {
   id: 'backlog-review',
-  version: '0.2.1',
+  version: '0.3.0',
   description:
     'Reviews the open issues past triage and the open community pull requests on the agent runtime (ADR 0023, #132 v2): whose move it is and the move. Shadow: every proposal goes to its D1 digest, read by the operator in Claude Code.',
   mode: 'hitl',

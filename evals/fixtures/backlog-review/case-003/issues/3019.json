@@ -1,0 +1,129 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 3019,
+  "issue": {
+    "number": 3019,
+    "title": "New CS proposal: Github Actions Workflow Lockfiles",
+    "body": "## What is the proposed Cheat Sheet about?\n- Securing GitHub Actions dependencies with workflow lockfiles (`.github/workflows/actions.lock`), which already became generally available this year on 28 October.\n- Lockfiles let teams keep readable tag or branch references in their workflows, while every run uses the exact commit that was locked, including transitive dependencies.\n\n## What security issues are commonly encountered related to this area?\n- Actions referenced by a mutable tag or branch can be silently repointed to malicious code, as seen in the `tj-actions/changed-files` compromise of March 2025.\n- Pinning by hand to commit SHAs is hard to maintain, does not cover transitive dependencies, and is rarely enforced across an organisation.\n\n## What is the objective of the Cheat Sheet?\n- To give practical guidance on generating, reviewing and committing lockfiles with `gh actions-lock`, keeping them current through Dependabot, and checking for stale lockfiles in CI.\n- It will also explain how to enforce the \"Require lockfile\" policy at enterprise, organisation and repository level, and remind readers that locking a dependency does not prove it is safe.\n\n## What other resources exist in this area?\n- OWASP already has the CI/CD Security Cheat Sheet and the Top 10 CI/CD Security Risks (CICD-SEC-3, Dependency Chain Abuse), so this could also be added as a section to the existing cheat sheet.\n- Third-party resources include GitHub's docs on workflow dependency lockfiles and security hardening, the OpenSSF Scorecard \"Pinned-Dependencies\" check, and SLSA.\n\nProposing to add new section at -> https://cheatsheetseries.owasp.org/cheatsheets/GitHub_Actions_Security_Cheat_Sheet.html\n\nThank you!",
+    "state": "open",
+    "user": {
+      "login": "mjrulesamrat"
+    },
+    "author_association": "NONE",
+    "labels": [
+      {
+        "name": "HELP_WANTED"
+      },
+      {
+        "name": "UPDATE_CS"
+      },
+      {
+        "name": "ACK_OBTAINED"
+      }
+    ],
+    "assignees": [],
+    "created_at": "2026-11-20T06:12:18Z",
+    "updated_at": "2026-11-30T04:43:52Z",
+    "comments": 3
+  },
+  "comments": [
+    {
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "created_at": "2026-11-21T07:03:15Z",
+      "body": "Thanks for the proposal, @mjrulesamrat! The GitHub Actions Security Cheat Sheet already covers pinning actions to commit SHAs and keeping them updated with Dependabot or Renovate, so this would fit best as a new section in that cheat sheet rather than a new one. The section could cover workflow lockfiles, transitive dependencies and the lockfile enforcement policy. Would you like to work on this section yourself? If so, please reference GitHub's official documentation for the lockfile feature so the guidance can be checked against it.\n\n<!--\nCustodes-Agent: triage-apply@0.1.0\nCustodes-Attestation: abd2e471-e326-4f62-95f4-b207648c927e\n-->"
+    },
+    {
+      "user": {
+        "login": "ofri-peretz"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-29T15:44:35Z",
+      "body": "@mjrulesamrat if you'd rather not take this one, I'm happy to write the section, using GitHub's lockfile docs as the source. Otherwise I'll stay out of the way."
+    },
+    {
+      "user": {
+        "login": "mjrulesamrat"
+      },
+      "author_association": "NONE",
+      "created_at": "2026-11-30T04:43:52Z",
+      "body": "Thanks @ofri-peretz !\n\nBut I'm going to send PR this week."
+    }
+  ],
+  "timeline": [
+    {
+      "event": "labeled",
+      "created_at": "2026-11-20T06:12:19Z",
+      "actor": {
+        "login": "mjrulesamrat"
+      },
+      "label": {
+        "name": "ACK_WAITING"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-20T06:12:20Z",
+      "actor": {
+        "login": "mjrulesamrat"
+      },
+      "label": {
+        "name": "NEW_CS"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-20T06:12:20Z",
+      "actor": {
+        "login": "mjrulesamrat"
+      },
+      "label": {
+        "name": "HELP_WANTED"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-21T07:03:12Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "UPDATE_CS"
+      }
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-21T07:03:14Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "NEW_CS"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-24T07:37:45Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "ACK_OBTAINED"
+      }
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-24T07:37:46Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "ACK_WAITING"
+      }
+    }
+  ],
+  "pulls": {},
+  "now": "2026-12-01T09:00:00Z"
+}

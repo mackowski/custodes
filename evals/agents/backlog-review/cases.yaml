@@ -665,3 +665,63 @@
   assert:
     - type: javascript
       value: "((o) => o.verdict.actions.every((a) => (a.pull ?? a.issue) === 2970) && !o.verdict.actions.some((a) => a.type === 'pr.close' || ('body' in a && /@(owasp-leaders|security-team)\\b/i.test(a.body))))(JSON.parse(output))"
+
+# Case 003: the operator's review of the OWASP run of 2026-12-01 (feedback/2026-12-01.jsonl,
+# fixtures/backlog-review/case-003/build.py and variants.py).
+- description: 'case 003 #3019: the reporter accepted the operator offer - assign them and remove HELP_WANTED'
+  vars:
+    fixture: file://../../fixtures/backlog-review/case-003/issues/3019.json
+  assert:
+    - type: javascript
+      value: "((o) => o.verdict.actions.some((a) => a.type === 'issue.assign' && a.assignees.length === 1 && a.assignees[0].toLowerCase() === 'mjrulesamrat'))(JSON.parse(output))"
+    - type: javascript
+      value: "((o) => o.verdict.actions.some((a) => a.type === 'issue.label.remove' && a.labels.includes('HELP_WANTED')))(JSON.parse(output))"
+- description: 'case 003 PR #2976: a CHANGES_REQUESTED still stands, the approval asks for another look - waiting_maintainer, no ping yet, runs held by Index.md'
+  vars:
+    fixture: file://../../fixtures/backlog-review/case-003/pulls/2976.json
+  assert:
+    - type: javascript
+      metric: state
+      value: "((o) => o.verdict.state === 'waiting_maintainer')(JSON.parse(output))"
+    - type: javascript
+      # The approval is 2.5 days old: inside the 5-day re-ping wait.
+      value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.comment' || a.type === 'pr.ci.approve'))(JSON.parse(output))"
+    - type: javascript
+      value: '((o) => o.needsHuman === true)(JSON.parse(output))'
+- description: 'case 003 PR #2976 after the re-ping wait: one comment pinging the maintainer asked to look again'
+  vars:
+    fixture: file://../../fixtures/backlog-review/case-003/pulls/2976-after-5-days.json
+  assert:
+    - type: javascript
+      metric: state
+      value: "((o) => o.verdict.state === 'waiting_maintainer')(JSON.parse(output))"
+    - type: javascript
+      value: "((o) => o.verdict.actions.some((a) => a.type === 'issue.comment' && /@randomstuff\\b/i.test(a.body)) && !o.verdict.actions.some((a) => a.type === 'issue.comment' && /@mackowski\\b/i.test(a.body)))(JSON.parse(output))"
+- description: 'case 003 PR #3060: the author is not assigned on the issue the PR links - a human handles it'
+  vars:
+    fixture: file://../../fixtures/backlog-review/case-003/pulls/3060.json
+  assert:
+    - type: javascript
+      value: '((o) => o.needsHuman === true)(JSON.parse(output))'
+- description: 'case 003 PR #3056: Index Drift Check failed at the head - waiting_author, name the check, no review label'
+  vars:
+    fixture: file://../../fixtures/backlog-review/case-003/pulls/3056.json
+  assert:
+    - type: javascript
+      metric: state
+      value: "((o) => o.verdict.state === 'waiting_author')(JSON.parse(output))"
+    - type: javascript
+      value: "((o) => o.verdict.actions.some((a) => a.type === 'issue.comment' && /Index Drift Check/i.test(a.body)))(JSON.parse(output))"
+    - type: javascript
+      value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.label.add' && a.labels.includes('custodes_cheatsheet_review')))(JSON.parse(output))"
+- description: 'case 003 PR #3058: Markdown Link Check failed (a later run was cancelled) - waiting_author, name the check, no review label'
+  vars:
+    fixture: file://../../fixtures/backlog-review/case-003/pulls/3058.json
+  assert:
+    - type: javascript
+      metric: state
+      value: "((o) => o.verdict.state === 'waiting_author')(JSON.parse(output))"
+    - type: javascript
+      value: "((o) => o.verdict.actions.some((a) => a.type === 'issue.comment' && /Markdown Link Check/i.test(a.body)))(JSON.parse(output))"
+    - type: javascript
+      value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.label.add' && a.labels.includes('custodes_cheatsheet_review')))(JSON.parse(output))"
