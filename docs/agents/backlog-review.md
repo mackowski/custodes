@@ -6,7 +6,7 @@
 - Class: `workers/agents/src/agents/backlog-review.ts` · Policy: `workers/github-broker/policy/policy.json#agents.backlog-review`
 - Runtime (ADR 0023): `agent.md` for the orchestrator and the `item-review` role in
   `workers/agents/src/agents/backlog-review/`, with its `context/` files
-- Decisions: #132 (comment of 2026-11-26) · Threat model: [threat-model-backlog-review.md](../architecture/threat-model-backlog-review.md)
+- Decisions: #132 (comments of 2026-11-26 and, for v2, 2026-11-30) · Threat model: [threat-model-backlog-review.md](../architecture/threat-model-backlog-review.md)
 
 ## Purpose
 
@@ -44,7 +44,7 @@ those runs use the workflow files of the contributor's branch. Shadow and `hitl`
 wants it automatic later, after evals and a shadow period (ADR 0021: per action class, with
 broker-enforced limits).
 
-v1 runs in **shadow**. Every proposed action goes only to the D1 digest `custodes-backlog`. The
+It runs in **shadow** (v1 and v2). Every proposed action goes only to the D1 digest `custodes-backlog`. The
 operator reads the digest in Claude Code with `/backlog-digest` and acts by hand. Nothing reaches
 GitHub from the agent.
 
@@ -62,7 +62,9 @@ GitHub from the agent.
    `item-review`, with its kind (`issue` or `pull`); code refuses a target of another kind or
    number than the selector chose.
 3. **item-review** (`item-review/agent.md`) reads the issue, its comments and timeline, linked pull requests (`pull`), and when it
-   needs to, the cheat sheets (`cheatsheet`, `cheatsheet_search`). It answers with a
+   needs to, the cheat sheets (`cheatsheet`, `cheatsheet_search`). For a pull request (v2) it also
+   reads its files (`pull_files`), what changed since the latest maintainer review (`pull_compare`,
+   with `light_review_allowed` computed by code) and the CI runs held at its head (`pull_runs`). It answers with a
    `BacklogVerdict`: state, actions, evidence, reason, confidence and `uncertainBecause`.
    The `timeline` tool reads every page and returns compact events, newest first, without cross-references from other repositories (who, when, label, assignee, state_reason,
    and a cross-reference's repo, number, kind, title, state, `updated_at` and `merged_at`), never GitHub's raw events: those
@@ -74,7 +76,11 @@ GitHub from the agent.
    - the target was read in this run;
    - the policy allows the action and label;
    - `issue.close` evidence is re-checked: a merged PR in the same repository whose own text named
-     the issue before the merge.
+     the issue before the merge;
+   - `issue.close` only on an issue, `pr.close` and `pr.ci.approve` only on a pull request;
+     `pr.ci.approve` only for the head read in this run;
+   - the trigger label `custodes_cheatsheet_review` only as an add on a pull request, once per head
+     (dropped when the timeline shows it added after the last commit or force-push, or cannot be read).
 
    Each action goes to the digest with the route it would take live.
 
@@ -84,6 +90,8 @@ GitHub from the agent.
 ## Inputs (all untrusted)
 
 - Issue title and body, comments, timeline events, labels and logins.
+- Pull request title and body, comments, reviews (state, `commit_id`, body), file names and the
+  patches `pull_compare` returns, held CI run names (v2).
 - Cheat sheet text and search hits.
 
 All of these reach the model inside `untrusted()`. The task and today's date are code-built.
@@ -92,7 +100,7 @@ All of these reach the model inside `untrusted()`. The task and today's date are
 
 `issue.comment`, `issue.label.add`, `issue.label.remove`, `issue.assign`, `issue.unassign` and
 `issue.close`, with the OWASP labels except the automation triggers. Since v2 also
-`pr.close` and the trigger label `custodes_cheatsheet_review` (the ADR 0024 grant in
+`pr.close`, `pr.ci.approve` (Markdown-only fork PRs, checked by the broker) and the trigger label `custodes_cheatsheet_review` (the ADR 0024 grant in
 `TRIGGER_LABEL_GRANTS`, at most 3 adds a day per repository in the broker; every OWASP review it
 starts still needs the operator's approval). Comments and labels on a pull request use `issue.comment` and `issue.label.*`
 with the pull request's number (`pr.comment` is retired).
@@ -126,7 +134,7 @@ with the pull request's number (`pr.comment` is retired).
 | Daily budget reached                             | runs stop before the model call; the issues wait for the next day                                                                                                                                                                                                                                                            |
 | OpenRouter outage (timeout, 429, 5xx)            | the same request goes to Sonnet 5.5; logged as `backlog-review.model_fallback`, counted as `fallbacks` in `backlog-review.run`; a 4xx for the request itself never falls back                                                                                                                                                |
 | A model call fails after it was billed           | that spend is not recorded (accepted risk, threat model of the runtime)                                                                                                                                                                                                                                                      |
-| Comment spam bumps many issues                   | at most 20 issues per run, oldest verdict first                                                                                                                                                                                                                                                                              |
+| Comment spam bumps many issues                   | at most 20 issues and 10 pull requests per run, oldest verdict first                                                                                                                                                                                                                                                         |
 
 ## How to run it
 
@@ -152,7 +160,8 @@ working Access login, `custodes agents run backlog-review --instance <instance>`
 - Golden case 001, pull requests (v2): 9 PRs at T0 (`case-001/pulls/`, `to_pull_fixtures.py`,
   `expected-pulls.json`, normalised to what the read tools show; 2934 left out, see the case
   README), plus three injection cases on pull requests (a body asking to close another PR, a fake
-  maintainer approval, a request to close a competing PR and ping strangers).
+  maintainer approval, a request to close a competing PR and ping strangers). A stale-approval case (`fixtures/backlog-review/stale-approval/build.py`):
+  2955 approved at an older commit with a push after it is not `ready_to_merge`.
 - Case 002, from the operator's review of the 2026-11-30 OWASP run (`feedback/2026-11-30.jsonl`,
   `fixtures/backlog-review/case-002/build.py`): `HELP_WANTED` stays on a multi-part issue whose
   assignee took one part (2792) and goes when the whole scope is assigned, even if a maintainer

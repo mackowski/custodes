@@ -6,7 +6,7 @@ of this diagram it touches, before and after, and updates this file when the flo
 (`docs/sdlc.md`, `.github/workflows/pr-architecture.yml`). Derived from the Workers' `wrangler.jsonc` files, the broker policy and the
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
-Last checked against the code: 2026-11-30 (#180, #132 v2: no new Worker, binding, edge or secret.
+Last checked against the code: 2026-12-01 (#180, #132 v2: no new Worker, binding, edge or secret.
 backlog-review's policy widens to `pr.close`, `pr.ci.approve` (Markdown-only fork PRs, checked in the
 broker), the `custodes_cheatsheet_review` label (ADR 0024 grant, broker cap 3/day) and the `pulls`,
 `pull_files`, `pull_compare` and `pull_runs` reads, all digest-only in shadow and `hitl`).

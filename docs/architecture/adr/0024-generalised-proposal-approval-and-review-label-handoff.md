@@ -178,7 +178,9 @@ The grant is now used. The check above is implemented more strictly than worded:
 timeline and allows it once per head: it drops the add when the label was added after the last
 commit or force-push, and when the timeline cannot be read (a later push is a new head, so a full
 review can be asked for again; #132's rule of 2026-11-18). The dispatcher also takes a trigger label only as an add on a
-pull request target: an add on an issue or any remove is dropped. Comments on a pull request use
+pull request target: an add on an issue or any remove is dropped. The broker refuses an
+`issue.label.remove` of a trigger label by an agent that holds its grant (`actionDenial`): removing
+it would cancel a review someone started. Comments on a pull request use
 `issue.comment` with its number, because `pr.comment` is retired.
 
 `pr.ci.approve` (also #180) approves the workflow runs GitHub holds for a fork pull request. It is
