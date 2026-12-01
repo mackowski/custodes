@@ -15,6 +15,14 @@ const testEnv = env as AgentsEnv;
 const tick = (cron: string) =>
   worker.scheduled({ cron, scheduledTime: 0, noRetry: () => undefined }, testEnv);
 
+/** The cron's per-instance run log lines (JSON only; other logs are skipped). */
+const cronLines = (log: { mock: { calls: unknown[][] } }) =>
+  log.mock.calls
+    .map(([line]) => String(line))
+    .filter((line) => line.startsWith('{'))
+    .map((line) => JSON.parse(line) as Record<string, unknown>)
+    .filter((l) => l['event'] === 'cron' && l['agent'] === 'backlog-review');
+
 afterEach(async () => {
   vi.restoreAllMocks();
   await testKillSwitch().resume('backlog-review');
@@ -22,24 +30,24 @@ afterEach(async () => {
 
 describe('custodes-backlog-review cron', () => {
   it('ignores unknown crons', async () => {
-    await expect(tick('* * * * *')).resolves.toBeUndefined();
+    const warn = vi.spyOn(console, 'warn');
+    const log = vi.spyOn(console, 'log');
+    await tick('* * * * *');
+    expect(warn).toHaveBeenCalledWith(JSON.stringify({ event: 'cron.unknown', cron: '* * * * *' }));
+    expect(cronLines(log)).toEqual([]);
   });
 
   it('runs every real instance, never the sandbox, through the kill switch', async () => {
     await testKillSwitch().halt('backlog-review', 'test', 'tester');
     const log = vi.spyOn(console, 'log');
     await tick(CRON_BACKLOG_REVIEW);
-    const runs = log.mock.calls
-      .map(([line]) => String(line))
-      .filter((line) => line.startsWith('{'))
-      .map((line) => JSON.parse(line) as Record<string, unknown>)
-      .filter((l) => l['event'] === 'cron' && l['agent'] === 'backlog-review');
+    const runs = cronLines(log);
     const real = Object.entries(INSTANCES)
       .filter(([, i]) => !i.sandbox)
       .map(([name]) => name);
     expect(real).toEqual([OWASP_INSTANCE]);
     expect(runs.map((r) => r['instance'])).toEqual(real);
     // Halted: the run is refused by guard(), not run.
-    for (const r of runs) expect(r['ok']).toBe(false);
+    for (const r of runs) expect(r).toMatchObject({ ok: false, detail: 'AgentHaltedError' });
   });
 });
