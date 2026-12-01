@@ -575,12 +575,13 @@ export function readTools(
   all.pull_review_comments = defineTool({
     name: 'pull_review_comments',
     description:
-      'Read all inline review comments of one pull request (on lines of its files), oldest first: author, path, line, the review they belong to and replies.',
+      'Read all inline review comments of one pull request (on lines of its files), newest first: author, path, line, the review they belong to and replies. `commit_id` and `line` are where the comment was written, not where the code is now; decide whether the author pushed since from timeline times, not from commit ids.',
     args: z.strictObject({ repo, number: z.number().int().positive() }),
     async run({ repo: r, number }) {
       const got = await pages(r, number, 'pull_review_comments');
       if (!got.ok) return failed(got.reason);
-      return { content: text(got.items.map(reviewComment)) };
+      // Newest first, like timeline: the runtime clips a long result from the tail.
+      return { content: text(got.items.map(reviewComment).reverse()) };
     },
   });
   all.timeline = defineTool({

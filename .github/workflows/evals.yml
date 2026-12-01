@@ -15,7 +15,7 @@ on:
         required: true
         default: all
       providers:
-        description: 'Optional: only these providers (promptfoo --filter-providers regex over id or label, e.g. "sol-runtime"); empty = all'
+        description: 'Optional: only these providers (promptfoo --filter-providers regex over id or label, e.g. "sol-runtime"; use with the suites that have that provider, a suite left with no non-shadow provider fails); empty = all'
         required: false
         default: ''
   pull_request:
@@ -127,7 +127,7 @@ jobs:
             exit 1
           fi
           filter=()
-          [ -z "$PROVIDERS" ] || filter=(--filter-providers "$PROVIDERS")
+          [ -z "$PROVIDERS" ] || filter=(--filter-providers="$PROVIDERS")
           # backlog-review's provider runs the agent runtime itself: bundle it first (#132).
           case " $SUITES " in *" backlog-review "*) ./build-runtime.sh ;; esac
           # One config per agent that calls a model: evals/agents/<agent>/promptfooconfig.yaml

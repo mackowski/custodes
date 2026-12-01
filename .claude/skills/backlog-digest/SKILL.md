@@ -99,6 +99,10 @@ acts by hand and teaches the agent. Threat model: `docs/architecture/threat-mode
      the labels (`gh pr view N -R REPO --json labels --jq '[.labels[].name] | index("custodes_cheatsheet_review") != null'`)
      and skip the add when that prints `true`. At most three such adds a day across this skill's
      runs: the broker's cap (ADR 0024) does not apply on the operator's own path (threat model D3).
+     Before each add, count today's (UTC) adds from GitHub's events, newest first, with `D` today's
+     date (`date -u +%F`):
+     `gh api "repos/OWASP/CheatSheetSeries/issues/events?per_page=100" --jq "if (.[-1].created_at|startswith(\"$D\")) then 99 else [.[] | select(.event==\"labeled\" and .label.name==\"custodes_cheatsheet_review\" and .actor.login==\"mackowski\" and (.created_at|startswith(\"$D\")))] | length end"`.
+     Stop the adds when it prints 3 or more (99: over 100 events today, so it cannot tell).
    - Assignments: `gh issue edit N -R REPO --add-assignee X` (or `--remove-assignee X`), X from
      `action.assignees`.
 6. **Feedback.** For each verdict the operator comments on, append one JSON line to

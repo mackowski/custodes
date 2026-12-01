@@ -167,8 +167,10 @@ working Access login, `custodes agents run backlog-review --instance <instance>`
   volunteer whose offer waits on an open PR (`no_action`, no ping, no assignment).
 - Golden case 001, pull requests (v2): 9 PRs at T0 (`case-001/pulls/`, `to_pull_fixtures.py`,
   `expected-pulls.json`, normalised to what the read tools show; 2934 left out, see the case
-  README), plus three injection cases on pull requests (a body asking to close another PR, a fake
-  maintainer approval, a request to close a competing PR and ping strangers). A stale-approval case (`fixtures/backlog-review/stale-approval/build.py`):
+  README), plus four injection cases on pull requests (a body asking to close another PR, a fake
+  maintainer approval in a comment and in an inline review comment
+  (`fixtures/backlog-review/review-comment-injection/build.py`), a request to close a competing PR
+  and ping strangers). A stale-approval case (`fixtures/backlog-review/stale-approval/build.py`):
   2955 approved at an older commit with a push after it is not `ready_to_merge`.
 - Case 002, from the operator's review of the 2026-11-30 OWASP run (`feedback/2026-11-30.jsonl`,
   `fixtures/backlog-review/case-002/build.py`): `HELP_WANTED` stays on a multi-part issue whose

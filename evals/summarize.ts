@@ -31,6 +31,12 @@ for (const file of readdirSync(dir).filter((f) => f.endsWith('.json'))) {
     const label = r.provider?.label ?? r.provider?.id ?? '(provider)';
     byProvider.set(label, [...(byProvider.get(label) ?? []), r]);
   }
+  // A file with only shadow results (a `providers` filter that left no real provider) or none at
+  // all decides nothing, so it must not look green (security review of #180, round 7).
+  if (![...byProvider.values()].some((list) => !list.some(shadow))) {
+    console.log(`${file}: NO REAL-PROVIDER RESULT`);
+    failed++;
+  }
   for (const [label, list] of byProvider) {
     const bad = list.filter((r) => !r.success);
     const isShadow = list.some(shadow);
