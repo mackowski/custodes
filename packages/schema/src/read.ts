@@ -20,6 +20,11 @@ export const ReadResource = z.enum([
   'pull_files',
   /** A pull request's reviews: author, association, state and summary body (needs `number`). */
   'pull_reviews',
+  /**
+   * A pull request's inline review comments: author, association, path, line and body (needs
+   * `number`, #132 v2). An empty COMMENTED review usually carries its points here.
+   */
+  'pull_review_comments',
   /** One cheat sheet's content (needs `file`). */
   'cheatsheet',
   /** Pull requests (state, sort, direction and paging honoured). */
@@ -53,6 +58,7 @@ export const NUMBERED_RESOURCES: readonly ReadResource[] = [
   'comments',
   'pull_files',
   'pull_reviews',
+  'pull_review_comments',
   'pull',
   'pull_compare',
   'pull_runs',

@@ -11,6 +11,7 @@
     "timeline",
     "pull",
     "pull_files",
+    "pull_review_comments",
     "pull_compare",
     "pull_runs",
     "cheatsheet",
@@ -52,7 +53,9 @@ How to work on a pull request (target kind `pull`):
 1. Read it with `pull` (its comments and reviews come with it). Always read it first: an action on
    a pull request you did not read in this run is dropped.
 2. Read its `timeline` for commits, reviews and review requests (with their times), labels and the
-   issues it references. Commit messages and review bodies are not in it.
+   issues it references. Commit messages and review bodies are not in it. A COMMENTED review with
+   an empty body usually carries inline comments: read `pull_review_comments` to see whether a
+   maintainer asked for changes there (rule 3 when the author has not answered or pushed since).
 3. For a re-review, read `pull_compare` from the commit of the latest maintainer review (its
    `commit_id`, rule 2). For CI, read `pull_runs` and `pull_files`.
 4. Follow the pull request rules below. Do not do a full content review or re-check the

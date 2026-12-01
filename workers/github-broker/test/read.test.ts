@@ -207,6 +207,69 @@ describe('broker read() for cheatsheet-review comments and reviews (#91)', () =>
   });
 });
 
+describe('broker read() for inline review comments (#132 v2, 2026-12-01)', () => {
+  it("backlog-review reads one page of a pull request's inline review comments", async () => {
+    const fetchImpl = vi.fn((_u: RequestInfo | URL, _i?: RequestInit) =>
+      Promise.resolve(Response.json([{ id: 1, path: 'cheatsheets/A.md' }])),
+    );
+    const res = await read(
+      testEnv,
+      req({
+        agentId: 'backlog-review',
+        resource: 'pull_review_comments',
+        number: 12,
+        query: { per_page: 100, page: 2, since: '2026-09-01T00:00:00Z' },
+      }),
+      fetchImpl,
+    );
+    expect(res).toEqual({ ok: true, data: [{ id: 1, path: 'cheatsheets/A.md' }] });
+    const [url, init] = fetchImpl.mock.calls[0] ?? [];
+    // Paging only: other query fields are dropped. GET with the read-only token, no redirects.
+    expect(url).toBe(
+      'https://api.github.com/repos/OWASP/CheatSheetSeries/pulls/12/comments?per_page=100&page=2',
+    );
+    expect(init?.method).toBe('GET');
+    expect(init?.redirect).toBe('manual');
+    expect((init?.headers as Record<string, string>)['authorization']).toBe('Bearer ro-token');
+  });
+
+  it('fails closed on a redirect (a transferred repository)', async () => {
+    const fetchImpl = vi.fn(() =>
+      Promise.resolve(new Response(null, { status: 301, headers: { location: 'https://x' } })),
+    );
+    expect(
+      await read(
+        testEnv,
+        req({ agentId: 'backlog-review', resource: 'pull_review_comments', number: 12 }),
+        fetchImpl,
+      ),
+    ).toMatchObject({ ok: false, code: 'github_error', status: 301 });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps inline review comments away from agents that were not granted them', async () => {
+    for (const agentId of ['triage', 'cheatsheet-review', 'pr-gate', 'triage-apply'] as const) {
+      const fetchImpl = vi.fn();
+      expect(
+        await read(
+          testEnv,
+          req({ agentId, resource: 'pull_review_comments', number: 3 }),
+          fetchImpl,
+        ),
+      ).toMatchObject({ ok: false, code: 'policy_denied' });
+      expect(fetchImpl).not.toHaveBeenCalled();
+    }
+  });
+
+  it('needs a pull request number', () => {
+    expect(
+      BrokerReadRequest.safeParse(
+        req({ agentId: 'backlog-review', resource: 'pull_review_comments' }),
+      ).success,
+    ).toBe(false);
+  });
+});
+
 describe('broker read() for pr-gate', () => {
   it('may read pulls, pull files, single issues and comments with the read-only token', async () => {
     const fetchImpl = vi.fn((_u: RequestInfo | URL, _i?: RequestInit) =>

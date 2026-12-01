@@ -45,6 +45,7 @@ const request = fc.record({
     'comments',
     'pull_files',
     'pull_reviews',
+    'pull_review_comments',
     'cheatsheet',
     'pulls',
     'pull',
@@ -108,7 +109,7 @@ describe('buildReadPath() properties', () => {
           return;
         }
         expect(route).toMatch(
-          /^\/repos\/OWASP\/CheatSheetSeries\/(issues(\/\d+(\/(timeline|comments))?)?|labels|contents\/cheatsheets(_draft)?(\/[A-Za-z0-9_.-]+\.md)?|pulls(\/\d+(\/(files|reviews))?)?)$/,
+          /^\/repos\/OWASP\/CheatSheetSeries\/(issues(\/\d+(\/(timeline|comments))?)?|labels|contents\/cheatsheets(_draft)?(\/[A-Za-z0-9_.-]+\.md)?|pulls(\/\d+(\/(files|reviews|comments))?)?)$/,
         );
         expect(route).not.toContain('..');
         if (parsed.data.resource === 'pull_file_at_ref')

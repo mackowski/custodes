@@ -148,8 +148,8 @@ In order, the first that fits:
      and the state `waiting_author`.
    - The review was a maintainer's other than the operator and they have not looked again within
      the re-ping wait: you may also propose one `issue.comment` to them.
-3. `waiting_author`: a maintainer requested changes (a review, or a comment asking for changes) and
-   the author has not committed or answered since. A merge commit (`merge: true`, for example
+3. `waiting_author`: a maintainer requested changes (a review, a comment asking for changes, or
+   inline review comments) and the author has not committed or answered since. A merge commit (`merge: true`, for example
    "Update branch") is not an answer. Add `WAITING_UPDATE` if missing. Once the
    author's last activity (their last commit or comment) is older than the status-ping wait,
    propose one short `issue.comment` asking for a status; before that, no comment.

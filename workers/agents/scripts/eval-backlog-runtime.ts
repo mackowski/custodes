@@ -35,6 +35,8 @@ export interface Fixture {
   files?: unknown[];
   runs?: unknown[];
   compares?: Record<string, unknown>;
+  /** A pull request's inline review comments (`pull_review_comments`, #132 v2, 2026-12-01). */
+  review_comments?: unknown[];
   comments?: unknown[];
   timeline?: unknown[];
   pulls?: Record<string, unknown>;
@@ -71,6 +73,8 @@ function fixtureRead(f: Fixture): ReadFn {
     if (r === 'pull' && isPull && req.number === f.number)
       return Promise.resolve({ ok: true, data: f.issue });
     if (r === 'pull_files') return paged(isPull && req.number === f.number ? f.files : []);
+    if (r === 'pull_review_comments')
+      return paged(isPull && req.number === f.number ? f.review_comments : []);
     if (r === 'pull_runs')
       return Promise.resolve({
         ok: true,

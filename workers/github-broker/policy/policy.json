@@ -164,7 +164,7 @@
       "resources": ["issue", "comments"]
     },
     "backlog-review": {
-      "$comment": "#132 v1: `issues` for the code-only selector; `issue` (with `comments`) and `timeline` for item-review; `pull` (with its `comments` and `pull_reviews`, which the `pull` tool reads too) for item-review to see what a linked PR changed and for the dispatcher's evidence check of `issue.close`; `cheatsheet` and `cheatsheet_search` to check whether an issue's ask is already in the cheat sheets (broker search limit SEARCH_LIMIT, 5/min for all agents together). #132 v2: `pulls` lists open pull requests for the code-only selector. `pull_compare` (what changed since a reviewed commit, for the light re-review), `pull_runs` (held CI runs) and `pull_files` (the broker's Markdown-only check for pr.ci.approve).",
+      "$comment": "#132 v1: `issues` for the code-only selector; `issue` (with `comments`) and `timeline` for item-review; `pull` (with its `comments` and `pull_reviews`, which the `pull` tool reads too) for item-review to see what a linked PR changed and for the dispatcher's evidence check of `issue.close`; `cheatsheet` and `cheatsheet_search` to check whether an issue's ask is already in the cheat sheets (broker search limit SEARCH_LIMIT, 5/min for all agents together). #132 v2: `pulls` lists open pull requests for the code-only selector. `pull_compare` (what changed since a reviewed commit, for the light re-review), `pull_runs` (held CI runs) and `pull_files` (the broker's Markdown-only check for pr.ci.approve). `pull_review_comments` (operator decision 2026-12-01 in PR #180, #132 v2): inline review comments, where an empty COMMENTED review keeps its points, so item-review can see that a maintainer asked for changes (rule 3); GET-only through PAT_READONLY on the same two repositories.",
       "tokenBinding": "PAT_READONLY",
       "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
       "resources": [
@@ -179,7 +179,8 @@
         "cheatsheet_search",
         "pull_files",
         "pull_compare",
-        "pull_runs"
+        "pull_runs",
+        "pull_review_comments"
       ]
     }
   }
