@@ -76,7 +76,7 @@ makes the policy decisions (`packages/core`).
 **backlog-review** (`docs/agents/backlog-review.md`) is the first agent on the runtime. It reviews
 the open issues of the backlog and runs in **shadow**: every proposed action goes only to the D1
 digest `custodes-backlog`, which the operator reads in Claude Code with `/backlog-digest` and acts on
-by hand. It runs on demand; its cron stays off until its evals pass.
+by hand. It runs hourly on OWASP/CheatSheetSeries (cron `41 * * * *`, since 2026-12-01) and on demand.
 
 ### workers/github-broker
 

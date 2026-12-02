@@ -13,7 +13,10 @@ This file covers only what backlog-review v1 adds on top of those three.
 backlog-review is the first agent on the runtime (ADR 0023). It has its own Worker and key
 (ADR 0018) and runs in **shadow**:
 
-- An hourly cron runs a code-only selector (no model). It lists the open issues in
+- An hourly cron (`41 * * * *`, on since 2026-12-01) runs a code-only selector (no model). The
+  runs are unattended, but nothing about them is new authority: shadow (`SHADOW`, digest only),
+  `hitl` in the policy, `guard()` (kill switch) before any read or model call, and the $3/day tree
+  budget. It lists the open issues in
   `OWASP/CheatSheetSeries` that fall outside triage's new-issue stream. It keeps an issue only if
   its `updated_at` changed since its last verdict, or if that verdict is at least 72 hours old.
 - If the list is not empty, an orchestrator run delegates one issue to each `item-review` child.
