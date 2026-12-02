@@ -1596,16 +1596,50 @@ describe('runner after max_tokens', () => {
     expect(fallbackAfterMaxTokens(LINEUP['security-reviewer'])).toEqual({ max_tokens: 24_000 });
   });
 
-  it('retries the fallback with low effort and 1.5x tokens when the primary ran out of tokens', async () => {
+  it('retries the same model once with 1.5x tokens, then the fallback with the same settings (#161 item 21)', async () => {
     const f = fake({
       'workers-ai': () => new ModelOutputError('max_tokens'),
       openrouter: () => GOOD,
     });
     const r = await second(f);
     expect(r.outcome).toMatchObject({ status: 'fallback', failed: 'deepseekFlash' });
-    expect(f.calls[0]?.req).toMatchObject({ max_tokens: 24_000, reasoning_effort: 'low' });
+    expect(f.calls.map((c) => [c.transport, c.req.max_tokens])).toEqual([
+      ['workers-ai', 24_000],
+      ['workers-ai', 36_000],
+      ['openrouter', 36_000],
+    ]);
+    expect(f.calls[1]?.req).toMatchObject({ reasoning_effort: 'low' });
     const fb = f.calls.find((c) => c.transport === 'openrouter')?.req;
     expect(fb).toMatchObject({ max_tokens: 36_000, reasoning_effort: 'low' });
+  });
+
+  it('an answer on the same-model retry counts as the primary running, and the span says so', async () => {
+    const t = new RecordingTracer();
+    let n = 0;
+    const f = fake(
+      {
+        'workers-ai': () => (n++ === 0 ? new ModelOutputError('max_tokens') : GOOD),
+        openrouter: () => GOOD,
+      },
+      { turn: turnOf(t, false) },
+    );
+    const r = await second(f);
+    expect(r.outcome).toEqual({
+      role: 'security-second-voice',
+      status: 'ran',
+      model: 'deepseekFlash',
+    });
+    expect(f.calls.map((c) => c.transport)).toEqual(['workers-ai', 'workers-ai']);
+    const span = t.named('invoke_agent security-second-voice')[0];
+    expect(span?.attributes['custodes.review.retried']).toBe('larger budget, same model');
+  });
+
+  it('never retries the same model after a refusal or a gateway error', async () => {
+    for (const err of [new ModelOutputError('refusal'), new GatewayError(500, 'boom')]) {
+      const f = fake({ 'workers-ai': () => err, openrouter: () => GOOD });
+      await second(f);
+      expect(f.calls.map((c) => c.transport)).toEqual(['workers-ai', 'openrouter']);
+    }
   });
 
   it('sets no effort on the fallback of a role without one, only a larger budget', async () => {
@@ -1613,10 +1647,11 @@ describe('runner after max_tokens', () => {
       openrouter: () => new ModelOutputError('max_tokens'),
       anthropic: () => GOOD,
     });
-    await run(f); // language-reviewer: 8000, no effort
+    await run(f); // language-reviewer: 8000, no effort; the same-model retry first (#161 item 21)
     expect(f.calls[0]?.req.reasoning_effort).toBeUndefined();
-    expect(f.calls[1]?.req.max_tokens).toBe(12_000);
-    expect(f.calls[1]?.req.reasoning_effort).toBeUndefined();
+    const fb = f.calls.find((c) => c.transport === 'anthropic')?.req;
+    expect(fb?.max_tokens).toBe(12_000);
+    expect(fb?.reasoning_effort).toBeUndefined();
   });
 
   it('records only a larger budget on the span for a role without an effort', async () => {

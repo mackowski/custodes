@@ -171,11 +171,25 @@ export async function runRole<S extends z.ZodType>(
       span.set('custodes.review.failed_why', why);
       const outOfTokens = first instanceof ModelOutputError && first.reason === 'max_tokens';
       const override = outOfTokens ? fallbackAfterMaxTokens(LINEUP[role]) : undefined;
-      if (override)
+      if (override) {
         span.set(
           'custodes.review.fallback_settings',
           override.effort ? 'low effort, larger budget' : 'larger budget',
         );
+        // #161 item 21 (decisions on #161): reasoning that ran out of tokens gets one more try on
+        // the same model with the larger budget before the provider changes (the AI Gateway logs
+        // showed long, sound reasoning cut at the limit, not a loop).
+        try {
+          const answer = await ask(deps, role, primary, schema, system, user, sub, override);
+          span.set('custodes.review.model', primary);
+          span.set('custodes.review.retried', 'larger budget, same model');
+          markInjection(span, answer);
+          return { outcome: { role, status: 'ran', model: primary }, answer };
+        } catch (retry) {
+          if (retry instanceof AgentHaltedError) throw retry;
+          span.set('custodes.review.retry_failed_why', errorType(retry));
+        }
+      }
       try {
         const answer = await ask(deps, role, fallback, schema, system, user, sub, override);
         span.set('custodes.review.model', fallback);

@@ -11,6 +11,9 @@ providers:
       model: '@cf/deepseek-ai/deepseek-v4.1-flash-1017'
       max_tokens: 24000
       reasoning_effort: low
+      # As the agent's runner (#161 item 21): one more try on the same model with 1.5x the budget
+      # when the answer stops at the token limit (fallbackAfterMaxTokens in cheatsheet-review/runner.ts).
+      retry_after_max_tokens: 1.5
       runId: promptfoo-cheatsheet-review-security-2
 
 prompts:
