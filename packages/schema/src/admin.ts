@@ -11,6 +11,8 @@ export const ApprovalStatus = z.enum(['pending', 'approved', 'rejected', 'expire
  * comment, then the action that closes the thread, which is always last.
  */
 export const BUNDLE_ORDER = [
+  // #161 item 3: cheatsheet-review's review first, then WAITING_UPDATE, in one approval.
+  'pr.review.inline',
   'issue.assign',
   'issue.unassign',
   'issue.label.add',
@@ -65,6 +67,15 @@ export const ApprovalBundle = z
       );
     },
     { message: 'the closing action must match the target kind' },
+  )
+  .refine(
+    (b) =>
+      b.actions.every(
+        (a) =>
+          a.type !== 'pr.review.inline' ||
+          ('headSha' in b.snapshot && a.commitId === b.snapshot.headSha),
+      ),
+    { message: 'a review in a bundle must be on the head commit of the snapshot' },
   );
 export type ApprovalBundle = z.infer<typeof ApprovalBundle>;
 

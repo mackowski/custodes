@@ -6,7 +6,7 @@
  * broker as one `pr.review.inline` (never APPROVE), then the label is removed. A low-quality pull
  * request also produces an e-mail recommending to close it; nothing is closed or unassigned.
  */
-import { errorType, invokeAgent, type Turn } from '@custodes/core';
+import { errorType, invokeAgent, pullThreadFrom, type Turn } from '@custodes/core';
 import { AgentHaltedError, CustodesAgent } from '@custodes/core/agent';
 import {
   AnthropicChat,
@@ -42,7 +42,7 @@ import { linksNote, requesterRoles, reviewPipeline } from './cheatsheet-review/p
 import { limiter } from './cheatsheet-review/runner.js';
 import { checkSuggestions, reviewBody, reviewEvent } from './cheatsheet-review/render.js';
 import { fencedLines, isSheet, type ScopedFile } from './cheatsheet-review/scope.js';
-import { disclosure } from './pr-gate/rules.js';
+import { disclosure, WAITING_UPDATE_LABEL as WAITING_UPDATE } from './pr-gate/rules.js';
 import { reviewIssueRefs } from './cheatsheet-review/refs.js';
 import {
   earlierSuggestions,
@@ -448,7 +448,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       return { ok: false, status: 'interrupted', detail: 'reported as interrupted; not posted' };
     this.sql`UPDATE reviews SET status = 'posting'
       WHERE pull = ${pull} AND label_event = ${labelEvent} AND status = 'running'`;
-    const review: BrokerAction = {
+    const review: Extract<BrokerAction, { type: 'pr.review.inline' }> = {
       type: 'pr.review.inline',
       repo,
       pull,
@@ -468,13 +468,13 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     // the e-mailed link; the broker posts exactly this review then (ADR 0017 amendment).
     if (!posted.ok && posted.code === 'approval_required') {
       // #90: on OWASP the operator sees the refuted claims on the approval page.
-      const asked = await this.requestApproval(
-        review,
-        `${d.verdict}, ${event}, ${checked.comments.length} inline suggestion(s); run ${runId}${refutedNote(result.claims)}${mixedClaimsNote(result.claimsMixed)}${linksNote(result.linkChecks)}${sourcesNote(result.sources?.fetched)}`,
-        runId,
-        trig,
-        { turn },
-      );
+      const note = `${d.verdict}, ${event}, ${checked.comments.length} inline suggestion(s); run ${runId}${refutedNote(result.claims)}${mixedClaimsNote(result.claimsMixed)}${linksNote(result.linkChecks)}${sourcesNote(result.sources?.fetched)}`;
+      // #161 item 3 (decisions on #161): a REQUEST_CHANGES review and WAITING_UPDATE in one click,
+      // review first. The broker holds this bundle to the head commit and the open state only.
+      const asked =
+        d.verdict === 'REQUEST_CHANGES'
+          ? await this.requestWaitingBundle(review, now, note, runId, trig)
+          : await this.requestApproval(review, note, runId, trig, { turn });
       if (!asked.ok) {
         await this.mail(
           partialReviewMail({
@@ -560,6 +560,23 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       review_url: reviewUrl ?? null,
     });
     await this.removeTrigger(repo, pull, trigger.label, runId, trig, turn);
+    // #161 item 3: where no approval is needed (the sandbox), the label follows the posted review.
+    if (d.verdict === 'REQUEST_CHANGES') {
+      const labelled = await this.act(
+        { type: 'issue.label.add', repo, issue: pull, labels: [WAITING_UPDATE] },
+        runId,
+        trig,
+        { turn },
+      );
+      if (!labelled.ok)
+        console.warn(
+          JSON.stringify({
+            event: 'cheatsheet-review.waiting_label_failed',
+            runId,
+            code: labelled.code,
+          }),
+        );
+    }
 
     // 6. Low quality: recommend closing, by e-mail only.
     if (d.verdict === 'CLOSE' || d.lowQuality)
@@ -789,6 +806,39 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     items.push(...brokenAnchorItems(removed, heads));
     facts.push(...removedFacts(removed));
     return { items, facts, logs };
+  }
+
+  /**
+   * #161 item 3: one approval for the review and then `WAITING_UPDATE`. The snapshot is the pull
+   * request as just re-read; for a bundle that starts with a review the broker compares only its
+   * head commit and state.
+   */
+  private async requestWaitingBundle(
+    review: Extract<BrokerAction, { type: 'pr.review.inline' }>,
+    now: PublicPull,
+    rationale: string,
+    runId: string,
+    trig: Trigger,
+  ): Promise<Awaited<ReturnType<CheatsheetReviewAgent['requestBundleApproval']>>> {
+    const thread = await pullThreadFrom(now, [], []);
+    if (!thread.ok) return { ok: false, status: 0, error: thread.reason };
+    return this.requestBundleApproval(
+      {
+        actions: [
+          review,
+          {
+            type: 'issue.label.add',
+            repo: review.repo,
+            issue: review.pull,
+            labels: [WAITING_UPDATE],
+          },
+        ],
+        snapshot: thread.snapshot,
+      },
+      rationale,
+      runId,
+      trig,
+    );
   }
 
   /** The review is done (posted or waiting for approval): a new label event asks again. */

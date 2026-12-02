@@ -185,8 +185,18 @@ export async function checkBundle(
     ? await readPullThread(env, agentId, runId, repo, number, fetchImpl)
     : await readIssueThread(env, agentId, runId, repo, number, fetchImpl);
   if (!thread.ok) return thread;
-  if (canonicalJson(thread.snapshot) !== canonicalJson(bundle.snapshot))
-    return { ok: false, reason: 'stale: the target changed since the proposal' };
+  // #161 item 3 (operator decision 2026-12-02): a bundle that starts with cheatsheet-review's review
+  // is held to the head commit and the open state only, as the review alone is today. The full
+  // snapshot would go stale at the agent's own trigger-label removal or any comment before the
+  // click, and refuse the review with it.
+  const reviewFirst = first.type === 'pr.review.inline';
+  const same = reviewFirst
+    ? 'headSha' in thread.snapshot &&
+      'headSha' in bundle.snapshot &&
+      thread.snapshot.headSha === bundle.snapshot.headSha &&
+      thread.snapshot.state === 'open'
+    : canonicalJson(thread.snapshot) === canonicalJson(bundle.snapshot);
+  if (!same) return { ok: false, reason: 'stale: the target changed since the proposal' };
   return checkPeopleAndText(bundle.actions, repo, thread.people);
 }
 

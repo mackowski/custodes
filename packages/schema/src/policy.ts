@@ -93,6 +93,12 @@ const AgentPolicyObject = z
      */
     labels: z.array(z.string().min(1).max(50)).min(1).optional(),
     /**
+     * When set, `issue.label.add` may only name these (a subset of `labels`); `labels` still bounds
+     * `issue.label.remove`. Lets an agent that removes its own trigger label add another label
+     * without the trigger becoming addable (#161: cheatsheet-review adds `WAITING_UPDATE`).
+     */
+    labelsToAdd: z.array(z.string().min(1).max(50)).min(1).optional(),
+    /**
      * How long this agent's approval requests stay open; the broker default is 24 h. Longer is a
      * widening (invariant 4): triage-apply's 168 h follows ADR 0019 (a daily digest read weekly).
      */
@@ -118,6 +124,10 @@ const AgentPolicyObject = z
       !a.actions.some((t) => t === 'issue.label.add' || t === 'issue.label.remove'),
     { message: 'a label action needs a labels allow-list', path: ['labels'] },
   )
+  .refine((a) => (a.labelsToAdd ?? []).every((l) => (a.labels ?? []).includes(l)), {
+    message: 'labelsToAdd must be a subset of labels',
+    path: ['labelsToAdd'],
+  })
   .refine((a) => a.trailer === 'visible' || (a.mode === 'hitl' && a.bundleOnly), {
     // A hidden trailer makes model-drafted text look like the operator's own words: only behind
     // an approval of the exact bundle (ADR 0019, Claude review of #106).
@@ -184,7 +194,9 @@ export const Policy = z.preprocess(
         Object.entries(p.agents).every(
           ([id, a]) =>
             !a.actions.includes('issue.label.add') ||
-            (a.labels ?? []).every((l) => !isTriggerLabel(l) || mayAddTriggerLabel(id, l)),
+            (a.labelsToAdd ?? a.labels ?? []).every(
+              (l) => !isTriggerLabel(l) || mayAddTriggerLabel(id, l),
+            ),
         ),
       {
         message: 'a trigger label (AUTOMATION_TRIGGER_LABELS) needs a TRIGGER_LABEL_GRANTS entry',
@@ -197,7 +209,8 @@ export const Policy = z.preprocess(
         // except the sandbox, keeps the approval (security review of #143, finding 4).
         Object.entries(p.agents).every(([id, a]) => {
           if (!a.actions.includes('issue.label.add')) return true;
-          if (!(a.labels ?? []).some((l) => mayAddTriggerLabel(id, l))) return true;
+          if (!(a.labelsToAdd ?? a.labels ?? []).some((l) => mayAddTriggerLabel(id, l)))
+            return true;
           const review = p.agents['cheatsheet-review'];
           if (!review) return true;
           return a.repos

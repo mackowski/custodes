@@ -5,7 +5,7 @@ import { getAgentByName } from 'agents';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { chat, type Tracer, type Turn } from '@custodes/core';
 import type { ChatModel, ChatRequest, ReviewModel } from '@custodes/llm';
-import { BrokerRequest } from '@custodes/schema';
+import { BrokerRequest, BundleApprovalAsk, type ApprovalBundle } from '@custodes/schema';
 import type { CheatsheetReviewAgent, ReviewOutcome } from '../src/agents/cheatsheet-review.js';
 import type { ToMarkdown } from '../src/agents/cheatsheet-review/links.js';
 import type { PublicIssue, PublicPull, PullFile } from '../src/agents/triage/github.js';
@@ -136,7 +136,8 @@ function fakeBroker(sc: Scenario) {
     index?: string;
   }[] = [];
   const acts: BrokerRequest[] = [];
-  const approvals: { request: BrokerRequest; rationale: string }[] = [];
+  // #161 item 3: a bundle ask is recorded here too, with its first action as `request.action`.
+  const approvals: { request: BrokerRequest; rationale: string; bundle?: ApprovalBundle }[] = [];
   let pullReads = 0;
   return {
     reads,
@@ -154,6 +155,15 @@ function fakeBroker(sc: Scenario) {
           request: BrokerRequest.parse(body['request']),
           rationale: String(body['rationale']),
         });
+        const a = sc.approval ?? { status: 201, body: CREATED };
+        return Response.json(a.body, { status: a.status });
+      }
+      if (url === 'https://broker.internal/v1/approvals/bundle') {
+        const ask = BundleApprovalAsk.parse(body); // the real wire schema
+        const { bundle, ...rest } = ask.request;
+        const first = bundle.actions[0];
+        if (!first) throw new Error('empty bundle');
+        approvals.push({ request: { ...rest, action: first }, rationale: ask.rationale, bundle });
         const a = sc.approval ?? { status: 201, body: CREATED };
         return Response.json(a.body, { status: a.status });
       }
@@ -561,13 +571,15 @@ describe('cheatsheet-review: a content pull request', () => {
     expect(r.fetched).toEqual([]);
   });
 
-  it('posts one inline review pinned to the head commit, then removes only the trigger label', async () => {
+  it('posts one inline review pinned to the head commit, removes only the trigger label, then adds WAITING_UPDATE (#161 item 3)', async () => {
     const r = await drive();
     expect(r.out).toMatchObject({ ok: true, status: 'posted' });
     expect(r.broker.acts.map((a) => a.action.type)).toEqual([
       'pr.review.inline',
       'issue.label.remove',
+      'issue.label.add',
     ]);
+    expect(r.broker.acts[2]?.action).toMatchObject({ issue: PR, labels: ['WAITING_UPDATE'] });
     const [review] = reviewActs(r);
     expect(review).toMatchObject({
       repo: REPO,
@@ -720,6 +732,12 @@ describe('cheatsheet-review: failing safe', () => {
     expect(r.broker.approvals).toHaveLength(1);
     expect(r.broker.approvals[0]?.request.action).toEqual(reviewActs(r)[0]);
     expect(r.broker.approvals[0]?.request.agentId).toBe('cheatsheet-review');
+    // #161 item 3: REQUEST_CHANGES asks for the review and then WAITING_UPDATE in one bundle, on
+    // the head commit; nothing but the trigger-label removal is acted on directly.
+    const bundle = r.broker.approvals[0]?.bundle;
+    expect(bundle?.actions.map((a) => a.type)).toEqual(['pr.review.inline', 'issue.label.add']);
+    expect(bundle?.actions[1]).toMatchObject({ issue: PR, labels: ['WAITING_UPDATE'] });
+    expect(bundle?.snapshot).toMatchObject({ headSha: HEAD, state: 'open' });
     expect(r.broker.acts.map((a) => a.action.type)).toEqual([
       'pr.review.inline',
       'issue.label.remove',
@@ -732,6 +750,22 @@ describe('cheatsheet-review: failing safe', () => {
     expect(r.rows[0]?.status).toBe('awaiting_approval');
     // The token is a credential for the operator's click: never in a span.
     expect(t.allValues().join('|')).not.toContain('SIGNATURE-abcdefghij');
+  });
+
+  it('asks for a plain approval of the review alone when the verdict is not REQUEST_CHANGES (#161 item 3)', async () => {
+    const r = await drive({
+      scenario: scenario({ actFor: needsApproval }),
+      script: (role) =>
+        role === 'judge'
+          ? decisionJson({ verdict: 'MERGE', mustFix: [] })
+          : role === 'link-auditor'
+            ? LINKS_OK
+            : REPORT,
+    });
+    expect(r.out).toMatchObject({ ok: true, status: 'awaiting_approval' });
+    expect(r.broker.approvals).toHaveLength(1);
+    expect(r.broker.approvals[0]?.bundle).toBeUndefined();
+    expect(r.broker.acts.map((a) => a.action.type)).not.toContain('issue.label.add');
   });
 
   it('keeps the label when the approval e-mail cannot be sent, so the wait stays visible', async () => {
