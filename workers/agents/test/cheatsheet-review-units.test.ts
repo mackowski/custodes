@@ -778,7 +778,7 @@ const fullLineup = (): RoleOutcome[] => [
   ran('security-second-voice', 'deepseekFlash'),
   ran('practicality-reviewer', 'claudeSonnet'),
   ran('link-auditor', 'deepseekFlash'),
-  ran('duplication-checker', 'museSpark'),
+  ran('duplication-checker', 'gptSol'),
   ran('language-reviewer', 'gptLuna'),
   ran('judge', 'gptAstra'),
 ];

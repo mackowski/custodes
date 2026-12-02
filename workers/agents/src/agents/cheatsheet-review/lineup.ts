@@ -24,7 +24,7 @@ export interface Casting {
  * Chosen from the one-off benchmark on 30 OWASP pull requests (scripts/benchmark/REPORT.md):
  * DeepSeek V4.1 Flash found more than V4 Pro without its Workers AI timeouts, and Sonnet found the
  * most practicality problems. Astra judges by the operator's preference: its lead over Sol was
- * within noise. The duplication checker was not measured (it needs repository-wide retrieval).
+ * within noise. The duplication checker was not in the benchmark; #161 picked it on its eval suite.
  */
 export const LINEUP: Readonly<Record<Role, Casting>> = {
   'scope-classifier': { primary: 'claudeHaiku', fallback: 'gptOss20b', max_tokens: 2_000 },
@@ -38,7 +38,9 @@ export const LINEUP: Readonly<Record<Role, Casting>> = {
     effort: 'low',
   },
   'practicality-reviewer': { primary: 'claudeSonnet', fallback: 'museSpark', max_tokens: 8_000 },
-  'duplication-checker': { primary: 'museSpark', fallback: 'gptSol', max_tokens: 8_000 },
+  // #161: on the duplication eval (recorded OWASP rounds) Sol found 6/6, Muse Spark 4/6: Muse
+  // missed advice repeated inside the same sheet (3009, 3056) in two runs.
+  'duplication-checker': { primary: 'gptSol', fallback: 'museSpark', max_tokens: 8_000 },
   // Explicit: unset, Workers AI defaults DeepSeek to 'high' (same max_tokens risk as above).
   // #155: like the original OWASP command (a strong model reading most of each page); the old
   // primary is the fallback. `effort` applies to DeepSeek only (Anthropic ignores it).

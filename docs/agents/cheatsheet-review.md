@@ -42,7 +42,7 @@ Security is never dropped for a change to guidance, whatever its size (`MODELS.m
 | security-reviewer     | Claude Opus 5.5                              | GPT-6.1 Sol                                      |
 | security-second-voice | DeepSeek V4.1 Flash (Workers AI, low effort) | DeepSeek V4.1 Flash (OpenRouter, fp8 hosts only) |
 | practicality-reviewer | Claude Sonnet 5.5                            | Muse Spark 1.3                                   |
-| duplication-checker   | Muse Spark 1.3                               | GPT-6.1 Sol                                      |
+| duplication-checker   | GPT-6.1 Sol (since #161)                     | Muse Spark 1.3                                   |
 | link-auditor          | Claude Sonnet 5.5 (since #155)               | DeepSeek V4.1 Flash (Workers AI, low effort)     |
 | claim-verifier        | DeepSeek V4.1 Flash (Workers AI, low effort) | GPT-6 Luna                                       |
 | language-reviewer     | GPT-6 Luna                                   | Claude Haiku 5.5                                 |
@@ -50,8 +50,10 @@ Security is never dropped for a change to guidance, whatever its size (`MODELS.m
 
 Chosen from a one-off benchmark on 30 OWASP pull requests reviewed by maintainers
 (`workers/agents/scripts/benchmark/REPORT.md`, not run in CI). Known limits: Astra judges by the
-operator's preference (its lead over Sol was within noise), the duplication checker and the link
-auditor were not measured, and the sample is small.
+operator's preference (its lead over Sol was within noise), the link auditor was not measured, and
+the sample is small. The duplication checker was chosen in #161 on the
+`cheatsheet-review-duplication` eval suite: GPT-6.1 Sol and Claude Sonnet 5.5 passed 6/6, Muse Spark
+1.3 4/6 (it missed advice repeated inside the same sheet).
 
 Every call goes through the one AI Gateway (ADR 0015). Anthropic and OpenRouter use the keys stored
 in the gateway; OpenRouter is asked for hosts that keep no prompts. A fallback is never silent: the

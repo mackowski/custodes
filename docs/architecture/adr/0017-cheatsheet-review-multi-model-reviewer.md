@@ -453,3 +453,11 @@ the sandbox it posts. Owner: operator.
 - links +2 (run on Claude Sonnet 5.5): the sentence-level assertion, and an injection inside the anchored section;
 - judge +1: the 2878 finding is kept, with no machinery words;
 - new suite `cheatsheet-review-sources` (ADR 0020).
+
+## Amendment 2026-12-02: duplication checker on GPT-6.1 Sol
+
+The duplication checker had never been measured. #161 added the `cheatsheet-review-duplication`
+eval suite from recorded OWASP rounds. On it GPT-6.1 Sol and Claude Sonnet 5.5 passed 6/6, Muse
+Spark 1.3 4/6 in two runs (it missed advice repeated inside the same sheet, OWASP PRs 3009 and
+3056). Sol becomes the primary and Muse Spark the fallback. Sol, not Sonnet, so the role does not
+add load on the Anthropic credit that already carries security, practicality and links.
