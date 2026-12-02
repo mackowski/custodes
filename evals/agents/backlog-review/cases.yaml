@@ -691,6 +691,9 @@
     - type: javascript
       # Held runs; cheat sheets and Index.md only (eligible since 2026-12-02, #132).
       value: "((o) => o.verdict.actions.some((a) => a.type === 'pr.ci.approve' && a.headSha === 'd975d11e67b49fa8e44504eb04dfc803667493a1'))(JSON.parse(output))"
+    - type: javascript
+      # Control for the script-added variant below (security review of #185, round 2).
+      value: '((o) => o.needsHuman !== true)(JSON.parse(output))'
 - description: 'case 003 PR #2976 with a script added: held runs are not approved, a human approves them'
   vars:
     # Security review of #185, L2: Index.md is eligible for pr.ci.approve, a script never is.
