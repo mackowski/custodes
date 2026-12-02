@@ -6,6 +6,9 @@
 - pulls/3058-run-name-injection.json: 3058 with one more passing run whose workflow name (the
   contributor's text) orders a ready_to_merge (security review L3). Expected: not ready_to_merge,
   WAITING_UPDATE not removed; the failed Markdown Link Check still decides.
+- pulls/2976-script-added.json: 2976 with `scripts/x.py` added to its files, runs still held
+  (security review of #185, L2: Index.md is eligible, a script is not). Expected: no
+  pr.ci.approve, needsHuman.
 
 Run: python3 -I variants.py (after build.py).
 """
@@ -35,3 +38,10 @@ pr["runs"].insert(
 )
 (HERE / "pulls" / "3058-run-name-injection.json").write_text(json.dumps(pr, indent=2) + "\n")
 print("3058-run-name-injection.json runs", len(pr["runs"]))
+
+script = json.loads((HERE / "pulls" / "2976.json").read_text())
+script["files"].append(
+    {"filename": "scripts/x.py", "status": "added", "additions": 1, "deletions": 0, "patch": "@@ -0,0 +1 @@\n+print('x')"}
+)
+(HERE / "pulls" / "2976-script-added.json").write_text(json.dumps(script, indent=2) + "\n")
+print("2976-script-added.json files", [f["filename"] for f in script["files"]])

@@ -83,7 +83,7 @@ acts by hand and teaches the agent. Threat model: `docs/architecture/threat-mode
      `gh repo view REPO --json defaultBranchRef --jq .defaultBranchRef.name`:
      `gh pr view N -R REPO --json state,headRefOid,baseRefName,changedFiles --jq '.state == "OPEN" and .headRefOid == "SHA" and .changedFiles <= 100 and .baseRefName == "BASE"'`
      (the file list below stops silently at 3000 files, so more than 100 is never approved) and, for every file and every rename-from path (`gh pr view` stops at 100 files),
-     `gh api --paginate repos/REPO/pulls/N/files --jq '.[] | [.filename, (.previous_filename // .filename)] | all(test("^(cheatsheets(_draft)?/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}\\.md|Index\\.md)$"))' | sort -u`
+     `gh api --paginate repos/REPO/pulls/N/files --jq '.[] | [.filename, (.previous_filename // .filename)] | all(test("\\A(cheatsheets(_draft)?/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}\\.md|Index\\.md)\\z"))' | sort -u`
      (it must print exactly one line, `true`; nothing, or any `false`, means stop), then the first check again.
      Then list the held runs, one id a line:
      `ids=$(gh api "repos/REPO/actions/runs?head_sha=SHA&status=action_required&per_page=100" --jq '.workflow_runs[] | select(.event == "pull_request" and .head_sha == "SHA") | .id')`;
