@@ -156,10 +156,13 @@ export const ReviewDecision = z.object({
       z.object({
         by: z.string().max(60),
         request: z.string().min(1).max(300),
-        status: z.enum(['addressed', 'open', 'unclear']),
+        /** `needs refresh` is set by code only: a request that depends on master, which moved (#161 17b). */
+        status: z.enum(['addressed', 'open', 'unclear', 'needs refresh']),
+        /** #161 item 16: the head line that shows the status, e.g. "line 42: …". */
+        evidence: z.string().max(200).optional(),
       }),
     )
-    .max(5)
+    .max(10)
     .default([]),
   suggestions: z.array(Suggestion.extend({ rationale: z.string().max(400) })).max(20),
   /** The contribution is not worth the author's or the maintainers' time in its current form. */

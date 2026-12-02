@@ -53,6 +53,20 @@ export const PullReview = z.looseObject({
 });
 export type PullReview = z.infer<typeof PullReview>;
 
+/** An inline review comment (#161): author, role, place and the thread it answers. */
+export const ReviewComment = z.looseObject({
+  id: z.number().int(),
+  user: z.looseObject({ login: z.string(), type: z.string().optional() }).nullable(),
+  body: z.string().nullable().optional(),
+  author_association: z.string().optional(),
+  created_at: z.string(),
+  path: z.string().optional(),
+  line: z.number().int().nullable().optional(),
+  original_line: z.number().int().nullable().optional(),
+  in_reply_to_id: z.number().int().optional(),
+});
+export type ReviewComment = z.infer<typeof ReviewComment>;
+
 /** A workflow run as `pull_runs` returns it (#161): only the fields code decides on. */
 export const WorkflowRun = z.looseObject({
   id: z.number().int(),
@@ -394,6 +408,13 @@ export class BrokerGitHubReader {
   async getFileAtRef(repo: string, path: string, ref: string): Promise<string> {
     const f = await this.read(repo, 'pull_file_at_ref', {}, ContentFile, { path, ref });
     return decodeBase64(f.content);
+  }
+
+  /** Inline review comments, oldest first (first 100; #161). Bodies are untrusted. */
+  async listPullReviewComments(repo: string, number: number): Promise<ReviewComment[]> {
+    return this.read(repo, 'pull_review_comments', { per_page: 100 }, z.array(ReviewComment), {
+      number,
+    });
   }
 
   /** Workflow runs at a pull request's head (the broker reads the head itself; #161). */

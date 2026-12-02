@@ -10,15 +10,26 @@ import type { IssueComment, PullReview } from '../triage/github.js';
 
 /** The marker every review this agent posts starts with (render.ts). */
 export const OWN_REVIEW_MARKER = 'Automated LLM review (multi-model)';
-/** Requests shown to the judge: the newest ones. */
-export const MAX_REQUESTS = 10;
+/** Requests shown to the judge: the newest ones (#161: threads and earlier reviews count too). */
+export const MAX_REQUESTS = 20;
+/** Who an earlier automated review is shown as: never a login, so never a maintainer. */
+export const AUTOMATED_BY = 'earlier-automated-review';
 
 export interface MaintainerRequest {
-  /** Login in GitHub's charset (safeLogin). */
+  /** Login in GitHub's charset (safeLogin), or AUTOMATED_BY. */
   by: string;
   at: string;
-  kind: 'review' | 'comment';
+  /**
+   * `comment`: a maintainer's conversation comment; `review`: a review summary; `thread`: an inline
+   * review thread with the author's replies; `automated`: a must-fix or should-fix of an earlier
+   * review by this agent, or its inline suggestion (#161 item 16).
+   */
+  kind: 'review' | 'comment' | 'thread' | 'automated';
   body: string;
+  /** OWNER, MEMBER or COLLABORATOR: only their open requests keep a review from MERGE (#161). */
+  maintainer: boolean;
+  /** `path:line` of an inline thread. */
+  where?: string;
 }
 
 interface Authored {
@@ -35,12 +46,12 @@ function unquoted(body: string): string {
     .join('\n');
 }
 
-function counts(x: Authored, prAuthor: string): boolean {
+function counts(x: Authored, prAuthor: string, anyone = false): boolean {
   const login = x.user?.login ?? '';
   const body = x.body ?? '';
   const own = unquoted(body);
   return (
-    MAINTAINER_ASSOCIATIONS.has(x.author_association ?? '') &&
+    (anyone || MAINTAINER_ASSOCIATIONS.has(x.author_association ?? '')) &&
     x.user?.type !== 'Bot' &&
     !login.endsWith('[bot]') &&
     // The PR author is never their own maintainer (as in pr-gate's maintainerComments, ADR 0013).
@@ -52,11 +63,146 @@ function counts(x: Authored, prAuthor: string): boolean {
   );
 }
 
-/** Maintainers' review summaries and conversation comments, oldest first, the newest MAX kept. */
+const isMaintainer = (x: Authored) => MAINTAINER_ASSOCIATIONS.has(x.author_association ?? '');
+
+/** An inline review comment as `pull_review_comments` returns it (#161). */
+export interface ReviewComment extends Authored {
+  id: number;
+  created_at: string;
+  path?: string | undefined;
+  line?: number | null | undefined;
+  original_line?: number | null | undefined;
+  in_reply_to_id?: number | undefined;
+}
+
+/** The marker on every inline suggestion this agent posts (render.ts). */
+const OWN_SUGGESTION_MARKER = 'Custodes LLM suggestion';
+const THREAD_CHARS = 1_500;
+
+/**
+ * #161 item 16: the must-fix and should-fix items of an earlier review by this agent. Code wrote
+ * that list ("N. **SEVERITY** `file:line` (Dimension): text"), so it parses; the text is still
+ * model output and stays data.
+ */
+function automatedItems(r: PullReview): MaintainerRequest[] {
+  const body = r.body ?? '';
+  const out: MaintainerRequest[] = [];
+  let section = '';
+  for (const line of body.split('\n')) {
+    const h = /^### (.+)$/.exec(line);
+    if (h) section = h[1] ?? '';
+    if (section !== 'Must-fix before merge' && section !== 'Should-fix') continue;
+    const m = /^\d+\. \*\*(BLOCKER|MAJOR|MINOR|NIT)\*\* `([^`]*)` \([^)]*\): (.+)$/.exec(line);
+    if (m)
+      out.push({
+        by: AUTOMATED_BY,
+        at: r.submitted_at ?? '',
+        kind: 'automated',
+        body: `${section === 'Should-fix' ? 'should-fix' : 'must-fix'} ${m[1] ?? ''} at ${m[2] ?? ''}: ${m[3] ?? ''}`,
+        maintainer: false,
+      });
+  }
+  return out;
+}
+
+/**
+ * Inline threads (#161 item 16): each human's first comment with the pull request author's replies
+ * under it, so the judge sees what was asked and what the author says they did. This agent's own
+ * inline suggestions count as `automated`.
+ */
+function threads(comments: readonly ReviewComment[], prAuthor: string): MaintainerRequest[] {
+  const author = prAuthor.toLowerCase();
+  const replies = new Map<number, ReviewComment[]>();
+  for (const c of comments)
+    if (c.in_reply_to_id !== undefined)
+      replies.set(c.in_reply_to_id, [...(replies.get(c.in_reply_to_id) ?? []), c]);
+  return comments
+    .filter((c) => c.in_reply_to_id === undefined)
+    .flatMap((c): MaintainerRequest[] => {
+      const automated = (c.body ?? '').includes(OWN_SUGGESTION_MARKER);
+      if (!automated && !counts(c, prAuthor, true)) return [];
+      const answers = (replies.get(c.id) ?? [])
+        .filter((r) => (r.user?.login ?? '').toLowerCase() === author)
+        .map((r) => `Author replied: ${unquoted(r.body ?? '').trim()}`);
+      const body = [unquoted(c.body ?? '').trim(), ...answers].join('\n').slice(0, THREAD_CHARS);
+      const line = c.line ?? c.original_line;
+      return [
+        {
+          by: automated ? AUTOMATED_BY : safeLogin(c.user?.login),
+          at: c.created_at,
+          kind: automated ? 'automated' : 'thread',
+          body,
+          maintainer: !automated && isMaintainer(c),
+          ...(c.path ? { where: `${c.path}${line ? `:${line}` : ''}` } : {}),
+        },
+      ];
+    });
+}
+
+/** Who wrote an inline suggestion the author may have applied (#161 items 19, 20). */
+export type SuggestedBy = 'maintainer' | 'reviewer' | 'automated';
+
+/**
+ * Lines of the inline suggestion blocks on a pull request, by file (#161 items 19, 20): this
+ * agent's, maintainers' and other reviewers', never the author's own. Lines shorter than 20
+ * characters are left out: they match too much.
+ */
+export function earlierSuggestions(
+  comments: readonly ReviewComment[],
+  prAuthor: string,
+): { by: SuggestedBy; path: string; lines: string[] }[] {
+  return comments.flatMap((c) => {
+    const body = c.body ?? '';
+    const automated = body.includes(OWN_SUGGESTION_MARKER);
+    if (!c.path || (!automated && !counts(c, prAuthor, true))) return [];
+    const by: SuggestedBy = automated ? 'automated' : isMaintainer(c) ? 'maintainer' : 'reviewer';
+    return [...body.matchAll(/^(`{3,})suggestion[^\n]*\n([\s\S]*?)^\1\s*$/gm)].map((m) => ({
+      by,
+      path: c.path ?? '',
+      lines: (m[2] ?? '')
+        .split('\n')
+        .map((l) => l.trim())
+        .filter((l) => l.length >= 20),
+    }));
+  });
+}
+
+/**
+ * Head lines whose text is a line of an earlier suggestion in the same file: the author applied
+ * it. A maintainer's or this agent's suggestion wins over another reviewer's on the same line.
+ */
+export function suggestedLines(
+  contents: ReadonlyMap<string, string>,
+  suggestions: readonly { by: SuggestedBy; path: string; lines: string[] }[],
+): Map<string, Map<number, SuggestedBy>> {
+  const out = new Map<string, Map<number, SuggestedBy>>();
+  for (const [path, text] of contents) {
+    const mine = suggestions.filter((s) => s.path === path);
+    if (mine.length === 0) continue;
+    const lines = new Map<number, SuggestedBy>();
+    text.split('\n').forEach((l, i) => {
+      const t = l.trim();
+      if (t.length < 20) return;
+      const hits = mine.filter((s) => s.lines.includes(t)).map((s) => s.by);
+      const by = hits.find((b) => b !== 'reviewer') ?? hits[0];
+      if (by) lines.set(i + 1, by);
+    });
+    if (lines.size > 0) out.set(path, lines);
+  }
+  return out;
+}
+
+/**
+ * Earlier requests on a pull request, oldest first, the newest MAX kept (#91, #161 item 16):
+ * maintainers' conversation comments, every human's review summary and inline threads, and the
+ * must-fix and should-fix items and suggestions of this agent's earlier reviews. `maintainer` says
+ * whose open request keeps a review from MERGE; the rest are shown and tracked only.
+ */
 export function maintainerRequests(
   comments: readonly IssueComment[],
   reviews: readonly PullReview[],
   prAuthor = '',
+  reviewComments: readonly ReviewComment[] = [],
 ): MaintainerRequest[] {
   const all: MaintainerRequest[] = [
     ...comments
@@ -67,16 +213,22 @@ export function maintainerRequests(
         kind: 'comment' as const,
         // Only the maintainer's own words: a quote-reply carries someone else's text.
         body: unquoted(c.body ?? '').trim(),
+        maintainer: true,
       })),
     ...reviews
       // A pending review is not posted; a dismissed one was withdrawn.
-      .filter((r) => counts(r, prAuthor) && r.state !== 'PENDING' && r.state !== 'DISMISSED')
+      .filter((r) => counts(r, prAuthor, true) && r.state !== 'PENDING' && r.state !== 'DISMISSED')
       .map((r) => ({
         by: safeLogin(r.user?.login),
         at: r.submitted_at ?? '',
         kind: 'review' as const,
         body: unquoted(r.body ?? '').trim(),
+        maintainer: isMaintainer(r),
       })),
+    ...reviews
+      .filter((r) => r.state !== 'DISMISSED' && (r.body ?? '').includes(OWN_REVIEW_MARKER))
+      .flatMap(automatedItems),
+    ...threads(reviewComments, prAuthor),
   ].filter((r) => r.by !== 'unknown' && r.body !== '');
   return all.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-MAX_REQUESTS);
 }

@@ -55,6 +55,8 @@ interface Scenario {
   /** #161: workflow runs at the head and the failed jobs' logs (`pull_runs`, `pull_failed_logs`). */
   runs?: unknown[];
   failedLogs?: unknown[];
+  /** #161 item 16: inline review comments (`pull_review_comments`). */
+  reviewComments?: unknown[];
 }
 
 const issue = (over: Partial<PublicIssue> = {}): PublicIssue => ({
@@ -183,6 +185,8 @@ function fakeBroker(sc: Scenario) {
           return sc.runs
             ? ok({ total_count: sc.runs.length, workflow_runs: sc.runs })
             : Response.json({ ok: false, code: 'policy_denied', reason: 'x' });
+        case 'pull_review_comments':
+          return ok(sc.reviewComments ?? []);
         case 'pull_failed_logs':
           return ok({ jobs: sc.failedLogs ?? [] });
         case 'issue': {
@@ -1586,7 +1590,7 @@ describe('cheatsheet-review: earlier maintainer requests (#91)', () => {
     });
     const [call] = judgeCalls(r);
     expect(call?.req.user).toContain(REQUEST);
-    expect(call?.req.user).toContain('--- review by @maint-one on 2026-10-29');
+    expect(call?.req.user).toContain('--- review by @maint-one (maintainer) on 2026-10-29');
     expect(call?.req.user).not.toContain('CONTRIB-9c2e');
     expect(call?.req.user).toContain(
       `Size of ${SHEET} (before → after this pull request): 4 → 9 words, 3 → 5 lines, 0 → 0 code blocks`,
@@ -1595,7 +1599,7 @@ describe('cheatsheet-review: earlier maintainer requests (#91)', () => {
       expect.arrayContaining(['comments', 'pull_reviews']),
     );
     const [review] = reviewActs(r);
-    expect(review?.body).toContain('### Earlier maintainer requests');
+    expect(review?.body).toContain('### Earlier requests');
     expect(review?.body).toContain('- `Maint-One`: Drop the duplicated paragraph. (**open**)');
     expect(review?.body).not.toContain('Invented by the model');
     expect(review?.body).not.toMatch(/@Maint-One/i);
@@ -1606,7 +1610,7 @@ describe('cheatsheet-review: earlier maintainer requests (#91)', () => {
     const [call] = judgeCalls(r);
     expect(call?.req.user).toContain('(none)');
     expect(call?.req.user).not.toContain('CONTRIB-9c2e');
-    expect(reviewActs(r)[0]?.body).not.toContain('Earlier maintainer requests');
+    expect(reviewActs(r)[0]?.body).not.toContain('Earlier requests');
   });
 
   it('still posts the review, with no requests, when the reviews read fails', async () => {
@@ -1624,7 +1628,7 @@ describe('cheatsheet-review: earlier maintainer requests (#91)', () => {
     const [call] = judgeCalls(r);
     expect(call?.req.user).not.toContain('CONTRIB-9c2e');
     expect(call?.req.user).toContain('(none)');
-    expect(reviewActs(r)[0]?.body).not.toContain('Earlier maintainer requests');
+    expect(reviewActs(r)[0]?.body).not.toContain('Earlier requests');
   });
 });
 
@@ -2578,7 +2582,15 @@ const fromFixture = (f: PrFixture, path: string, opts: { process?: boolean } = {
       ...f.cheatsheets.filter((c) => c.name !== path.split('/').pop()),
       ...(opts.process ? [] : [{ name: 'Foo_Cheat_Sheet.md', type: 'file' }]),
     ],
-    ...(opts.process ? { runs: f.runs, failedLogs: f.failedLogs, reviews: f.reviews } : {}),
+    ...(opts.process
+      ? {
+          runs: f.runs,
+          failedLogs: f.failedLogs,
+          reviews: f.reviews,
+          comments: f.comments,
+          reviewComments: f.reviewComments,
+        }
+      : {}),
   });
 };
 const auditorUser = (r: Run) =>
@@ -2782,5 +2794,105 @@ describe('cheatsheet-review: process facts on recorded OWASP pull requests (#161
     const r = await drive({ scenario: scenario(), script: defaultScript(decisionJson()) });
     expect(r.rows[0]?.status).toBe('posted');
     expect(reviewActs(r)[0]?.body ?? '').toContain('CI: the workflow runs could not be read');
+  });
+});
+
+describe('cheatsheet-review: earlier requests from every reviewer (#161 items 16, 17b)', () => {
+  const outsiderReview = {
+    user: { login: 'outsider', type: 'User' },
+    author_association: 'CONTRIBUTOR',
+    state: 'COMMENTED',
+    body: 'Please add a section on X.',
+    submitted_at: '2026-10-29T09:00:00Z',
+  };
+  const maintainerReview = {
+    ...outsiderReview,
+    user: { login: 'maint', type: 'User' },
+    author_association: 'MEMBER',
+  };
+  // Every reviewer passes: only the open request can keep REQUEST_CHANGES from becoming MERGE.
+  const passing =
+    (judgeAnswer: string): Script =>
+    (role) =>
+      role === 'judge' ? judgeAnswer : role === 'link-auditor' ? LINKS_OK : REPORT;
+  const judge = (by: string) =>
+    decisionJson({
+      verdict: 'REQUEST_CHANGES',
+      mustFix: [],
+      earlierRequests: [
+        {
+          by,
+          request: 'Add a section on X.',
+          status: 'open',
+          evidence: 'no such section in the head',
+        },
+      ],
+    });
+
+  it("a non-maintainer's open request is shown and tracked but does not keep the review from MERGE", async () => {
+    const r = await drive({
+      scenario: scenario({ reviews: [outsiderReview] }),
+      script: passing(judge('outsider')),
+    });
+    expect(r.rows[0]).toMatchObject({ verdict: 'MERGE' });
+    expect(reviewActs(r)[0]?.body).toContain(
+      '- `outsider` (not a maintainer): Add a section on X. (**open**; no such section in the head)',
+    );
+  });
+
+  it("a maintainer's open request still does", async () => {
+    const r = await drive({
+      scenario: scenario({ reviews: [maintainerReview] }),
+      script: passing(judge('maint')),
+    });
+    expect(r.rows[0]).toMatchObject({ verdict: 'REQUEST_CHANGES' });
+  });
+
+  it('2982 round 8: an Index.md request marked addressed needs a refresh while the total is stale', async () => {
+    const f = fixture('2982-c74dea9');
+    const r = await drive({
+      scenario: fromFixture(f, 'cheatsheets/Secure_Application_Development_Cheat_Sheet.md', {
+        process: true,
+      }),
+      fetchImpl: fixtureFetch(f),
+      script: (role, req) =>
+        role === 'judge'
+          ? decisionJson({
+              mustFix: [],
+              earlierRequests: [
+                {
+                  by: 'mackowski',
+                  request: 'Update Index.md with the correct total.',
+                  status: 'addressed',
+                },
+              ],
+            })
+          : auditAll(() => 'OK')(role, req),
+    });
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toContain('Update Index.md with the correct total. (**needs refresh**)');
+    expect(body).toMatch(/Index\.md says \*\*140\*\* cheat sheets/);
+  });
+});
+
+describe("cheatsheet-review: the linked issue's resolution section (#161 item 20b)", () => {
+  it('reaches the reviewers and the judge in its own untrusted envelope', async () => {
+    const r = await drive({
+      scenario: scenario({
+        issues: {
+          4: issue({
+            body: '## Description\nlong\n\n## How should this be resolved?\nTRIM-7f3a: cut the examples.\n\n## Other\nx',
+          }),
+        },
+      }),
+    });
+    const users = r.models.calls
+      .filter((c) => c.role === 'judge' || c.role === 'practicality-reviewer')
+      .map((c) => c.req.user);
+    expect(users).toHaveLength(2);
+    for (const u of users) {
+      expect(u).toContain('<untrusted source="issue#4:resolution"');
+      expect(u).toContain('TRIM-7f3a: cut the examples.');
+    }
   });
 });

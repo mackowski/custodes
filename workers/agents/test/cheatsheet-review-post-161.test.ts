@@ -4,7 +4,22 @@
  */
 import { describe, expect, it } from 'vitest';
 import { parsePatch } from '../src/agents/cheatsheet-review/diff.js';
+import { resolutionSection } from '../src/agents/cheatsheet-review/input.js';
 import { checkSuggestions, droppedFacts } from '../src/agents/cheatsheet-review/render.js';
+import { fromSuggestions, requesterRoles } from '../src/agents/cheatsheet-review/pipeline.js';
+import {
+  normaliseDecision,
+  type Item,
+  type ReviewDecision,
+} from '../src/agents/cheatsheet-review/types.js';
+import {
+  AUTOMATED_BY,
+  earlierSuggestions,
+  maintainerRequests,
+  suggestedLines,
+  type MaintainerRequest,
+} from '../src/agents/cheatsheet-review/requests.js';
+import type { IssueComment, PullReview, ReviewComment } from '../src/agents/triage/github.js';
 import type { PrFixture } from './helpers/pr-fixture.js';
 
 const raw = import.meta.glob('./fixtures/cheatsheet-review/*-*.json', {
@@ -63,5 +78,183 @@ describe('render.checkSuggestions: no silent loss of content (#161 item 11)', ()
       ),
     ).toEqual(['--no-network', 'https://example.com/a', '3', '0.5%', '10,000']);
     expect(droppedFacts('Version 2 of the API', 'API version 2')).toEqual([]);
+  });
+});
+
+describe('requests.maintainerRequests: every human thread and earlier automated review (#161 item 16)', () => {
+  it("2941 round 6: randomstuff's inline threads and Skeletor-Pirate's review are requests", () => {
+    const f = fixture('2941-287cc01');
+    const out = maintainerRequests(
+      f.comments as IssueComment[],
+      f.reviews as PullReview[],
+      f.pull.user?.login ?? '',
+      f.reviewComments as ReviewComment[],
+    );
+    const threads = out.filter((r) => r.kind === 'thread' && r.by === 'randomstuff');
+    expect(threads.length).toBeGreaterThanOrEqual(8);
+    expect(threads.every((t) => t.maintainer && t.where?.includes('Secrets_Management'))).toBe(
+      true,
+    );
+    const pirate = out.find((r) => r.by === 'Skeletor-Pirate');
+    expect(pirate).toMatchObject({ kind: 'review', maintainer: false });
+    // This agent's inline suggestions are tracked as automated, never as a maintainer's.
+    expect(out.filter((r) => r.kind === 'automated').every((r) => r.by === AUTOMATED_BY)).toBe(
+      true,
+    );
+    expect(out.filter((r) => r.kind === 'automated').length).toBeGreaterThan(0);
+  });
+
+  it("2976 round 7: the earlier review's must-fixes are tracked, and the author's thread replies are shown", () => {
+    const f = fixture('2976-817c013');
+    const out = maintainerRequests(
+      f.comments as IssueComment[],
+      f.reviews as PullReview[],
+      f.pull.user?.login ?? '',
+      f.reviewComments as ReviewComment[],
+    );
+    const automated = out.filter((r) => r.kind === 'automated').map((r) => r.body);
+    expect(
+      automated.some(
+        (b) => b.startsWith('must-fix MAJOR at cheatsheets/') && b.includes('bare LF'),
+      ),
+    ).toBe(true);
+    expect(automated.some((b) => b.startsWith('should-fix MINOR'))).toBe(true);
+    const thread = out.find(
+      (r) => r.kind === 'thread' && r.body.startsWith('I would formulate as:'),
+    );
+    expect(thread?.body).toContain('Author replied: Agreed, it now says "may let", f94b77f4.');
+  });
+});
+
+describe('pipeline.requesterRoles', () => {
+  it('maintainer wins over other roles for one login; automated entries keep their own name', () => {
+    const r = (
+      by: string,
+      kind: MaintainerRequest['kind'],
+      maintainer: boolean,
+    ): MaintainerRequest => ({
+      by,
+      at: '2026-11-01T00:00:00Z',
+      kind,
+      body: 'x',
+      maintainer,
+    });
+    const roles = requesterRoles([
+      r('Pat', 'review', false),
+      r('pat', 'comment', true),
+      r('outsider', 'thread', false),
+      r(AUTOMATED_BY, 'automated', false),
+    ]);
+    expect(Object.fromEntries(roles)).toEqual({
+      pat: 'maintainer',
+      outsider: 'other',
+      [AUTOMATED_BY]: 'automated',
+    });
+  });
+});
+
+describe('earlier suggestions the author applied (#161 items 19, 20)', () => {
+  const item = (over: Partial<Item>): Item => ({
+    dimension: 'Links & sources',
+    severity: 'MAJOR',
+    file: 'cheatsheets/OAuth2_Cheat_Sheet.md',
+    line: 94,
+    text: 'The scope limit cites §6.1.10 instead of §6.1.9.',
+    ...over,
+  });
+  const decision = (mustFix: Item[]): ReviewDecision => ({
+    verdict: 'REQUEST_CHANGES',
+    rationale: 'r',
+    dimensions: [],
+    mustFix,
+    shouldFix: [],
+    nits: [],
+    outOfScope: [],
+    earlierRequests: [],
+    suggestions: [],
+    lowQuality: false,
+    closeReasons: [],
+  });
+
+  it("3001 round 9: line 94 is the operator's suggestion, applied word for word", () => {
+    const f = fixture('3001-c69d969');
+    const suggested = suggestedLines(
+      new Map(Object.entries(f.atRef)),
+      earlierSuggestions(f.reviewComments as ReviewComment[], f.pull.user?.login ?? ''),
+    );
+    expect(suggested.get('cheatsheets/OAuth2_Cheat_Sheet.md')?.get(94)).toBe('maintainer');
+    // A citation-placement finding there is at most should-fix, and says where the text came from.
+    const out = fromSuggestions(decision([item({ dimension: 'Practicality' })]), suggested);
+    expect(out.mustFix[0]).toMatchObject({ severity: 'MINOR' });
+    expect(out.mustFix[0]?.text).toMatch(/came from an earlier maintainer suggestion\)$/);
+    expect(normaliseDecision(out).mustFix).toEqual([]);
+    // Security and links can still be factual errors: annotated, severity kept.
+    expect(fromSuggestions(decision([item({})]), suggested).mustFix[0]?.severity).toBe('MAJOR');
+  });
+
+  it("3038 round 12: upublish-simple's applied suggestions are annotated but not capped", () => {
+    const f = fixture('3038-8dd7cc2');
+    const suggested = suggestedLines(
+      new Map(Object.entries(f.atRef)),
+      earlierSuggestions(f.reviewComments as ReviewComment[], f.pull.user?.login ?? ''),
+    );
+    const lines = [
+      ...(suggested.get('cheatsheets/Server_Side_Document_and_Media_Rendering_Cheat_Sheet.md') ??
+        new Map<number, string>()),
+    ];
+    expect(lines.length).toBeGreaterThanOrEqual(8);
+    const [line, by] = lines.find(([, b]) => b === 'reviewer') ?? [0, ''];
+    expect(by).toBe('reviewer');
+    const out = fromSuggestions(
+      decision([
+        item({
+          dimension: 'Language',
+          file: 'cheatsheets/Server_Side_Document_and_Media_Rendering_Cheat_Sheet.md',
+          line,
+        }),
+      ]),
+      suggested,
+    );
+    expect(out.mustFix[0]?.severity).toBe('MAJOR');
+    expect(out.mustFix[0]?.text).toContain('earlier reviewer suggestion');
+  });
+
+  it('ignores the pull request author’s own suggestions and lines shorter than 20 characters', () => {
+    const c = (login: string, body: string): ReviewComment => ({
+      id: 1,
+      user: { login },
+      author_association: 'MEMBER',
+      body,
+      created_at: '2026-11-01T00:00:00Z',
+      path: 'cheatsheets/A.md',
+    });
+    const block = '```suggestion\nshort\nA long enough suggested line of text.\n```';
+    expect(earlierSuggestions([c('author', block)], 'author')).toEqual([]);
+    expect(earlierSuggestions([c('maint', block)], 'author')).toEqual([
+      {
+        by: 'maintainer',
+        path: 'cheatsheets/A.md',
+        lines: ['A long enough suggested line of text.'],
+      },
+    ]);
+  });
+});
+
+describe("input.resolutionSection: the linked issue's goal reaches the reviewers (#161 item 20b)", () => {
+  it('3016: issue #2789 asks to cut examples to the smallest snippet', () => {
+    const f = fixture('3016-3d3d096');
+    const body = (f.issues['2789'] as { body?: string }).body;
+    const section = resolutionSection(body);
+    expect(section).toContain('Cut the long examples down to the smallest snippet');
+    expect(section).not.toMatch(/^##/m);
+    expect(section.length).toBeLessThanOrEqual(1_500);
+  });
+
+  it('stops at the next heading of the same level and is empty without the section', () => {
+    expect(
+      resolutionSection('### How should this be resolved?\nDo X.\n#### Detail\nY\n### Other\nZ'),
+    ).toBe('Do X.\n#### Detail\nY');
+    expect(resolutionSection('## Description\nnothing')).toBe('');
+    expect(resolutionSection(null)).toBe('');
   });
 });

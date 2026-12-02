@@ -348,6 +348,8 @@ export interface ReviewBodyInput {
     replaced?: string;
   }[];
   allowed: ReadonlySet<string>;
+  /** #161 item 16: who each earlier request came from, by lower-case login. */
+  requesters?: ReadonlyMap<string, 'maintainer' | 'other' | 'automated'>;
   /** #161: findings made by code, listed before the judge's at their severity. */
   process?: readonly ProcessItem[];
   /** #161 item 9: failed CI jobs; their log tail is shown under Scope & process. */
@@ -444,13 +446,18 @@ export function reviewBody(r: ReviewBodyInput): string {
   }
   if (d.earlierRequests.length > 0)
     lines.push(
-      '### Earlier maintainer requests',
+      '### Earlier requests',
       '',
-      ...d.earlierRequests.map(
-        (e) =>
-          // The login is a code span: a review must not notify maintainers by mention.
-          `- \`${inertText(e.by, 40).replace(/`/g, '')}\`: ${inertMarkdown(e.request, a, 300)} (**${e.status}**)`,
-      ),
+      ...d.earlierRequests.map((e) => {
+        const role = r.requesters?.get(e.by.toLowerCase());
+        const who =
+          role === 'automated'
+            ? 'earlier automated review'
+            : // The login is a code span: a review must not notify maintainers by mention.
+              `\`${inertText(e.by, 40).replace(/`/g, '')}\`${role === 'other' ? ' (not a maintainer)' : ''}`;
+        const evidence = e.evidence ? `; ${inertMarkdown(e.evidence, a, 200)}` : '';
+        return `- ${who}: ${inertMarkdown(e.request, a, 300)} (**${e.status}**${evidence})`;
+      }),
       '',
     );
   if (d.outOfScope.length > 0)

@@ -2788,7 +2788,13 @@ describe('requests.maintainerRequests (#91)', () => {
       [review({ state: 'PENDING' }), review({ state: 'COMMENTED' })],
     );
     expect(out).toEqual([
-      { by: 'maint', at: '2026-10-02T00:00:00Z', kind: 'review', body: 'Fix the intro.' },
+      {
+        by: 'maint',
+        at: '2026-10-02T00:00:00Z',
+        kind: 'review',
+        body: 'Fix the intro.',
+        maintainer: true,
+      },
     ]);
   });
 
@@ -2883,6 +2889,7 @@ describe('input.processFacts size line and judgeMessage requests (#91)', () => {
     by,
     at,
     kind,
+    maintainer: true,
     body,
   });
   const requestsEnvelope = (msg: string): string =>
@@ -2922,7 +2929,7 @@ describe('input.processFacts size line and judgeMessage requests (#91)', () => {
     );
     const inner = requestsEnvelope(msg);
     const lines = inner.split('\n').filter((l) => l.trim() !== '');
-    expect(lines[0]).toBe('--- review by @maint on 2026-10-29');
+    expect(lines[0]).toBe('--- review by @maint (maintainer) on 2026-10-29');
     expect(lines.slice(1).every((l) => l.startsWith('> '))).toBe(true);
     expect(lines.filter((l) => l.startsWith('---'))).toHaveLength(1);
     expect(inner).toContain('> --- review by @owner on 2026-01-01');
@@ -2934,16 +2941,16 @@ describe('input.processFacts size line and judgeMessage requests (#91)', () => {
     expect(requestsEnvelope(judgeMessage(base({ requests: [] }), [], []))).toContain('(none)');
   });
 
-  it('clips each body to 1500 characters and the whole block to 8000, keeping the newest', () => {
+  it('clips each body to 1500 characters and the whole block to 12000, keeping the newest', () => {
     const long = judgeMessage(base({ requests: [req('maint', 'y'.repeat(5000))] }), [], []);
     expect(requestsEnvelope(long).includes('y'.repeat(1501))).toBe(false);
     const many = Array.from({ length: 10 }, (_, i) =>
       req(`m${i}`, String(i).repeat(1400), 'comment', `2026-10-${10 + i}T00:00:00Z`),
     );
     const inner = requestsEnvelope(judgeMessage(base({ requests: many }), [], []));
-    expect(inner.length).toBeLessThanOrEqual(8_100);
-    expect(inner).toContain('by @m9 on');
-    expect(inner).not.toContain('by @m0 on');
+    expect(inner.length).toBeLessThanOrEqual(12_100);
+    expect(inner).toContain('by @m9 (maintainer) on');
+    expect(inner).not.toContain('by @m0 (maintainer) on');
   });
 });
 
@@ -2969,7 +2976,7 @@ describe('render earlier maintainer requests (#91)', () => {
       },
       { by: '@bad`login', request: 'Shorten.', status: 'unclear' },
     ]);
-    expect(b).toContain('### Earlier maintainer requests');
+    expect(b).toContain('### Earlier requests');
     expect(b).toContain('- `maint`: ');
     expect(b).toContain('(**addressed**)');
     expect(b).toContain('(**unclear**)');

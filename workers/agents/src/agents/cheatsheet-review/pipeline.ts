@@ -3,6 +3,7 @@
  * the claim check (#90), then the judge, then the multi-model invariant. No side effects: the
  * agent decides what to post.
  */
+import type { MaintainerRequest, SuggestedBy } from './requests.js';
 import { cutWhole, inertText } from '@custodes/llm';
 import {
   judgeMessage,
@@ -58,6 +59,7 @@ import {
   ReviewerReport,
   ScopeAnswer,
   type Finding,
+  type Item,
   normaliseDecision,
 } from './types.js';
 
@@ -655,19 +657,30 @@ export async function reviewPipeline(snap: Snapshot, deps: PipelineDeps): Promis
   const blockedBy = blockingDimensions(judgedReports);
   const reviewerBlocked = blockedBy.size > 0;
   const scoped = (d: ReviewDecision): ReviewDecision => {
-    // #91: an entry must name a maintainer whose request was shown; anything else is dropped.
-    const shown = new Set((snap.requests ?? []).map((r) => r.by.toLowerCase()));
+    // #91: an entry must name someone whose request was shown; anything else is dropped.
+    const roles = requesterRoles(snap.requests ?? []);
+    // #161 item 17b: with the Index.md total stale against master, an Index.md request is not
+    // addressed whatever the head says (OWASP PRs 2982, 3038).
+    const indexStale = (snap.process?.items ?? []).some((i) => i.file === 'Index.md');
     const earlierRequests = d.earlierRequests
       .map((e) => ({ ...e, by: e.by.replace(/^@/, '') }))
-      .filter((e) => shown.has(e.by.toLowerCase()));
-    // An open maintainer request blocks the promotion of REQUEST_CHANGES to MERGE.
-    const open = earlierRequests.some((e) => e.status === 'open');
+      .filter((e) => roles.has(e.by.toLowerCase()))
+      .map((e) =>
+        indexStale && e.status === 'addressed' && /\bindex\b/i.test(e.request)
+          ? { ...e, status: 'needs refresh' as const }
+          : e,
+      );
+    // An open maintainer request blocks the promotion of REQUEST_CHANGES to MERGE; a request
+    // from anyone else is shown and tracked only (decisions on #161).
+    const open = earlierRequests.some(
+      (e) => e.status === 'open' && roles.get(e.by.toLowerCase()) === 'maintainer',
+    );
     // #161: a MAJOR finding made by code (a failing required CI check, a link to a removed
     // heading) keeps the pull request from MERGE whatever the judge wrote.
     const processMust = (snap.process?.items ?? []).some((i) => i.severity === 'MAJOR');
     const verdict = processMust && d.verdict === 'MERGE' ? 'REQUEST_CHANGES' : d.verdict;
     const n = normaliseDecision(
-      { ...d, verdict, earlierRequests },
+      fromSuggestions({ ...d, verdict, earlierRequests }, snap.suggested),
       reviewerBlocked || open || processMust,
       targetOnly,
     );
@@ -698,6 +711,57 @@ export async function reviewPipeline(snap: Snapshot, deps: PipelineDeps): Promis
     machinerySentencesRemoved: plain?.removed ?? 0,
     sources: sources?.log,
   };
+}
+
+const SUGGESTED_NOTE: Record<SuggestedBy, string> = {
+  maintainer: ' (this wording came from an earlier maintainer suggestion)',
+  automated: ' (this wording came from an earlier suggestion in an automated review)',
+  reviewer: ' (this wording came from an earlier reviewer suggestion)',
+};
+
+/**
+ * #161 items 19, 20 (OWASP PRs 3001, 3016, 3038): a finding on a line the author took word for
+ * word from an earlier suggestion says so; when a maintainer or this agent suggested it, the
+ * finding is at most MINOR (should-fix) unless it is about security or links, where it can be a
+ * factual error. Runs before normaliseDecision, which moves the MINOR item out of must-fix.
+ */
+export function fromSuggestions(
+  d: ReviewDecision,
+  suggested: ReadonlyMap<string, ReadonlyMap<number, SuggestedBy>> | undefined,
+): ReviewDecision {
+  if (!suggested || suggested.size === 0) return d;
+  const mark = (i: Item): Item => {
+    const by = i.line !== undefined ? suggested.get(i.file)?.get(i.line) : undefined;
+    if (!by) return i;
+    const note = SUGGESTED_NOTE[by];
+    const factual = i.dimension === 'Security' || i.dimension === 'Links & sources';
+    const cap =
+      by !== 'reviewer' && !factual && (i.severity === 'BLOCKER' || i.severity === 'MAJOR');
+    return {
+      ...i,
+      ...(cap ? { severity: 'MINOR' as const } : {}),
+      text: `${i.text.slice(0, 800 - note.length)}${note}`,
+    };
+  };
+  return {
+    ...d,
+    mustFix: d.mustFix.map(mark),
+    shouldFix: d.shouldFix.map(mark),
+    nits: d.nits.map(mark),
+  };
+}
+
+/** Who each shown request came from: a maintainer, anyone else, or an earlier automated review. */
+export function requesterRoles(
+  requests: readonly MaintainerRequest[],
+): Map<string, 'maintainer' | 'other' | 'automated'> {
+  const out = new Map<string, 'maintainer' | 'other' | 'automated'>();
+  for (const r of requests) {
+    const role = r.kind === 'automated' ? 'automated' : r.maintainer ? 'maintainer' : 'other';
+    // One login can be both (a maintainer's thread and comment): maintainer wins.
+    if (out.get(r.by.toLowerCase()) !== 'maintainer') out.set(r.by.toLowerCase(), role);
+  }
+  return out;
 }
 
 function byHost<T extends { page: { url: string } }>(items: readonly T[]): Map<string, T[]> {

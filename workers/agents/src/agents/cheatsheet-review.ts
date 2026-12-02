@@ -29,20 +29,23 @@ import { addedLines, parsePatch, removedLines } from './cheatsheet-review/diff.j
 import {
   processFacts,
   relatedSheets,
+  resolutionSection,
   type IssueFacts,
   type Snapshot,
 } from './cheatsheet-review/input.js';
 import { fetchLink, fetchSource, type ToMarkdown } from './cheatsheet-review/links.js';
 import { claimLog, mixedClaimsNote, refutedNote } from './cheatsheet-review/claims.js';
 import { sourcesNote } from './cheatsheet-review/sources.js';
-import { linksNote, reviewPipeline } from './cheatsheet-review/pipeline.js';
+import { linksNote, requesterRoles, reviewPipeline } from './cheatsheet-review/pipeline.js';
 import { limiter } from './cheatsheet-review/runner.js';
 import { checkSuggestions, reviewBody, reviewEvent } from './cheatsheet-review/render.js';
 import { fencedLines, isSheet, type ScopedFile } from './cheatsheet-review/scope.js';
 import { disclosure } from './pr-gate/rules.js';
 import { reviewIssueRefs } from './cheatsheet-review/refs.js';
 import {
+  earlierSuggestions,
   maintainerRequests,
+  suggestedLines,
   sheetSize,
   sizeBefore,
   type MaintainerRequest,
@@ -54,6 +57,7 @@ import {
   issueLabels,
   type PublicPull,
   type PullReview,
+  type ReviewComment,
 } from './triage/github.js';
 import {
   brokenAnchorItems,
@@ -417,6 +421,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       linkChecks: result.linkChecks,
       allowed: result.allowed,
       process: snap.process?.items ?? [],
+      requesters: requesterRoles(snap.requests ?? []),
       ciLogs: snap.process?.logs ?? [],
     });
     const trig = { kind: 'webhook' as const, ref: `label:${labelEvent}` };
@@ -612,6 +617,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
           labels: issueLabels(issue),
           assignees,
           authorAssigned: assignees.some((a) => a.toLowerCase() === author.toLowerCase()),
+          ...(resolutionSection(issue.body) ? { resolution: resolutionSection(issue.body) } : {}),
         });
       } catch (err) {
         console.warn(
@@ -628,13 +634,23 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     let requests: MaintainerRequest[] = [];
     let requestsTruncated = false;
     let reviews: PullReview[] | null = null;
+    let inline: ReviewComment[] = [];
     try {
       const [comments, read] = await Promise.all([
         reader.listComments(repo, pr.number),
         reader.listPullReviews(repo, pr.number),
       ]);
       reviews = read;
-      requests = maintainerRequests(comments, read, author);
+      // #161 item 16: inline threads too. Their read failing leaves the rest.
+      try {
+        inline = await reader.listPullReviewComments(repo, pr.number);
+        if (inline.length >= 100) requestsTruncated = true;
+      } catch (err) {
+        console.warn(
+          JSON.stringify({ event: 'cheatsheet-review.threads_read_failed', error: errorType(err) }),
+        );
+      }
+      requests = maintainerRequests(comments, read, author, inline);
       // Both reads return the first 100, oldest first: say so instead of showing stale requests as current.
       if (comments.length >= 100 || reviews.length >= 100) requestsTruncated = true;
     } catch (err) {
@@ -679,6 +695,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       author,
     });
     return {
+      suggested: suggestedLines(contents, earlierSuggestions(inline, author)),
       process,
       disclosurePlaceholder: disclosurePlaceholder(pr.body ?? ''),
       requests,
