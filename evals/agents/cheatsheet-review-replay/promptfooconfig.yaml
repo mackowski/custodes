@@ -16,8 +16,9 @@ prompts:
   - 'replay'
 
 evaluateOptions:
-  # Each review makes its own calls under the agent's limit of 4; 3 reviews at a time.
-  maxConcurrency: 3
+  # One review at a time, as the agent runs (its own limit is 4 calls): 3 at a time hit AI
+  # Gateway's rate limit (429 aig_2003) on 3 of 14 in the first run.
+  maxConcurrency: 1
 
 defaultTest:
   assert:

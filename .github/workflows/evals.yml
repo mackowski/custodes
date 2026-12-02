@@ -18,6 +18,10 @@ on:
         description: 'Optional: only these providers (promptfoo --filter-providers regex over id or label, e.g. "sol-runtime"; use with the suites that have that provider, a suite left with no non-shadow provider fails); empty = all'
         required: false
         default: ''
+      cases:
+        description: 'Optional: only the cases whose description matches (promptfoo --filter-pattern regex, e.g. "^(3020|3022) "); empty = all'
+        required: false
+        default: ''
   pull_request:
     types: [opened, ready_for_review]
     paths:
@@ -122,13 +126,20 @@ jobs:
           SUITES: ${{ steps.suites.outputs.list }}
           # Only workflow_dispatch sets it: a re-run of one provider saves paid calls (#180).
           PROVIDERS: ${{ inputs.providers }}
+          # Only workflow_dispatch sets it: re-run the cases that failed for infrastructure (#161).
+          CASES: ${{ inputs.cases }}
         run: |
           if ! [[ "$PROVIDERS" =~ ^[A-Za-z0-9:|._-]*$ ]]; then
             echo "invalid providers filter"
             exit 1
           fi
+          if ! [[ "$CASES" =~ ^[A-Za-z0-9\ \#:|._()^-]*$ ]]; then
+            echo "invalid cases filter"
+            exit 1
+          fi
           filter=()
           [ -z "$PROVIDERS" ] || filter=(--filter-providers="$PROVIDERS")
+          [ -z "$CASES" ] || filter+=(--filter-pattern="$CASES")
           # backlog-review's provider runs the agent runtime itself, and cheatsheet-review-replay
           # (#161, manual only) the review pipeline: bundle them first (#132).
           case " $SUITES " in *" backlog-review "* | *" cheatsheet-review-replay "*) ./build-runtime.sh ;; esac
