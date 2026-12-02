@@ -336,16 +336,24 @@ export function removedFacts(removed: readonly Removed[]): string[] {
         ...r.headings.map((h) => `heading "${inertText(h.text, 80)}"`),
         ...r.codeBlocks.map((c) => (c ? `a \`${inertText(c, 20)}\` code block` : 'a code block')),
       ];
-      return `- Removed by this pull request from ${r.file}: ${parts.join(', ')}. Unchanged text that still refers to them was broken by this pull request.`;
+      return `- Removed by this pull request from ${r.file}: ${parts.join(', ')}. If unchanged text still refers to them, this pull request broke that reference.`;
     });
 }
 
-/** #161 item 12: template text left in the disclosure, e.g. "the prompt used is [your prompt here]". */
+/**
+ * #161 item 12: template text left in the ticked "I have used AI tools" option, e.g. "the prompt
+ * used is [your prompt here]". The other option's template text is not the author's (OWASP PR 3016).
+ */
 export function disclosurePlaceholder(body: string): boolean {
   const start = body.search(/AI Tool Usage Disclosure/i);
   if (start < 0) return false;
   const section = body.slice(start, start + 4_000);
-  return /\[\s*(?:your|insert|add|paste)\b[^\]\n]{0,40}\]|<\s*(?:your|insert)\b[^>\n]{0,40}>/i.test(
-    section,
+  const ticked = section.search(/^[ \t]*[-*][ \t]*\[[xX]\][ \t]*I have used AI\b/m);
+  if (ticked < 0) return false;
+  const rest = section.slice(ticked);
+  const end = rest.slice(1).search(/\n[ \t]*[-*][ \t]*\[[ xX]\]|\n[ \t]*\n|\n#/);
+  const option = end < 0 ? rest : rest.slice(0, end + 1);
+  return /\[\s*(?:your|insert|add|paste|llm)\b[^\]\n]{0,40}\]|<\s*(?:your|insert)\b[^>\n]{0,40}>/i.test(
+    option,
   );
 }

@@ -232,4 +232,17 @@ describe('process.disclosurePlaceholder (#161 item 12)', () => {
     expect(disclosurePlaceholder(body('`Write a cheat sheet for issue #2993`'))).toBe(false);
     expect(disclosurePlaceholder('[your prompt here] but no disclosure heading')).toBe(false);
   });
+
+  it('ignores the template text of the option that is not ticked (OWASP PR 3016 replay)', () => {
+    const template = (ai: string, none: string, prompt: string) =>
+      `## AI Tool Usage Disclosure\n\n- [${none}] I have NOT used any AI tool to generate the contents of this PR.\n- [${ai}] I have used AI tools to generate the contents of this PR. I have verified\n    the contents. The LLM used is \`[llm name and version]\`\n    and the prompt used is \`${prompt}\`. [Feel free to add more details if needed]\n\nThank you`;
+    expect(disclosurePlaceholder(template(' ', 'x', '[your prompt here]'))).toBe(false);
+    expect(disclosurePlaceholder(template('x', ' ', '[your prompt here]'))).toBe(true);
+    expect(disclosurePlaceholder(template('X', ' ', 'Write a sheet'))).toBe(true); // "[llm name and version]"
+    expect(
+      disclosurePlaceholder(
+        template('x', ' ', 'Write a sheet').replace('[llm name and version]', 'Claude'),
+      ),
+    ).toBe(false);
+  });
 });
