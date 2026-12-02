@@ -1,0 +1,929 @@
+{
+ "repo": "OWASP/CheatSheetSeries",
+ "number": 3028,
+ "sha": "a976e84a1d76af35c8707f3788971d6c27e7d50a",
+ "master": "d7951be52701db85fa32ed21a3dbbf0366c63a1c",
+ "asof": "2026-11-23T13:43:51.000Z",
+ "note": "round 3: npm workspace .npmrc, tie",
+ "recordedAt": "2026-12-02T11:43:01.406Z",
+ "pull": {
+  "number": 3028,
+  "title": "NPM Security: workspace .npmrc files are ignored",
+  "body": "Adds one bullet to \"NPM security best practices\" in the NPM Security Cheat Sheet, right after the advice to put `ignore-scripts=true` in the project `.npmrc`. Only this file changes, as agreed in #3027.\n\nIn an npm workspaces monorepo that advice only works in the root `.npmrc`. npm ignores a `.npmrc` inside a workspace folder ([npm/cli#4605](https://github.com/npm/cli/issues/4605), closed as expected behavior), and a root install gives no warning. The warning `ignoring workspace config at <path>/.npmrc` is only logged when npm runs from inside that workspace folder ([npm/cli config loader](https://github.com/npm/cli/blob/latest/workspaces/config/lib/index.js)).\n\nVerified on npm 12.2.3 and npm 10.9.9 with a root `.npmrc` of `ignore-scripts=false` and `packages/a/.npmrc` of `ignore-scripts=true`: `npm install` at the root printed no warning and ran the postinstall of `packages/a`. A related docs change is proposed upstream in npm/cli#10336.\n\nPlease make sure that for your contribution:\n\n- [ ] In case of a new Cheat Sheet, you have used the [Cheat Sheet template](../templates/New_CheatSheet.md). (not applicable, update only)\n- [x] All the markdown files do not raise any validation policy violation, see the [policy](https://github.com/OWASP/CheatSheetSeries/actions?query=workflow%3A%22Markdown+Link+Check%22).\n- [x] All the markdown files follow these [format rules](../CONTRIBUTING.md#markdown).\n- [ ] All your assets are stored in the **assets** folder. (not applicable, no assets)\n- [ ] All the images used are in the **PNG** format. (not applicable, no images)\n- [x] Any references to websites have been formatted as `[TEXT](URL)`\n- [x] You verified/tested the effectiveness of your contribution (e.g., the defensive code proposed is really an effective remediation? Please verify it works!).\n- [ ] The CI build of your PR pass, see the build status [here](https://github.com/OWASP/CheatSheetSeries/actions). (fork workflows need maintainer approval to run; markdownlint and textlint pass locally)\n\n## Scope and sourcing (required)\n\n- [x] This PR is focused: it modifies a single cheat sheet, or a small coordinated set, and the scope is described in the PR body.\n- [x] Every technical claim, recommendation, or threat assertion added in this PR is supported by a primary source (RFC, NIST, OWASP standard, vendor documentation, peer-reviewed research) linked inline as `[text](URL)`.\n- [x] I have read each source I cite and confirm it actually supports the claim. I have not relied on summaries, hearsay, or model-generated citations.\n\n## AI Tool Usage Disclosure (required for all PRs)\n\n- [ ] I have NOT used any AI tool to generate the contents of this PR.\n- [x] I have used AI tools to generate the contents of this PR. I have verified the contents and I affirm the results. The LLM used is Claude Opus (Anthropic) and the prompt used is \"Draft one bullet for the NPM Security Cheat Sheet explaining that npm ignores .npmrc files inside workspace folders, based on our reproduction on npm 12.2.3 and 10.9.9, with primary sources.\" I have independently verified every citation and technical claim against the cited source.\n\nThis PR fixes issue #3027.",
+  "html_url": "https://github.com/OWASP/CheatSheetSeries/pull/3028",
+  "state": "closed",
+  "draft": false,
+  "user": {
+   "login": "cryptostrapon",
+   "type": "User"
+  },
+  "author_association": "CONTRIBUTOR",
+  "labels": [],
+  "created_at": "2026-11-23T11:47:46Z",
+  "updated_at": "2026-11-24T14:50:21Z",
+  "head": {
+   "sha": "a976e84a1d76af35c8707f3788971d6c27e7d50a"
+  },
+  "base": {
+   "sha": "c2a1e3e32cec12f27be0a3b1e771ce51288a363e",
+   "ref": "master"
+  }
+ },
+ "files": [
+  {
+   "sha": "e8af8f041370c40debd239614df791bb6d86ea6b",
+   "filename": "cheatsheets/NPM_Security_Cheat_Sheet.md",
+   "status": "modified",
+   "additions": 1,
+   "deletions": 0,
+   "changes": 1,
+   "blob_url": "https://github.com/OWASP/CheatSheetSeries/blob/a976e84a1d76af35c8707f3788971d6c27e7d50a/cheatsheets%2FNPM_Security_Cheat_Sheet.md",
+   "raw_url": "https://github.com/OWASP/CheatSheetSeries/raw/a976e84a1d76af35c8707f3788971d6c27e7d50a/cheatsheets%2FNPM_Security_Cheat_Sheet.md",
+   "contents_url": "https://api.github.com/repos/OWASP/CheatSheetSeries/contents/cheatsheets%2FNPM_Security_Cheat_Sheet.md?ref=a976e84a1d76af35c8707f3788971d6c27e7d50a",
+   "patch": "@@ -45,6 +45,7 @@ Apply these npm security best practices to minimize the malicious module attack\n - Before upgrading, make sure to review changelog and release notes for the upgraded version.\n - When installing packages make sure to add the `--ignore-scripts` suffix to disable the execution of any scripts by third-party packages.\n - Consider adding `ignore-scripts=true` to your `.npmrc` project file, or to your global npm configuration.\n+- In an npm workspaces monorepo, put this setting in the `.npmrc` at the repository root. npm [does not read](https://github.com/npm/cli/issues/4605) a `.npmrc` inside a workspace folder: a root `npm install` ignores it without a warning, and commands run from inside the workspace only log `ignoring workspace config at <path>/.npmrc` ([source](https://github.com/npm/cli/blob/latest/workspaces/config/lib/index.js)).\n \n ### Using an allowlist for lifecycle scripts\n "
+  }
+ ],
+ "atRef": {
+  "cheatsheets/NPM_Security_Cheat_Sheet.md": "# NPM Security best practices\n\nThe following cheatsheet covers several npm security best practices and productivity tips, useful for JavaScript and Node.js developers. This list was originally based on the [10 npm security best practices](https://snyk.io/blog/ten-npm-security-best-practices) from the Snyk blog.\n\n## 1) Avoid publishing secrets to the npm registry\n\nWhether you’re making use of API keys, passwords or other secrets, they can very easily end up leaking into source control or even a published package on the public npm registry. You may have secrets in your working directory in designated files such as a `.env` which should be added to a `.gitignore` to avoid committing it to a SCM, but what happens when you publish an npm package from the project’s directory?\n\nThe npm CLI packs up a project into a tar archive (tarball) in order to push it to the registry. The following criteria determine which files and directories are added to the tarball:\n\n- If there is either a `.gitignore` or a `.npmignore` file, the contents of the file are used as an ignore pattern when preparing the package for publication.\n- If both ignore files exist, everything not located in `.npmignore` is published to the registry. This condition is a common source of confusion and is a problem that can lead to leaking secrets.\n\nDevelopers may end up updating the `.gitignore` file, but forget to update `.npmignore` as well, which can lead to a potentially sensitive file not being pushed to source control, but still being included in the npm package.\n\nAnother good practice to adopt is making use of the `files` property in `package.json`, which works as an allowlist and specifies the array of files to be included in the package that is to be created and installed (while the ignore file functions as a denylist). The `files` property and an ignore file can both be used together to determine which files should explicitly be included, as well as excluded, from the package. When using both, the `files` property in `package.json` takes precedence over the ignore file.\n\nWhen a package is published, the npm CLI will verbosely display the archive being created. To be extra careful, add a `--dry-run` command-line argument to your publish command in order to first review how the tarball is created without actually publishing it to the registry.\n\nFor details about revoking access token, see the official documentation: [Revoking access tokens](https://docs.npmjs.com/revoking-access-tokens).\n\n## 2) Enforce the lockfile\n\nWe embraced the birth of package lockfiles with open arms, which introduced: deterministic installations across different environments, and enforced dependency expectations across team collaboration. Life is good! Or so I thought… what would have happened had I slipped a change into the project’s `package.json` file but had forgotten to commit the lockfile alongside of it?\n\nBoth Yarn and npm act the same during dependency installation. When they detect an inconsistency between the project’s `package.json` and the lockfile, they compensate for such change based on the `package.json` manifest by installing different versions than those that were recorded in the lockfile.\n\nThis kind of situation can be hazardous for build and production environments as they could pull in unintended package versions and render the entire benefit of a lockfile futile.\n\nLuckily, there is a way to tell both Yarn and npm to adhere to a specified set of dependencies and their versions by referencing them from the lockfile. Any inconsistency will abort the installation. The command-line should read as follows:\n\n- If you’re using Yarn, run `yarn install --frozen-lockfile`.\n- If you’re using npm run `npm ci`.\n\n## 3) Minimize attack surfaces by ignoring run-scripts\n\nThe npm CLI works with package run-scripts. If you’ve ever run `npm start` or `npm test` then you’ve used package run-scripts too. The npm CLI builds on scripts that a package can declare, and allows packages to define scripts to run at specific entry points during the package’s installation in a project. For example, some of these [script hook](https://docs.npmjs.com/misc/scripts) entries may be `postinstall` scripts that a package that is being installed will execute in order to perform housekeeping chores.\n\nWith this capability, bad actors may create or alter packages to perform malicious acts by running any arbitrary command when their package is installed. A couple of cases where we’ve seen this already happening is the popular [eslint-scope incident](https://snyk.io/vuln/npm:eslint-scope:20180712) that harvested npm tokens, and the [crossenv incident](https://snyk.io/vuln/npm:crossenv:20170802), along with 36 other packages that abused a typosquatting attack on the npm registry.\n\nApply these npm security best practices to minimize the malicious module attack surface:\n\n- Always vet and perform due-diligence on third-party modules you install to confirm their health and credibility.\n- Hold-off on upgrading immediately to new versions; allow new package versions some time to circulate before trying them out.\n- Before upgrading, make sure to review changelog and release notes for the upgraded version.\n- When installing packages make sure to add the `--ignore-scripts` suffix to disable the execution of any scripts by third-party packages.\n- Consider adding `ignore-scripts=true` to your `.npmrc` project file, or to your global npm configuration.\n- In an npm workspaces monorepo, put this setting in the `.npmrc` at the repository root. npm [does not read](https://github.com/npm/cli/issues/4605) a `.npmrc` inside a workspace folder: a root `npm install` ignores it without a warning, and commands run from inside the workspace only log `ignoring workspace config at <path>/.npmrc` ([source](https://github.com/npm/cli/blob/latest/workspaces/config/lib/index.js)).\n\n### Using an allowlist for lifecycle scripts\n\nDisabling lifecycle scripts by default by adding `ignore-scripts=true` to your `.npmrc` file is the safest option. If you use packages that rely on lifecycle scripts for legitimate reasons, you can use a plugin like [`@lavamoat/allow-scripts`](https://github.com/LavaMoat/LavaMoat/tree/main/packages/allow-scripts) to create an _allowlist_ of packages authorized to run lifecycle scripts.\n\nHere's how the allowlist would look like in the `package.json` file on a project using the popular image processing package [sharp](https://www.npmjs.com/package/sharp):\n\n```json\n{\n  \"lavamoat\": {\n    \"allowScripts\": {\n      \"sharp\": true\n    }\n  }\n}\n```\n\n### Inspecting a project you did not write\n\nA fake job interview can hand a candidate a whole project and ask them to install it. The [FBI](https://www.ic3.gov/PSA/2024/PSA240903) lists a \"pre-employment test\" that runs unknown Node.js packages or GitHub repositories as a warning sign, and [Unit 42](https://unit42.paloaltonetworks.com/two-campaigns-by-north-korea-bad-actors-target-job-hunters/) describes interviewers asking victims to install an npm package hosted on GitHub that carries malware. Here the risky code is in the project itself, not in a dependency you chose. Before the first install:\n\n- Run it in a disposable VM, ideally a remote one rather than on your own machine or LAN, that has no credentials, SSH keys or wallets, and with no network access, or only restricted and logged access, where you can. The FBI [advises](https://www.ic3.gov/PSA/2024/PSA240903) insisting on a VM when a test requires running code. The VM is the real control: the steps below only reduce what runs inside it.\n- Open the folder in [VS Code Restricted Mode](https://code.visualstudio.com/docs/editing/workspaces/workspace-trust), which blocks tasks until you trust the folder.\n- Check the project's [`.npmrc`](https://docs.npmjs.com/cli/v11/configuring-npm/npmrc) for `registry` lines, and in Yarn projects the [`.yarnrc.yml`](https://yarnpkg.com/configuration/yarnrc#npmRegistryServer) `npmRegistryServer` setting. These change where packages are fetched from. Also check `.yarnrc.yml` for [`yarnPath`](https://yarnpkg.com/configuration/yarnrc#yarnPath): Yarn runs that file instead of itself for any command in the project, so read it before you run `yarn` at all.\n- Check dependencies for [git URLs, tarball URLs and `file:` paths](https://docs.npmjs.com/cli/v11/configuring-npm/package-json), and in Yarn projects [`link:` paths](https://yarnpkg.com/protocol/link), which come from outside the registry. This only catches the visible cases: a typosquatted package name (see [section 10](#10-understanding-typosquatting-and-slopsquatting-attacks)) or a tampered lockfile is much harder to spot by hand.\n- Install with `npm install --ignore-scripts`, so the `preinstall`, `install`, `postinstall` and `prepare` scripts that a plain `npm install` [runs](https://docs.npmjs.com/cli/v11/using-npm/scripts) do not execute on the first install. This only postpones them: [`npm run`, `npm start` and `npm test`](https://docs.npmjs.com/cli/v11/using-npm/config#ignore-scripts) still run their scripts, and the app itself can be malicious. Yarn's [`enableScripts`](https://yarnpkg.com/configuration/yarnrc#enableScripts) setting does not cover this case: it skips scripts from third-party packages but still runs the project's own.\n\n## 4) Assess npm project health\n\n### npm outdated command\n\nRushing to constantly upgrade dependencies to their latest releases is not necessarily a good practice if it is done without reviewing release notes, the code changes, and generally testing new upgrades in a comprehensive manner. With that said, staying out of date and not upgrading at all, or after a long time, is a source for trouble as well.\n\nThe npm CLI can provide information about the freshness of dependencies you use with regards to their semantic versioning offset. By running `npm outdated`, you can see which packages are out of date. Dependencies in yellow correspond to the semantic versioning as specified in the `package.json` manifest, and dependencies colored in red mean an update is available. Furthermore, the output also shows the latest version for each dependency.\n\n### npm doctor command\n\nBetween the variety of Node.js package managers and different versions of Node.js you may have installed in your path, how do you verify a healthy npm installation and working environment? Whether you’re working with the npm CLI in a development environment or within a CI, it is important to assess that everything is working as expected.\n\nCall the doctor! The npm CLI incorporates a health assessment tool to diagnose your environment for a well-working npm interaction. Run `npm doctor` to review your npm setup:\n\n- Check the official npm registry is reachable, and display the currently configured registry.\n- Check that Git is available.\n- Review installed npm and Node.js versions.\n- Run permission checks on the various folders such as the local and global `node_modules`, and on the folder used for package cache.\n- Check the local npm module cache for checksum correctness.\n\n## 5) Audit for vulnerabilities in open source dependencies\n\nThe npm ecosystem is the single largest repository of application libraries among all the other language ecosystems. The registry and the libraries in it are at the core for JavaScript developers as they are able to leverage work that others have already built and incorporate it into their codebase. With that said, the increasing adoption of open source libraries in applications brings with it an increased risk of introducing security vulnerabilities.\n\nMany popular npm packages have been found to be vulnerable and may carry a significant risk without proper security auditing of your project’s dependencies. Some examples are npm [request](https://snyk.io/vuln/npm:request:20160119), [superagent](https://snyk.io/vuln/search?q=superagent&type=npm), [mongoose](https://snyk.io/vuln/search?q=mongoose&type=npm), and even security-related packages like [jsonwebtoken](https://snyk.io/vuln/npm:jsonwebtoken:20150331), and [validator](https://snyk.io/vuln/search?q=validator&type=npm).\n\nSecurity doesn’t end by just scanning for security vulnerabilities when installing a package but should also be streamlined with developer workflows to be effectively adopted throughout the entire lifecycle of software development, and monitored continuously when code is deployed:\n\n- Scan for security vulnerabilities in [third-party open source projects](https://owasp.org/www-community/Component_Analysis)\n- Monitor snapshots of your project's manifests so you can receive alerts when new CVEs impact them [OWASP Dependency-Track](https://owasp.org/www-project-dependency-track/)\n\n## 6) Artifact governance and supply chain protections\n\n### Use a local npm proxy\n\nThe npm registry is the biggest collection of packages that is available for all JavaScript developers and is also the home of most Open Source projects for web developers. But sometimes you might have different needs in terms of security, deployments or performance. When this is true, npm allows you to switch to a different registry:\n\nWhen you run `npm install`, it automatically starts a communication with the main registry to resolve all your dependencies; if you wish to use a different registry, that too is pretty straightforward:\n\n- Set `npm set registry` to set up a default registry.\n- Use the argument `--registry` for one single registry.\n\n[Verdaccio](https://verdaccio.org/) is a simple, lightweight zero-config-required private registry and installing it is as simple as follows: `$ npm install --global verdaccio`.\n\nHosting your own registry was never so easy! Let’s check the most important features of this tool:\n\n- It supports the npm registry format including private package features, scope support, package access control and authenticated users in the web interface.\n- It provides capabilities to hook remote registries and the power to route dependencies to different registries and cache their tarballs. To reduce duplicate downloads and save bandwidth in your local development and CI servers, you should proxy all dependencies.\n- As an authentication provider it uses htpasswd security by default, but also supports GitLab, Bitbucket, and LDAP. You can also use your own.\n- It’s easy to scale using a different storage provider.\n- If your project is based in Docker, using the official image is the best choice.\n- It enables really fast bootstrap for testing environments, and is handy for testing big mono-repo projects.\n\n### Governance & Verification Steps\n\nSupply-chain attacks increasingly target build artifacts, registries and CI credentials. Add lightweight governance and verification steps to reduce risk and improve response time:\n\n- Track provenance and produce an SBOM for builds (CycloneDX/SPDX) so you can trace what was built and where inputs originated.\n\n  CycloneDX Example:\n\n  ```bash\n  # Generate SBOM\n  npm install @cyclonedx/cyclonedx-npm\n  npx @cyclonedx/cyclonedx-npm --validate > sbom.json # Use the flag `--omit dev` to exclude dev dependencies from SBOM if needed\n  ```\n\n- Sign artifacts and build provenance (for example, use Sigstore / cosign or similar signing tools) so consumers can verify integrity before installing.\n\n  Illustrative [Sigstore 5 verification example](https://github.com/sigstore/sigstore-js/tree/main/packages/client#verifybundle-payload-options), assuming a [GitHub Actions signing workflow](https://docs.sigstore.dev/quickstart/verification-cheat-sheet/#verifying-a-signature-created-by-a-workflow). Replace the placeholder repository and workflow with your trusted release policy. Verify both the expected issuer and certificate identity; identity patterns are regular expressions, so anchor them and escape literal dots. Never derive this policy from the untrusted bundle.\n\n  ```javascript\n  // sign-and-verify.mjs\n  // npm install sigstore@5\n\n  import * as fs from 'fs';\n  import * as sigstore from 'sigstore';\n\n  // Path to your built npm package (via `npm pack`)\n  const artifact = 'my-lib-1.0.0.tgz';\n\n  // --- Sign ---\n  const payload = fs.readFileSync(artifact);\n  const bundle = await sigstore.sign(payload);\n  fs.writeFileSync(`${artifact}.sigstore.json`, JSON.stringify(bundle, null, 2));\n  console.log('Signed:', artifact);\n\n  // --- Verify ---\n  await sigstore.verify(bundle, payload, {\n    certificateIssuer: 'https://token.actions.githubusercontent.com',\n    certificateIdentityURI:\n      '^https://github\\\\.com/OWNER/REPOSITORY/\\\\.github/workflows/release\\\\.yml@refs/heads/main$',\n  });\n  console.log('Verified OK!');\n  ```\n\n- Prefer immutable, access-controlled registries or vetted mirrors (private registries, Verdaccio with an upstream cache, or [approved mirrors](#use-a-local-npm-proxy)) and enable retention / immutability policies where available.\n- Restrict, scope and rotate CI and publisher tokens. Bind publisher tokens to workflows or IP ranges and minimize privileges.\n- Verify packages during CI: check signatures or provenance, validate the SBOM, [run SCA and static analysis](#5-audit-for-vulnerabilities-in-open-source-dependencies), and [install from pinned lockfile resolutions](#2-enforce-the-lockfile).\n- Automate monitoring and alerts for unusual publishes, token usage or dependency changes and keep a documented remediation playbook (revoke tokens, deprecate/yank compromised packages, publish fixes and notify consumers).\n\nThese measures are incremental and low-risk to adopt. Combined they make supply-chain attacks harder and speed up identification and recovery if a compromise occurs.\n\n## 7) Responsibly disclose security vulnerabilities\n\nWhen security vulnerabilities are found, they pose a potentially serious threat if they are publicised without prior warning or appropriate remedial action for users who cannot protect themselves.\n\nIt is recommended that security researchers follow a responsible disclosure program, which is a set of processes and guidelines that aims to connect the researchers with the vendor or maintainer of the vulnerable asset, in order to convey the vulnerability, its impact and applicability. Once the vulnerability is correctly triaged, the vendor and researcher coordinate a fix and a publication date for the vulnerability in an effort to provide an upgrade-path or remediation for affected users before the security issue is made public.\n\n## 8) Enable 2FA\n\nEnabling two-factor authentication (2FA) is a critical npm security best practice. npm requires 2FA or a granular access token configured to bypass 2FA for package publishing. For interactive publishing, require 2FA and disallow token-based publishing where practical.\n\nnpm supports two 2FA modes for an account:\n\n- Authorization-only—when a user logs in to npm via the website or the CLI, or performs other sets of actions such as changing profile information.\n- Authorization and write-mode—profile and log-in actions, as well as write actions such as managing tokens and packages, and minor support for team and package visibility information.\n\nTo get started, see the official documentation for [configuring 2FA](https://docs.npmjs.com/configuring-two-factor-authentication/) and [requiring 2FA for package publishing](https://docs.npmjs.com/requiring-2fa-for-package-publishing-and-settings-modification/).\n\nEquip yourself with an authentication application, such as Google Authenticator, which you can install on a mobile device, and you’re ready to get started. One easy way to get started with the 2FA extended protection for your account is through npm’s user interface, which allows enabling it very easily. If you’re a command-line person, it’s also easy to enable 2FA when using a supported npm client version (>=5.5.1):\n\n```sh\nnpm profile enable-2fa auth-and-writes\n```\n\nFollow the command-line instructions to enable 2FA, and to save emergency authentication codes. If you wish to enable 2FA mode for login and profile changes only, you may replace the `auth-and-writes` with `auth-only` in the code as it appears above.\n\n## Additional Security Resources\n\n- [About secret scanning](https://docs.github.com/en/code-security/secret-scanning/introduction/about-secret-scanning)\n- [Best practices for securing accounts](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure)\n\n## 9) Minimize npm Access Token Use\n\nClassic npm tokens have been revoked. Prefer [trusted publishing with OpenID Connect](https://docs.npmjs.com/trusted-publishers/) for supported CI/CD publishing workflows because it avoids stored, long-lived publishing credentials.\n\nWhen a token is still required, use a [granular access token](https://docs.npmjs.com/about-access-tokens/) with only the packages, organizations, and permissions needed. Use read-only access for dependency installation, set the shortest practical expiration, restrict source IP ranges where stable, and enable bypassing 2FA only for non-interactive workflows that cannot use trusted publishing. Store the token in a CI secret store and never commit it.\n\nReview tokens regularly with `npm token list` and immediately revoke unnecessary or exposed tokens with `npm token revoke <token-id>`.\n\n## 10) Understanding typosquatting and slopsquatting attacks\n\n### Typosquatting attacks\n\nTyposquatting is an attack that relies on mistakes made by users, such as typos. With typosquatting, bad actors publish malicious modules to the npm registry with names that look much like existing popular modules. These malicious packages exploit common typing errors or visual similarities to trick developers into installing them instead of the legitimate packages they intended to use.\n\nThe Snyk security team has tracked tens of malicious packages in the npm ecosystem that used typosquatting to trick users into installing them; similar attacks have been observed on the PyPi Python registry as well. Some of the most notable incidents include [cross-env](https://snyk.io/vuln/npm:crossenv:20170802), [event-stream](https://snyk.io/vuln/SNYK-JS-EVENTSTREAM-72638), and [eslint-scope](https://snyk.io/vuln/npm:eslint-scope:20180712).\n\nOne of the main targets for typosquatting attacks are user credentials, since any package has access to environment variables via the global variable `process.env`. Other examples include the event-stream case, where attackers targeted developers in the hopes of [injecting malicious code](https://snyk.io/blog/a-post-mortem-of-the-malicious-event-stream-backdoor) into an application's source code.\n\n### Slopsquatting attacks\n\nSlopsquatting is a newer attack vector that exploits AI coding assistants. When developers ask AI tools like ChatGPT or GitHub Copilot to suggest packages, these models may hallucinate package names that do not actually exist. Attackers monitor these hallucinations and publish malicious packages with those exact names, knowing developers may blindly trust and install AI-suggested packages.\n\nUnlike typosquatting which exploits human typing errors, slopsquatting exploits AI's tendency to generate plausible-looking but non-existent package names — making it harder to detect since the suggested name looks completely legitimate.\n\nFor example, an AI assistant might suggest `node-fetch-promise` instead of the real package `node-fetch`. If an attacker has already published a malicious package under that hallucinated name, installing it compromises your system silently.\n\nTo protect against slopsquatting:\n\n- Run `npm view <package-name>` before installing any AI-suggested package to confirm it exists.\n- Check the package download count — legitimate packages have thousands or millions of downloads while newly published malicious ones have very few.\n- Verify the package has a real GitHub repository with genuine code, commits and contributors.\n- Be suspicious of packages created very recently with no release history.\n- Never blindly run `npm install` on packages suggested by AI tools without independent verification.\n- In team environments, add `npm view <package-name>` as a CI check for any new AI-suggested dependencies before they reach production.\n\n## 11) Use trusted publishers for secure package publishing\n\nTraditional npm publishing relies on long-lived tokens that can be compromised or accidentally exposed. Trusted publishing with OpenID Connect (OIDC) provides a more secure alternative by using short-lived, workflow-specific credentials that are automatically generated during CI/CD processes. Check the [official trusted publishing documentation](https://docs.npmjs.com/trusted-publishers/) for the current supported providers and runner restrictions.\n\n### How trusted publishing works\n\nTrusted publishing creates a trust relationship between npm and your CI/CD provider using OIDC. When you configure a trusted publisher for your package, npm will accept publishes from the specific workflow you've authorized, in addition to traditional authentication methods like npm tokens and manual publishes. The npm CLI automatically detects OIDC environments and uses them for authentication before falling back to traditional tokens.\n\nThis approach eliminates the security risks associated with long-lived write tokens, which can be compromised, accidentally exposed in logs, or require manual rotation. Instead, each publish uses short-lived, cryptographically-signed tokens that are specific to your workflow and cannot be extracted or reused.\n\n### Automatic provenance generation\n\nWhen publishing via trusted publishing, npm automatically generates provenance attestations that provide cryptographic proof of package authenticity. This helps users verify that packages come from legitimate sources and haven't been tampered with.\n\nFor more information, see the [npm trusted publishing documentation](https://docs.npmjs.com/trusted-publishers).\n\n## 12) Prevent dependency confusion attacks\n\nA dependency confusion attack occurs when an attacker publishes a malicious package on the public npm registry using the same name as your internal private package, but with a higher version number. When you run `npm install`, npm may resolve the public malicious package instead of your internal one because of the higher version.\n\nAttackers typically discover internal package names through:\n\n- Leaked `package.json` files accidentally pushed to public GitHub repositories\n- Job postings that mention internal tools or package names\n- Error messages or stack traces that reveal internal dependency names\n\nTo protect against dependency confusion:\n\n- Always use **scoped package names** for internal packages (e.g., `@yourorg/package-name` instead of `package-name`)\n- Configure your `.npmrc` to explicitly point scoped packages to your private registry by setting `@yourorg:registry=https://your-private-registry.example.com`\n- Reserve your internal package names on the public npm registry by publishing an empty placeholder to prevent attackers from claiming them.\n\n## 13) Verify documentation examples before copying into production\n\nLibrary README files and official examples are often copied directly into production code. While the libraries themselves may use secure defaults internally, their documentation examples sometimes demonstrate insecure patterns that undermine those very defaults. This creates a \"documentation attack surface\" — a class of vulnerability where the security risk comes not from the library's code, but from how its documentation teaches developers to use it.\n\n### The pattern\n\nA library implements strong security internally but its README examples use weaker configurations for brevity or backward compatibility. Developers copy these examples verbatim, unknowingly introducing vulnerabilities that the library was designed to prevent. Unlike supply chain attacks, these vulnerabilities pass every audit tool because the library code itself is safe — only the copy-pasted usage pattern is insecure.\n\n### Real-world examples\n\nThis pattern has been documented across popular npm packages with combined weekly downloads exceeding 195 million:\n\n- **Weak key derivation**: A widely-used encryption library's README examples derive AES keys from passphrases using MD5 with a single iteration (EVP_BytesToKey), allowing a GPU to test billions of candidate passphrases per second. The library's own PBKDF2 module uses stronger defaults, but the prominent AES examples do not use it.\n- **Credential exposure on redirect**: An HTTP client library's README demonstrates a `beforeRedirect` callback that re-injects authorization headers after the library has already stripped them during protocol downgrades (HTTPS to HTTP), effectively bypassing the library's own security mechanism.\n- **Regex anchoring**: Libraries that accept regex patterns for validation (e.g., JWT audience matching, CORS origin matching) show examples with unanchored patterns like `/example\\.com/`, which match `malicious-example.com`. The fix is `^https:\\/\\/example\\.com$`, but the documentation doesn't demonstrate anchoring.\n- **Insecure randomness**: A file upload library's README generates filenames with `Math.random()` while the library's own default uses `crypto.randomBytes(16)`. Developers who customize the filename — following the README example — downgrade from cryptographic to predictable randomness.\n\n### How to protect yourself\n\n- **Never copy README examples into production without a security review.** Treat documentation code the same way you treat code from Stack Overflow — as a starting point, not a production-ready solution.\n- **Check for secure defaults in the library's source code.** If the library internally uses `crypto.randomBytes()`, `PBKDF2`, or anchored regex patterns, but the README example uses `Math.random()`, `MD5`, or unanchored patterns, prefer the library's internal approach.\n- **Validate security-sensitive parameters.** When a library accepts patterns, keys, or credentials as input, verify that your usage matches security best practices for that parameter type (anchored regex, authenticated encryption, HTTPS-only credentials).\n- **Report insecure documentation.** If you find a README example that teaches an insecure pattern, file an issue with the maintainer. Documentation vulnerabilities affect every developer who copies the example.\n\nFor more context on this pattern, see the discussion at the [Node.js Security Working Group](https://github.com/nodejs/security-wg/issues/1560).\n\n## Final Recommendations\n\nClosing our list of npm security best practices are the following tips to reduce the risk of such attacks:\n\n- Be extra-careful when copy-pasting package installation instructions into the terminal. Make sure to verify in the source code repository as well as on the npm registry that this is indeed the package you are intending to install. You might verify the metadata of the package with `npm info` to fetch more information about contributors and latest versions.\n- Default to having an npm logged-out user in your daily work routines so your credentials won’t be the weak spot that would lead to easily compromising your account.\n- When installing packages, append the `--ignore-scripts` to reduce the risk of arbitrary command execution. For example: `npm install my-malicious-package --ignore-scripts`\n\n## References\n\n- [npm: Trusted Publishing with OIDC](https://docs.npmjs.com/trusted-publishers/)\n- [npm: Configuring Two-Factor Authentication](https://docs.npmjs.com/configuring-two-factor-authentication/)\n"
+ },
+ "comments": [],
+ "reviews": [],
+ "reviewComments": [],
+ "runs": [
+  {
+   "id": 45168390034,
+   "name": "Markdown Lint Check",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "success",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45168390034",
+   "head_sha": "a976e84a1d76af35c8707f3788971d6c27e7d50a",
+   "created_at": "2026-11-23T11:47:52Z",
+   "run_attempt": 2
+  },
+  {
+   "id": 45168390155,
+   "name": "Build website",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "success",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45168390155",
+   "head_sha": "a976e84a1d76af35c8707f3788971d6c27e7d50a",
+   "created_at": "2026-11-23T11:47:52Z",
+   "run_attempt": 2
+  },
+  {
+   "id": 45168390185,
+   "name": "PR Scope Check",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "success",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45168390185",
+   "head_sha": "a976e84a1d76af35c8707f3788971d6c27e7d50a",
+   "created_at": "2026-11-23T11:47:52Z",
+   "run_attempt": 2
+  },
+  {
+   "id": 45168390243,
+   "name": "Index Drift Check",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "success",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45168390243",
+   "head_sha": "a976e84a1d76af35c8707f3788971d6c27e7d50a",
+   "created_at": "2026-11-23T11:47:52Z",
+   "run_attempt": 2
+  },
+  {
+   "id": 45168390039,
+   "name": "Markdown Link Check",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "success",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45168390039",
+   "head_sha": "a976e84a1d76af35c8707f3788971d6c27e7d50a",
+   "created_at": "2026-11-23T11:47:52Z",
+   "run_attempt": 2
+  },
+  {
+   "id": 45168390045,
+   "name": "Citation Density Check",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "success",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45168390045",
+   "head_sha": "a976e84a1d76af35c8707f3788971d6c27e7d50a",
+   "created_at": "2026-11-23T11:47:52Z",
+   "run_attempt": 2
+  },
+  {
+   "id": 45046216084,
+   "name": "Markdown Link Check",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "failure",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45046216084",
+   "head_sha": "a976e84a1d76af35c8707f3788971d6c27e7d50a",
+   "created_at": "2026-11-22T16:52:10Z",
+   "run_attempt": 1
+  },
+  {
+   "id": 45046215840,
+   "name": "Build website",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "failure",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45046215840",
+   "head_sha": "a976e84a1d76af35c8707f3788971d6c27e7d50a",
+   "created_at": "2026-11-22T16:52:10Z",
+   "run_attempt": 1
+  },
+  {
+   "id": 45046215846,
+   "name": "Citation Density Check",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "failure",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45046215846",
+   "head_sha": "a976e84a1d76af35c8707f3788971d6c27e7d50a",
+   "created_at": "2026-11-22T16:52:10Z",
+   "run_attempt": 1
+  },
+  {
+   "id": 45046216127,
+   "name": "PR Scope Check",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "failure",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45046216127",
+   "head_sha": "a976e84a1d76af35c8707f3788971d6c27e7d50a",
+   "created_at": "2026-11-22T16:52:10Z",
+   "run_attempt": 1
+  },
+  {
+   "id": 45046215751,
+   "name": "Index Drift Check",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "failure",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45046215751",
+   "head_sha": "a976e84a1d76af35c8707f3788971d6c27e7d50a",
+   "created_at": "2026-11-22T16:52:10Z",
+   "run_attempt": 1
+  },
+  {
+   "id": 45046215816,
+   "name": "Markdown Lint Check",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "failure",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45046215816",
+   "head_sha": "a976e84a1d76af35c8707f3788971d6c27e7d50a",
+   "created_at": "2026-11-22T16:52:10Z",
+   "run_attempt": 1
+  }
+ ],
+ "failedLogs": [],
+ "cheatsheets": [
+  {
+   "name": "AI-Powered_Advertising_Systems_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "AI_Agent_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "AML_Sanctions_AI_Agent_Payments_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Abuse_Case_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Access_Control_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Attack_Surface_Analysis_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Authentication_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Authentication_Patterns_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Authorization_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Authorization_Decisions_And_Output_Handling_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Authorization_Patterns_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Authorization_Policy_And_Data_Distribution_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Authorization_Regression_Testing_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Authorization_Testing_Automation_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Automotive_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Bean_Validation_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Bot_Management_and_Anti-Automation_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Browser_Extension_Vulnerabilities_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Business_Logic_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "C-Based_Toolchain_Hardening_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "CI_CD_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "CORS_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Choosing_and_Using_Security_Questions_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Clickjacking_Defense_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Content_Security_Policy_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Cookie_Theft_Mitigation_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Credential_Stuffing_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Cross_Site_Scripting_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Cryptographic_Storage_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "DOM_Clobbering_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "DOM_based_XSS_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Database_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Denial_of_Service_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Dependency_Graph_SBOM_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Deserialization_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Django_REST_Framework_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Django_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Docker_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "DotNet_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Drone_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Email_Validation_and_Verification_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Error_Handling_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "FastAPI_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "File_Upload_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Forgot_Password_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "GitHub_Actions_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "GraphQL_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "HTML5_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "HTTP_Headers_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "HTTP_Strict_Transport_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Identity_Propagation_Patterns_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Infrastructure_as_Code_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Injection_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Injection_Prevention_in_Java_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Input_Validation_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "JAAS_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "JSON_Web_Token_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "JavaScript_and_TypeScript_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Java_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Key_Management_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Kubernetes_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "LDAP_Injection_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "LLM_Prompt_Injection_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Laravel_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Legacy_Application_Management_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Logging_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Logging_Vocabulary_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "MCP_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Mass_Assignment_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Micro_Frontend_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Microservices_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Microservices_based_Security_Arch_Doc_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Mobile_Application_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Multi_Tenant_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Multifactor_Authentication_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "NPM_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Network_Segmentation_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Nextjs_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "NoSQL_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "NodeJS_Docker_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Nodejs_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "OAuth2_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "OS_Command_Injection_Defense_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "PHP_Configuration_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Passkey_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Password_Storage_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Path_Traversal_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Pinning_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Post_Quantum_Cryptography_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Prototype_Pollution_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Query_Parameterization_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "RAG_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "REST_Assessment_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "REST_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Ruby_on_Rails_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "SAML_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "SQL_Injection_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Secrets_Management_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Secure_AI_Model_Ops_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Secure_Cloud_Architecture_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Secure_Code_Review_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Secure_Coding_with_AI_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Secure_Product_Design_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Security_Terminology_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Server_Side_Template_Injection_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Serverless_FaaS_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Session_Management_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Software_Supply_Chain_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Subdomain_Takeover_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Symfony_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "TLS_Cipher_String_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Third_Party_Javascript_Management_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Third_Party_Payment_Gateway_Integration_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Threat_Modeling_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Transaction_Authorization_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Transport_Layer_Protection_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Transport_Layer_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Unvalidated_Redirects_and_Forwards_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "User_Privacy_Protection_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Verifying_Third_Party_Agent_Execution_Evidence_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Virtual_Patching_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Vulnerability_Disclosure_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Vulnerable_Dependency_Management_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "WebSocket_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Web_Cache_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Web_Frontend_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Web_Service_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Webhook_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Workload_Identity_Federation_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "XML_External_Entity_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "XML_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "XPath_Injection_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "XSS_Filter_Evasion_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "XS_Leaks_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Zero_Trust_Architecture_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "gRPC_Security_Cheat_Sheet.md",
+   "type": "file"
+  }
+ ],
+ "related": {},
+ "indexes": {},
+ "issues": {
+  "3027": {
+   "url": "https://api.github.com/repos/OWASP/CheatSheetSeries/issues/3027",
+   "repository_url": "https://api.github.com/repos/OWASP/CheatSheetSeries",
+   "labels_url": "https://api.github.com/repos/OWASP/CheatSheetSeries/issues/3027/labels{/name}",
+   "comments_url": "https://api.github.com/repos/OWASP/CheatSheetSeries/issues/3027/comments",
+   "events_url": "https://api.github.com/repos/OWASP/CheatSheetSeries/issues/3027/events",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/issues/3027",
+   "id": 6545536703,
+   "node_id": "I_kwDOCbL1IM8AAAABhiT2vw",
+   "number": 3027,
+   "title": "Update: NPM Security Cheat Sheet",
+   "user": {
+    "login": "cryptostrapon",
+    "id": 256673960,
+    "node_id": "U_kgDOD0yIqA",
+    "avatar_url": "https://avatars.githubusercontent.com/u/256673960?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/cryptostrapon",
+    "html_url": "https://github.com/cryptostrapon",
+    "followers_url": "https://api.github.com/users/cryptostrapon/followers",
+    "following_url": "https://api.github.com/users/cryptostrapon/following{/other_user}",
+    "gists_url": "https://api.github.com/users/cryptostrapon/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/cryptostrapon/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/cryptostrapon/subscriptions",
+    "organizations_url": "https://api.github.com/users/cryptostrapon/orgs",
+    "repos_url": "https://api.github.com/users/cryptostrapon/repos",
+    "events_url": "https://api.github.com/users/cryptostrapon/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/cryptostrapon/received_events",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+   },
+   "labels": [
+    {
+     "id": 1180302897,
+     "node_id": "MDU6TGFiZWwxMTgwMzAyODk3",
+     "url": "https://api.github.com/repos/OWASP/CheatSheetSeries/labels/ACK_OBTAINED",
+     "name": "ACK_OBTAINED",
+     "color": "48e2b9",
+     "default": false,
+     "description": "Issue acknowledged from core team so work can be done to fix it.",
+     "archived_at": null,
+     "archived_by": null
+    },
+    {
+     "id": 1182681582,
+     "node_id": "MDU6TGFiZWwxMTgyNjgxNTgy",
+     "url": "https://api.github.com/repos/OWASP/CheatSheetSeries/labels/UPDATE_CS",
+     "name": "UPDATE_CS",
+     "color": "f4a4d0",
+     "default": false,
+     "description": "Issue about the update/refactoring of a existing cheat sheet.",
+     "archived_at": null,
+     "archived_by": null
+    }
+   ],
+   "state": "closed",
+   "locked": false,
+   "assignees": [
+    {
+     "login": "cryptostrapon",
+     "id": 256673960,
+     "node_id": "U_kgDOD0yIqA",
+     "avatar_url": "https://avatars.githubusercontent.com/u/256673960?v=4",
+     "gravatar_id": "",
+     "url": "https://api.github.com/users/cryptostrapon",
+     "html_url": "https://github.com/cryptostrapon",
+     "followers_url": "https://api.github.com/users/cryptostrapon/followers",
+     "following_url": "https://api.github.com/users/cryptostrapon/following{/other_user}",
+     "gists_url": "https://api.github.com/users/cryptostrapon/gists{/gist_id}",
+     "starred_url": "https://api.github.com/users/cryptostrapon/starred{/owner}{/repo}",
+     "subscriptions_url": "https://api.github.com/users/cryptostrapon/subscriptions",
+     "organizations_url": "https://api.github.com/users/cryptostrapon/orgs",
+     "repos_url": "https://api.github.com/users/cryptostrapon/repos",
+     "events_url": "https://api.github.com/users/cryptostrapon/events{/privacy}",
+     "received_events_url": "https://api.github.com/users/cryptostrapon/received_events",
+     "type": "User",
+     "user_view_type": "public",
+     "site_admin": false
+    }
+   ],
+   "milestone": null,
+   "comments": 3,
+   "created_at": "2026-11-22T17:36:43Z",
+   "updated_at": "2026-11-30T15:49:33Z",
+   "closed_at": "2026-11-30T13:34:11Z",
+   "assignee": {
+    "login": "cryptostrapon",
+    "id": 256673960,
+    "node_id": "U_kgDOD0yIqA",
+    "avatar_url": "https://avatars.githubusercontent.com/u/256673960?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/cryptostrapon",
+    "html_url": "https://github.com/cryptostrapon",
+    "followers_url": "https://api.github.com/users/cryptostrapon/followers",
+    "following_url": "https://api.github.com/users/cryptostrapon/following{/other_user}",
+    "gists_url": "https://api.github.com/users/cryptostrapon/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/cryptostrapon/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/cryptostrapon/subscriptions",
+    "organizations_url": "https://api.github.com/users/cryptostrapon/orgs",
+    "repos_url": "https://api.github.com/users/cryptostrapon/repos",
+    "events_url": "https://api.github.com/users/cryptostrapon/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/cryptostrapon/received_events",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+   },
+   "author_association": "CONTRIBUTOR",
+   "issue_field_values": [],
+   "type": null,
+   "status": {
+    "id": 5,
+    "name": "Done",
+    "category": "completed"
+   },
+   "active_lock_reason": null,
+   "sub_issues_summary": {
+    "total": 0,
+    "completed": 0,
+    "percent_completed": 0
+   },
+   "issue_dependencies_summary": {
+    "blocked_by": 0,
+    "total_blocked_by": 0,
+    "blocking": 0,
+    "total_blocking": 0
+   },
+   "body": "## What is missing or needs to be updated?\n\nThe cheat sheet recommends adding `ignore-scripts=true` to `.npmrc`. In an npm workspaces monorepo, this only works in the `.npmrc` at the workspace root. npm does not read a `.npmrc` inside a workspace folder ([npm/cli#4605](https://github.com/npm/cli/issues/4605), closed as intended):\n\n- A root `npm install` ignores that file without any warning and still runs lifecycle scripts.\n- Commands run from inside the workspace folder only log `ignoring workspace config at <path>/.npmrc` ([source](https://github.com/npm/cli/blob/latest/workspaces/config/lib/index.js)).\n\nI reproduced this on npm 10.9.9 and 12.2.3. A team that follows the current advice per package in a monorepo gets no protection and no warning.\n\n## How should this be resolved?\n\nAdd one bullet right after the `ignore-scripts=true` recommendation: in an npm workspaces monorepo, put the setting in the `.npmrc` at the repository root, with links to npm/cli#4605 and the npm source above. No other changes.\n\nIf this is approved, I will open a pull request for this single file that references this issue.\n\nAI disclosure: an AI tool (Claude) helped draft this text. The npm behavior was reproduced and checked manually.",
+   "closed_by": {
+    "login": "mackowski",
+    "id": 35339942,
+    "node_id": "MDQ6VXNlcjM1MzM5OTQy",
+    "avatar_url": "https://avatars.githubusercontent.com/u/35339942?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/mackowski",
+    "html_url": "https://github.com/mackowski",
+    "followers_url": "https://api.github.com/users/mackowski/followers",
+    "following_url": "https://api.github.com/users/mackowski/following{/other_user}",
+    "gists_url": "https://api.github.com/users/mackowski/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/mackowski/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/mackowski/subscriptions",
+    "organizations_url": "https://api.github.com/users/mackowski/orgs",
+    "repos_url": "https://api.github.com/users/mackowski/repos",
+    "events_url": "https://api.github.com/users/mackowski/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/mackowski/received_events",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+   },
+   "reactions": {
+    "url": "https://api.github.com/repos/OWASP/CheatSheetSeries/issues/3027/reactions",
+    "total_count": 0,
+    "+1": 0,
+    "-1": 0,
+    "laugh": 0,
+    "hooray": 0,
+    "confused": 0,
+    "heart": 0,
+    "rocket": 0,
+    "eyes": 0
+   },
+   "timeline_url": "https://api.github.com/repos/OWASP/CheatSheetSeries/issues/3027/timeline",
+   "performed_via_github_app": null,
+   "state_reason": "completed",
+   "pinned_comment": null
+  }
+ },
+ "pages": {
+  "https://github.com/npm/cli/issues/4605": {
+   "status": 200,
+   "contentType": "text/html",
+   "text": "\n\n<!DOCTYPE html>\n<html>\n\n  <head>\n    <meta>\n  <link>\n  <link>\n  <link>\n  <link>\n  <link>\n  <link>\n\n<script></script>\n<meta name=\"react-profiling\">\n<meta name=\"react-import-map\">\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n\n  <link><link><link><link><link><link><link><link><link><link><link><link><link><link><link><link><link><link>\n\n  <style></style>\n\n    <link>\n    <link>\n    <link>\n    <link>\n  <link>\n\n  <script></script>\n<script></script>\n<link>\n<link>\n<link>\n<link>\n<script></script>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<script></script>\n<link>\n\n  <title>[BUG] npm WARN ignoring workspace config at /my-project/my-workspace/.npmrc · Issue #4605 · npm/cli · GitHub</title>\n\n  <meta name=\"route-pattern\">\n  <meta name=\"route-controller\">\n  <meta name=\"route-action\">\n  <meta name=\"fetch-nonce\">\n\n  <meta name=\"current-catalog-service-hash\">\n\n  <meta name=\"request-id\"><meta name=\"html-safe-nonce\"><meta name=\"visitor-payload\"><meta name=\"visitor-hmac\">\n\n    <meta name=\"hovercard-subject-tag\">\n\n  <meta name=\"github-keyboard-shortcuts\">\n\n  <meta name=\"selected-link\">\n  <link>\n\n    <meta name=\"google-site-verification\">\n\n<meta name=\"octolytics-url\">\n\n  <meta name=\"analytics-location\">\n\n    <meta name=\"user-login\">\n\n    <meta name=\"viewport\">\n\n      <meta name=\"description\">\n\n      <link>\n\n    <link>\n    <meta>\n    <meta name=\"apple-itunes-app\">\n\n      <meta name=\"twitter:image\"><meta name=\"twitter:site\"><meta name=\"twitter:card\"><meta name=\"twitter:title\"><meta name=\"twitter:description\">\n  <meta><meta><meta><meta><meta><meta><meta><meta><meta><meta>\n\n      <meta name=\"hostname\">\n\n        <meta name=\"expected-hostname\">\n\n  <meta>\n  <meta>\n  <meta>\n  <meta>\n\n  <meta name=\"turbo-cache-control\">\n\n      <meta name=\"voltron-timing\">\n  <meta name=\"go-import\">\n\n  <meta name=\"octolytics-dimension-user_id\"><meta name=\"octolytics-dimension-user_login\"><meta name=\"octolytics-dimension-repository_id\"><meta name=\"octolytics-dimension-repository_nwo\"><meta name=\"octolytics-dimension-repository_public\"><meta name=\"octolytics-dimension-repository_is_fork\"><meta name=\"octolytics-dimension-repository_network_root_id\"><meta name=\"octolytics-dimension-repository_network_root_nwo\">\n\n      <link>\n\n    <meta name=\"turbo-body-classes\">\n  <meta name=\"disable-turbo\">\n\n  <meta name=\"browser-stats-url\">\n\n  <meta name=\"browser-errors-url\">\n\n  <meta name=\"release\">\n  <meta name=\"ui-target\">\n\n  <link>\n  <link>\n  <link>\n\n<meta name=\"theme-color\">\n<meta name=\"color-scheme\">\n\n  <link>\n\n  </head>\n\n  <body>\n    <div>\n      <div id=\"__primerPortalRoot__\"></div>\n\n    <div>\n      <a>Skip to content</a>\n\n      <span>\n    <span></span>\n</span>\n      <link>\n<link>\n\n<react-partial>\n\n  <script></script>\n  <div></div>\n</react-partial>\n\n            <link>\n<link>\n\n<react-partial>\n\n  <script></script>\n  <div></div>\n</react-partial>\n\n                <link>\n<link>\n<link>\n<link>\n<link>\n<link>\n\n<react-partial>\n\n  <script></script>\n  <div><link><link><link><link><link><link><link><div><header><h2>Navigation Menu</h2><button></button><div><div><div><button></button></div><div><a></a></div><div><a><span><span><span>Sign in</span></span></span></a></div></div><div><div><nav><ul><li><div><button>Products</button><div id=\"_R_nd_\"><div><ul><li><div><span id=\"_R_5knd_\">Platform</span><ul><li><a><span><img><img></span><span></span><span><span><span>GitHub</span></span><span>Repository hosting, code review, and collaboration</span></span></a></li><li><a><span><img><img></span><span></span><span><span><span>Copilot</span></span><span>AI coding agent for tasks, projects, and automated work</span></span></a></li></ul></div></li><li><div><span id=\"_R_9knd_\">Build &amp; Ship</span><ul><li><a><span></span><span><span><span>Actions</span></span><span>CI/CD and automation</span></span></a></li><li><a><span></span><span><span><span>Code Quality</span></span><span>Quality analysis, fixes, and enforcement</span></span></a></li><li><a><span></span><span><span><span>Codespaces</span></span><span>Cloud development environments</span></span></a></li></ul></div></li><li><div><span id=\"_R_dknd_\">Secure</span><ul><li><a><span></span><span><span><span>Code Security</span></span><span>Vulnerability detection and remediation</span></span></a></li><li><a><span></span><span><span><span>Secret Protection</span></span><span>Secret scanning and leak prevention</span></span></a></li></ul></div></li></ul><div><a><span><span><span>All Features</span></span></span></a></div></div></div></div></li><li><div><button>Developers</button><div id=\"_R_17d_\"><div><ul><li><div><span id=\"_R_5l7d_\">Learn</span><ul><li><a><span><span><span>Documentation</span></span></span></a></li><li><a><span><span><span>Training</span></span></span></a></li><li><a><span><span><span>Certifications</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_9l7d_\">Build</span><ul><li><a><span><span><span>Build with Copilot</span></span></span></a></li><li><a><span><span><span>Customize Copilot</span></span></span></a></li><li><a><span><span><span>Integrations</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_dl7d_\">Explore</span><ul><li><a><span><span><span>Trending repos</span></span></span></a></li><li><a><span><span><span>GitHub Sponsors</span></span></span></a></li><li><a><span><span><span>Developer articles</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_hl7d_\">Changelog</span><ul><li><a><span><img><img></span><span></span><span><span><span>Changelog</span></span><span>Your source for the latest features, improvements, and fixes across GitHub products, all in one place.</span></span></a></li></ul></div></li></ul></div></div></div></li><li><div><button>Businesses</button><div id=\"_R_1nd_\"><div><ul><li><div><span id=\"_R_5lnd_\">By Stage</span><ul><li><a><span><span><span>Enterprises</span></span></span></a></li><li><a><span><span><span>Team</span></span></span></a></li><li><a><span><span><span>Startups</span></span></span></a></li><li><a><span><span><span>Nonprofits</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_9lnd_\">By Industry</span><ul><li><a><span><span><span>Healthcare</span></span></span></a></li><li><a><span><span><span>Financial services</span></span></span></a></li><li><a><span><span><span>Manufacturing</span></span></span></a></li><li><a><span><span><span>Government</span></span></span></a></li><li><a><span><span><span>See all industries</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_dlnd_\">Evaluate GitHub</span><ul><li><a><span><span><span>Why GitHub</span></span></span></a></li><li><a><span><span><span>Customer Stories</span></span></span></a></li><li><a><span><span><span>Business insights</span></span></span></a></li><li><a><span><span><span>Trust Center</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_hlnd_\">Add-ons</span><ul><li><a><span></span><span><span><span>GitHub Advanced Security</span></span><span>Enterprise-grade code security</span></span></a></li><li><a><span></span><span><span><span>Copilot for business</span></span><span>Enterprise-grade AI features</span></span></a></li><li><a><span></span><span><span><span>Premium Support</span></span><span>Enterprise-grade 24/7 support</span></span></a></li></ul></div></li></ul></div></div></div></li><li><div><button>Resources</button><div id=\"_R_27d_\"><div><ul><li><div><span id=\"_R_5m7d_\">Learn &amp; Connect</span><ul><li><a><span><span><span>Documentation</span></span></span></a></li><li><a><span><span><span>Resource center</span></span></span></a></li><li><a><span><span><span>Blog</span></span></span></a></li><li><a><span><span><span>Events &amp; webinars</span></span></span></a></li><li><a><span><span><span>Community Forum</span></span></span></a></li><li><a><span><span><span>Customer Stories</span></span></span></a></li><li><a><span><span><span>Integrations</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_9m7d_\">Support</span><ul><li><a><span><span><span>Customer support</span></span></span></a></li><li><a><span><span><span>Training</span></span></span></a></li><li><a><span><span><span>GitHub Status</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_dm7d_\">Company</span><ul><li><a><span><span><span>About</span></span></span></a></li><li><a><span><span><span>Partners</span></span></span></a></li><li><a><span><span><span>Changelog</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_hm7d_\">GitHub Universe</span><ul><li><a><span><img><img></span><span></span><span><span><span>GitHub Universe</span></span><span>The event for developers, by developers — talks, workshops, and what’s next for GitHub.</span></span></a></li></ul></div></li></ul></div></div></div></li><li><a>Pricing</a></li></ul></nav><div><div><button><span><span><span><span>Search</span><kbd>/</kbd></span></span></span></button><div></div></div><div><div><a><span><span>Sign in</span></span></a></div><a><span><span>Sign up</span></span></a><button><span></span></button><div id=\"_R_fbd_\">Appearance settings</div></div></div></div></div></div><div></div></header></div></div>\n</react-partial>\n\n        <div>\n\n          <span>You signed in with another tab or window. <a>Reload</a> to refresh your session.</span>\n          <span>You signed out in another tab or window. <a>Reload</a> to refresh your session.</span>\n          <span>You switched accounts on another tab or window. <a>Reload</a> to refresh your session.</span>\n\n    <button id=\"icon-button-e3524a65-2122-4d8f-818b-2198e56011bf\">\n</button><tool-tip id=\"tooltip-1e80eead-87f0-4768-ab45-f642659c5a0e\">Dismiss alert</tool-tip>\n\n</div>\n    </div>\n\n  <div id=\"start-of-content\"></div>\n\n    <div id=\"js-flash-container\">\n\n  <template>\n\n<div>\n  <div>\n    <button>\n\n    </button>\n    <div>\n\n      <div>{{ message }}</div>\n\n    </div>\n  </div>\n</div>\n  </template>\n</div>\n\n  <div>\n        <div>\n    <main id=\"js-repo-pjax-container\">\n\n    <link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n\n<react-partial>\n\n  <script></script>\n  <div><header><div><div><nav><ol><li><a><span>npm</span></a></li><li><a><span>cli</span></a></li></ol></nav></div><div></div></div><h2>Repository navigation</h2><nav><ul><li></li><li><a><span></span><span>Code</span></a></li><li><a><span></span><span>Issues</span><span><span>609</span><span> (609)</span></span></a></li><li><a><span></span><span>Pull requests</span><span><span>282</span><span> (282)</span></span></a></li><li><a><span></span><span>Actions</span></a></li><li><a><span></span><span>Wiki</span></a></li><li><a><span></span><span>Security and quality</span><span><span>5</span><span> (5)</span></span></a></li><li><a><span></span><span>Insights</span></a></li></ul><div><div></div><button id=\"_R_2ktp_\"><span><span><span>More<span> items</span></span></span></span><span></span></button></div></nav><div></div></header></div>\n</react-partial>\n\n<turbo-frame id=\"repo-content-turbo-frame\">\n    <div id=\"repo-content-pjax-container\">\n\n    <link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n  <link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n\n<turbo-frame id=\"repo-content-turbo-frame\"><react-app>\n\n  <script></script>\n  <div><link><link><link><link><link><link><link><link><link><link><link><meta name=\"react-app-name\"><a id=\"code-view-repo-link\"></a><script></script><div><div><div><div><div></div><div><div><div></div></div></div></div><div><div><div><div><div><div><div><div><div><h1><bdi>[BUG] npm WARN ignoring workspace config at /my-project/my-workspace/.npmrc</bdi><span><span> #4605</span></span></h1></div><div><div><div><div><a><span><span>New issue</span></span></a></div><button></button><span id=\"_R_4l2mr9mm5_\">Copy link</span></div></div></div><div><div><div><a><span><span>New issue</span></span></a></div><button></button><span id=\"_R_552mr9mm5_\">Copy link</span></div></div></div></div></div><div><div><div><div><div><span>Closed</span></div></div></div></div></div><div id=\"issue-viewer-sticky-header\"><div><div><div><span>Closed</span></div><div><div><a><bdi>[BUG] npm WARN ignoring workspace config at /my-project/my-workspace/.npmrc</bdi></a><span>#4605</span></div><div></div></div><div><div><button></button><span id=\"_R_f4mr9mm5_\">Copy link</span></div></div></div></div></div><div><div><div><div>Labels</div><div><div><a><span><span><span>Bug</span></span></span></a><span id=\"_R_1lkmr9mm5_\">thing that needs fixing</span><a><span><span><span>Release 8.x</span></span></span></a><span id=\"_R_2lkmr9mm5_\">work is associated with a specific npm 8 release</span></div></div></div></div></div><div></div><div><div><div></div></div></div><div></div><div><div><div><div><div><div><h2>Description</h2><div><div><div><div><div><a><img></a></div><div><div><a>JustinTRoss</a></div><div><span>opened </span><a><relative-time>on Mar 23, 2022</relative-time></a></div></div><div><div></div><div><div></div><div><button id=\"_R_qlmkjmr9mm5_\"></button><span id=\"_R_fqlmkjmr9mm5_\">Issue body actions</span></div></div></div></div></div><div id=\"issue-body-viewer\"><div><div><h3>Is there an existing issue for this?</h3>\n<ul>\n<li><input id=\"\"> I have searched the existing issues</li>\n</ul>\n<h3>This issue exists in the latest npm version</h3>\n<ul>\n<li><input id=\"\"> I am using the latest npm</li>\n</ul>\n<h3>Current Behavior</h3>\n<p>npm ignores workspace .npmrc if running command from workspace directory.<br>\nThis was encountered via CI loose allowance of node major version 16. The same CI job succeeded on 16.14.0 and failed on 16.14.2. Thus, it seems this was introduced in the npm minor version bumps included in node 16.14.1.</p>\n<div><pre>$ <span>cd</span> my-workspace\n$ npm --version\nnpm WARN ignoring workspace config at my-project/my-workspace/.npmrc\n...</pre></div>\n<p>This of course is a more pressing issue for commands like <code>npm publish</code>.</p>\n<h3>Expected Behavior</h3>\n<p>It should carry the same behavior it has had, which is to respect workspace .npmrc files.</p>\n<h3>Steps To Reproduce</h3>\n<ol>\n<li>In node 16.14.2 with npm 8.5+</li>\n<li>With workspaces.</li>\n<li>Change directory into your workspace and run npm --version.</li>\n<li>See warning.</li>\n</ol>\n<p>If you run this for <code>npm publish</code>, it will fail due to lack of necessary auth information set in .npmrc.</p>\n<h3>Environment</h3>\n<p>My local:</p>\n<ul>\n<li>npm: 8.5.5</li>\n<li>Node.js: 16.17.5</li>\n<li>OS Name: MacOS and Debian</li>\n<li>System Model Name: MBP</li>\n<li>npm config:</li>\n</ul>\n<div><pre><span><span>;</span> node bin location = /Users/me/.nvm/versions/node/v14.17.5/bin/node</span>\n<span><span>;</span> cwd = /Users/me/Repos/my-repo</span>\n<span><span>;</span> HOME = /Users/me</span>\n</pre></div></div></div><div><div><div><button><span><span>👍</span><span><span id=\"_R_3dakjmr9mm5_\">React with 👍</span>4</span></span></button><span id=\"_R_3dakjmr9mm5H2_\">Reacted by Andrey Golovin, TobinXu, Đỗ Sinh and Saren</span></div></div></div></div></div></div></div></div></div><div><div><div><h2 id=\"_R_63mr9mm5_\">Activity</h2><ol id=\"issue-timeline\"><li><div><div><span></span></div></div><div><div><div><div><a><img><span>JustinTRoss</span></a></div>added <div><a><span><span><span>Bug</span></span></span></a><span id=\"_R_5cpc6om3mr9mm5_\">thing that needs fixing</span></div> <div><a><span><span><span>Needs Triage</span></span></span></a><span id=\"_R_5kpc6om3mr9mm5_\">needs review for next steps</span></div> <div><a><span><span><span>Release 8.x</span></span></span></a><span id=\"_R_5spc6om3mr9mm5_\">work is associated with a specific npm 8 release</span></div> <a><relative-time>on Mar 23, 2022</relative-time></a></div><div></div></div><div></div></div></li><li><div><div><span></span></div></div><div><div><div><div><a><img><span>JustinTRoss</span></a></div>changed the title <span><del><span>[-]</span>[BUG] npm WARN ignoring workspace config at /my-workspace/.npmrc<span>[/-]</span></del></span> <span><ins><span>[+]</span>[BUG] npm WARN ignoring workspace config at /my-project/my-workspace/.npmrc<span>[/+]</span></ins></span> <a><relative-time>on Mar 23, 2022</relative-time></a></div><div></div></div><div></div></div></li><li><div><div><div><div></div><div></div></div><div><div><div><div id=\"issuecomment-1076900100\"><div><h3>ruyadorno commented <relative-time>on Mar 23, 2022 </relative-time></h3><div><a><img></a></div><div><div><a>ruyadorno</a></div><div><span><a><relative-time>on Mar 23, 2022</relative-time></a></span></div></div><div><div></div><div><div><span>Contributor</span></div><div><button id=\"_R_ja9keom3mr9mm5_\"></button><span id=\"_R_fja9keom3mr9mm5_\">More actions</span></div></div></div></div></div><div><div><div><p>Hi <a>@JustinTRoss</a>, thanks for taking the time to reporting this.</p>\n<blockquote>\n<p>npm ignores workspace .npmrc if running command from workspace directory.</p>\n</blockquote>\n<p>That's intentional behavior, starting with <code>npm@8.5.0</code> we shipped a new feature to make sure workspaces are properly tracked when running <code>npm</code> commands from within workspaces folders, ref: <a>https://github.com/npm/cli/releases/tag/v8.5.0</a></p>\n<p>I see three different possible solutions:</p>\n<ul>\n<li>In case all workspaces share the same auth values, using a single <code>.npmrc</code> file in the root folder should fix it</li>\n<li>A possible way to handle different config values for publishing the workspaces is to use the <code>publishConfig</code> <code>package.json</code> value, ref: <a>https://docs.npmjs.com/cli/v8/configuring-npm/package-json#publishconfig</a></li>\n<li>If you want to continue using the values from the workspace folder <code>.npmrc</code> and force the <strong>npm</strong> cli to not track that as a workspace, you can opt-out of the default behavior by running your commands with <code>--no-workspaces</code>, e.g: <code>npm publish --no-workspaces</code></li>\n</ul>\n<p>Hope that helps!</p></div></div><div><div><button><span><span>👍</span><span><span id=\"_R_dmkeom3mr9mm5_\">React with 👍</span>12</span></span></button><span id=\"_R_dmkeom3mr9mm5H2_\">Reacted by vp-cmenna, Mario Arnautou, Roman Chernukhin, Daniel Zegarra, Pablo Espinosa, Milos Dodovic, WhereJuly, Tiago Amaro, Zim, Alex Nault and 2 more</span></div><div><button><span><span>❤️</span><span><span id=\"_R_1lmkeom3mr9mm5_\">React with ❤️</span>1</span></span></button><span id=\"_R_1lmkeom3mr9mm5H2_\">Reacted by Felipe Vasconcelos</span></div></div></div></div></div></div></div></div></li><li><div><div><span></span></div></div><div><div><div><div><a><img><span>ruyadorno</span></a></div>closed this as <a>completed</a><a><relative-time>on Mar 23, 2022</relative-time></a></div><div></div></div><div></div></div></li><li><div><div><span></span></div></div><div><div><div><div><a><img><span>ruyadorno</span></a></div>removed <div><a><span><span><span>Needs Triage</span></span></span></a><span id=\"_R_79cmom3mr9mm5_\">needs review for next steps</span></div> <a><relative-time>on Mar 23, 2022</relative-time></a></div><div></div></div><div></div></div></li><li><div><div><div><div></div><div></div></div><div><div><div><div id=\"issuecomment-1077031258\"><div><h3>JustinTRoss commented <relative-time>on Mar 24, 2022 </relative-time></h3><div><a><img></a></div><div><div><a>JustinTRoss</a></div><div><span><a><relative-time>on Mar 24, 2022</relative-time></a></span></div></div><div><div></div><div><div><span>Author</span></div><div><button id=\"_R_ja9kqom3mr9mm5_\"></button><span id=\"_R_fja9kqom3mr9mm5_\">More actions</span></div></div></div></div></div><div><div><div><p>Thanks for the quick response. I understand that the behavior changed in 8.5, and I can understand the inspiration for the change. I'm confused however, why we would ship features that break the existing api in minor versions of npm and then include those changes in patch versions of NodeJS.</p>\n<p>Are there any resources you can point me to to adjust my expectations for when to expect breaking changes with regard to npm and how to insulate myself from them? Should I generally expect exposure to breaking changes anytime I don't lock Node and npm down to the patch?</p></div></div><div><div><button><span><span>👍</span><span><span id=\"_R_dmkqom3mr9mm5_\">React with 👍</span>12</span></span></button><span id=\"_R_dmkqom3mr9mm5H2_\">Reacted by Mike MacCana, Matthias Oßwald, Balázs Orbán, Sten Petrov, Sergey Romanchuk, Brycen G, Ilber Ibrahimi, Mikhail, KazimirPodolski, bobbleniblet and 2 more</span></div></div></div></div></div></div></div></div></li><li><div><div><div><div></div><div></div></div><div><div><div><div id=\"issuecomment-1077037221\"><div><h3>ljharb commented <relative-time>on Mar 24, 2022 </relative-time></h3><div><a><img></a></div><div><div><a>ljharb</a></div><div><span><a><relative-time>on Mar 24, 2022</relative-time></a></span></div></div><div><div></div><div><div><span>Contributor</span></div><div><button id=\"_R_ja9kuom3mr9mm5_\"></button><span id=\"_R_fja9kuom3mr9mm5_\">More actions</span></div></div></div></div></div><div><div><div><p>Every bug fix is a potential breaking change, and vice versa. Since this one isn’t considered breaking, landing it in a mine is fine, and node would follow suit.</p>\n<p>It’s entirely possible it <em>is</em> breaking, but that can get subjective when you’re talking about undocumented behavior compared with the intentions of authors vs the expectations of users.</p></div></div><div><div><button><span><span>👍</span><span><span id=\"_R_dmkuom3mr9mm5_\">React with 👍</span>2</span></span></button><span id=\"_R_dmkuom3mr9mm5H2_\">Reacted by Ruy Adorno and Justin Ross</span></div><div><button><span><span>👎</span><span><span id=\"_R_lmkuom3mr9mm5_\">React with 👎</span>4</span></span></button><span id=\"_R_lmkuom3mr9mm5H2_\">Reacted by Sergey Romanchuk, Arthur Kepler, Xavier Le Cunff and Gelu Timoficiuc</span></div></div></div></div></div></div></div></div></li><li><div><div><div><div></div><div></div></div><div><div><div><div id=\"issuecomment-1077879973\"><div><h3>ruyadorno commented <relative-time>on Mar 24, 2022 </relative-time></h3><div><a><img></a></div><div><div><a>ruyadorno</a></div><div><span><a><relative-time>on Mar 24, 2022</relative-time></a></span></div></div><div><div><div><button id=\"_R_m9l2om3mr9mm5_\"><span><span><span>Last edited by <span>ruyadorno</span></span></span></span><span></span></button></div></div><div><div><span>Contributor</span></div><div><button id=\"_R_ja9l2om3mr9mm5_\"></button><span id=\"_R_fja9l2om3mr9mm5_\">More actions</span></div></div></div></div></div><div><div><div><p>hi <a>@JustinTRoss</a> I believe <a>@ljharb</a> very eloquently explained the kind of trade offs we have to balance when working on fixes, new features and when to label them as breaking changes.</p>\n<p>To answer to your specific use case, running <strong>npm</strong> commands from workspaces folders was <strong>not</strong> a supported use case up to <code>npm@8.5.0</code> as you can see the in our <a>Working with Workspaces</a> page the examples there will always refer to running commands from the root folder and using the <code>-w</code> config option to target a specific workspace, e.g: <code>npm publish -w &lt;workspace-name&gt;</code>. With that in mind we decided to label that a feature instead of a breaking change.</p></div></div><div><div><button><span><span>👍</span><span><span id=\"_R_dml2om3mr9mm5_\">React with 👍</span>1</span></span></button><span id=\"_R_dml2om3mr9mm5H2_\">Reacted by Justin Ross</span></div></div></div></div></div></div></div></div></li><li><div><div><div><div></div><div></div></div><div><div><div><div id=\"issuecomment-1078179281\"><div><h3>JustinTRoss commented <relative-time>on Mar 24, 2022 </relative-time></h3><div><a><img></a></div><div><div><a>JustinTRoss</a></div><div><span><a><relative-time>on Mar 24, 2022</relative-time></a></span></div></div><div><div></div><div><div><span>Author</span></div><div><button id=\"_R_ja9l6om3mr9mm5_\"></button><span id=\"_R_fja9l6om3mr9mm5_\">More actions</span></div></div></div></div></div><div><div><div><p>Thank you both for taking the time to explain 🙏 .</p>\n<p>I think I understand now. It sounds like if this directory hadn't been listed as a workspace, it wouldn't have been affected. It's a sort of conflict of perspective on what behavior belongs to what subset of the API, here <em>with</em> vs <em>without</em> workspaces.</p>\n<p>As I understand it, npm uses local <code>.npmrc</code> from the current folder with <code>package.json</code> by design. When using workspaces however, there was no added functionality around <code>.npmrc</code> handling, so that default behavior was retained. When we introduced the workspaces-specific feature, we stopped deferring to the default behavior of local <code>.npmrc</code> and instead used the root <code>.npmrc</code>.</p>\n<p>Where I was thinking of workspaces as a modification on top of default behavior, it sounds like I should be thinking of it as a complete alternative where any defaulting to non-workspace behavior is just happenstance.</p></div></div><div><div><button><span><span>👍</span><span><span id=\"_R_dml6om3mr9mm5_\">React with 👍</span>1</span></span></button><span id=\"_R_dml6om3mr9mm5H2_\">Reacted by Jordan Harband</span></div></div></div></div></div></div></div></div></li><li><div><div><span></span></div></div><div><div><div><div><a><img><span>balazsorban44</span></a></div>added a commit that references this issue <a><relative-time>on Apr 14, 2022</relative-time></a><div><div><div><div><div><a><div><p>chore: use `--no-workspaces`</p></div></a></div><button><span><span>...</span></span></button></div><div><div></div><a>5471c0f</a></div></div></div></div></div><div></div></div><div></div></div></li><li><div><div><span></span></div></div><div><div><div><div><a><img><span>daniele-pini</span></a></div>added 2 commits that reference this issue <a><relative-time>on Aug 2, 2022</relative-time></a><div><div><div><div><div><a><div><p>Remove .npmrc from workspaces</p></div></a></div><button><span><span>...</span></span></button></div><div><div></div><a>4baa1ee</a></div></div></div><div><div><div><div><a><div><p>Remove .npmrc from workspaces</p></div></a></div><button><span><span>...</span></span></button></div><div><div></div><a>8495028</a></div></div></div></div></div><div></div></div><div></div></div></li><li><div><div><span></span></div></div><div><div><div><div><a><img><span>sehyun-hwang</span></a></div>added a commit that references this issue <a><relative-time>on Jul 16, 2023</relative-time></a><div><div><div><div><div><a><div><p>Fix workspace <a>npm/cli#4605</a></p></div></a></div></div><div><div></div><a>57dd337</a></div></div></div></div></div><div></div></div><div></div></div></li><li><div><div><span></span></div></div><div><div><div><div><a><img><span>Florent-Bouisset</span></a></div>added a commit that references this issue <a><relative-time>on Mar 6, 2024</relative-time></a><div><div><div><div><div><a><div><p>setup for using npm workspace</p></div></a></div><button><span><span>...</span></span></button></div><div><div></div><a>76fd1bf</a></div></div></div></div></div><div></div></div><div></div></div></li><li><div><div><span></span></div></div><div><div><div><div><a><img><span>mnphpexpert</span></a></div>added a commit that references this issue <a><relative-time>on Sep 2, 2024</relative-time></a><div><div><div><div><div><a><div><p>chore: use `--no-workspaces`</p></div></a></div><button><span><span>...</span></span></button></div><div><div></div><a>627c638</a></div></div></div></div></div><div></div></div><div></div></div></li><li><div><div><span></span></div></div><div><div><div><div><a><img><span>7afar1</span></a></div>added a commit that references this issue <a><relative-time>on Mar 16, 2026</relative-time></a><div><div><div><div><div><a><div><p>chore: use `--no-workspaces`</p></div></a></div><button><span><span>...</span></span></button></div><div><div></div><a>178055a</a></div></div></div></div></div><div></div></div><div></div></div></li></ol></div><div><a id=\"signed-out-banner-sign-up\"><span><span>Sign up for free</span></span></a><span><strong> to join this conversation on GitHub.</strong> Already have an account? </span><a>Sign in to comment</a></div></div></div></div><div><div><h2>Metadata</h2><h2>Metadata</h2><div><div><div><div><div><h3>Assignees</h3></div><span>No one assigned</span><div><ul></ul></div></div></div><div><div><div><h3>Labels</h3></div></div><div><div><a><span><span><span>Bug</span></span></span></a><span id=\"_R_32lmr9mm5_\">thing that needs fixing</span><a><span><span><span>Release 8.x</span></span></span></a><span id=\"_R_52lmr9mm5_\">work is associated with a specific npm 8 release</span></div></div></div><div><div><div><h3>Type</h3></div><span>No type</span><div><div><div></div></div></div></div></div><div><div><div><h3>Projects</h3></div><span>No projects</span><div><div><ul></ul></div></div></div></div><div><div><div><h3>Milestone</h3></div><span>No milestone</span><div><ul><div></div></ul></div></div></div><div><div><div><h3>Relationships</h3></div><span>None yet</span><div></div></div></div><div><div><div><h3>Development</h3></div><span>No branches or pull requests</span><div></div></div></div><h2>Issue actions</h2><ul><li><button id=\"_R_1l8lmr9mm5_\"><span></span><span><span><picture><source><img></picture></span></span><span><span id=\"_R_1l8lmr9mm5_--label\"><span>Open in GitHub Copilot app</span></span></span></button></li></ul></div></div></div></div></div></div></div></div></div></div></div></div></div></div></div>\n</react-app>\n</turbo-frame>\n\n  </div>\n\n</turbo-frame>\n\n    </main>\n  </div>\n\n  </div>\n\n            <footer>\n  <h2>Footer</h2>\n\n  <div>\n    <div>\n      <a>\n\n</a>\n      <span>\n        &copy; 2026 GitHub,&nbsp;Inc.\n      </span>\n    </div>\n\n    <nav>\n      <h3 id=\"sr-footer-heading\">Footer navigation</h3>\n\n      <ul>\n\n          <li>\n            <a>Terms</a>\n          </li>\n\n          <li>\n            <a>Privacy</a>\n          </li>\n\n            <li>\n              <a>Security</a>\n            </li>\n\n            <li>\n              <a>Status</a>\n            </li>\n\n          <li>\n            <a>Community</a>\n          </li>\n\n          <li>\n            <a>Docs</a>\n          </li>\n\n          <li>\n            <a>Contact</a>\n          </li>\n\n<li>\n  <cookie-consent-link>\n    <button>\n      Manage cookies\n    </button>\n  </cookie-consent-link>\n</li>\n\n  <li>\n    <cookie-consent-link>\n      <button>\n        Do not share my personal information\n      </button>\n    </cookie-consent-link>\n  </li>\n\n      </ul>\n    </nav>\n  </div>\n</footer>\n\n    <ghcc-consent id=\"ghcc\"></ghcc-consent>\n\n  <div id=\"ajax-error-message\">\n\n    <button>\n\n    </button>\n    You can’t perform that action at this time.\n  </div>\n\n    <template id=\"site-details-dialog\">\n  <details>\n    <summary></summary>\n    <details-dialog>\n      <button>\n\n      </button>\n      <div></div>\n    </details-dialog>\n  </details>\n</template>\n\n    <div>\n  <div>\n  </div>\n</div>\n\n    <template id=\"snippet-clipboard-copy-button\">\n  <div>\n    <clipboard-copy>\n\n    </clipboard-copy>\n  </div>\n</template>\n<template id=\"snippet-clipboard-copy-button-unpositioned\">\n  <div>\n    <clipboard-copy>\n\n    </clipboard-copy>\n  </div>\n</template>\n\n    </div>\n    <div id=\"js-global-screen-reader-notice\"></div>\n    <div id=\"js-global-screen-reader-notice-assertive\"></div>\n  </body>\n</html>\n\n",
+   "truncated": false
+  },
+  "https://github.com/npm/cli/blob/latest/workspaces/config/lib/index.js": {
+   "status": 200,
+   "contentType": "text/html",
+   "text": "\n\n<!DOCTYPE html>\n<html>\n\n  <head>\n    <meta>\n  <link>\n  <link>\n  <link>\n  <link>\n  <link>\n  <link>\n\n<script></script>\n<meta name=\"react-profiling\">\n<meta name=\"react-import-map\">\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n\n  <link><link><link><link><link><link><link><link><link><link><link><link><link><link><link><link><link><link>\n\n  <style></style>\n\n    <link>\n    <link>\n    <link>\n    <link>\n  <link>\n<link>\n\n  <script></script>\n<script></script>\n<link>\n<link>\n<link>\n<link>\n<script></script>\n<link>\n<link>\n<link>\n<script></script>\n\n  <link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<script></script>\n<link>\n\n  <title>cli/workspaces/config/lib/index.js at latest · npm/cli · GitHub</title>\n\n  <meta name=\"route-pattern\">\n  <meta name=\"route-controller\">\n  <meta name=\"route-action\">\n  <meta name=\"fetch-nonce\">\n\n  <meta name=\"current-catalog-service-hash\">\n\n  <meta name=\"request-id\"><meta name=\"html-safe-nonce\"><meta name=\"visitor-payload\"><meta name=\"visitor-hmac\">\n\n    <meta name=\"hovercard-subject-tag\">\n\n  <meta name=\"github-keyboard-shortcuts\">\n\n  <meta name=\"selected-link\">\n  <link>\n\n    <meta name=\"google-site-verification\">\n\n<meta name=\"octolytics-url\">\n\n  <meta name=\"analytics-location\">\n\n    <meta name=\"user-login\">\n\n    <meta name=\"viewport\">\n\n      <meta name=\"description\">\n\n      <link>\n\n    <link>\n    <meta>\n    <meta name=\"apple-itunes-app\">\n\n      <meta name=\"twitter:image\"><meta name=\"twitter:site\"><meta name=\"twitter:card\"><meta name=\"twitter:title\"><meta name=\"twitter:description\">\n  <meta><meta><meta><meta><meta><meta><meta>\n\n      <meta name=\"hostname\">\n\n        <meta name=\"expected-hostname\">\n\n  <meta>\n  <meta>\n  <meta>\n  <meta>\n\n  <meta name=\"turbo-cache-control\">\n\n      <meta name=\"turbo-cache-control\">\n\n    <meta>\n\n  <meta name=\"go-import\">\n\n  <meta name=\"octolytics-dimension-user_id\"><meta name=\"octolytics-dimension-user_login\"><meta name=\"octolytics-dimension-repository_id\"><meta name=\"octolytics-dimension-repository_nwo\"><meta name=\"octolytics-dimension-repository_public\"><meta name=\"octolytics-dimension-repository_is_fork\"><meta name=\"octolytics-dimension-repository_network_root_id\"><meta name=\"octolytics-dimension-repository_network_root_nwo\">\n\n    <meta name=\"turbo-body-classes\">\n  <meta name=\"disable-turbo\">\n\n  <meta name=\"browser-stats-url\">\n\n  <meta name=\"browser-errors-url\">\n\n  <meta name=\"release\">\n  <meta name=\"ui-target\">\n\n  <link>\n  <link>\n  <link>\n\n<meta name=\"theme-color\">\n<meta name=\"color-scheme\">\n\n  <link>\n\n  </head>\n\n  <body>\n    <div>\n      <div id=\"__primerPortalRoot__\"></div>\n\n    <div>\n      <a>Skip to content</a>\n\n      <span>\n    <span></span>\n</span>\n      <link>\n<link>\n\n<react-partial>\n\n  <script></script>\n  <div></div>\n</react-partial>\n\n            <link>\n<link>\n\n<react-partial>\n\n  <script></script>\n  <div></div>\n</react-partial>\n\n                <link>\n<link>\n<link>\n<link>\n<link>\n<link>\n\n<react-partial>\n\n  <script></script>\n  <div><link><link><link><link><link><link><link><div><header><h2>Navigation Menu</h2><button></button><div><div><div><button></button></div><div><a></a></div><div><a><span><span><span>Sign in</span></span></span></a></div></div><div><div><nav><ul><li><div><button>Products</button><div id=\"_R_nd_\"><div><ul><li><div><span id=\"_R_5knd_\">Platform</span><ul><li><a><span><img><img></span><span></span><span><span><span>GitHub</span></span><span>Repository hosting, code review, and collaboration</span></span></a></li><li><a><span><img><img></span><span></span><span><span><span>Copilot</span></span><span>AI coding agent for tasks, projects, and automated work</span></span></a></li></ul></div></li><li><div><span id=\"_R_9knd_\">Build &amp; Ship</span><ul><li><a><span></span><span><span><span>Actions</span></span><span>CI/CD and automation</span></span></a></li><li><a><span></span><span><span><span>Code Quality</span></span><span>Quality analysis, fixes, and enforcement</span></span></a></li><li><a><span></span><span><span><span>Codespaces</span></span><span>Cloud development environments</span></span></a></li></ul></div></li><li><div><span id=\"_R_dknd_\">Secure</span><ul><li><a><span></span><span><span><span>Code Security</span></span><span>Vulnerability detection and remediation</span></span></a></li><li><a><span></span><span><span><span>Secret Protection</span></span><span>Secret scanning and leak prevention</span></span></a></li></ul></div></li></ul><div><a><span><span><span>All Features</span></span></span></a></div></div></div></div></li><li><div><button>Developers</button><div id=\"_R_17d_\"><div><ul><li><div><span id=\"_R_5l7d_\">Learn</span><ul><li><a><span><span><span>Documentation</span></span></span></a></li><li><a><span><span><span>Training</span></span></span></a></li><li><a><span><span><span>Certifications</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_9l7d_\">Build</span><ul><li><a><span><span><span>Build with Copilot</span></span></span></a></li><li><a><span><span><span>Customize Copilot</span></span></span></a></li><li><a><span><span><span>Integrations</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_dl7d_\">Explore</span><ul><li><a><span><span><span>Trending repos</span></span></span></a></li><li><a><span><span><span>GitHub Sponsors</span></span></span></a></li><li><a><span><span><span>Developer articles</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_hl7d_\">Changelog</span><ul><li><a><span><img><img></span><span></span><span><span><span>Changelog</span></span><span>Your source for the latest features, improvements, and fixes across GitHub products, all in one place.</span></span></a></li></ul></div></li></ul></div></div></div></li><li><div><button>Businesses</button><div id=\"_R_1nd_\"><div><ul><li><div><span id=\"_R_5lnd_\">By Stage</span><ul><li><a><span><span><span>Enterprises</span></span></span></a></li><li><a><span><span><span>Team</span></span></span></a></li><li><a><span><span><span>Startups</span></span></span></a></li><li><a><span><span><span>Nonprofits</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_9lnd_\">By Industry</span><ul><li><a><span><span><span>Healthcare</span></span></span></a></li><li><a><span><span><span>Financial services</span></span></span></a></li><li><a><span><span><span>Manufacturing</span></span></span></a></li><li><a><span><span><span>Government</span></span></span></a></li><li><a><span><span><span>See all industries</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_dlnd_\">Evaluate GitHub</span><ul><li><a><span><span><span>Why GitHub</span></span></span></a></li><li><a><span><span><span>Customer Stories</span></span></span></a></li><li><a><span><span><span>Business insights</span></span></span></a></li><li><a><span><span><span>Trust Center</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_hlnd_\">Add-ons</span><ul><li><a><span></span><span><span><span>GitHub Advanced Security</span></span><span>Enterprise-grade code security</span></span></a></li><li><a><span></span><span><span><span>Copilot for business</span></span><span>Enterprise-grade AI features</span></span></a></li><li><a><span></span><span><span><span>Premium Support</span></span><span>Enterprise-grade 24/7 support</span></span></a></li></ul></div></li></ul></div></div></div></li><li><div><button>Resources</button><div id=\"_R_27d_\"><div><ul><li><div><span id=\"_R_5m7d_\">Learn &amp; Connect</span><ul><li><a><span><span><span>Documentation</span></span></span></a></li><li><a><span><span><span>Resource center</span></span></span></a></li><li><a><span><span><span>Blog</span></span></span></a></li><li><a><span><span><span>Events &amp; webinars</span></span></span></a></li><li><a><span><span><span>Community Forum</span></span></span></a></li><li><a><span><span><span>Customer Stories</span></span></span></a></li><li><a><span><span><span>Integrations</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_9m7d_\">Support</span><ul><li><a><span><span><span>Customer support</span></span></span></a></li><li><a><span><span><span>Training</span></span></span></a></li><li><a><span><span><span>GitHub Status</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_dm7d_\">Company</span><ul><li><a><span><span><span>About</span></span></span></a></li><li><a><span><span><span>Partners</span></span></span></a></li><li><a><span><span><span>Changelog</span></span></span></a></li></ul></div></li><li><div><span id=\"_R_hm7d_\">GitHub Universe</span><ul><li><a><span><img><img></span><span></span><span><span><span>GitHub Universe</span></span><span>The event for developers, by developers — talks, workshops, and what’s next for GitHub.</span></span></a></li></ul></div></li></ul></div></div></div></li><li><a>Pricing</a></li></ul></nav><div><div><button><span><span><span><span>Search</span><kbd>/</kbd></span></span></span></button><div></div></div><div><div><a><span><span>Sign in</span></span></a></div><a><span><span>Sign up</span></span></a><button><span></span></button><div id=\"_R_fbd_\">Appearance settings</div></div></div></div></div></div><div></div></header></div></div>\n</react-partial>\n\n        <div>\n\n          <span>You signed in with another tab or window. <a>Reload</a> to refresh your session.</span>\n          <span>You signed out in another tab or window. <a>Reload</a> to refresh your session.</span>\n          <span>You switched accounts on another tab or window. <a>Reload</a> to refresh your session.</span>\n\n    <button id=\"icon-button-cd156312-711d-4bea-a24d-d438cf17ffee\">\n</button><tool-tip id=\"tooltip-feddf881-9d83-479d-ad41-d15e3e598087\">Dismiss alert</tool-tip>\n\n</div>\n    </div>\n\n  <div id=\"start-of-content\"></div>\n\n    <div id=\"js-flash-container\">\n\n  <template>\n\n<div>\n  <div>\n    <button>\n\n    </button>\n    <div>\n\n      <div>{{ message }}</div>\n\n    </div>\n  </div>\n</div>\n  </template>\n</div>\n\n  <div>\n        <div>\n    <main id=\"js-repo-pjax-container\">\n\n    <link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n<link>\n\n<react-partial>\n\n  <script></script>\n  <div><header><div><div><nav><ol><li><a><span>npm</span></a></li><li><a><span>cli</span></a></li></ol></nav></div><div></div></div><h2>Repository navigation</h2><nav><ul><li></li><li><a><span></span><span>Code</span></a></li><li><a><span></span><span>Issues</span><span><span>609</span><span> (609)</span></span></a></li><li><a><span></span><span>Pull requests</span><span><span>282</span><span> (282)</span></span></a></li><li><a><span></span><span>Actions</span></a></li><li><a><span></span><span>Wiki</span></a></li><li><a><span></span><span>Security and quality</span><span><span>5</span><span> (5)</span></span></a></li><li><a><span></span><span>Insights</span></a></li></ul><div><div></div><button id=\"_R_2ktp_\"><span><span><span>More<span> items</span></span></span></span><span></span></button></div></nav><div></div></header></div>\n</react-partial>\n\n<turbo-frame id=\"repo-content-turbo-frame\">\n    <div id=\"repo-content-pjax-container\">\n\n<react-app>\n\n  <script></script>\n  <div><meta name=\"github-code-view-meta-stats\" id=\"github-code-view-meta-stats\">  <a id=\"code-view-repo-link\"></a> <div></div><div><div><div><div><div></div></div><div><div><div id=\"copilot-side-panel-content\"></div></div></div></div><div><div><div id=\"repos-file-tree-sidebar\"><div><div></div><div></div><div><div></div></div></div></div><div><div><div id=\"repos-split-pane-content\">  <div><div id=\"StickyHeader\"><div><div><div><div><h2><button><span><span></span><span>Files</span></span></button><button></button><span id=\"_R_4lla9lik5_\">Expand file tree</span><div></div></h2></div><div><button id=\"ref-picker-repos-header-ref-selector-wide\"><span><span></span><span><div><div><span>latest</span></div></div></span><span></span></span></button><div></div></div><div><div><nav id=\"repos-header-breadcrumb\"><h2 id=\"repos-header-breadcrumb-heading\">Breadcrumbs</h2><ol><li><a>cli</a></li><li><span>/</span><a>workspaces</a></li><li><span>/</span><a>config</a></li><li><span>/</span><a>lib</a></li></ol></nav><div><span>/</span><h1 id=\"file-name-id\">index.js</h1></div><button></button><span id=\"_R_7lla9lik5_\">Copy path</span></div></div></div><div><div><div><div><div><span><span id=\"_R_1cpla9lik5_\"></span><input><span id=\"_R_1cpla9lik5H1_\"></span></span></div><div></div></div><div></div><button><span><span>Blame</span></span></button><div></div><button id=\"_R_99la9lik5_\"></button><span id=\"_R_7p9la9lik5_\">More file actions</span></div></div></div><div><div><div><div></div><button><span><span>Blame</span></span></button><div></div><button id=\"_R_9dla9lik5_\"></button><span id=\"_R_7pdla9lik5_\">More file actions</span></div></div></div></div></div></div></div><div><div><div></div></div> <div></div><div><div><h2>Latest commit</h2><div> </div><div><div></div><div><h2>History</h2><a><span><span></span><span><span>History</span></span></span></a><div></div><div><a><span><span></span></span></a><span id=\"_R_4mlala9lik5_\">History</span></div></div></div></div></div><div><div><div><div><div><div><span>1118 lines (972 loc) · 35.5 KB</span></div></div></div></div><div id=\"repos-sticky-header\"><div><div><div><div><div><div><button id=\"ref-picker-repos-header-ref-selector\"><span><span></span><span><div><div><span>latest</span></div></div></span><span></span></span></button><div></div></div><div><div><nav id=\"sticky-breadcrumb\"><h2 id=\"sticky-breadcrumb-heading\">Breadcrumbs</h2><ol><li><a>cli</a></li><li><span>/</span><a>workspaces</a></li><li><span>/</span><a>config</a></li><li><span>/</span><a>lib</a></li></ol></nav><div><span>/</span><h1 id=\"sticky-file-name-id\">index.js</h1></div><button></button><span id=\"_R_7lcpala9lik5_\">Copy path</span></div></div></div><button><span><span></span><span>Top</span></span></button></div></div></div><div><h2>File metadata and controls</h2><div><ul><li><button><span><div>Code</div></span></button></li><li><button><span><div>Blame</div></span></button></li></ul><div></div><div><div><div><span>1118 lines (972 loc) · 35.5 KB</span></div></div></div></div><div><div></div><div><div></div><div><div><a><span><span>Raw</span></span></a></div><div><button></button><span id=\"_R_qaucpala9lik5_\">Copy raw file</span></div><div><button></button><span id=\"_R_eaucpala9lik5_\">Download raw file</span></div></div></div><div></div><button id=\"symbols-button\"></button><span id=\"_R_jecpala9lik5_\">Open symbols panel</span><div><button id=\"_R_kecpala9lik5_\"></button><span id=\"_R_fkecpala9lik5_\">Edit and raw actions</span></div></div></div></div><div></div></div><div><section><div><div id=\"highlighted-line-menu-positioner\"><div id=\"copilot-button-positioner\"><div><div><div><div>1</div><div>2</div><div>3</div><div>4</div><div>5</div><div>6</div><div>7</div><div>8</div><div>9</div><div>10</div><div>11</div><div>12</div><div>13</div><div>14</div><div>15</div><div>16</div><div>17</div><div>18</div><div>19</div><div>20</div><div>21</div><div>22</div><div>23</div><div>24</div><div>25</div><div>26</div><div>27</div><div>28</div><div>29</div><div>30</div><div>31</div><div>32</div><div>33</div><div>34</div><div>35</div><div>36</div><div>37</div><div>38</div><div>39</div><div>40</div><div>41</div><div>42</div><div>43</div><div>44</div><div>45</div><div>46</div><div>47</div><div>48</div><div>49</div><div>50</div><div>51</div><div>52</div><div>53</div><div>54</div><div>55</div><div>56</div><div>57<span><button></button></span></div><div>58</div><div>59</div><div>60</div><div>61</div><div>62</div><div>63</div><div>64</div><div>65</div><div>66</div><div>67</div><div>68</div><div>69</div><div>70</div><div>71</div><div>72<span><button></button></span></div><div>73</div><div>74</div><div>75</div><div>76</div><div>77</div><div>78</div><div>79</div><div>80</div><div>81</div><div>82</div><div>83</div><div>84</div><div>85</div><div>86</div><div>87</div><div>88</div><div>89</div><div>90</div><div>91</div><div>92</div><div>93</div><div>94</div><div>95</div><div>96</div><div>97</div><div>98</div><div>99</div><div>100</div><div>101</div><div>102</div><div>103</div><div>104</div><div>105</div><div>106</div><div>107</div><div>108</div><div>109</div><div>110</div><div>111</div><div>112</div><div>113</div><div>114</div><div>115</div><div>116</div><div>117</div><div>118</div><div>119</div><div>120</div><div>121</div><div>122</div><div>123</div><div>124</div><div>125</div><div>126</div><div>127</div><div>128</div><div>129</div><div>130</div><div>131</div><div>132</div><div>133</div><div>134</div><div>135</div><div>136</div><div>137</div><div>138</div><div>139</div><div>140</div><div>141<span><button></button></span></div><div>142</div><div>143</div><div>144</div><div>145</div><div>146</div><div>147</div><div>148</div><div>149</div><div>150</div><div>151</div><div>152</div><div>153</div><div>154</div><div>155</div><div>156</div><div>157</div><div>158<span><button></button></span></div><div>159</div><div>160</div><div>161</div><div>162</div><div>163</div><div>164</div><div>165</div><div>166</div><div>167</div><div>168</div><div>169</div><div>170</div><div>171</div><div>172</div><div>173</div><div>174<span><button></button></span></div><div>175</div><div>176</div><div>177</div><div>178</div><div>179</div><div>180</div><div>181</div><div>182</div><div>183</div><div>184</div><div>185</div><div>186</div><div>187</div><div>188</div><div>189</div><div>190</div><div>191<span><button></button></span></div><div>192</div><div>193</div><div>194</div><div>195</div><div>196</div><div>197</div><div>198</div><div>199</div><div>200</div><div>201</div><div>202</div><div>203</div><div>204</div><div>205</div><div>206</div><div>207</div><div>208</div><div>209</div><div>210</div><div>211</div><div>212<span><button></button></span></div><div>213</div><div>214</div><div>215</div><div>216</div><div>217</div><div>218</div><div>219</div><div>220</div><div>221</div><div>222</div><div>223</div><div>224</div><div>225</div><div>226</div><div>227</div><div>228</div><div>229</div><div>230</div><div>231<span><button></button></span></div><div>232</div><div>233</div><div>234</div><div>235</div><div>236</div><div>237</div><div>238</div><div>239</div><div>240</div><div>241</div><div>242</div><div>243</div><div>244</div><div>245</div><div>246</div><div>247<span><button></button></span></div><div>248</div><div>249</div><div>250</div><div>251</div><div>252</div><div>253</div><div>254</div><div>255</div><div>256</div><div>257</div><div>258</div><div>259</div><div>260</div><div>261</div><div>262</div><div>263</div><div>264</div><div>265</div><div>266</div><div>267</div><div>268</div><div>269</div><div>270</div><div>271</div><div>272</div><div>273</div><div>274</div><div>275</div><div>276</div><div>277</div><div>278</div><div>279</div><div>280</div><div>281<span><button></button></span></div><div>282</div><div>283</div><div>284</div><div>285</div><div>286</div><div>287</div><div>288</div><div>289</div><div>290</div><div>291</div><div>292</div><div>293</div><div>294</div><div>295</div><div>296</div><div>297</div><div>298</div><div>299</div><div>300</div><div>301</div><div>302</div><div>303</div><div>304</div><div>305</div><div>306</div><div>307</div><div>308</div><div>309</div><div>310</div><div>311<span><button></button></span></div><div>312</div><div>313</div><div>314</div><div>315</div><div>316</div><div>317</div><div>318</div><div>319</div><div>320</div><div>321</div><div>322</div><div>323</div><div>324</div><div>325</div><div>326</div><div>327</div><div>328</div><div>329<span><button></button></span></div><div>330</div><div>331</div><div>332</div><div>333</div><div>334</div><div>335</div><div>336</div><div>337</div><div>338</div><div>339</div><div>340</div><div>341</div><div>342</div><div>343</div><div>344</div><div>345</div><div>346<span><button></button></span></div><div>347</div><div>348</div><div>349</div><div>350</div><div>351</div><div>352</div><div>353</div><div>354</div><div>355</div><div>356</div><div>357</div><div>358</div><div>359</div><div>360</div><div>361</div><div>362</div><div>363</div><div>364</div><div>365</div><div>366</div><div>367<span><button></button></span></div><div>368</div><div>369</div><div>370</div><div>371</div><div>372</div><div>373</div><div>374</div><div>375</div><div>376</div><div>377</div><div>378</div><div>379</div><div>380</div><div>381</div><div>382</div><div>383<span><button></button></span></div><div>384</div><div>385</div><div>386</div><div>387</div><div>388</div><div>389</div><div>390</div><div>391</div><div>392</div><div>393</div><div>394</div><div>395</div><div>396</div><div>397</div><div>398</div><div>399</div><div>400</div><div>401</div><div>402</div><div>403</div><div>404<span><button></button></span></div><div>405</div><div>406</div><div>407</div><div>408</div><div>409</div><div>410</div><div>411</div><div>412</div><div>413<span><button></button></span></div><div>414</div><div>415</div><div>416</div><div>417</div><div>418</div><div>419</div><div>420</div><div>421</div><div>422</div><div>423</div><div>424</div><div>425</div><div>426</div><div>427</div><div>428</div><div>429</div><div>430</div><div>431</div><div>432</div><div>433</div><div>434</div><div>435</div><div>436</div><div>437</div><div>438</div><div>439</div><div>440</div><div>441</div><div>442</div><div>443</div><div>444</div><div>445</div><div>446</div><div>447</div><div>448</div><div>449</div><div>450</div><div>451</div><div>452</div><div>453</div><div>454</div><div>455</div><div>456</div><div>457</div><div>458</div><div>459</div><div>460</div><div>461</div><div>462</div><div>463</div><div>464</div><div>465</div><div>466</div><div>467</div><div>468</div><div>469</div><div>470</div><div>471</div><div>472</div><div>473</div><div>474</div><div>475</div><div>476</div><div>477</div><div>478</div><div>479</div><div>480</div><div>481</div><div>482</div><div>483</div><div>484</div><div>485</div><div>486</div><div>487</div><div>488</div><div>489</div><div>490</div><div>491</div><div>492</div><div>493</div><div>494</div><div>495</div><div>496</div><div>497</div><div>498</div><div>499</div><div>500</div><div>501</div><div>502</div><div>503</div><div>504</div><div>505</div><div>506</div><div>507</div><div>508</div><div>509</div><div>510</div><div>511</div><div>512<span><button></button></span></div><div>513</div><div>514</div><div>515</div><div>516</div><div>517</div><div>518</div><div>519</div><div>520</div><div>521</div><div>522</div><div>523</div><div>524</div><div>525</div><div>526</div><div>527</div><div>528</div><div>529</div><div>530</div><div>531</div><div>532</div><div>533</div><div>534</div><div>535</div><div>536</div><div>537</div><div>538</div><div>539</div><div>540</div><div>541</div><div>542</div><div>543</div><div>544</div><div>545</div><div>546</div><div>547</div><div>548</div><div>549</div><div>550</div><div>551</div><div>552</div><div>553<span><button></button></span></div><div>554</div><div>555</div><div>556</div><div>557</div><div>558</div><div>559</div><div>560</div><div>561</div><div>562</div><div>563</div><div>564<span><button></button></span></div><div>565</div><div>566</div><div>567</div><div>568</div><div>569</div><div>570</div><div>571</div><div>572</div><div>573</div><div>574</div><div>575</div><div>576</div><div>577</div><div>578</div><div>579</div><div>580</div><div>581</div><div>582</div><div>583</div><div>584</div><div>585</div><div>586</div><div>587</div><div>588</div><div>589</div><div>590</div><div>591</div><div>592</div><div>593</div><div>594</div><div>595<span><button></button></span></div><div>596</div><div>597</div><div>598</div><div>599</div><div>600</div><div>601</div><div>602<span><button></button></span></div><div>603</div><div>604</div><div>605</div><div>606</div><div>607</div><div>608</div><div>609</div><div>610</div><div>611</div><div>612</div><div>613</div><div>614</div><div>615</div><div>616</div><div>617</div><div>618</div><div>619</div><div>620</div><div>621</div><div>622</div><div>623</div><div>624</div><div>625</div><div>626</div><div>627</div><div>628</div><div>629</div><div>630</div><div>631</div><div>632</div><div>633</div><div>634</div><div>635</div><div>636</div><div>637</div><div>638</div><div>639</div><div>640</div><div>641</div><div>642</div><div>643</div><div>644</div><div>645</div><div>646</div><div>647</div><div>648</div><div>649</div><div>650</div><div>651</div><div>652</div><div>653</div><div>654</div><div>655</div><div>656</div><div>657</div><div>658</div><div>659</div><div>660</div><div>661</div><div>662</div><div>663</div><div>664</div><div>665</div><div>666</div><div>667</div><div>668</div><div>669</div><div>670</div><div>671</div><div>672</div><div>673</div><div>674<span><button></button></span></div><div>675</div><div>676</div><div>677</div><div>678</div><div>679</div><div>680</div><div>681</div><div>682</div><div>683</div><div>684</div><div>685</div><div>686</div><div>687</div><div>688</div><div>689</div><div>690</div><div>691</div><div>692</div><div>693</div><div>694</div><div>695</div><div>696</div><div>697</div><div>698</div><div>699</div><div>700</div><div>701</div><div>702</div><div>703</div><div>704</div><div>705</div><div>706</div><div>707</div><div>708</div><div>709</div><div>710</div><div>711</div><div>712</div><div>713</div><div>714</div><div>715</div><div>716</div><div>717</div><div>718</div><div>719</div><div>720<span><button></button></span></div><div>721</div><div>722</div><div>723</div><div>724</div><div>725</div><div>726</div><div>727</div><div>728</div><div>729</div><div>730</div><div>731</div><div>732</div><div>733</div><div>734</div><div>735</div><div>736</div><div>737</div><div>738</div><div>739</div><div>740</div><div>741</div><div>742</div><div>743</div><div>744</div><div>745</div><div>746</div><div>747</div><div>748</div><div>749</div><div>750</div><div>751</div><div>752</div><div>753</div><div>754</div><div>755</div><div>756</div><div>757</div><div>758</div><div>759<span><button></button></span></div><div>760</div><div>761</div><div>762</div><div>763</div><div>764</div><div>765</div><div>766</div><div>767</div><div>768</div><div>769</div><div>770</div><div>771</div><div>772</div><div>773</div><div>774</div><div>775</div><div>776</div><div>777</div><div>778</div><div>779</div><div>780</div><div>781</div><div>782</div><div>783</div><div>784</div><div>785</div><div>786</div><div>787</div><div>788</div><div>789</div><div>790</div><div>791<span><button></button></span></div><div>792</div><div>793</div><div>794</div><div>795</div><div>796</div><div>797</div><div>798</div><div>799</div><div>800</div><div>801</div><div>802</div><div>803</div><div>804</div><div>805</div><div>806</div><div>807</div><div>808</div><div>809</div><div>810</div><div>811</div><div>812</div><div>813</div><div>814</div><div>815</div><div>816</div><div>817</div><div>818</div><div>819</div><div>820</div><div>821</div><div>822</div><div>823</div><div>824</div><div>825</div><div>826</div><div>827</div><div>828</div><div>829</div><div>830</div><div>831</div><div>832</div><div>833</div><div>834</div><div>835</div><div>836</div><div>837</div><div>838</div><div>839</div><div>840</div><div>841</div><div>842</div><div>843</div><div>844</div><div>845</div><div>846</div><div>847</div><div>848</div><div>849</div><div>850</div><div>851</div><div>852</div><div>853</div><div>854</div><div>855</div><div>856</div><div>857</div><div>858</div><div>859</div><div>860</div><div>861</div><div>862</div><div>863</div><div>864</div><div>865</div><div>866</div><div>867</div><div>868<span><button></button></span></div><div>869</div><div>870</div><div>871</div><div>872</div><div>873</div><div>874</div><div>875</div><div>876</div><div>877</div><div>878</div><div>879</div><div>880</div><div>881</div><div>882</div><div>883</div><div>884</div><div>885</div><div>886</div><div>887</div><div>888</div><div>889</div><div>890</div><div>891</div><div>892</div><div>893</div><div>894</div><div>895</div><div>896</div><div>897</div><div>898</div><div>899<span><button></button></span></div><div>900</div><div>901</div><div>902</div><div>903</div><div>904</div><div>905</div><div>906</div><div>907</div><div>908</div><div>909</div><div>910</div><div>911</div><div>912</div><div>913</div><div>914</div><div>915</div><div>916</div><div>917</div><div>918</div><div>919</div><div>920<span><button></button></span></div><div>921</div><div>922</div><div>923</div><div>924</div><div>925</div><div>926</div><div>927</div><div>928</div><div>929</div><div>930</div><div>931</div><div>932</div><div>933</div><div>934</div><div>935</div><div>936</div><div>937</div><div>938</div><div>939</div><div>940</div><div>941</div><div>942</div><div>943</div><div>944</div><div>945</div><div>946</div><div>947</div><div>948</div><div>949</div><div>950</div><div>951</div><div>952</div><div>953</div><div>954</div><div>955</div><div>956</div><div>957</div><div>958</div><div>959<span><button></button></span></div><div>960</div><div>961</div><div>962</div><div>963</div><div>964</div><div>965</div><div>966</div><div>967</div><div>968</div><div>969</div><div>970</div><div>971</div><div>972</div><div>973</div><div>974</div><div>975</div><div>976</div><div>977</div><div>978</div><div>979</div><div>980</div><div>981</div><div>982</div><div>983</div><div>984</div><div>985</div><div>986</div><div>987</div><div>988</div><div>989</div><div>990</div><div>991</div><div>992</div><div>993</div><div>994</div><div>995</div><div>996</div><div>997</div><div>998</div><div>999</div><div>1000</div></div><div><div><div><div id=\"LC1\"><span>// TODO: set the scope config from package.json or explicit cli config</span></div></div></div><div><div><div id=\"LC2\"><span>const</span> <span>{</span> walkUp <span>}</span> <span>=</span> <span>require</span><span>(</span><span>&#039;walk-up-path&#039;</span><span>)</span></div></div></div><div><div><div id=\"LC3\"><span>const</span> <span>ini</span> <span>=</span> <span>require</span><span>(</span><span>&#039;ini&#039;</span><span>)</span></div></div></div><div><div><div id=\"LC4\"><span>const</span> <span>nopt</span> <span>=</span> <span>require</span><span>(</span><span>&#039;nopt&#039;</span><span>)</span></div></div></div><div><div><div id=\"LC5\"><span>const</span> <span>{</span> log<span>,</span> time <span>}</span> <span>=</span> <span>require</span><span>(</span><span>&#039;proc-log&#039;</span><span>)</span></div></div></div><div><div><div id=\"LC6\">\n</div></div></div><div><div><div id=\"LC7\"><span>const</span> <span>{</span> resolve<span>,</span> dirname<span>,</span> join <span>}</span> <span>=</span> <span>require</span><span>(</span><span>&#039;node:path&#039;</span><span>)</span></div></div></div><div><div><div id=\"LC8\"><span>const</span> <span>{</span> homedir <span>}</span> <span>=</span> <span>require</span><span>(</span><span>&#039;node:os&#039;</span><span>)</span></div></div></div><div><div><div id=\"LC9\"><span>const</span> <span>{</span></div></div></div><div><div><div id=\"LC10\">  readFile<span>,</span></div></div></div><div><div><div id=\"LC11\">  writeFile<span>,</span></div></div></div><div><div><div id=\"LC12\">  chmod<span>,</span></div></div></div><div><div><div id=\"LC13\">  unlink<span>,</span></div></div></div><div><div><div id=\"LC14\">  stat<span>,</span></div></div></div><div><div><div id=\"LC15\">  mkdir<span>,</span></div></div></div><div><div><div id=\"LC16\"><span>}</span> <span>=</span> <span>require</span><span>(</span><span>&#039;node:fs/promises&#039;</span><span>)</span></div></div></div><div><div><div id=\"LC17\">\n</div></div></div><div><div><div id=\"LC18\"><span>// TODO global-prefix and local-prefix are set by lib/set-envs.js.  This may not be the best way to persist those, if we even want to persist them (see set-envs.js)</span></div></div></div><div><div><div id=\"LC19\"><span>const</span> <span>internalEnv</span> <span>=</span> <span>[</span></div></div></div><div><div><div id=\"LC20\">  <span>&#039;npm-version&#039;</span><span>,</span></div></div></div><div><div><div id=\"LC21\">  <span>&#039;global-prefix&#039;</span><span>,</span></div></div></div><div><div><div id=\"LC22\">  <span>&#039;local-prefix&#039;</span><span>,</span></div></div></div><div><div><div id=\"LC23\"><span>]</span></div></div></div><div><div><div id=\"LC24\">\n</div></div></div><div><div><div id=\"LC25\"><span>const</span> <span>fileExists</span> <span>=</span> <span>(</span>...<span>p</span><span>)</span> <span>=&gt;</span> <span>stat</span><span>(</span><span>resolve</span><span>(</span>...<span>p</span><span>)</span><span>)</span></div></div></div><div><div><div id=\"LC26\">  <span>.</span><span>then</span><span>(</span><span>(</span><span>st</span><span>)</span> <span>=&gt;</span> <span>st</span><span>.</span><span>isFile</span><span>(</span><span>)</span><span>)</span></div></div></div><div><div><div id=\"LC27\">  <span>.</span><span>catch</span><span>(</span><span>(</span><span>)</span> <span>=&gt;</span> <span>false</span><span>)</span></div></div></div><div><div><div id=\"LC28\">\n</div></div></div><div><div><div id=\"LC29\"><span>const</span> <span>dirExists</span> <span>=</span> <span>(</span>...<span>p</span><span>)</span> <span>=&gt;</span> <span>stat</span><span>(</span><span>resolve</span><span>(</span>...<span>p</span><span>)</span><span>)</span></div></div></div><div><div><div id=\"LC30\">  <span>.</span><span>then</span><span>(</span><span>(</span><span>st</span><span>)</span> <span>=&gt;</span> <span>st</span><span>.</span><span>isDirectory</span><span>(</span><span>)</span><span>)</span></div></div></div><div><div><div id=\"LC31\">  <span>.</span><span>catch</span><span>(</span><span>(</span><span>)</span> <span>=&gt;</span> <span>false</span><span>)</span></div></div></div><div><div><div id=\"LC32\">\n</div></div></div><div><div><div id=\"LC33\"><span>const</span> <span>hasOwnProperty</span> <span>=</span> <span>(</span><span>obj</span><span>,</span> <span>key</span><span>)</span> <span>=&gt;</span></div></div></div><div><div><div id=\"LC34\">  <span>Object</span><span>.</span><span>prototype</span><span>.</span><span>hasOwnProperty</span><span>.</span><span>call</span><span>(</span><span>obj</span><span>,</span> <span>key</span><span>)</span></div></div></div><div><div><div id=\"LC35\">\n</div></div></div><div><div><div id=\"LC36\"><span>const</span> <span>typeDefs</span> <span>=</span> <span>require</span><span>(</span><span>&#039;./type-defs.js&#039;</span><span>)</span></div></div></div><div><div><div id=\"LC37\"><span>const</span> <span>nerfDart</span> <span>=</span> <span>require</span><span>(</span><span>&#039;./nerf-dart.js&#039;</span><span>)</span></div></div></div><div><div><div id=\"LC38\"><span>const</span> <span>envReplace</span> <span>=</span> <span>require</span><span>(</span><span>&#039;./env-replace.js&#039;</span><span>)</span></div></div></div><div><div><div id=\"LC39\"><span>const</span> <span>parseField</span> <span>=</span> <span>require</span><span>(</span><span>&#039;./parse-field.js&#039;</span><span>)</span></div></div></div><div><div><div id=\"LC40\"><span>const</span> <span>setEnvs</span> <span>=</span> <span>require</span><span>(</span><span>&#039;./set-envs.js&#039;</span><span>)</span></div></div></div><div><div><div id=\"LC41\">\n</div></div></div><div><div><div id=\"LC42\"><span>// types that can be saved back to</span></div></div></div><div><div><div id=\"LC43\"><span>const</span> <span>confFileTypes</span> <span>=</span> <span>new</span> <span>Set</span><span>(</span><span>[</span></div></div></div><div><div><div id=\"LC44\">  <span>&#039;global&#039;</span><span>,</span></div></div></div><div><div><div id=\"LC45\">  <span>&#039;user&#039;</span><span>,</span></div></div></div><div><div><div id=\"LC46\">  <span>&#039;project&#039;</span><span>,</span></div></div></div><div><div><div id=\"LC47\"><span>]</span><span>)</span></div></div></div><div><div><div id=\"LC48\">\n</div></div></div><div><div><div id=\"LC49\"><span>const</span> <span>confTypes</span> <span>=</span> <span>new</span> <span>Set</span><span>(</span><span>[</span></div></div></div><div><div><div id=\"LC50\">  <span>&#039;default&#039;</span><span>,</span></div></div></div><div><div><div id=\"LC51\">  <span>&#039;builtin&#039;</span><span>,</span></div></div></div><div><div><div id=\"LC52\">  ...<span>confFileTypes</span><span>,</span></div></div></div><div><div><div id=\"LC53\">  <span>&#039;env&#039;</span><span>,</span></div></div></div><div><div><div id=\"LC54\">  <span>&#039;cli&#039;</span><span>,</span></div></div></div><div><div><div id=\"LC55\"><span>]</span><span>)</span></div></div></div><div><div><div id=\"LC56\">\n</div></div></div><div><div><div id=\"LC57\"><span>class</span> <span>Config</span> <span>{</span></div></div></div><div><div><div id=\"LC58\">  #loaded <span>=</span> <span>false</span></div></div></div><div><div><div id=\"LC59\">  #flatten</div></div></div><div><div><div id=\"LC60\">  <span>// populated the first time we flatten the object</span></div></div></div><div><div><div id=\"LC61\">  #flatOptions <span>=</span> <span>null</span></div></div></div><div><div><div id=\"LC62\">  #warnings <span>=</span> <span>[</span><span>]</span></div></div></div><div><div><div id=\"LC63\">  <span>// Unknown configs collected during load(), aggregated and thrown by `BaseCommand.validateCli` once command-specific definitions are known.</span></div></div></div><div><div><div id=\"LC64\">  <span>// Entries: { where, key, baseKey, source }. `baseKey` is non-null only for scoped keys (e.g. `&lt;nerfdart&gt;:foo`) and holds the trailing segment.</span></div></div></div><div><div><div id=\"LC65\">  <span>// `env` and `publishConfig` entries warn instead of error.</span></div></div></div><div><div><div id=\"LC66\">  #unknownConfigs <span>=</span> <span>[</span><span>]</span></div></div></div><div><div><div id=\"LC67\">\n</div></div></div><div><div><div id=\"LC68\">  <span>static</span> <span>get</span> <span>typeDefs</span> <span>(</span><span>)</span> <span>{</span></div></div></div><div><div><div id=\"LC69\">    <span>return</span> <span>typeDefs</span></div></div></div><div><div><div id=\"LC70\">  <span>}</span></div></div></div><div><div><div id=\"LC71\">\n</div></div></div><div><div><div id=\"LC72\">  <span>constructor</span> <span>(</span><span>{</span></div></div></div><div><div><div id=\"LC73\">    definitions<span>,</span></div></div></div><div><div><div id=\"LC74\">    shorthands<span>,</span></div></div></div><div><div><div id=\"LC75\">    flatten<span>,</span></div></div></div><div><div><div id=\"LC76\">    nerfDarts <span>=</span> <span>[</span><span>]</span><span>,</span></div></div></div><div><div><div id=\"LC77\">    npmPath<span>,</span></div></div></div><div><div><div id=\"LC78\">\n</div></div></div><div><div><div id=\"LC79\">    <span>// options just to override in tests, mostly</span></div></div></div><div><div><div id=\"LC80\">    env <span>=</span> <span>process</span><span>.</span><span>env</span><span>,</span></div></div></div><div><div><div id=\"LC81\">    argv <span>=</span> <span>process</span><span>.</span><span>argv</span><span>,</span></div></div></div><div><div><div id=\"LC82\">    platform <span>=</span> <span>process</span><span>.</span><span>platform</span><span>,</span></div></div></div><div><div><div id=\"LC83\">    execPath <span>=</span> <span>process</span><span>.</span><span>execPath</span><span>,</span></div></div></div><div><div><div id=\"LC84\">    cwd <span>=</span> <span>process</span><span>.</span><span>cwd</span><span>(</span><span>)</span><span>,</span></div></div></div><div><div><div id=\"LC85\">    excludeNpmCwd <span>=</span> <span>false</span><span>,</span></div></div></div><div><div><div id=\"LC86\">    warn <span>=</span> <span>true</span><span>,</span></div></div></div><div><div><div id=\"LC87\">  <span>}</span><span>)</span> <span>{</span></div></div></div><div><div><div id=\"LC88\">    <span>this</span><span>.</span><span>nerfDarts</span> <span>=</span> <span>nerfDarts</span></div></div></div><div><div><div id=\"LC89\">    ",
+   "truncated": true
+  }
+ }
+}

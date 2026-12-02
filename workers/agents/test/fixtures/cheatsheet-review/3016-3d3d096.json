@@ -1,0 +1,892 @@
+{
+ "repo": "OWASP/CheatSheetSeries",
+ "number": 3016,
+ "sha": "3d3d09600cb4dc314536e272eaa95fb0ddb235aa",
+ "master": "7eb130bc64f5aebd708c0ed1d216fb9328a7e7c0",
+ "asof": "2026-11-26T10:10:55.000Z",
+ "note": "round 10: second round, reopened alternative (#161 item 20)",
+ "recordedAt": "2026-12-02T11:42:22.650Z",
+ "pull": {
+  "number": 3016,
+  "title": "docs: simplify tenant identification and context management",
+  "body": "# You're A Rockstar\n\nThank you for submitting a Pull Request (PR) to the Cheat Sheet Series.\n\n> :triangular_flag_on_post: If your PR is related to grammar/typo mistakes, please double-check the file for other mistakes in order to fix all the issues in the current cheat sheet.\n\nPlease make sure that for your contribution:\n\n- [ ] In case of a new Cheat Sheet, you have used the [Cheat Sheet template](../templates/New_CheatSheet.md).\n- [x] All the markdown files do not raise any validation policy violation, see the [policy](https://github.com/OWASP/CheatSheetSeries/actions?query=workflow%3A%22Markdown+Link+Check%22).\n- [x] All the markdown files follow these [format rules](../CONTRIBUTING.md#markdown).\n- [ ] All your assets are stored in the **assets** folder.\n- [ ] All the images used are in the **PNG** format.\n- [x] Any references to websites have been formatted as `[TEXT](URL)`\n- [x] You verified/tested the effectiveness of your contribution (e.g., the defensive code proposed is really an effective remediation? Please verify it works!).\n- [x] The CI build of your PR pass, see the build status [here](https://github.com/OWASP/CheatSheetSeries/actions).\n\n## Scope and sourcing (required)\n\n- [x] This PR is focused: it modifies a single cheat sheet, or a small coordinated set, and the scope is described in the PR body.\n- [x] Every technical claim, recommendation, or threat assertion added in this PR is supported by a primary source (RFC, NIST, OWASP standard, vendor documentation, peer-reviewed research) linked inline as `[text](URL)`.\n- [x] I have read each source I cite and confirm it actually supports the claim. I have not relied on summaries, hearsay, or model-generated citations.\n\n### Summary of Changes\n\n- Simplify Section 1 (`Tenant Identification & Context Management`) in `Multi_Tenant_Security_Cheat_Sheet.md`.\n- Replace the lengthy class-based middleware, `TenantContext` boilerplate, and decorator with a concise illustrative middleware function.\n- Preserve all existing prose requirements: early lifecycle context establishment, treating identifiers/headers as selectors rather than authorization proof, binding context to server-verified claims, and request/task isolation.\n- Demonstrate fail-closed handling for missing authentication context or unauthorized tenant access, and context reset in a `finally` block to prevent leakage across requests and reused workers.\n\n### Checks Performed\n\n- `npm run lint-markdown`\n- `npm run lint-terminology`\n- `npm run test:workflow-approvals`\n- Verified git diff against upstream/master (modifies only Section 1 of `Multi_Tenant_Security_Cheat_Sheet.md`).\n\nPart of #2789\n\n## AI Tool Usage Disclosure (required for all PRs)\n\nPlease select exactly one of the following options. PRs that leave this section blank will be closed.\n\n- [x] I have NOT used any AI tool to generate the contents of this PR.\n- [ ] I have used AI tools to generate the contents of this PR. I have verified\n    the contents and I affirm the results. The LLM used is `[llm name and version]`\n    and the prompt used is `[your prompt here]`. I have independently verified every citation and technical claim against the cited source. [Feel free to add more details if needed]\n\nThank you again for your contribution :smiley:\n",
+  "html_url": "https://github.com/OWASP/CheatSheetSeries/pull/3016",
+  "state": "closed",
+  "draft": false,
+  "user": {
+   "login": "bhushan4work",
+   "type": "User"
+  },
+  "author_association": "CONTRIBUTOR",
+  "labels": [],
+  "created_at": "2026-11-19T12:13:00Z",
+  "updated_at": "2026-11-26T10:11:40Z",
+  "head": {
+   "sha": "3d3d09600cb4dc314536e272eaa95fb0ddb235aa"
+  },
+  "base": {
+   "sha": "c2a1e3e32cec12f27be0a3b1e771ce51288a363e",
+   "ref": "master"
+  }
+ },
+ "files": [
+  {
+   "sha": "0c4efa28621da5080a7de2eedadae44e7ef98976",
+   "filename": "cheatsheets/Multi_Tenant_Security_Cheat_Sheet.md",
+   "status": "modified",
+   "additions": 35,
+   "deletions": 71,
+   "changes": 106,
+   "blob_url": "https://github.com/OWASP/CheatSheetSeries/blob/3d3d09600cb4dc314536e272eaa95fb0ddb235aa/cheatsheets%2FMulti_Tenant_Security_Cheat_Sheet.md",
+   "raw_url": "https://github.com/OWASP/CheatSheetSeries/raw/3d3d09600cb4dc314536e272eaa95fb0ddb235aa/cheatsheets%2FMulti_Tenant_Security_Cheat_Sheet.md",
+   "contents_url": "https://api.github.com/repos/OWASP/CheatSheetSeries/contents/cheatsheets%2FMulti_Tenant_Security_Cheat_Sheet.md?ref=3d3d09600cb4dc314536e272eaa95fb0ddb235aa",
+   "patch": "@@ -32,83 +32,47 @@ Use the [Authorization Cheat Sheet](Authorization_Cheat_Sheet.md) for baseline a\n - Treat client-supplied tenant identifiers as selectors only. Verify that the authenticated principal is authorized to act in the selected tenant.\n - Bind tenant context to a server-verified identity and current tenant membership or service authorization.\n - Propagate server-verified tenant context to components that need it for tenant-sensitive decisions or observability; do not let downstream components replace it with unverified input.\n+- Query parameterization prevents injection but does not enforce tenant isolation; tenant authorization and tenant-scoped queries are still required.\n \n <details>\n-<summary>Bad example: Trusting client-supplied tenant ID</summary>\n+<summary>Illustrative example: Establishing verified tenant context</summary>\n \n ```python\n-# Dangerous: The header selects a tenant without checking the caller's membership.\n-# Query parameterization prevents injection, not cross-tenant access.\n-def get_tenant_data(request):\n-    tenant_id = request.headers.get(\"X-Tenant-ID\")  # Attacker can modify!\n-    return db.execute(\"SELECT * FROM data WHERE tenant_id = :tid\", {\"tid\": tenant_id})\n-```\n-\n-</details>\n-\n-<details>\n-<summary>Good example: Verifying tenant context against authenticated identity</summary>\n-\n-```python\n-from functools import wraps\n from contextvars import ContextVar\n-from typing import Optional\n-\n-class TenantContext:\n-    def __init__(self, tenant_id: str, user_id: str, roles: list):\n-        self.tenant_id = tenant_id\n-        self.user_id = user_id\n-        self.roles = roles\n-        self.is_validated = True\n-\n-# Request-local tenant context\n-current_tenant: ContextVar[Optional[TenantContext]] = ContextVar(\n-    'current_tenant', default=None\n-)\n \n-class TenantMiddleware:\n-    \"\"\"Verify tenant context against authenticated identity and membership.\"\"\"\n-    \n-    async def __call__(self, request, call_next):\n-        # A verified claim may select the tenant, but authorization still\n-        # depends on the issuer's guarantees or a current membership check.\n-        token_claims = request.state.verified_claims  # Set by auth middleware\n-        \n-        if not token_claims or \"tenant_id\" not in token_claims:\n-            return JSONResponse(status_code=401, content={\"error\": \"Missing tenant context\"})\n-        \n-        tenant_id = token_claims[\"tenant_id\"]\n-        \n-        principal_id = token_claims[\"sub\"]\n-        membership = await self.tenant_service.get_active_membership(\n-            principal_id, tenant_id\n-        )\n-        if not membership:\n-            return JSONResponse(status_code=403, content={\"error\": \"Tenant access denied\"})\n-        \n-        # Set tenant context for this request\n-        ctx = TenantContext(\n-            tenant_id=tenant_id,\n-            user_id=principal_id,\n-            roles=membership.roles\n-        )\n-        token = current_tenant.set(ctx)\n-        \n-        try:\n-            response = await call_next(request)\n-            return response\n-        finally:\n-            current_tenant.reset(token)\n-\n-def require_tenant(func):\n-    \"\"\"Decorator ensuring tenant context is present.\"\"\"\n-    @wraps(func)\n-    async def wrapper(*args, **kwargs):\n-        ctx = current_tenant.get()\n-        if not ctx or not ctx.is_validated:\n-            raise SecurityException(\"Tenant context required\")\n-        return await func(*args, **kwargs)\n-    return wrapper\n+# ContextVar stores per-context values; the finally block restores the previous value.\n+# Tenant-sensitive consumers must reject a missing context, never run an unscoped query.\n+current_tenant = ContextVar(\"current_tenant\", default=None)\n+\n+async def tenant_context_middleware(request, call_next):\n+    # Client-supplied headers (e.g., X-Tenant-ID) are untrusted selectors, not verified context.\n+    # Obtain tenant identity and principal from server-verified authentication claims.\n+    # A verified claim may select the tenant, but authorization still depends on issuer\n+    # guarantees or checking current tenant membership for the authenticated principal.\n+    claims = getattr(request.state, \"verified_claims\", None)\n+    if not claims or \"tenant_id\" not in claims:\n+        # Fail closed if verified tenant authentication context is missing\n+        return JSONResponse(status_code=401, content={\"error\": \"Missing verified tenant context\"})\n+\n+    tenant_id = claims[\"tenant_id\"]\n+    principal_id = claims[\"sub\"]\n+\n+    membership = await tenant_service.get_active_membership(principal_id, tenant_id)\n+    if not membership:\n+        # Fail closed if the principal is not authorized for the tenant\n+        return JSONResponse(status_code=403, content={\"error\": \"Tenant access denied\"})\n+\n+    # Bind verified context to request-scoped storage\n+    token = current_tenant.set({\n+        \"tenant_id\": tenant_id,\n+        \"user_id\": principal_id,\n+        \"roles\": membership.roles,\n+    })\n+    try:\n+        return await call_next(request)\n+    finally:\n+        # Reliably reset context to prevent leakage across requests or reused workers\n+        current_tenant.reset(token)\n ```\n \n </details>"
+  }
+ ],
+ "atRef": {
+  "cheatsheets/Multi_Tenant_Security_Cheat_Sheet.md": "# Multi-Tenant Application Security Cheat Sheet\n\n## Introduction\n\nMulti-tenant applications serve multiple customers (tenants) from a shared infrastructure, codebase, and often shared databases. This architecture is the foundation of modern SaaS platforms, offering cost efficiency and simplified operations.\n\nHowever, multi-tenancy introduces critical security challenges: a single vulnerability can expose all tenants' data, misconfigurations can leak data across tenant boundaries, and resource contention can impact availability.\n\nThis cheat sheet provides best practices to secure multi-tenant applications, ensure tenant isolation, and prevent cross-tenant attacks.\n\n## Key Risks\n\nUse the [Authorization Cheat Sheet](Authorization_Cheat_Sheet.md) for baseline access controls.\n\n- **Cross-Tenant Data Leakage**: Bugs or misconfigurations exposing one tenant's data to another.\n- **Tenant Impersonation**: Attackers gaining access to another tenant's context or resources.\n- **Broken Tenant Isolation**: Insufficient separation at database, cache, storage, or compute layers.\n- **Insecure Direct Object References (IDOR)**: Accessing resources by manipulating tenant/resource IDs.\n- **Noisy Neighbor Attacks**: One tenant exhausting shared resources, impacting others (DoS).\n- **Privilege Escalation Across Tenants**: Exploiting admin functions to access other tenants.\n- **Tenant Context Injection**: Manipulating tenant identifiers in requests, tokens, or headers.\n- **Shared Resource Poisoning**: Cache poisoning, queue injection, or storage pollution affecting other tenants.\n- **Insecure Tenant Onboarding/Offboarding**: Incomplete provisioning, unauthorized residual access, or retention beyond policy.\n- **Audit & Compliance Gaps**: Insufficient tenant-specific logging for regulatory requirements.\n\n## Best Practices\n\n### 1. Tenant Identification & Context Management\n\n- For tenant-scoped operations, establish tenant context early in the request lifecycle (middleware/interceptor).\n- Choose identifiers appropriate to their exposure risk. Opaque, random identifiers can reduce enumeration, but they are not authorization controls.\n- Treat client-supplied tenant identifiers as selectors only. Verify that the authenticated principal is authorized to act in the selected tenant.\n- Bind tenant context to a server-verified identity and current tenant membership or service authorization.\n- Propagate server-verified tenant context to components that need it for tenant-sensitive decisions or observability; do not let downstream components replace it with unverified input.\n- Query parameterization prevents injection but does not enforce tenant isolation; tenant authorization and tenant-scoped queries are still required.\n\n<details>\n<summary>Illustrative example: Establishing verified tenant context</summary>\n\n```python\nfrom contextvars import ContextVar\n\n# ContextVar stores per-context values; the finally block restores the previous value.\n# Tenant-sensitive consumers must reject a missing context, never run an unscoped query.\ncurrent_tenant = ContextVar(\"current_tenant\", default=None)\n\nasync def tenant_context_middleware(request, call_next):\n    # Client-supplied headers (e.g., X-Tenant-ID) are untrusted selectors, not verified context.\n    # Obtain tenant identity and principal from server-verified authentication claims.\n    # A verified claim may select the tenant, but authorization still depends on issuer\n    # guarantees or checking current tenant membership for the authenticated principal.\n    claims = getattr(request.state, \"verified_claims\", None)\n    if not claims or \"tenant_id\" not in claims:\n        # Fail closed if verified tenant authentication context is missing\n        return JSONResponse(status_code=401, content={\"error\": \"Missing verified tenant context\"})\n\n    tenant_id = claims[\"tenant_id\"]\n    principal_id = claims[\"sub\"]\n\n    membership = await tenant_service.get_active_membership(principal_id, tenant_id)\n    if not membership:\n        # Fail closed if the principal is not authorized for the tenant\n        return JSONResponse(status_code=403, content={\"error\": \"Tenant access denied\"})\n\n    # Bind verified context to request-scoped storage\n    token = current_tenant.set({\n        \"tenant_id\": tenant_id,\n        \"user_id\": principal_id,\n        \"roles\": membership.roles,\n    })\n    try:\n        return await call_next(request)\n    finally:\n        # Reliably reset context to prevent leakage across requests or reused workers\n        current_tenant.reset(token)\n```\n\n</details>\n\n### 2. Database Isolation Strategies\n\nChoose an isolation strategy based on security requirements, compliance needs, and operational complexity:\n\n| Strategy | Potential Boundary | Conditions and Trade-Offs |\n|----------|--------------------|---------------------------|\n| Separate Databases | Database and credential boundary | Strong when credentials, network access, administrative paths, and backups are isolated; higher operational cost |\n| Separate Schemas | Namespace and database-role boundary | Requires disciplined grants, role separation, `search_path` handling, and migrations |\n| Shared Tables (Row-Level) | Policy and row boundary | Requires enforceable tenant ownership, policy coverage for classified tenant-owned tables, constrained request roles, and negative-path tests |\n| Hybrid | Varies by workload or tier | Document and test the boundary used for each data class |\n\n<details>\n<summary>Row-Level Security Implementation (PostgreSQL)</summary>\n\n```sql\n-- Enable RLS on tenant tables\nALTER TABLE orders ENABLE ROW LEVEL SECURITY;\nALTER TABLE customers ENABLE ROW LEVEL SECURITY;\n\n-- Create policy that restricts access to current tenant\nCREATE POLICY tenant_isolation_policy ON orders\n    FOR ALL\n    USING (tenant_id = current_setting('app.current_tenant')::uuid);\n\nCREATE POLICY tenant_isolation_policy ON customers\n    FOR ALL\n    USING (tenant_id = current_setting('app.current_tenant')::uuid);\n\n-- Force RLS for table owners (not superusers or BYPASSRLS roles)\nALTER TABLE orders FORCE ROW LEVEL SECURITY;\nALTER TABLE customers FORCE ROW LEVEL SECURITY;\n```\n\n</details>\n\n#### Do Not Use an RLS-Bypassing Role for Tenant-Scoped Request Paths\n\n`FORCE ROW LEVEL SECURITY` applies policies to a table owner. It does not constrain a superuser or a role with the `BYPASSRLS` attribute; PostgreSQL documents that [both always bypass row security](https://www.postgresql.org/docs/current/ddl-rowsecurity.html).\n\n- Connect the normal application request path with a least-privileged role that is neither a superuser nor a `BYPASSRLS` role.\n- Reserve privileged connections for migrations and explicitly authorized administrative jobs.\n- Do not serve ordinary tenant-scoped requests through a privileged connection. A privileged job must explicitly authorize and constrain its tenant set or cross-tenant operation because RLS will not do so.\n- Check the deployed request role, not only the role declared in source-controlled configuration. PostgreSQL exposes `rolsuper` and `rolbypassrls` in [`pg_roles`](https://www.postgresql.org/docs/current/view-pg-roles.html).\n\n#### Scope Tenant Context to the Transaction\n\nThe example policy depends on `current_setting('app.current_tenant')`. Because it omits the optional `missing_ok => true` argument, PostgreSQL raises an error if the setting does not exist instead of returning `NULL`; that is a deliberate fail-closed choice. The [`current_setting` documentation](https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADMIN-SET) describes both behaviors.\n\nA normal `SET` persists until the session ends after its transaction commits, while [`SET LOCAL` lasts only for the current transaction](https://www.postgresql.org/docs/current/sql-set.html). When an application or connection pool reuses a database session without resetting it, session-scoped tenant state can therefore be inherited by the next request.\n\n- Begin a transaction, set the tenant context with `SET LOCAL`, or call `set_config('app.current_tenant', tenant_id, true)`, then execute queries that depend on that setting in the same transaction. The `true` argument makes [`set_config` transaction-local](https://www.postgresql.org/docs/current/functions-admin.html#FUNCTIONS-ADMIN-SET).\n- Re-establish the tenant context for every transaction. Never assume a newly borrowed connection has the correct setting.\n- Fail closed if the tenant context is missing or invalid; do not fall back to an unscoped query.\n- Commit or roll back before returning the connection to the pool.\n\n#### ORM-Level Tenant Filtering\n\nSQLAlchemy [deprecated `QueryEvents.before_compile`](https://docs.sqlalchemy.org/en/20/orm/events.html#sqlalchemy.orm.QueryEvents.before_compile) because it does not cover ORM-level attribute and relationship loads. The current [recommended pattern](https://docs.sqlalchemy.org/en/20/orm/queryguide/api.html#sqlalchemy.orm.with_loader_criteria) combines `SessionEvents.do_orm_execute` with `with_loader_criteria` so criteria propagate to occurrences of the mapped entity, including eager and lazy relationship loads.\n\nORM-level filtering is defense in depth, not a complete tenant-isolation boundary. The handler in the SQLAlchemy documentation adds its criteria to ORM `SELECT` statements only, and only on sessions it is registered on. [`do_orm_execute`](https://docs.sqlalchemy.org/en/20/orm/events.html#sqlalchemy.orm.SessionEvents.do_orm_execute) does not run for flush writes or for Core connections, and raw SQL and Core statements run through the session get no tenant criteria. Set or validate `tenant_id` from the verified tenant context in a `before_flush` listener, add an explicit tenant predicate to raw SQL and bulk statements, and keep database policies and constrained roles as the final boundary where possible.\n\n#### Verify Tenant Isolation\n\nTest isolation through the same role, connection path, and pooling mode used by the application. A privileged test connection can make a correct policy appear broken, while a test that never exercises the deployed request role can miss a bypass.\n\n- **Test the authorization matrix.** For each RLS-protected table, prove that expected cross-tenant operations are denied and expected same-tenant operations succeed. Where sharing or platform administration is intentional, test the exact permitted path and prove that it grants no broader access.\n- **Discover coverage.** Derive the expected tenant-scoped table inventory from the schema or an explicit classification, then compare it with PostgreSQL's [`pg_class.relrowsecurity` and `relforcerowsecurity`](https://www.postgresql.org/docs/current/catalog-pg-class.html) and the [`pg_policies`](https://www.postgresql.org/docs/current/view-pg-policies.html) view. Fail when a new table has no classification, RLS is disabled, or the expected policy is absent.\n- **Assert the request role.** In the deployed environment, fail a configuration test if the request-path role has `rolsuper` or `rolbypassrls` set.\n- **Exercise connection reuse.** Run requests for two tenants over reused connections and prove the second request cannot observe the first request's tenant context.\n\nA hand-maintained table list can drift: the same omission that leaves RLS off a new table can also leave that table out of the test. Prefer schema-derived discovery, or gate schema changes so each new table must be classified as tenant-scoped, intentionally shared, or otherwise isolated.\n\n### 3. Preventing Cross-Tenant Data Access (IDOR Prevention)\n\n- For each tenant-scoped resource, verify that the authenticated principal can act in the resource's tenant.\n- Include tenant scope in the lookup or authorization policy when ownership is tenant-specific. A composite key (`tenant_id` + `resource_id`) is one option, not a universal requirement.\n- Enforce authorization at a boundary traversed by every tenant-owned access path. Add data-layer checks as defense in depth where the architecture supports them.\n- Treat opaque or random identifiers as defense in depth against enumeration, not as a substitute for authorization.\n- Apply object-level access control checks according to the [OWASP Insecure Direct Object Reference Prevention Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html).\n\n<details>\n<summary>Illustrative example: Tenant-scoped resource lookup</summary>\n\n```python\n# verified_tenant_id comes from the server-verified tenant context (see section 1), never from request input\n# Architectures using separate schemas, databases, or RLS enforce this boundary at the data layer\ndocument = (\n    db.query(Document)\n    .filter(\n        Document.id == document_id,\n        Document.tenant_id == verified_tenant_id,\n    )\n    .first()\n)\nif not document:\n    # Return 404 rather than 403 so the response does not reveal that the object exists in another tenant\n    raise HTTPException(status_code=404, detail=\"Document not found\")\n\n# Tenant scoping is necessary but not sufficient: also check the caller's permission on this object (owner, role or ACL)\n```\n\n</details>\n\n### 4. Cache & Session Isolation\n\n- Classify each cached value as global, tenant-scoped, or user-scoped.\n- Include the tenant identifier in every cache key whose value or authorization varies by tenant.\n- Give intentionally shared entries an explicit global namespace and document why they are safe to share.\n- Include every other attribute that changes the result, such as user, locale, feature set, or permission version.\n- Authorize the request before reading a protected cached value; cache-key separation does not replace authorization.\n- Use separate cache instances for tenants that require stronger physical isolation.\n- Choose TTL and invalidation behavior from freshness and authorization risk. Immutable, versioned global entries may not require expiry.\n\n<details>\n<summary>Bad example: Tenant-scoped data stored under a shared key</summary>\n\n```python\n# Dangerous: user IDs are not guaranteed to be unique across tenants,\n# and the key incorrectly places tenant-scoped data in a global namespace.\ndef get_user_preferences(user_id: str):\n    cache_key = f\"global:user-preferences:{user_id}\"\n    cached = redis.get(cache_key)\n    if cached:\n        return json.loads(cached)\n    # ...\n```\n\n</details>\n\n<details>\n<summary>Good example: Explicit tenant and global cache scopes</summary>\n\n```python\nimport json\n\ndef tenant_cache_key(tenant_id: str, resource: str, item_id: str) -> str:\n    return f\"tenant:{tenant_id}:{resource}:{item_id}\"\n\ndef global_cache_key(resource: str, version: str) -> str:\n    return f\"global:{resource}:{version}\"\n\nasync def get_user_preferences(user_id: str):\n    # These application-specific helpers derive tenant context from the\n    # verified session and enforce access before the cache lookup.\n    tenant_id = require_authenticated_tenant()\n    await authorize_user_access(tenant_id, user_id)\n\n    # Preferences vary by tenant, so tenant_id is part of the key.\n    key = tenant_cache_key(tenant_id, \"user-preferences\", user_id)\n    if cached := redis.get(key):\n        return json.loads(cached)\n\n    preferences = await db.fetch_preferences(tenant_id, user_id)\n    redis.setex(key, 1800, json.dumps(preferences))\n    return preferences\n\nasync def get_country_codes():\n    # This versioned reference data is identical and authorized for all tenants.\n    key = global_cache_key(\"country-codes\", \"v1\")\n    if cached := redis.get(key):\n        return json.loads(cached)\n\n    country_codes = await db.fetch_public_country_codes()\n    redis.setex(key, 86400, json.dumps(country_codes))\n    return country_codes\n```\n\n</details>\n\n### 5. API, Asynchronous Work & Resource Controls\n\n#### API Security & Rate Limiting\n\n- When tenants share capacity or quotas, include tenant identity as one rate-limit dimension alongside any required global, endpoint, user, or IP limits.\n- Rate limits at the HTTP boundary do not constrain every shared resource. Where tenant load can affect other tenants, apply tenant-aware limits or scheduling to the relevant bottlenecks, such as concurrent work, queued messages, database connections, fan-out, CPU, or memory. Retain global safety limits, and isolate a worker or resource pool when the risk or service commitment justifies the operational cost. The [AWS SaaS Lens](https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/pe-selection.html) describes scaling, throttling, and selective resource isolation as complementary noisy-neighbor controls.\n- Choose tenant quotas and limits according to capacity, abuse risk, contractual quotas, and service tiers rather than arbitrary hardcoded values. Support appropriate time windows and burst controls where applicable.\n- Use shared counters with atomic updates when limits must apply across multiple application instances.\n- Communicate throttling appropriately, such as returning HTTP 429 and a `Retry-After` header where applicable.\n- Validate server-verified tenant context on every tenant-scoped API request, and mount tenant-aware middleware only on routes where tenant context is required. Public or global endpoints need no artificial tenant context.\n- Bind API credentials to explicit tenant sets, environments, and permission scopes. An intentionally cross-tenant service identity must be separately authorized and least privileged.\n- When B2B request signing is required, bind the signature to the security-relevant request context, such as tenant selection, target audience, method, path, body digest, and expiration, as applicable.\n\n#### Tenant-Aware Asynchronous Work\n\nClassify asynchronous work as global, tenant-scoped, or explicitly cross-tenant. A shared queue or topic is not itself a tenant-isolation boundary. [Microsoft's multitenant messaging guidance](https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/approaches/messaging) describes the trade-off between shared and dedicated messaging infrastructure and the need for application-enforced isolation when infrastructure is shared.\n\n- For tenant-scoped work, derive tenant context from the authenticated producer and bind it to the message through trusted broker routing, authenticated metadata, or an integrity-protected payload. Do not let an unverified message field replace the producer's authorized scope.\n- At the consumer, authenticate the producer or broker path, re-establish tenant context, and authorize the operation and target resource. Re-check time-sensitive membership or permission when delayed execution could make the original decision stale.\n- Scope idempotency and deduplication keys, retry state, dead-letter access, and per-tenant ordering when their data or effects vary by tenant. Global jobs and authorized cross-tenant jobs should use explicit identities and scopes rather than a fabricated tenant.\n- Apply tenant-aware queue depth, concurrency, and throughput controls when a shared worker fleet or broker is susceptible to noisy-neighbor load; retain service-wide limits for aggregate exhaustion.\n\n### 6. File Storage & Blob Isolation\n\n- Classify stored objects as global, tenant-scoped, or user-scoped. Keep intentionally shared assets in an explicit global namespace.\n- Partition tenant-scoped objects with a tenant-aware object key, bucket, account, or enforceable storage policy. Object naming or prefixes alone are not authorization boundaries.\n- Validate tenant identifiers against an allowlisted canonical format, alongside object-path validation. Reject absolute paths, `..` traversal components, and path-separator tricks that could escape the tenant namespace.\n- Authorize the exact tenant, object, and operation before you upload or download an object, delete it, or generate a signed URL.\n- Verify object ownership where appropriate; do not trust client-supplied tenant metadata as authorization proof.\n- Restrict signed URLs to the required object and operation, with an appropriate expiration and revocation model. The tenant identifier does not need to appear in the URL when authorization happened before signing.\n- Ensure tenant deletion targets only that tenant's objects. Use an exact tenant-prefix boundary, such as `tenants/acme/` rather than `tenants/acme`, because the latter could also match `tenants/acme-west/`.\n- Account for object versions, replicas, and backups when applying retention and deletion policies.\n- Use tenant-specific encryption keys when required by the risk or compliance model; shared managed keys with enforced access context may also be appropriate.\n\n### 7. Tenant Onboarding & Offboarding Security\n\n- Implement secure tenant provisioning with isolated resources. Treat onboarding as an all-or-nothing operation: if a step fails, remove partially created resources and record the failure.\n- Generate unique encryption keys per tenant where required.\n- Generate tenant API credentials with a cryptographically secure random generator and at least 128 bits of entropy. Return each credential once and store only a hash, never the plaintext value. An approved hash function such as SHA-256 is enough for a high-entropy random key, as [NIST SP 800-63B](https://pages.nist.gov/800-63-4/sp800-63b.html#lookupver) allows for look-up secrets. It does not protect low-entropy or user-chosen secrets; store those according to the [Password Storage Cheat Sheet](Password_Storage_Cheat_Sheet.md).\n- Apply a documented retention and deletion policy to every place tenant data lives: active stores, caches, object versions, replicas, exports, backups, and encryption keys. Restrict access to records kept for legal reasons.\n- During offboarding, put the tenant into a state that rejects new operations, then revoke all active sessions, API keys, and other tenant-scoped credentials.\n- When the retention policy permits deletion, remove the tenant's active data, cached data, and stored objects. Delete a tenant encryption key only after every copy encrypted under it, including backups, replicas, and records under legal hold, has passed its retention period, unless you intend to destroy those copies too.\n- Maintain an audit trail of provisioning and deprovisioning, including failed and partial operations.\n- Provide tenant data export when contract, regulation, or product policy requires it.\n\n#### Tenant Backup Restore\n\nA shared backup can contain data from several tenants. For a single-tenant recovery from a shared database, restore into a separate resource and selectively recover the target tenant's data, as described in [Azure's multitenant storage guidance](https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/approaches/storage-data).\n\n- Authorize the operator for the target tenant and record the source backup, target, reason, and outcome.\n- Check tenant ownership before copying records or objects into the live tenant scope. Do not give a tenant operator access to a shared backup.\n- Reapply current access and retention rules; a backup can contain old memberships or data that should no longer be accessible.\n- Test a backup with two tenants: recover one tenant, verify the other tenant's records and objects are absent, and reject a restore request by an unauthorized actor.\n\n### 8. Logging, Monitoring & Audit\n\n- Include server-verified tenant context in tenant-scoped security and audit events, and record the authenticated actor (user or service identity) when available. Do not require an authenticated actor for events where none exists; global infrastructure events may have no tenant.\n- A centralized audit store is acceptable when read access enforces tenant scope. Cross-tenant audit reads and writes require explicit platform authorization.\n- Distinguish tenant audit readers from platform auditors. Tenant administrator rights must not grant platform-wide audit access.\n- Enforce append-only audit behavior through database permissions or storage controls such as write-once, read-many (WORM) rather than relying on application-level methods alone.\n- Use tamper-evident mechanisms to detect modifications to stored audit records; tamper detection identifies modifications rather than preventing them.\n- Monitor denied or unexpected cross-tenant access attempts without treating explicitly authorized platform operations as violations.\n- Alert on tenant-isolation control failures and repeated suspicious denial patterns.\n- Explicitly exclude secrets from logs and minimize sensitive tenant data. Mask or otherwise protect sensitive fields that genuinely need to be retained, according to the applicable policy.\n- Apply the documented access and retention policy for each audit-data class.\n- Configure collection, protection, and retention according to the [OWASP Logging Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html).\n\n## Do's and Don'ts\n\n**Do:**\n\n- Derive tenant context from a server-verified identity and current membership or service authorization.\n- Use an enforceable isolation boundary appropriate to the data and threat model; database controls such as RLS or schema and credential separation can provide defense in depth.\n- Include tenant scope in queries, cache keys, and storage boundaries when the resource or result varies by tenant.\n- Include tenant identity in rate limits and quotas when tenants share capacity or have tenant-level entitlements; retain any needed global, endpoint, user, or IP limits.\n- Bound tenant consumption of other shared bottlenecks, such as queued work, concurrency, database connections, and compute, when those resources can create cross-tenant availability impact.\n- Carry verified tenant context through tenant-scoped asynchronous work and re-establish authorization at the consumer.\n- Log verified tenant context for tenant-scoped security and audit events.\n- Enforce tenant ownership at a boundary traversed by every tenant-owned access path.\n- Use separate encryption keys when the risk or compliance model requires cryptographic isolation.\n- Apply and verify the documented retention and deletion policy during offboarding.\n- Authorize and test tenant-scoped restores, especially when the source backup contains other tenants.\n- Monitor and alert on denied or unexpected cross-tenant access attempts.\n- For shared-table PostgreSQL RLS that uses a tenant setting, prefer transaction-local context and re-establish it for each transaction.\n- For shared-table PostgreSQL RLS, inventory classified tenant-owned tables and test cross-tenant denial for each one.\n- Verify that the ordinary tenant-request database role cannot bypass row security when RLS is the isolation boundary.\n\n**Don't:**\n\n- Treat tenant IDs from client headers or request parameters as authorization proof; they are selectors that require server-side verification.\n- Use a shared cache key for data or authorization that varies by tenant.\n- Rely on identifier complexity to prevent cross-tenant access.\n- Allow an ordinary tenant-owned request path to perform an unscoped query; make any cross-tenant administrative path explicit, separately authorized, and auditable.\n- Store tenant-owned data without an enforceable tenant association or isolation boundary; a literal `tenant_id` column is not required by every architecture.\n- Give a tenant-scoped credential access to other tenants. Explicitly cross-tenant service credentials require their own least-privileged scope and controls.\n- Skip authorization merely because a service is internal.\n- Treat a tenant identifier in a queued message as authorization proof without authenticating the producer path and authorizing the consumer operation.\n- Allow one tenant unbounded consumption of a shared queue, worker pool, connection pool, or other resource that can degrade other tenants.\n- Retain tenant data beyond the documented retention policy without a contractual or legal basis and appropriate access restrictions.\n- Restore a shared snapshot over live data to recover only one tenant.\n- Log sensitive tenant data in plain text.\n- Serve ordinary tenant-scoped PostgreSQL RLS request paths with a superuser or `BYPASSRLS` role.\n- Use a session-scoped database tenant setting across pooled requests without reliable reset-on-checkout or equivalent isolation and connection-reuse tests; prefer transaction-local settings.\n\n## References\n\n- [AWS SaaS Lens: Tenant Isolation](https://docs.aws.amazon.com/wellarchitected/latest/saas-lens/tenant-isolation.html)\n- [PostgreSQL: Row Security Policies](https://www.postgresql.org/docs/current/ddl-rowsecurity.html)\n- [Microsoft: Messaging in Multitenant Solutions](https://learn.microsoft.com/en-us/azure/architecture/guide/multitenant/approaches/messaging)\n"
+ },
+ "comments": [],
+ "reviews": [
+  {
+   "user": {
+    "login": "mackowski",
+    "type": "User"
+   },
+   "id": 6022599166,
+   "body": "> [!NOTE]\n> 🤖 **Automated LLM review (multi-model).** This review was written by language models and may be wrong. Please double-check every point; you do not have to agree with it. Inline suggestions are optional. It was started by a maintainer of this repository.\n>\n> Models: security: claude-opus-5-5 · security (second voice): @cf/deepseek-ai/deepseek-v4.1-flash-1017 · practicality: claude-sonnet-5-5 · duplication & placement: meta/muse-spark-1.3 · language: openai/gpt-6-luna · decision: openai/gpt-6-astra\n\n**Verdict: REQUEST_CHANGES**\n\nThe shorter example preserves verified claims, current membership checks, and context cleanup while reducing unnecessary scaffolding. However, the simplification removes explicit fail-closed handling for consumers of tenant context and the warning that query parameterization does not enforce tenant isolation. Restore those safeguards as brief guidance; the longer examples need not return.\n\nReview depth: **code** (code block changed).\n\n### Scope & process\n\n- Repository: OWASP/CheatSheetSeries, pull request #3016, head commit 570d6b9fc57377f810876357012bf5dc359e1d1b\n- Files changed: 1; net added lines in the reviewed files: -38\n- AI Tool Usage Disclosure section: ok\n- Linked issues: #2789 (open; labels: ACK_OBTAINED, UPDATE_CS; author assigned: yes)\n- Upstream limits (process note for the maintainer, never a finding; pr-gate enforces them): at most 3 files, and 1500 net added lines without a linked issue.\n- Size of cheatsheets/Multi_Tenant_Security_Cheat_Sheet.md (before → after this pull request): 3689 → 3620 words, 393 → 355 lines, 6 → 5 code blocks\n\n### Dimension verdicts\n\n| Dimension | Verdict | Headline |\n| --- | --- | --- |\n| Security | BLOCK | Restore two removed security safeguards |\n| Practicality | PASS | The illustrative middleware is substantially simpler |\n| Links & sources | N/A | No links added or changed |\n| Duplication & placement | PASS | Focused reduction within the sheet's topic |\n| Language | PASS | Clear and concise |\n\n### Must-fix before merge\n\n1. **MAJOR** `cheatsheets/Multi_Tenant_Security_Cheat_Sheet.md:43` (Security): Restore the removed consumer-side fail-closed requirement. The deleted require_tenant decorator rejected missing context, whereas the replacement only establishes and resets context. Add a brief comment or accessor requiring tenant-sensitive consumers to reject current_tenant.get() returning None, never treating it as permission to run an unscoped query.\n2. **MAJOR** `cheatsheets/Multi_Tenant_Security_Cheat_Sheet.md:37` (Security): Preserve the removed warning that query parameterization prevents injection but does not enforce tenant isolation. The replacement warning about untrusted headers does not convey that distinction. A single sentence is sufficient; restoring the negative example is unnecessary.\n\n### Nits\n\n1. **NIT** `cheatsheets/Multi_Tenant_Security_Cheat_Sheet.md:42` (Security): Describe ContextVar as per-context storage rather than saying it ensures isolation across concurrent tasks and reused worker threads. Attribute restoration of the previous context value to the finally block.\n\n### Noticed in existing text (not caused by this PR)\n\n- `cheatsheets/Multi_Tenant_Security_Cheat_Sheet.md:56`: The missing presence check for sub predates this simplification: the deleted middleware also checked only tenant_id before indexing sub. It is not a regression introduced by this change.\n\n---\n<sub>[How this review works](https://github.com/mackowski/custodes/blob/main/docs/agents/cheatsheet-review.md) · Custodes cheatsheet-review</sub>\n\n---\n<sub>🛡️ Custodes-Agent: cheatsheet-review@0.3.0 · Custodes-Attestation: fa0a8ce2-3e84-4d45-ad6b-91615b9d7b67 · [verify](https://custodes.work/verify/fa0a8ce2-3e84-4d45-ad6b-91615b9d7b67)</sub>\n<!--\nCustodes-Agent: cheatsheet-review@0.3.0\nCustodes-Attestation: fa0a8ce2-3e84-4d45-ad6b-91615b9d7b67\n-->",
+   "author_association": "COLLABORATOR",
+   "state": "COMMENTED",
+   "commit_id": "570d6b9fc57377f810876357012bf5dc359e1d1b",
+   "submitted_at": "2026-11-23T13:35:00Z",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/pull/3016#pullrequestreview-6022599166"
+  }
+ ],
+ "reviewComments": [
+  {
+   "user": {
+    "login": "mackowski",
+    "type": "User"
+   },
+   "id": 4666527529,
+   "body": "🤖 _Custodes LLM suggestion: please double-check._\n\nPreserve the consumer-side fail-closed requirement and describe context storage accurately.\n\n````suggestion\n# ContextVar stores per-context values; the finally block restores the previous value.\n# Tenant-sensitive consumers must reject a missing context, never run an unscoped query.\ncurrent_tenant = ContextVar(\"current_tenant\", default=None)\n````",
+   "author_association": "COLLABORATOR",
+   "commit_id": "570d6b9fc57377f810876357012bf5dc359e1d1b",
+   "original_commit_id": "570d6b9fc57377f810876357012bf5dc359e1d1b",
+   "path": "cheatsheets/Multi_Tenant_Security_Cheat_Sheet.md",
+   "line": null,
+   "original_line": 43,
+   "start_line": null,
+   "side": "RIGHT",
+   "pull_request_review_id": 6022599166,
+   "created_at": "2026-11-23T13:35:00Z",
+   "updated_at": "2026-11-23T13:35:00Z",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/pull/3016#discussion_r4666527529"
+  },
+  {
+   "user": {
+    "login": "mackowski",
+    "type": "User"
+   },
+   "id": 4666527551,
+   "body": "🤖 _Custodes LLM suggestion: please double-check._\n\nRetain the security distinction from the removed negative example without restoring its code.\n\n````suggestion\n\nQuery parameterization does not enforce tenant isolation; tenant authorization and tenant-scoped queries are still required.\n\n````",
+   "author_association": "COLLABORATOR",
+   "commit_id": "3d3d09600cb4dc314536e272eaa95fb0ddb235aa",
+   "original_commit_id": "570d6b9fc57377f810876357012bf5dc359e1d1b",
+   "path": "cheatsheets/Multi_Tenant_Security_Cheat_Sheet.md",
+   "line": 77,
+   "original_line": 75,
+   "start_line": null,
+   "side": "RIGHT",
+   "pull_request_review_id": 6022599166,
+   "created_at": "2026-11-23T13:35:00Z",
+   "updated_at": "2026-11-23T13:35:00Z",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/pull/3016#discussion_r4666527551"
+  }
+ ],
+ "runs": [
+  {
+   "id": 45194900769,
+   "name": "Citation Density Check",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "success",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45194900769",
+   "head_sha": "3d3d09600cb4dc314536e272eaa95fb0ddb235aa",
+   "created_at": "2026-11-23T14:30:17Z",
+   "run_attempt": 2
+  },
+  {
+   "id": 45194900844,
+   "name": "Markdown Link Check",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "success",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45194900844",
+   "head_sha": "3d3d09600cb4dc314536e272eaa95fb0ddb235aa",
+   "created_at": "2026-11-23T14:30:17Z",
+   "run_attempt": 2
+  },
+  {
+   "id": 45194900585,
+   "name": "Index Drift Check",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "success",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45194900585",
+   "head_sha": "3d3d09600cb4dc314536e272eaa95fb0ddb235aa",
+   "created_at": "2026-11-23T14:30:16Z",
+   "run_attempt": 2
+  },
+  {
+   "id": 45194900751,
+   "name": "Markdown Lint Check",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "success",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45194900751",
+   "head_sha": "3d3d09600cb4dc314536e272eaa95fb0ddb235aa",
+   "created_at": "2026-11-23T14:30:16Z",
+   "run_attempt": 2
+  },
+  {
+   "id": 45194900694,
+   "name": "Build website",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "success",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45194900694",
+   "head_sha": "3d3d09600cb4dc314536e272eaa95fb0ddb235aa",
+   "created_at": "2026-11-23T14:30:16Z",
+   "run_attempt": 2
+  },
+  {
+   "id": 45194900734,
+   "name": "PR Scope Check",
+   "event": "pull_request",
+   "status": "completed",
+   "conclusion": "success",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45194900734",
+   "head_sha": "3d3d09600cb4dc314536e272eaa95fb0ddb235aa",
+   "created_at": "2026-11-23T14:30:16Z",
+   "run_attempt": 2
+  }
+ ],
+ "failedLogs": [],
+ "cheatsheets": [
+  {
+   "name": "AI-Powered_Advertising_Systems_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "AI_Agent_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "AML_Sanctions_AI_Agent_Payments_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Abuse_Case_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Access_Control_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Attack_Surface_Analysis_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Authentication_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Authentication_Patterns_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Authorization_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Authorization_Decisions_And_Output_Handling_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Authorization_Patterns_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Authorization_Policy_And_Data_Distribution_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Authorization_Regression_Testing_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Authorization_Testing_Automation_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Automotive_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Bean_Validation_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Bot_Management_and_Anti-Automation_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Browser_Extension_Vulnerabilities_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Business_Logic_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "C-Based_Toolchain_Hardening_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "CI_CD_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "CORS_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Choosing_and_Using_Security_Questions_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Clickjacking_Defense_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Content_Security_Policy_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Cookie_Theft_Mitigation_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Credential_Stuffing_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Cross_Site_Scripting_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Cryptographic_Storage_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "DOM_Clobbering_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "DOM_based_XSS_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Database_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Denial_of_Service_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Dependency_Graph_SBOM_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Deserialization_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Django_REST_Framework_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Django_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Docker_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "DotNet_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Drone_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Email_Validation_and_Verification_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Error_Handling_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "FastAPI_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "File_Upload_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Forgot_Password_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "GitHub_Actions_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "GraphQL_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "HTML5_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "HTTP_Headers_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "HTTP_Strict_Transport_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Identity_Propagation_Patterns_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Infrastructure_as_Code_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Injection_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Injection_Prevention_in_Java_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Input_Validation_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "JAAS_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "JSON_Web_Token_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "JavaScript_and_TypeScript_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Java_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Key_Management_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Kubernetes_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "LDAP_Injection_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "LLM_Prompt_Injection_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Laravel_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Legacy_Application_Management_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Logging_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Logging_Vocabulary_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "MCP_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Mass_Assignment_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Micro_Frontend_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Microservices_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Microservices_based_Security_Arch_Doc_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Mobile_Application_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Multi_Tenant_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Multifactor_Authentication_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "NPM_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Network_Segmentation_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Nextjs_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "NoSQL_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "NodeJS_Docker_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Nodejs_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "OAuth2_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "OS_Command_Injection_Defense_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "PHP_Configuration_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Passkey_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Password_Storage_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Path_Traversal_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Pinning_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Post_Quantum_Cryptography_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Prototype_Pollution_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Query_Parameterization_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "RAG_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "REST_Assessment_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "REST_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "React_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Ruby_on_Rails_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "SAML_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "SQL_Injection_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Secrets_Management_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Secure_AI_Model_Ops_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Secure_Application_Development_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Secure_Cloud_Architecture_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Secure_Code_Review_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Secure_Coding_with_AI_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Secure_Product_Design_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Security_Terminology_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Server_Side_Template_Injection_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Serverless_FaaS_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Session_Management_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Software_Supply_Chain_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Subdomain_Takeover_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Symfony_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "TLS_Cipher_String_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Third_Party_Javascript_Management_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Third_Party_Payment_Gateway_Integration_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Threat_Modeling_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Transaction_Authorization_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Transport_Layer_Protection_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Transport_Layer_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Unvalidated_Redirects_and_Forwards_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "User_Privacy_Protection_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Verifying_Third_Party_Agent_Execution_Evidence_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Virtual_Patching_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Vulnerability_Disclosure_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Vulnerable_Dependency_Management_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "WebSocket_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Web_Cache_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Web_Frontend_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Web_Service_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Webhook_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Workload_Identity_Federation_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "XML_External_Entity_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "XML_Security_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "XPath_Injection_Prevention_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "XSS_Filter_Evasion_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "XS_Leaks_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "Zero_Trust_Architecture_Cheat_Sheet.md",
+   "type": "file"
+  },
+  {
+   "name": "gRPC_Security_Cheat_Sheet.md",
+   "type": "file"
+  }
+ ],
+ "related": {
+  "Authorization_Cheat_Sheet.md": "# Authorization Cheat Sheet\n\n## Introduction\n\nAuthorization may be defined as \"the process of verifying that a requested action or service is approved for a specific entity\" ([NIST](https://csrc.nist.gov/glossary/term/authorization)). Authorization is distinct from authentication which is the process of verifying an entity's identity. When designing and developing a software solution, it is important to keep these distinctions in mind. A user who has been authenticated (perhaps by providing a username and password) is often not authorized to access every resource and perform every action that is technically possible through a system. For example, a web app may have both regular users and admins, with the admins being able to perform actions the average user is not privileged to perform, even though they have been authenticated. Additionally, authentication is not always required for accessing resources; an unauthenticated user may be authorized to access certain public resources, such as an image or login page, or even an entire web app.\n\nThe objective of this cheat sheet is to assist developers in implementing authorization logic that is robust, appropriate to the app's business context, maintainable, and scalable. The guidance provided in this cheat sheet should be applicable to all phases of the development lifecycle and flexible enough to meet the needs of diverse development environments.\n\nFlaws related to authorization logic are a notable concern for web apps. Broken Access Control was ranked as the most concerning web security vulnerability in [OWASP's 2021 Top 10](https://owasp.org/Top10/A01_2021-Broken_Access_Control/) and asserted to have a \"High\" likelihood of exploit by [MITRE's CWE program](https://cwe.mitre.org/data/definitions/285.html). Furthermore, according to [Veracode's State of Software Vol. 10](https://www.veracode.com/sites/default/files/pdf/resources/sossreports/state-of-software-security-volume-10-veracode-report.pdf), Access Control was among the more common of OWASP's Top 10 risks to be involved in exploits and security incidents despite being among the least prevalent of those examined.\n\nThe potential impact resulting from exploitation of authorization flaws is highly variable, both in form and severity. Attackers may be able to read, create, modify, or delete resources that were meant to be protected (thus jeopardizing their confidentiality, integrity, and/or availability); however, the actual impact of such actions is necessarily linked to the criticality and sensitivity of the compromised resources. Thus, the business cost of a successfully exploited authorization flaw can range from very low to extremely high.\n\nBoth entirely unauthenticated outsiders and authenticated (but not necessarily authorized) users can take advantage of authorization weaknesses.  Although honest mistakes or carelessness on the part of non-malicious entities may enable authorization bypasses, malicious intent is typically required for access control threats to be fully realized.  Horizontal privilege escalation (i.e. being able to access another user's resources) is an especially common weakness that an authenticated user may be able to take advantage of. Faults related to authorization control can allow malicious insiders and outsiders alike to view, modify, or delete sensitive resources of all forms (database records, static files, personally identifiable information (PII), etc.) or perform actions, such as creating a new account or initiating a costly order, that they should not be privileged to do. Furthermore, if logging related to access control is not properly set-up, such authorization violations may go undetected or at least remain unattributable to a particular individual or group.\n\n## Recommendations\n\n### Enforce Least Privileges\n\nAs a security concept, Least Privileges refers to the principle of assigning users only the minimum privileges necessary to complete their job. Although perhaps most commonly applied in system administration, this principle has relevance to the software developer as well. Least Privileges must be applied both horizontally and vertically. For example, even though both an accountant and sales representative may occupy the same level in an organization's hierarchy, both require access to different resources to perform their jobs. The accountant should likely not be granted access to a customer database and the sales representative should not be able to access payroll data. Similarly, the head of the sales department is likely to need more privileged access than their subordinates.\n\nFailure to enforce least privileges in an application can jeopardize the confidentiality of sensitive resources. Mitigation strategies are applied primarily during the Architecture and Design phase (see [CWE-272](https://cwe.mitre.org/data/definitions/272.html)); however, the principle must be addressed throughout the SDLC.\n\nConsider the following points and best practices:\n\n- During the design phase, ensure trust boundaries are defined. Enumerate the types of users that will be accessing the system, the resources exposed and the operations (such as read, write, update, etc) that might be performed on those resources. For every combination of user type and resource, determine what operations, if any, the user (based on role and/or other attributes) must be able to perform on that resource. For an ABAC system ensure all categories of attributes are considered. For example, a Sales Representative may need to access a customer database from the internal network during working hours, but not from home at midnight.\n- Create tests that validate that the permissions mapped out in the design phase are being correctly enforced.\n- After the app has been deployed, periodically review permissions in the system for \"privilege creep\"; that is, ensure the privileges of users in the current environment do not exceed those defined during the design phase (plus or minus any formally approved changes).\n- Remember, it is easier to grant users additional permissions rather than to take away some they previously enjoyed. Careful planning and implementation of Least Privileges early in the SDLC can help reduce the risk of needing to revoke permissions that are later deemed overly broad.\n\n### Deny by Default\n\nEven when no access control rules are explicitly matched, the application cannot remain neutral when an entity is requesting access to a particular resource. The application must always make a decision, whether implicitly or explicitly, to either deny or permit the requested access. Logic errors and other mistakes relating to access control may happen, especially when access requirements are complex; consequently, one should not rely entirely on explicitly defined rules for matching all possible requests. For security purposes an application should be configured to deny access by default.\n\nConsider the following points and best practices:\n\n- Adopt a \"deny-by-default\" mentality both during initial development and whenever new functionality or resources are exposed by the app. One should be able to explicitly justify why a specific permission was granted to a particular user or group rather than assuming access to be the default position.\n- Although some frameworks or libraries may themselves adopt a deny-by-default strategy, explicit configuration should be preferred over relying on framework or library defaults. The logic and defaults of third-party code may evolve over time, without the developer's full knowledge or understanding of the change's implications for a particular project.\n  \n### Validate the Permissions on Every Request\n\nPermission should be validated correctly on every request, regardless of whether the request was initiated by an AJAX script, server-side, or any other source. The technology used to perform such checks should allow for global, application-wide configuration rather than needing to be applied individually to every method or class. Remember an attacker only needs to find one way in. Even if just a single access control check is \"missed\", the confidentiality and/or integrity of a resource can be jeopardized. Validating permissions correctly on just the majority of requests is insufficient. Specific technologies that can help developers in performing such consistent permission checks include the following:\n\n- [Java/Jakarta EE Filters](https://jakarta.ee/specifications/platform/8/apidocs/javax/servlet/Filter.html) including implementations in [Spring Security](https://docs.spring.io/spring-security/site/docs/5.4.0/reference/html5/#servlet-security-filters)\n- [Middleware in the Django Framework](https://docs.djangoproject.com/en/4.0/ref/middleware/)\n- [.NET Core Filters](https://docs.microsoft.com/en-us/aspnet/core/mvc/controllers/filters?view=aspnetcore-3.1#authorization-filters)\n- [Middleware in the Laravel PHP Framework](https://laravel.com/docs/8.x/middleware)\n\n### Thoroughly Review the Authorization Logic of Chosen Tools and Technologies, Implementing Custom Logic if Necessary\n\nToday's developers have access to vast amounts of libraries, platforms, and frameworks that allow them to incorporate robust, complex logic into their apps with minimal effort. However, these frameworks and libraries must not be viewed as a quick panacea for all development problems; developers have a duty to use such frameworks responsibly and wisely. Two general concerns relevant to framework/library selection as relevant to proper access control are misconfiguration/lack of configuration on the part of the developer and vulnerabilities within the components themselves (see [A6](https://owasp.org/www-project-top-ten/OWASP_Top_Ten_2017/Top_10-2017_A6-Security_Misconfiguration) and [A9](https://owasp.org/www-project-top-ten/2017/A9_2017-Using_Components_with_Known_Vulnerabilities.html) for general guidance on these topics).\n\nEven in an otherwise securely developed application, vulnerabilities in third-party components can allow an attacker to bypass normal authorization controls. Such concerns need not be restricted to unproven or poorly maintained projects, but affect even the most robust and popular libraries and frameworks. Writing complex, secure software is hard. Even the most competent developers, working on high-quality libraries and frameworks, will make mistakes. Assume any third-party component you incorporate into an application *could* be or become subject to an authorization vulnerability. Important considerations include:\n\n- Create, maintain, and follow processes for detecting and responding to vulnerable components.\n- Incorporate tools such as [Dependency Check](https://owasp.org/www-project-dependency-check/) into the SDLC and consider subscribing to data feeds from vendors, [the NVD](https://nvd.nist.gov/vuln/data-feeds), or other relevant sources.\n- Implement defense in depth. Do not depend on any single framework, library, technology, or control to be the sole thing enforcing proper access control.\n\nMisconfiguration (or complete lack of configuration) is another major area in which the components developers build upon can lead to broken authorization.  These components are typically intended to be relatively general purpose tools made to appeal to a wide audience. For all but the simplest use cases, these frameworks and libraries must be customized or supplemented with additional logic in order to meet the unique requirements of a particular app or environment. This consideration is especially important when security requirements, including authorization, are concerned. Notable configuration considerations for authorization include the following:\n\n- Take time to thoroughly understand any technology you build authorization logic upon. Analyze the technology's capabilities with an understanding that *the authorization logic provided by the component may be insufficient for your application's specific security requirements*. Relying on prebuilt logic may be convenient, but this does not mean it is sufficient. Understand that custom authorization logic may well be necessary to meet an app's security requirements.\n- Do not let the capabilities of any library, platform, or framework guide your authorization requirements. Rather, authorization requirements should be decided first and then the third-party components may be analyzed in light of these requirements.\n- Do not rely on default configurations.\n- Test configuration. Do not just assume any configuration performed on a third-party component will work exactly as intended in your particular environment. Documentation can be misunderstood, vague, outdated, or simply inaccurate.\n\n### Prefer Attribute and Relationship Based Access Control over RBAC\n\nIn software engineering, two basic forms of access control are widely utilized: Role-Based Access Control (RBAC) and Attribute-Based Access Control (ABAC). There is a third, more recent, model which has gained popularity: Relationship-Based Access Control (ReBAC). The decision between the models has significant implications for the entire SDLC and should be made as early as possible.\n\n- RBAC is a model of access control in which access is granted or denied based upon the roles assigned to a user. Permissions are not directly assigned to an entity; rather, permissions are associated with a role and the entity inherits the permissions of any roles assigned to it. Generally, the relationship between roles and users can be many-to-many, and roles may be hierarchical in nature.\n\n- ABAC may be defined as an access control model where \"subject requests to perform operations on objects are granted or denied based on assigned attributes of the subject, assigned attributes of the object, environment conditions, and a set of policies that are specified in terms of those attributes and conditions\" ([NIST SP 800-162](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-162.pdf), pg. 7). As defined in NIST SP 800-162, attributes are simply characteristics that can be represented as name-value pairs and assigned to a subject, object, or the environment. Job role, time of day, project name, MAC address, and creation date are but a very small sampling of possible attributes that highlight the flexibility of ABAC implementations.\n\n- ReBAC is an access control model that grants access based on the relationships between resources. For instance, allowing only the user who created a post to edit it. This is especially necessary in social network applications, like Twitter or Facebook, where users want to limit access to their data (tweets or posts) to people they choose (friends, family, followers).\n\nAlthough RBAC has a long history and remains popular among software developers today, ABAC and ReBAC should typically be preferred for application development. Their advantages over RBAC include:\n\n- **Support fine-grained, complex Boolean logic**. In RBAC, access decisions are made on the presence or absence of roles; that is, the main characteristic of a requesting entity considered is the role(s) assigned to it. Such simplistic logic does a poor job of supporting object-level or horizontal access control decisions and those that require multiple factors.\n\n    - ABAC greatly expands both the number and type of characteristics that can be considered. In ABAC, a \"role\" or job function can certainly be one attribute assigned to a subject, but it need not be considered in isolation (or at all if this characteristic is not relevant to the particular access requested). Furthermore, ABAC can incorporate environmental and other dynamic attributes, such as time of day, type of device used, and geographic location. Denying access to a sensitive resource outside of normal business hours or if a user has not recently completed mandatory training are just a couple of examples where ABAC could meet access control requirements that RBAC would struggle to fulfill. Thus, ABAC is more effective than RBAC in addressing the principle of least privileges.\n    - ReBAC, since it supports assigning relationships between direct objects and direct users (and not just a role), allows for fine-grained permissions. Some systems also support algebraic operators like AND and NOT to express policies like \"if this user has relationship X but not relationship Y with the object, then grant access\".\n\n- **Robustness**. In large projects or when numerous roles are present, it is easy to miss or improperly perform role checks ([OWASP C7: Enforce Access Controls](https://owasp.org/www-project-proactive-controls/v3/en/c7-enforce-access-controls)). This can result in both too much and too little access. This is especially true in RBAC implementations where a role hierarchy is not present and multiple role checks must be chained to have the desired impact (i.e., `if(user.hasAnyRole(\"SUPERUSER\", \"ADMIN\", \"ACCT_MANAGER\"))` ).\n- **Speed**. In RBAC, \"role explosion\" can occur when a system defines too many roles. If users send their credential and roles through means like HTTP headers, which have size limits, there may not be enough space to include all of the user's roles. A viable workaround to this problem is to only send the user ID, and then the application retrieves the user's roles, but this will increase the latency of every request.\n- **Supports Multi-Tenancy and Cross-Organizational Requests**. RBAC is poorly suited for use cases where distinct organizations or customers will need access to the same set of protected resources. Meeting such requirements with RBAC would require highly cumbersome methods such as configuring rule sets for each customer in a multi-tenant environment or requiring pre-provisioning of identities for cross-organizational requests ([OWASP C7](https://owasp.org/www-project-proactive-controls/v3/en/c7-enforce-access-controls); [NIST SP 800-162](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-162.pdf)). By contrast, as long as attributes are consistently defined, ABAC implementations allow access control decisions to be \"executed and administered in the same or separate infrastructures, while maintaining appropriate levels of security\" ([NIST SP 800-162](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-162.pdf), pg. 6).\n- **Ease of Management**. Although the initial setup for RBAC is often simpler than ABAC, this short-term benefit quickly vanishes as the scale and complexity of a system grows. In the beginning, a couple of simple roles, such as User and Admin, may suffice for some apps, but this is very unlikely to hold true for any length of time in production applications. As roles become more numerous, both testing and auditing, critical processes for establishing trust in one's codebase and logic, become more difficult ([OWASP C7](https://owasp.org/www-project-proactive-controls/v3/en/c7-enforce-access-controls)). By contrast, ABAC and ReBAC are far more expressive, incorporate attributes and Boolean logic that better reflects real-world concerns, are easier to update when access-control needs change, and encourages the separation of policy management from  enforcement and provisioning of identities ([NIST SP 800-162](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-162.pdf); see also [XACML-V3.0](https://docs.oasis-open.org/xacml/3.0/xacml-3.0-core-spec-os-en.html) for a standard that highlights these benefits)\n\n### Ensure Lookup IDs are Not Accessible Even When Guessed or Cannot Be Tampered With\n\nApplications often expose the internal object identifiers (such as an account number or Primary Key in a database) that are used to locate and reference an object. This ID may be exposed as a query parameter, path variable, \"hidden\" form field or elsewhere. For example:\n\n```https://mybank.com/accountTransactions?acct_id=901```\n\nBased on this URL, one could reasonably assume that the application will return a listing of transactions and that the transactions returned will be restricted to a particular account - the account indicated in the `acct_id` param. But what would happen if the user changed the value of the `acct_id` param to another value such as `523`. Will the user be able to view transactions associated with another account even if it does not belong to them? If not, will the failure simply be the result of the account \"523\" not existing/not being found or will it be due to a failed access control check? Although this example may be an oversimplification, it illustrates a very common security flaw in application development - [CWE 639: Authorization Bypass Through User-Controlled Key](https://cwe.mitre.org/data/definitions/639.html).  When exploited, this weakness can result in authorization bypasses, horizontal privilege escalation and, less commonly, vertical privilege escalation (see [CWE-639](https://cwe.mitre.org/data/definitions/639.html)). This type of vulnerability also represents a form of Insecure Direct Object Reference (IDOR). The following paragraphs will describe the weakness and possible mitigations.\n\n In the example above, the lookup ID was not only exposed to the user and readily tampered with, but also appears to have been a fairly predictable, perhaps sequential, value.  While one can use various techniques to mask or randomize these IDs and make them hard to guess, such an approach is generally not sufficient by itself. A user should not be able to access a resource they do not have permissions simply because they are able to guess and manipulate that object's identifier in a query param or elsewhere. Rather than relying on some form of security through obscurity, the focus should be on controlling access to the underlying objects and/or the identifiers themselves. Recommended mitigations for this weakness include the following:\n\n- Avoid exposing identifiers to the user when possible. For example it should be possible to retrieve some objects, such as account details,  based solely on currently authenticated user's identity and attributes (e.g. through information contained in a securely implemented JSON Web Token (JWT) or server-side session).\n- Implement user/session specific indirect references using a tool such as [OWASP ESAPI](https://owasp.org/www-project-enterprise-security-api/) (see [OWASP Top 10:2025 A01 Broken Access Control](https://owasp.org/Top10/2025/A01_2025-Broken_Access_Control/) and the [Insecure Direct Object Reference Prevention Cheat Sheet](Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.md))\n- Perform access control checks on *every* request for the *specific* object or functionality being accessed. Just because a user has access to an object of a particular type does not mean they should have access to every object of that particular type.\n\n### Enforce Authorization Checks on Static Resources\n\nThe importance of securing static resources is often overlooked or at least overshadowed by other security concerns. Although securing databases and similar data stores often justly receive significant attention from security conscious teams, static resources must also be appropriately secured. Although unprotected static resources are certainly a problem for websites and web applications of all forms, in recent years, poorly secured resources in cloud storage offerings (such as Amazon S3 Buckets) have risen to prominence. When securing static resources, consider the following:\n\n- Ensure that static resources are incorporated into access control policies. The type of protection required for static resources will necessarily be highly contextual. It may be perfectly acceptable for some static resources to be publicly accessible, while others should only be accessible when a highly restrictive set of user and environmental attributes are present. Understanding the type of data exposed in the specific resources under consideration is thus critical. Consider whether a formal Data Classification scheme should be established and incorporated into the application's access control logic (see [here](https://resources.infosecinstitute.com/information-and-asset-classification/) for an overview of data classification).\n- Ensure any cloud-based services used to store static resources are secured using the configuration options and tools provided by the vendor. Review the cloud provider's documentation (see guidance from [AWS](https://aws.amazon.com/premiumsupport/knowledge-center/secure-s3-resources/), [Google Cloud](https://cloud.google.com/storage/docs/best-practices#security) and [Azure](https://docs.microsoft.com/en-us/azure/storage/blobs/security-recommendations) for specific implementation details).\n- When possible, protect static resources using the same access control logic and mechanisms that are used to secure other application resources and functionality.\n\n### Verify that Authorization Checks are Performed in the Right Location\n\nDevelopers must never rely on client-side access control checks. While such checks may be permissible for improving the user experience, they should never be the decisive factor in granting or denying access to a resource; client-side logic is often easy to bypass. Access control checks must be performed server-side, at the gateway, or using serverless functions (see [OWASP ASVS 4.0.3, V1.4.1 and V4.1.1](https://raw.githubusercontent.com/OWASP/ASVS/v4.0.3/4.0/OWASP%20Application%20Security%20Verification%20Standard%204.0.3-en.pdf))\n\n### Exit Safely when Authorization Checks Fail\n\nFailed access control checks are a normal occurrence in a secured application; consequently, developers must plan for such failures and handle them securely. Improper handling of such failures can lead to the application being left in an unpredictable state ([CWE-280: Improper Handling of Insufficient Permissions or Privileges](https://cwe.mitre.org/data/definitions/280.html)). Specific recommendations include the following:\n\n- Ensure all exception and failed access control checks are handled no matter how unlikely they seem ([OWASP Top Ten Proactive Controls C10: Handle all errors and exceptions](https://owasp.org/www-project-proactive-controls/v3/en/c10-errors-exceptions)). This does not mean that an application should always try to \"correct\" for a failed check; oftentimes a simple message or HTTP status code is all that is required.\n- Centralize the logic for handling failed access control checks.\n- Verify the handling of exceptions and authorization failures. Ensure that such failures, no matter how unlikely, do not put the software into an unstable state that could lead to authorization bypass.\n- Ensure sensitive information, such as system logs or debugging output, is not exposed in error messages. Misconfigured error messages can increase the attack surface of your application. ([CWE-209: Generation of Error Message Containing Sensitive Information](https://cwe.mitre.org/data/definitions/209.html))\n\n### Implement Appropriate Logging\n\nLogging is one of the most important detective controls in application security; insufficient logging and monitoring is recognized as among  the most critical security risks in [OWASP's Top Ten 2021](https://owasp.org/Top10/A09_2021-Security_Logging_and_Monitoring_Failures/). Appropriate logs can not only detect malicious activity, but are also invaluable resources in post-incident investigations, can be used to troubleshoot access control and other security related problems, and are useful in security auditing. Though easy to overlook during the initial design and requirements phase, logging is an important component of holistic application security and must be incorporated into all phases of the SDLC. Recommendations for logging include the following:\n\n- Log using consistent, well-defined formats that can be readily parsed for analysis. According to [OWASP Top Ten Proactive Controls C9](https://owasp.org/www-project-proactive-controls/v3/en/c9-security-logging), [Apache Logging Services](https://logging.apache.org/) is one example of a project that provides support for numerous languages and platforms\n- Carefully determine the amount of information to log. This should be determined according to the specific application environment and requirements. Both too much and too little logging may be considered security weaknesses (see [CWE-778](https://cwe.mitre.org/data/definitions/778.html) and [CWE-779](https://cwe.mitre.org/data/definitions/779.html)). Too little logging can result in malicious activity going undetected and greatly reduce the effectiveness of post-incident analysis. Too much logging not only can strain resources and lead to excessive false positives, but may also result in sensitive data being needlessly logged.\n- Ensure clocks and timezones are synchronized across systems. Accuracy is crucial in piecing together the sequence of an attack during and after incident response.\n- Consider incorporating application logs into a centralized log server or SIEM.\n\n### Create Unit and Integration Test Cases for Authorization Logic\n\nUnit and integration testing are essential for verifying that an application performs as expected and consistently across changes. Flaws in access control logic can be subtle, particularly when requirements are complex; however, even a small logical or configuration error in access control can result in severe consequences. Although not a substitution for a dedicated security test or penetration test (see [OWASP WSTG 4.5](https://owasp.org/www-project-web-security-testing-guide/v42/4-Web_Application_Security_Testing/05-Authorization_Testing/README) for an excellent guide on this topic as it relates to access control), automated unit and integration testing of access control logic can help reduce the number of security flaws that make it into production. These tests are good at catching the \"low-hanging fruit\" of security issues but not more sophisticated attack vectors ([OWASP SAMM: Security Testing](https://owaspsamm.org/model/verification/security-testing/)).\n\nUnit and integration testing should aim to incorporate many of the concepts explored in this document. For example, is access being denied by default? Does the application terminate safely when an access control check fails, even under abnormal conditions? Are ABAC policies being properly enforced? While simple unit and integration tests can never replace manual testing performed by a skilled hacker, they are an important tool for detecting and correcting security issues quickly and with far less resources than manual testing.\n\n## References\n\n- [NIST SP 800-162: Guide to Attribute Based Access Control (ABAC) Definition and Considerations](https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-162.pdf)\n- [OWASP Proactive Controls 2018: Enforce Access Controls](https://top10proactive.owasp.org/archive/2018/c7-enforce-access-controls/)\n- [Ferraiolo and Kuhn: Role-Based Access Controls (1992)](https://csrc.nist.gov/files/pubs/conference/1992/10/13/rolebased-access-controls/final/docs/ferraiolo-kuhn-92.pdf)\n",
+  "Password_Storage_Cheat_Sheet.md": "# Password Storage Cheat Sheet\n\n## Introduction\n\nThis cheat sheet advises you on the proper methods for storing passwords for authentication. When passwords are stored, they must be protected from an attacker even if the application or database is compromised. Fortunately, a majority of modern languages and frameworks provide built-in functionality to help store passwords safely.\n\nPasswords should never be stored in plain text. Instead, they must be protected using strong, slow hashing algorithms such as Argon2id, bcrypt, or PBKDF2. A unique salt must be added to each password to prevent attackers from using precomputed lookup tables like rainbow tables. Fast hashing algorithms such as SHA‑256 are not suitable for password storage because they allow attackers to perform large numbers of guesses quickly. Using slow, memory‑hard algorithms makes brute‑force attacks significantly more difficult, expensive, and time‑consuming.\n\nTo sum up our recommendations:\n\n- **Use [Argon2id](#argon2id) with a minimum configuration of 19 MiB of memory, an iteration count of 2, and 1 degree of parallelism.**\n- **If [Argon2id](#argon2id) is not available, use [scrypt](#scrypt) with a minimum CPU/memory cost parameter of (2^17), a minimum block size of 8 (1024 bytes), and a parallelization parameter of 1.**\n- **For legacy systems using [bcrypt](#bcrypt), use a work factor of 10 or more and with a password limit of 72 bytes.**\n- **If FIPS-140 compliance is required, use [PBKDF2](#pbkdf2) with a work factor of 600,000 or more and set with an internal hash function of HMAC-SHA-256.**\n- **Consider using a [pepper](#peppering) to provide additional defense in depth (though alone, it provides no additional secure characteristics).**\n\n## Background\n\n### Hashing vs Encryption\n\nHashing and encryption can keep sensitive data safe, but in almost all circumstances, **Passwords should be securely hashed using modern, adaptive hashing algorithms (e.g., Argon2id, bcrypt, or PBKDF2), rather than encrypted or stored in plaintext.**\n\nBecause **hashing is a one-way function** (i.e., it is impossible to \"decrypt\" a hash and obtain the original plaintext value), it is the most appropriate approach for password validation. Even if an attacker obtains the hashed password, they cannot use it to log in as the victim.\n\nSince **encryption is a two-way function**, attackers can retrieve the original plaintext from the encrypted data. It can be used to store data such as a user's address since this data is displayed in plaintext on the user's profile. Hashing their address would result in a garbled mess.\n\nThe only time encryption should be used in passwords is in edge cases where it is necessary to obtain the original plaintext password. This might be necessary if the application needs to use the password to authenticate with another system that does not support a modern way to programmatically grant access, such as OpenID Connect (OIDC). Wherever possible, an alternative architecture should be used to avoid the need to store passwords in an encrypted form.\n\nFor further guidance on encryption, see the [Cryptographic Storage Cheat Sheet](Cryptographic_Storage_Cheat_Sheet.md).\n\n### When Password Hashes Can Be Cracked\n\n**Strong passwords stored with modern hashing algorithms and using hashing best practices should be effectively impossible for an attacker to crack.** It is your responsibility as an application owner to select a modern hashing algorithm.\n\nHowever, there are some situations where an attacker can \"crack\" the hashes in some circumstances by doing the following:\n\n- Selecting a password you think the victim has chosen (e.g.`password1!`)\n- Calculating the hash\n- Comparing the hash you calculated to the hash of the victim. If they match, you have correctly \"cracked\" the hash and now know the plaintext value of their password.\n\nUsually, the attacker will repeat this process with a list of large number of potential candidate passwords, such as:\n\n- Lists of passwords obtained from other compromised sites\n- Brute force (trying every possible candidate)\n- Dictionaries or wordlists of common passwords\n\nWhile the number of permutations can be enormous, with high speed hardware (such as GPUs) and cloud services with many servers for rent, the cost to an attacker is relatively small to do successful password cracking, especially when best practices for hashing are not followed.\n\n## Methods for Enhancing Password Storage\n\n### Salting\n\nA salt is a unique, randomly generated string that is added to each password as part of the hashing process. As the salt is unique for every user, an attacker has to crack hashes one at a time using the respective salt rather than calculating a hash once and comparing it against every stored hash. This makes cracking large numbers of hashes significantly harder, as the time required grows in direct proportion to the number of hashes.\n\nSalting also protects against an attacker's pre-computing hashes using rainbow tables or database-based lookups. Finally, salting means that it is impossible to determine whether two users have the same password without cracking the hashes, as the different salts will result in different hashes even if the passwords are the same.\n\nAt the algorithm and specification level, modern password hashing functions such as [Argon2id](#argon2id), [bcrypt](#bcrypt), and [PBKDF2](#pbkdf2) require the caller to provide a salt.\nHowever, most widely used implementations and libraries automatically generate and manage salts internally, so application developers typically do not need to handle salt generation manually when using these libraries correctly.\n\n### Peppering\n\n[Peppering](https://datatracker.ietf.org/doc/html/draft-ietf-kitten-password-storage-07#section-4.2) is a class of strategies that can be used in addition to salting to provide an additional layer of protection. It prevents an attacker from being able to crack any of the hashes if they only have access to the database, for example, if they have exploited a SQL injection vulnerability or obtained a backup of the database.\n\n#### Common requirements for peppering strategies\n\n- A pepper is **shared between stored passwords**, rather than being *unique* to an individual password like a password salt.\n- Unlike a password salt, the pepper should not be public and **should not be stored along with the generated hash**. The pepper should be stored separately from the password database.\n- Peppers are secrets and should be stored in \"secrets vaults\" or HSMs (Hardware Security Modules). See the [Secrets Management Cheat Sheet](Secrets_Management_Cheat_Sheet.md) for more information on securely storing secrets.\n- In the event of a pepper's compromise, the pepper will have to be changed. Peppers cannot be changed without knowledge of a user's password. Therefore changing a pepper will require forcing all users whose passwords were protected by the previous pepper to reset their passwords.\n\n#### Pre-hashing peppers\n\nIn this strategy, a pepper is added to a password before being hashed by a password hashing algorithm. The computed hash is then stored in the database. In this case the pepper should be a random value generated securely. See the [Cryptographic_Storage_Cheat_Sheet](Cryptographic_Storage_Cheat_Sheet.md#secure-random-number-generation) for more information on securely generating random values.\n\n#### Post-hashing peppers\n\nIn this strategy, a password is hashed as usual using a password hashing algorithm. The resulting password hash is then hashed again using an HMAC (e.g., HMAC-SHA256, HMAC-SHA512, depending on the desired output length) before storing the resulting hash in the database. In this case the pepper is acting as the HMAC key and should be generated as per requirements of the HMAC algorithm.\n\n### Using Work Factors\n\n The work factor is the number of iterations of the hashing algorithm that are performed for each password (usually, it's actually `2^work` iterations). The work factor is typically stored in the hash output. It makes calculating the hash more computationally expensive, which in turn reduces the speed and/or increases the cost for which an attacker can attempt to crack the password hash.\n\nWhen you choose a work factor, strike a balance between security and performance. Though higher work factors make hashes more difficult for an attacker to crack, they will slow down the process of verifying a login attempt. If the work factor is too high, the performance of the application may be degraded, which could be used by an attacker to carry out a denial of service attack by exhausting the server's CPU with a large number of login attempts.\n\nThere is no golden rule for the ideal work factor - it will depend on the performance of the server and the number of users on the application. Determining the optimal work factor will require experimentation on the specific server(s) used by the application. As a general rule, calculating a hash should take less than one second.\n\n#### Upgrading the Work Factor\n\nOne key advantage of having a work factor is that it can be increased over time as hardware becomes more powerful and cheaper.\n\nThe most common approach to upgrading the work factor is to wait until the user next authenticates, then re-hash their password with the new work factor. The different hashes will have different work factors and hashes may never be upgraded if the user doesn't log back into the application. Depending on the application, it may be appropriate to remove the older password hashes and require users to reset their passwords next time they need to login in order to avoid storing older and less secure hashes.\n\n## Password Hashing Algorithms\n\nSome modern hashing algorithms have been specifically designed to securely store passwords. This means that they should be slow (unlike algorithms such as MD5 and SHA-1, which were designed to be fast), and you can change how slow they are by changing the work factor.\n\nYou do not need to hide which password hashing algorithm is used by an application. If you utilize a modern password hashing algorithm with proper configuration parameters, it should be safe to state in public which password hashing algorithms are in use and be listed [here](https://pulse.michalspacek.cz/passwords/storages).\n\nWhen selecting a password hashing algorithm, developers should prefer modern algorithms that are designed to resist both GPU-based and memory-based attacks.\nWhere available, newer algorithms should be chosen for new applications, while older algorithms may still be acceptable for legacy systems with appropriate configuration.\n\nThree hashing algorithms that should be considered.\n\n### Argon2id\n\n[Argon2](https://en.wikipedia.org/wiki/Argon2) was the winner of the 2015 [Password Hashing Competition](https://en.wikipedia.org/wiki/Password_Hashing_Competition). Out of the three Argon2 versions, use the  Argon2id variant since it provides a balanced approach to resisting both side-channel and GPU-based attacks.\n\nArgon2id has three main cost parameters: total memory in KiB (m), the number of passes (t), and the degree of parallelism (p). Parallelism controls the number of lanes over which the memory is divided; increasing p does not multiply the total memory or act as an iteration count. See [RFC 9106 Section 3.1](https://www.rfc-editor.org/rfc/rfc9106.html#section-3.1) for the parameter definitions.\n\nTune memory and iteration costs to make password cracking expensive while keeping authentication practical under expected load. [Benchmark the chosen parameters on the target system](https://www.rfc-editor.org/rfc/rfc9106.html#section-4); increasing parallelism is not a guarantee of slower password guessing. Use one of the following minimum configurations:\n\n- m=47104 (46 MiB), t=1, p=1 (Do not use with Argon2i)\n- m=19456 (19 MiB), t=2, p=1 (Do not use with Argon2i)\n- m=12288 (12 MiB), t=3, p=1\n- m=9216 (9 MiB), t=4, p=1\n- m=7168 (7 MiB), t=5, p=1\n\nThese configuration settings provide an equal level of defense, and the only difference is a trade off between CPU and RAM usage.\n\n### scrypt\n\n[scrypt](http://www.tarsnap.com/scrypt/scrypt.pdf) is a password-based key derivation function created by [Colin Percival](https://twitter.com/cperciva). While [Argon2id](#argon2id) should be the best choice for password hashing, [scrypt](#scrypt) should be used when the former is not available.\n\nLike [Argon2id](#argon2id), scrypt has three parameters that can be configured: the minimum memory cost parameter (N), the blocksize (r), and the degree of parallelism (p). Use one of the following settings:\n\n- N=2^17 (128 MiB), r=8 (1024 bytes), p=1\n- N=2^16 (64 MiB), r=8 (1024 bytes), p=2\n- N=2^15 (32 MiB), r=8 (1024 bytes), p=3\n- N=2^14 (16 MiB), r=8 (1024 bytes), p=5\n- N=2^13 (8 MiB), r=8 (1024 bytes), p=10\n\nThese configuration settings provide a similar minimal level of defense, with the main trade-off between parallelism and RAM usage.\n\n### bcrypt\n\nThe [bcrypt](https://en.wikipedia.org/wiki/bcrypt) password hashing function **should only** be used for password storage in legacy systems where Argon2 and scrypt are not available.\n\nThe work factor should be as large as verification server performance will allow, with a minimum of 10.\n\n#### Input Limits of bcrypt\n\nbcrypt has a maximum length input length of 72 bytes [for most implementations](https://security.stackexchange.com/questions/39849/does-bcrypt-have-a-maximum-password-length), so you should enforce a maximum password length of 72 bytes (or less if the bcrypt implementation in use has smaller limits).\n\n#### Pre-Hashing Passwords with bcrypt\n\nAn alternative approach is to pre-hash the user-supplied password with a fast algorithm such as SHA-2, HMAC, or BLAKE3 and then to hash the resulting hash value with bcrypt (i.e., `bcrypt(H($password)), $salt, $cost)`)..\nThis can be **dangerous** because of null bytes in the hash output value and because of [password shucking](https://www.youtube.com/watch?v=OQD3qDYMyYQ).\n\nThe original bcrypt expects a null terminated password string, this means that the hash value will only be used to the first null byte in the hash value. (`bcrypt(H($password)), $salt, $cost) == bcrypt(\"\", $salt, $cost)` if `H($password)[0] == 0`)\nThis increases the chance of finding a collision when [combining bcrypt with other hash functions](https://blog.ircmaxell.com/2015/03/security-issue-combining-bcrypt-with.html) and can be avoided by encoding the hash value to printable string with something like base64.\nbase64 can increases the length of the hash value above 72 characters and so there is a bit of truncation for large hash values from hashes like SHA-512, this is [negligible](https://soatok.blog/2024/11/27/beyond-bcrypt/).\n\nPassword shucking uses the fact, that it is easy to check if  `bcrypt(base64(H($password))), $salt, $cost) == bcrypt(base64($leaked_hash), $salt, $cost)`.\nIf the inner hash function `H` is used with the same password somewhere else and known to an attacker cracking the password can be reduced to breaking the hash function `H`.\nJust using pure SHA-512, ( i.e. `bcrypt(base64(sha512($password))), $salt, $cost)`) is a **dangerous practice** and is as secure as just using pure SHA-512.\nPassword shucking only works if a leaked hash is known to the attacker, either through a breach database or rainbow tables.\nTo mitigate password shucking a [pepper](#peppering) can be used.\n\nTo summarize if bcrypt has to be used and the password should to be pre-hashed you should do `bcrypt(base64(hmac-sha384(data:$password, key:$pepper)), $salt, $cost)` and store the pepper not in the database.\n\n### PBKDF2\n\nSince [PBKDF2](https://en.wikipedia.org/wiki/PBKDF2) is permitted by [NIST SP 800-63B-4](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver) and has FIPS-140 validated implementations, it should be the preferred algorithm when these are required.\n\nThe PBKDF2 algorithm requires that you select an internal hashing algorithm such as an HMAC or a variety of other hashing algorithms. HMAC-SHA-256 is widely supported and is recommended by NIST.\n\nThe work factor for PBKDF2 is implemented through an iteration count, which should be set differently based on the internal hashing algorithm used.\n\n- PBKDF2-HMAC-SHA256: 600,000 iterations (recommended)\n- PBKDF2-HMAC-SHA512: 220,000 iterations\n- PBKDF2-HMAC-SHA1: 1,400,000 iterations — **legacy only**, do not select for new systems.\n\n### Parallel PBKDF2\n\n- PPBKDF2-SHA512: cost 2\n- PPBKDF2-SHA256: cost 5\n- PPBKDF2-SHA1: cost 10\n\nThese configuration settings are equivalent in the defense they provide. ([Number as of December 2022, based on testing of RTX 4000 GPUs](https://tobtu.com/minimum-password-settings/))\n\n#### PBKDF2 Pre-Hashing\n\nWhen PBKDF2 is used with an HMAC, and the password is longer than the hash function's block size (64 bytes for SHA-256), the password will be automatically pre-hashed. For example, the password \"This is a password longer than 512 bits which is the block size of SHA-256\" is converted to the hash value (in hex): `fa91498c139805af73f7ba275cca071e78d78675027000c99a9925e2ec92eedd`.\n\nGood implementations of PBKDF2 perform pre-hashing before the expensive iterated hashing phase. However, some implementations perform the conversion on each iteration, which can make hashing long passwords significantly more expensive than hashing short passwords. When users supply very long passwords, a potential denial of service vulnerability could occur, such as the one published in [Django](https://www.djangoproject.com/weblog/2013/sep/15/security/) during 2013. Manual pre-hashing can reduce this risk but requires adding a [salt](#salting) to the pre-hash step.\n\n## Upgrading Legacy Hashes\n\nOlder applications that use less secure hashing algorithms, such as MD5 or SHA-1, can be upgraded to modern password hashing algorithms as described above. When the users enter their password (usually by authenticating on the application), that input should be re-hashed using the new algorithm. Defenders should expire the users' current password and require them to enter a new one, so that any older (less secure) hashes of their password are no longer useful to an attacker.\n\nHowever, this means that old (less secure) password hashes will be stored in the database until the user logs in. You can take one of two approaches to avoid this dilemma.\n\nUpgrade Method One: Expire and delete the password hashes of users who have been inactive for an extended period and require them to reset their passwords to login again. Although secure, this approach is not particularly user-friendly. Expiring the passwords of many users may cause issues for support staff or may be interpreted by users as an indication of a breach.\n\nUpgrade Method Two: Use the existing password hashes as inputs for a more secure algorithm. For example, if the application originally stored passwords as `md5($password)`, this could be easily upgraded to `bcrypt(md5($password))`. Layering the hashes avoids the need to know the original password; however, it can make the hashes easier to crack. These hashes should be replaced with direct hashes of the users' passwords next time the user logs in.\n\nRemember that once your password hashing method is selected, it will have to be upgraded in the future, so ensure that upgrading your hashing algorithm is as easy as possible. During the transition period, allow for a mix of old and new hashing algorithms. Using a mix of hashing algorithms is easier if the password hashing algorithm and work factor are stored with the password using a standard format, for example, the [modular PHC string format](https://github.com/P-H-C/phc-string-format/blob/master/phc-sf-spec.md).\n\n### International Characters\n\nYour hashing library must be able to accept a wide range of characters and should be compatible with all Unicode codepoints, so users can use the full range of characters available on modern devices - especially mobile keyboards. They should be able to select passwords from various languages and include pictograms. Prior to hashing the entropy of the user's entry should not be reduced, and password hashing libraries need to be able to use input that may contain a NULL byte.\n\n## References\n\n- [NIST SP 800-63B-4: Password Verifiers](https://pages.nist.gov/800-63-4/sp800-63b.html#passwordver)\n- [RFC 9106: Argon2 Inputs and Outputs](https://datatracker.ietf.org/doc/html/rfc9106#section-3.1)\n- [RFC 7914: scrypt Parameters](https://www.rfc-editor.org/rfc/rfc7914.html#section-2)\n"
+ },
+ "indexes": {},
+ "issues": {
+  "2789": {
+   "url": "https://api.github.com/repos/OWASP/CheatSheetSeries/issues/2789",
+   "repository_url": "https://api.github.com/repos/OWASP/CheatSheetSeries",
+   "labels_url": "https://api.github.com/repos/OWASP/CheatSheetSeries/issues/2789/labels{/name}",
+   "comments_url": "https://api.github.com/repos/OWASP/CheatSheetSeries/issues/2789/comments",
+   "events_url": "https://api.github.com/repos/OWASP/CheatSheetSeries/issues/2789/events",
+   "html_url": "https://github.com/OWASP/CheatSheetSeries/issues/2789",
+   "id": 5881329970,
+   "node_id": "I_kwDOCbL1IM8AAAABXo35Mg",
+   "number": 2789,
+   "title": "Update: Multi_Tenant_Security_Cheat_Sheet",
+   "user": {
+    "login": "jmanico",
+    "id": 531465,
+    "node_id": "MDQ6VXNlcjUzMTQ2NQ==",
+    "avatar_url": "https://avatars.githubusercontent.com/u/531465?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/jmanico",
+    "html_url": "https://github.com/jmanico",
+    "followers_url": "https://api.github.com/users/jmanico/followers",
+    "following_url": "https://api.github.com/users/jmanico/following{/other_user}",
+    "gists_url": "https://api.github.com/users/jmanico/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/jmanico/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/jmanico/subscriptions",
+    "organizations_url": "https://api.github.com/users/jmanico/orgs",
+    "repos_url": "https://api.github.com/users/jmanico/repos",
+    "events_url": "https://api.github.com/users/jmanico/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/jmanico/received_events",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+   },
+   "labels": [
+    {
+     "id": 1180302897,
+     "node_id": "MDU6TGFiZWwxMTgwMzAyODk3",
+     "url": "https://api.github.com/repos/OWASP/CheatSheetSeries/labels/ACK_OBTAINED",
+     "name": "ACK_OBTAINED",
+     "color": "48e2b9",
+     "default": false,
+     "description": "Issue acknowledged from core team so work can be done to fix it.",
+     "archived_at": null,
+     "archived_by": null
+    },
+    {
+     "id": 1182681582,
+     "node_id": "MDU6TGFiZWwxMTgyNjgxNTgy",
+     "url": "https://api.github.com/repos/OWASP/CheatSheetSeries/labels/UPDATE_CS",
+     "name": "UPDATE_CS",
+     "color": "f4a4d0",
+     "default": false,
+     "description": "Issue about the update/refactoring of a existing cheat sheet.",
+     "archived_at": null,
+     "archived_by": null
+    }
+   ],
+   "state": "open",
+   "locked": false,
+   "assignees": [
+    {
+     "login": "bhushan4work",
+     "id": 210417517,
+     "node_id": "U_kgDODIq3bQ",
+     "avatar_url": "https://avatars.githubusercontent.com/u/210417517?v=4",
+     "gravatar_id": "",
+     "url": "https://api.github.com/users/bhushan4work",
+     "html_url": "https://github.com/bhushan4work",
+     "followers_url": "https://api.github.com/users/bhushan4work/followers",
+     "following_url": "https://api.github.com/users/bhushan4work/following{/other_user}",
+     "gists_url": "https://api.github.com/users/bhushan4work/gists{/gist_id}",
+     "starred_url": "https://api.github.com/users/bhushan4work/starred{/owner}{/repo}",
+     "subscriptions_url": "https://api.github.com/users/bhushan4work/subscriptions",
+     "organizations_url": "https://api.github.com/users/bhushan4work/orgs",
+     "repos_url": "https://api.github.com/users/bhushan4work/repos",
+     "events_url": "https://api.github.com/users/bhushan4work/events{/privacy}",
+     "received_events_url": "https://api.github.com/users/bhushan4work/received_events",
+     "type": "User",
+     "user_view_type": "public",
+     "site_admin": false
+    }
+   ],
+   "milestone": null,
+   "comments": 8,
+   "created_at": "2026-10-16T08:59:19Z",
+   "updated_at": "2026-11-03T12:32:08Z",
+   "closed_at": null,
+   "assignee": {
+    "login": "bhushan4work",
+    "id": 210417517,
+    "node_id": "U_kgDODIq3bQ",
+    "avatar_url": "https://avatars.githubusercontent.com/u/210417517?v=4",
+    "gravatar_id": "",
+    "url": "https://api.github.com/users/bhushan4work",
+    "html_url": "https://github.com/bhushan4work",
+    "followers_url": "https://api.github.com/users/bhushan4work/followers",
+    "following_url": "https://api.github.com/users/bhushan4work/following{/other_user}",
+    "gists_url": "https://api.github.com/users/bhushan4work/gists{/gist_id}",
+    "starred_url": "https://api.github.com/users/bhushan4work/starred{/owner}{/repo}",
+    "subscriptions_url": "https://api.github.com/users/bhushan4work/subscriptions",
+    "organizations_url": "https://api.github.com/users/bhushan4work/orgs",
+    "repos_url": "https://api.github.com/users/bhushan4work/repos",
+    "events_url": "https://api.github.com/users/bhushan4work/events{/privacy}",
+    "received_events_url": "https://api.github.com/users/bhushan4work/received_events",
+    "type": "User",
+    "user_view_type": "public",
+    "site_admin": false
+   },
+   "author_association": "MEMBER",
+   "issue_field_values": [],
+   "type": null,
+   "status": null,
+   "active_lock_reason": null,
+   "sub_issues_summary": {
+    "total": 0,
+    "completed": 0,
+    "percent_completed": 0
+   },
+   "issue_dependencies_summary": {
+    "blocked_by": 0,
+    "total_blocked_by": 0,
+    "blocking": 0,
+    "total_blocking": 0
+   },
+   "body": "## What is missing or needs to be updated?\n\nThe Multi-Tenant Security Cheat Sheet is 1,063 lines, and 771 of them are code. The design guidance is good, but the sheet carries full implementations we can't maintain. The biggest blocks are lifecycle (about 154 code lines), logging (143), file storage (107), rate limiting (106) and SQLAlchemy (75).\n\nThe sheet also never links the IDOR or Logging cheat sheets, and the Do's and Don'ts list restates every section.\n\n## How should this be resolved?\n\n- Keep each of the 8 sections focused on the design decision and its tradeoffs. The RLS guidance (`SET LOCAL`, `BYPASSRLS`, connection reuse) and the backup-restore guidance are the strongest parts, so keep them.\n- Cut the long examples down to the smallest snippet that makes the point, or remove them and link to vendor or framework docs.\n- Some requirements live only in code today (for example, revoking sessions and API keys at offboarding). Move those into the prose before cutting the code, and fix any prose that explains a removed example.\n- Add links to the [IDOR](https://cheatsheetseries.owasp.org/cheatsheets/Insecure_Direct_Object_Reference_Prevention_Cheat_Sheet.html) and [Logging](https://cheatsheetseries.owasp.org/cheatsheets/Logging_Cheat_Sheet.html) cheat sheets.\n- Shorten the Do's and Don'ts so it doesn't restate every section.\n\nSmall PRs, one section at a time, please. They are much easier to review than one big rewrite :)\n",
+   "closed_by": null,
+   "reactions": {
+    "url": "https://api.github.com/repos/OWASP/CheatSheetSeries/issues/2789/reactions",
+    "total_count": 0,
+    "+1": 0,
+    "-1": 0,
+    "laugh": 0,
+    "hooray": 0,
+    "confused": 0,
+    "heart": 0,
+    "rocket": 0,
+    "eyes": 0
+   },
+   "timeline_url": "https://api.github.com/repos/OWASP/CheatSheetSeries/issues/2789/timeline",
+   "performed_via_github_app": null,
+   "state_reason": null,
+   "pinned_comment": null
+  }
+ },
+ "pages": {}
+}
