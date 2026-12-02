@@ -112,6 +112,8 @@ export interface PipelineResult {
   claims: ClaimResult[];
   /** #90: judge items and suggestions code removed because they were about an unconfirmed claim. */
   claimItemsRemoved: number;
+  /** #161 item 14: kept findings with one claim confirmed and another not found. */
+  claimsMixed: number;
   /** #155: judge sentences about the review's own machinery, removed by code. */
   machinerySentencesRemoved: number;
   /** ADR 0020: what the security reviewer's source fetch did; undefined when it asked for none. */
@@ -692,6 +694,7 @@ export async function reviewPipeline(snap: Snapshot, deps: PipelineDeps): Promis
     linkChecks: links?.checks ?? [],
     claims: claims.results,
     claimItemsRemoved: enforced?.removed ?? 0,
+    claimsMixed: enforced?.mixed ?? 0,
     machinerySentencesRemoved: plain?.removed ?? 0,
     sources: sources?.log,
   };

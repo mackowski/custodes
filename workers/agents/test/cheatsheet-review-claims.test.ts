@@ -24,6 +24,7 @@ import {
   reportsForJudge,
   sourceUrls,
   UNCHECKED_NOTE,
+  mixedClaimsNote,
   withoutMachinery,
   type ClaimDeps,
   type ClaimedFinding,
@@ -960,19 +961,23 @@ describe('claims.enforceClaims: the judge cannot bring a removed finding back', 
     expect(JSON.stringify(out)).not.toContain('0.10.3');
   });
 
-  it('adds both marks when one item matches a CONFIRMED and a NOT-FOUND claim (#154 review)', () => {
+  it('shows only the evidence when one item matches a CONFIRMED and a NOT-FOUND claim (#161 item 14)', () => {
+    // #154 printed both marks; OWASP PR 3043 showed an author "verified" and "not confirmed" side
+    // by side. The confirmed claim is the evidence; the operator's note counts the disagreement.
     const d = decision({
       mustFix: [
         item('Section 3.1.3 of NIST SP 800-190 is embedded malware; cite 3.1.4.', { line: 3 }),
       ],
     });
-    const { decision: out } = enforceClaims(d, [
+    const { decision: out, mixed } = enforceClaims(d, [
       result('CONFIRMED', finding()),
       result('NOT-FOUND', finding()),
     ]);
-    expect(out.mustFix[0]?.text).toMatch(
-      /\(verified against nvlpubs\.nist\.gov, 3\.1\.3\) \(claim not confirmed against its source\)$/,
-    );
+    expect(out.mustFix[0]?.text).toMatch(/\(verified against nvlpubs\.nist\.gov, 3\.1\.3\)$/);
+    expect(out.mustFix[0]?.text).not.toContain(UNCHECKED_NOTE);
+    expect(mixed).toBe(1);
+    expect(mixedClaimsNote(mixed)).toContain('1 finding(s) had one claim confirmed');
+    expect(mixedClaimsNote(0)).toBe('');
   });
 
   it('keeps a NOT-FOUND finding where the judge put it, marked as not confirmed', () => {
@@ -1100,7 +1105,7 @@ describe('claims.enforceClaims: the judge cannot bring a removed finding back', 
 
   it('leaves the decision alone when there are no claims', () => {
     const d = decision({ mustFix: [item('Anything.')], replyToAuthor: 'Hi.\nThanks.' });
-    expect(enforceClaims(d, [])).toEqual({ decision: d, removed: 0 });
+    expect(enforceClaims(d, [])).toEqual({ decision: d, removed: 0, mixed: 0 });
   });
 
   it('mentions: locator, URL or most significant words; never a short generic sentence', () => {

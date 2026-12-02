@@ -505,7 +505,7 @@ export function withoutMachinery(d: ReviewDecision): { decision: ReviewDecision;
 export function enforceClaims(
   d: ReviewDecision,
   results: readonly ClaimResult[],
-): { decision: ReviewDecision; removed: number } {
+): { decision: ReviewDecision; removed: number; mixed: number } {
   const gone = results.filter((r) => r.verdict === 'REFUTED');
   const refuted = gone.map((r) => r.finding);
   const confirmed = results.filter((r) => r.verdict === 'CONFIRMED');
@@ -560,10 +560,15 @@ export function enforceClaims(
   // Confirmed findings: marked where the judge kept them. One the judge dropped stays dropped.
   // A kept NOT-FOUND finding carries its own caveat: it is no longer listed under "Claims to
   // verify manually", and an unchecked claim must not read as a checked one (#154 review).
+  // #161 item 14 (OWASP PR 3043): one claim confirmed against its source is the evidence; another
+  // claim on the same item that was only not found does not undo it. The author sees one tag; the
+  // operator's note counts the disagreement.
+  let mixed = 0;
   const mark = (i: Item): Item => {
     const r = confirmed.find((c) => refersTo(i, c.finding));
     const unchecked = notFound.some((c) => refersTo(i, c.finding));
-    const note = `${r ? verifiedNote(r) : ''}${unchecked ? UNCHECKED_NOTE : ''}`;
+    if (r && unchecked) mixed++;
+    const note = r ? verifiedNote(r) : unchecked ? UNCHECKED_NOTE : '';
     return note ? { ...i, text: `${i.text.slice(0, 800 - note.length)}${note}` } : i;
   };
   const marked = {
@@ -584,7 +589,15 @@ export function enforceClaims(
       ...(reply ? { replyToAuthor: reply } : {}),
     },
     removed,
+    mixed,
   };
+}
+
+/** #161 item 14: the operator's note when a confirmed claim outweighed a not-found one. */
+export function mixedClaimsNote(mixed: number): string {
+  return mixed > 0
+    ? `\n\n${mixed} finding(s) had one claim confirmed against its source and another the check could not find; the review shows them as verified.`
+    : '';
 }
 
 const logId = (r: ClaimResult) => `${r.role}#${r.index}`;

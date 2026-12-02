@@ -126,6 +126,19 @@ function currentText(hunks: readonly Hunk[], start: number, end: number): string
   return lines.length === end - start + 1 ? lines.map((l) => l.text).join('\n') : undefined;
 }
 
+/**
+ * Backticked literals, link targets and numbers in the current text that a replacement no longer
+ * contains (#161 item 11): `169.254.0.0/16`, a URL, "3 times".
+ */
+export function droppedFacts(current: string, replacement: string): string[] {
+  const tokens = [
+    ...[...current.matchAll(/`([^`\n]+)`/g)].map((m) => m[1] ?? ''),
+    ...[...current.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1] ?? ''),
+    ...[...current.matchAll(/(?<![\w./-])\d+(?:[.,]\d+)*%?(?![\w/-]|[.,]\d)/g)].map((m) => m[0]),
+  ];
+  return [...new Set(tokens)].filter((t) => t !== '' && !replacement.includes(t));
+}
+
 export function checkSuggestions(
   suggestions: ReviewDecision['suggestions'],
   hunksByFile: ReadonlyMap<string, Hunk[]>,
@@ -178,6 +191,19 @@ export function checkSuggestions(
     // OWASP PR 2941: a suggestion reworded the sentence around an outdated NIST FAQ and kept it.
     if ([...stale].some((u) => s.replacement.includes(u))) {
       reject('keeps a source the link audit found outdated; replace the source instead');
+      continue;
+    }
+    // #161 item 11 (OWASP PR 3043): a rewording may not silently drop a literal, link or number.
+    const dropped = droppedFacts(current ?? '', s.replacement).filter(
+      (t) => !s.rationale.includes(t),
+    );
+    if (dropped.length > 0) {
+      reject(
+        `drops ${dropped
+          .slice(0, 3)
+          .map((t) => `\`${inertText(t, 60).replace(/`/g, '')}\``)
+          .join(', ')} from the line; apply it by hand if that is intended`,
+      );
       continue;
     }
     const key = `${s.file}:${start}-${s.line}`;

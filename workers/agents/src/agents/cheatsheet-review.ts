@@ -33,7 +33,7 @@ import {
   type Snapshot,
 } from './cheatsheet-review/input.js';
 import { fetchLink, fetchSource, type ToMarkdown } from './cheatsheet-review/links.js';
-import { claimLog, refutedNote } from './cheatsheet-review/claims.js';
+import { claimLog, mixedClaimsNote, refutedNote } from './cheatsheet-review/claims.js';
 import { sourcesNote } from './cheatsheet-review/sources.js';
 import { linksNote, reviewPipeline } from './cheatsheet-review/pipeline.js';
 import { limiter } from './cheatsheet-review/runner.js';
@@ -463,7 +463,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       // #90: on OWASP the operator sees the refuted claims on the approval page.
       const asked = await this.requestApproval(
         review,
-        `${d.verdict}, ${event}, ${checked.comments.length} inline suggestion(s); run ${runId}${refutedNote(result.claims)}${linksNote(result.linkChecks)}${sourcesNote(result.sources?.fetched)}`,
+        `${d.verdict}, ${event}, ${checked.comments.length} inline suggestion(s); run ${runId}${refutedNote(result.claims)}${mixedClaimsNote(result.claimsMixed)}${linksNote(result.linkChecks)}${sourcesNote(result.sources?.fetched)}`,
         runId,
         trig,
         { turn },
