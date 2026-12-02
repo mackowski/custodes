@@ -5,10 +5,14 @@
 import { describe, expect, it } from 'vitest';
 import { fixtureFetch, fixtureToMarkdown, type PrFixture } from './helpers/pr-fixture.js';
 
-const all = import.meta.glob<PrFixture>('./fixtures/cheatsheet-review/*-*.json', {
-  eager: true,
+const raw = import.meta.glob('./fixtures/cheatsheet-review/*-*.json', {
+  query: '?raw',
   import: 'default',
+  eager: true,
 });
+const all: Record<string, PrFixture> = Object.fromEntries(
+  Object.entries(raw).map(([path, text]) => [path, JSON.parse(text as string) as PrFixture]),
+);
 const byName = (name: string): PrFixture => {
   const f = all[`./fixtures/cheatsheet-review/${name}.json`];
   if (!f) throw new Error(`no fixture ${name}`);

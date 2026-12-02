@@ -12,6 +12,7 @@ import type { PublicIssue, PublicPull, PullFile } from '../src/agents/triage/git
 import type { AgentsEnv } from '../src/env.js';
 import { SANDBOX_INSTANCE } from '../src/instances.js';
 import { RecordingTracer } from './helpers/recording-tracer.js';
+import { fixtureFetch, fixtureToMarkdown, type PrFixture } from './helpers/pr-fixture.js';
 
 const testEnv = env as AgentsEnv;
 const REPO = 'mackowski/custodes-sandbox';
@@ -49,6 +50,8 @@ interface Scenario {
   reviews?: unknown[];
   /** The pull_reviews read fails. */
   reviewsFail?: boolean;
+  /** #161: master's `cheatsheets/` listing, for a recorded pull request's internal links. */
+  cheatsheets?: { name: string; type: string }[];
 }
 
 const issue = (over: Partial<PublicIssue> = {}): PublicIssue => ({
@@ -158,11 +161,13 @@ function fakeBroker(sc: Scenario) {
         case 'pull_file_at_ref':
           return ok({ type: 'file', encoding: 'base64', content: b64(sc.headText) });
         case 'cheatsheets':
-          return ok([
-            { name: 'Foo_Cheat_Sheet.md', type: 'file' },
-            { name: 'Foo_Bar_Cheat_Sheet.md', type: 'file' },
-            { name: 'Unrelated_Cheat_Sheet.md', type: 'file' },
-          ]);
+          return ok(
+            sc.cheatsheets ?? [
+              { name: 'Foo_Cheat_Sheet.md', type: 'file' },
+              { name: 'Foo_Bar_Cheat_Sheet.md', type: 'file' },
+              { name: 'Unrelated_Cheat_Sheet.md', type: 'file' },
+            ],
+          );
         case 'cheatsheet':
           return ok({ type: 'file', encoding: 'base64', content: b64('# Existing\n') });
         case 'comments':
@@ -1877,7 +1882,7 @@ describe('cheatsheet-review: claim verification (#90)', () => {
 });
 
 describe('cheatsheet-review: the security reviewer reads sources in a second pass (ADR 0020, #155)', () => {
-  const RFC = 'https://www.rfc-editor.org/rfc/rfc9110.html';
+  const RFC = 'https://httpwg.org/specs/rfc9110.html';
   const PAGE_MARK = 'PAGE-MARK-9110';
   const PAGE = `<title>RFC 9110</title><h1>HTTP Semantics</h1><p>${PAGE_MARK} servers must validate every field.</p>`;
   const P1_MARK = 'PASS1-BLOCKER-MARK';
@@ -1945,7 +1950,7 @@ describe('cheatsheet-review: the security reviewer reads sources in a second pas
     expect(sec(r)).toHaveLength(2);
     const [second] = secondPass(r);
     expect(second?.req.system).toContain('Second pass');
-    expect(second?.req.user).toContain('<untrusted source="source:www.rfc-editor.org">');
+    expect(second?.req.user).toContain('<untrusted source="source:httpwg.org">');
     expect(second?.req.user).toContain(PAGE_MARK);
     // The first pass never saw the page, and its system prompt is not the second-pass one.
     const first = sec(r).find((c) => !c.req.system.includes('Second pass'));
@@ -1987,7 +1992,7 @@ describe('cheatsheet-review: the security reviewer reads sources in a second pas
     const r = await drive({
       fetchImpl: serve(fetched),
       script: scripted(
-        pass1(['http://www.rfc-editor.org/rfc/rfc9110', RFC.replace('.org', '.org:8443')]),
+        pass1(['http://httpwg.org/specs/rfc9110.html', RFC.replace('.org', '.org:8443')]),
         undefined,
       ),
     });
@@ -2250,7 +2255,7 @@ describe('cheatsheet-review: link auditor statuses (#155)', () => {
 
 describe('cheatsheet-review: claims on pass-2 findings (security review of #155)', () => {
   const NIST = 'https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-190.pdf';
-  const RFC = 'https://www.rfc-editor.org/rfc/rfc9110.html';
+  const RFC = 'https://httpwg.org/specs/rfc9110.html';
   const PAGE_MARK = 'PAGE-MARK-9110';
   const LINE = `Keep secrets out of images ([NIST SP 800-190](${NIST})).`;
   const sc = (over: Partial<Scenario> = {}): Scenario =>
@@ -2535,5 +2540,182 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
     expect(fetched.filter((u) => u === RFC)).toEqual([]);
     expect(judgeUser(r)).not.toContain('sourceRequests');
     expect(judgeUser(r)).not.toContain('PRACTICALITY-ASK');
+  });
+});
+
+// ---- #161: link audit on recorded OWASP pull requests ----
+
+const recorded = import.meta.glob('./fixtures/cheatsheet-review/*-*.json', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
+const fixture = (name: string): PrFixture => {
+  const text = recorded[`./fixtures/cheatsheet-review/${name}.json`];
+  if (typeof text !== 'string') throw new Error(`no fixture ${name}`);
+  return JSON.parse(text) as PrFixture;
+};
+/** One recorded sheet as the scenario's only file, under the scenario's sheet name. */
+const fromFixture = (f: PrFixture, path: string): Scenario => {
+  const file = f.files.find((x) => x.filename === path);
+  if (!file) throw new Error(`fixture #${f.number} has no ${path}`);
+  return scenario({
+    files: [{ ...file, filename: SHEET }],
+    headText: f.atRef[path] ?? '',
+    pull: { title: f.pull.title, body: f.pull.body },
+    cheatsheets: [...f.cheatsheets, { name: 'Foo_Cheat_Sheet.md', type: 'file' }],
+  });
+};
+const auditorUser = (r: Run) =>
+  r.models.calls.find((c) => c.role === 'link-auditor')?.req.user ?? '';
+/** A link auditor that answers `status` for every URL it was shown (it echoes the URL lines). */
+const auditAll =
+  (status: (url: string) => string): Script =>
+  (role, req) => {
+    if (role === 'link-auditor') {
+      const urls = [...req.user.matchAll(/^URL: (\S+)$/gm)].map((m) => m[1] ?? '');
+      return JSON.stringify({
+        links: urls.map((url) => ({ url, status: status(url), reason: 'because' })),
+      });
+    }
+    if (role.startsWith('security')) return REPORT;
+    return defaultScript(decisionJson({ mustFix: [], suggestions: [] }))(role, req);
+  };
+
+describe('cheatsheet-review: link audit on recorded OWASP pull requests (#161)', () => {
+  const SSDMR = 'cheatsheets/Server_Side_Document_and_Media_Rendering_Cheat_Sheet.md';
+
+  it('3038 round 4: the NVD links are read through the API, and four WRONG-PAGE on one host do not block', async () => {
+    const f = fixture('3038-7d8a810');
+    const fetched: string[] = [];
+    const r = await drive({
+      scenario: fromFixture(f, SSDMR),
+      fetchImpl: fixtureFetch(f, fetched),
+      // The round-4 answer: every NVD link WRONG-PAGE, everything else OK.
+      script: auditAll((url) => (url.includes('nvd.nist.gov') ? 'WRONG-PAGE' : 'OK')),
+    });
+    expect(fetched).toContain(
+      'https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2022-35583',
+    );
+    expect(fetched).not.toContain('https://nvd.nist.gov/vuln/detail/CVE-2022-35583');
+    const user = auditorUser(r);
+    expect(user).toContain('wkhtmlTOpdf 0.12.6');
+    expect(user).not.toContain('NVD - Home');
+    // One host note instead of four blockers; the review is not held back by links.
+    expect(r.rows[0]).toMatchObject({ verdict: 'MERGE' });
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).not.toMatch(/\| new \| WRONG-PAGE \|/);
+    expect(body).toMatch(/all \d+ links on nvd\.nist\.gov came back WRONG-PAGE/);
+  });
+
+  it('a single WRONG-PAGE on a host still blocks: the host rule needs two or more links', async () => {
+    const f = fixture('3038-7d8a810');
+    const r = await drive({
+      scenario: fromFixture(f, SSDMR),
+      fetchImpl: fixtureFetch(f),
+      script: auditAll((url) =>
+        url === 'https://wkhtmltopdf.org/status.html' ? 'WRONG-PAGE' : 'OK',
+      ),
+    });
+    expect(r.rows[0]).toMatchObject({ verdict: 'REQUEST_CHANGES' });
+    expect(reviewActs(r)[0]?.body).toContain('WRONG-PAGE');
+  });
+
+  it('UNVERIFIED (the page did not show the cited part) is "verify manually", never a blocker', async () => {
+    const f = fixture('3038-7d8a810');
+    const r = await drive({
+      scenario: fromFixture(f, SSDMR),
+      fetchImpl: fixtureFetch(f),
+      script: auditAll((url) =>
+        url === 'https://pptr.dev/guides/network-interception' ? 'UNVERIFIED' : 'OK',
+      ),
+    });
+    expect(r.rows[0]).toMatchObject({ verdict: 'MERGE' });
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toContain(
+      '| `https://pptr.dev/guides/network-interception` | new | verify manually |',
+    );
+    expect(body).toMatch(/did not show the cited part; check it by hand/);
+    expect(body).not.toContain('<https://pptr.dev/guides/network-interception>');
+  });
+
+  it('3009 round 3: the NIST SP 800-190 PDF is read in the audit, downloaded once for audit and claim', async () => {
+    const f = fixture('3009-f407ba2');
+    const NIST = 'https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-190.pdf';
+    const path = f.files[0]?.filename ?? '';
+    const fetched: string[] = [];
+    const claimed = JSON.stringify({
+      verdict: 'CONCERNS',
+      findings: [
+        {
+          severity: 'MAJOR',
+          file: SHEET,
+          line: 1,
+          problem: 'The citation names the wrong section.',
+          claim: { text: 'Stale images are covered in 3.2.2.', sourceUrl: NIST, locator: '3.2.2' },
+        },
+      ],
+    });
+    const audit = auditAll(() => 'OK');
+    const r = await drive({
+      scenario: fromFixture(f, path),
+      fetchImpl: fixtureFetch(f, fetched),
+      toMarkdown: fixtureToMarkdown(f),
+      script: (role, req) => (role === 'security-reviewer' ? claimed : audit(role, req)),
+    });
+    expect(auditorUser(r)).toContain('Stale images in registries');
+    expect(fetched.filter((u) => u === NIST)).toHaveLength(1);
+    expect(reviewActs(r)[0]?.body ?? '').not.toMatch(
+      /NIST\.SP\.800-190\.pdf` \| new \| verify manually/,
+    );
+  });
+
+  it('a PDF that does not convert stays "verify manually"', async () => {
+    const f = fixture('3009-f407ba2');
+    const path = f.files[0]?.filename ?? '';
+    const r = await drive({
+      scenario: fromFixture(f, path),
+      fetchImpl: fixtureFetch(f),
+      script: auditAll(() => 'OK'),
+    });
+    expect(reviewActs(r)[0]?.body).toMatch(/NIST\.SP\.800-190\.pdf` \| new \| verify manually/);
+  });
+
+  it('2941 round 6: the deprecated MASTG test is STALE though the auditor said OK, and a suggestion that keeps it is refused', async () => {
+    const f = fixture('2941-287cc01');
+    const MASTG = 'https://mas.owasp.org/MASTG/tests/android/MASVS-STORAGE/MASTG-TEST-0011';
+    const path = f.files[0]?.filename ?? '';
+    const sc = fromFixture(f, path);
+    const lines = sc.headText.split('\n');
+    const at = lines.findIndex((l) => l.includes(MASTG));
+    const line = at + 1;
+    // The round-6 shape: the sentence reworded for style, the outdated source kept as it was.
+    const reworded = (lines[at] ?? '').replace('For mobile', 'For mobile apps');
+    const audit = auditAll(() => 'OK');
+    const r = await drive({
+      scenario: sc,
+      fetchImpl: fixtureFetch(f),
+      script: (role, req) =>
+        role === 'judge'
+          ? decisionJson({
+              verdict: 'MERGE',
+              mustFix: [],
+              suggestions: [
+                {
+                  file: SHEET,
+                  line,
+                  replacement: reworded,
+                  rationale: 'style',
+                },
+              ],
+            })
+          : audit(role, req),
+    });
+    const user = auditorUser(r);
+    expect(outside(user)).toContain('Code note: the page marks itself deprecated.');
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toContain(`| \`${MASTG}\` | new | STALE |`);
+    expect(body).toMatch(/keeps a source the link audit found outdated/);
+    expect(reviewActs(r)[0]?.comments ?? []).toHaveLength(0);
   });
 });

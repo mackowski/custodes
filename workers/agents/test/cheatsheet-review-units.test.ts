@@ -26,7 +26,7 @@ import {
   checkInternal,
   fetchable,
   anchorText,
-  EXCERPT_CHARS,
+  DOC_CHARS,
   fetchLink,
   pageText,
   maskedLine,
@@ -751,7 +751,7 @@ describe('links.fetchLink', () => {
     expect(cancelled).toBe(true);
     expect(pulled).toBeLessThanOrEqual(4);
     if (got.kind !== 'page') throw new Error('expected page');
-    expect(got.excerpt.length).toBe(EXCERPT_CHARS);
+    expect(got.excerpt.length).toBe(DOC_CHARS);
   });
 
   it('sends the request without following redirects itself and never refuses by throwing', async () => {

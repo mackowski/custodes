@@ -6,6 +6,7 @@
  */
 import { cutWhole } from '@custodes/llm';
 import type { Hunk } from './diff.js';
+import { adapterFor, looksLikeShell, outdatedNote } from './link-text.js';
 
 export interface AddedLink {
   url: string;
@@ -98,7 +99,19 @@ export function citedText(link: AddedLink): string {
 }
 
 export type FetchedLink =
-  | { kind: 'page'; status: number; finalUrl: string; title: string; excerpt: string }
+  | {
+      kind: 'page';
+      status: number;
+      finalUrl: string;
+      title: string;
+      excerpt: string;
+      /** #161 item 7: an HTML page with no text to judge (a JavaScript shell): verify manually. */
+      shell?: boolean;
+      /** #161 item 15: code-written note that the source is deprecated or superseded. */
+      outdated?: string;
+      /** #161 item 23: the section the cited URL points at, for the excerpt focus. */
+      section?: string;
+    }
   | { kind: 'broken'; status: number }
   | { kind: 'unreachable'; why: string };
 
@@ -110,6 +123,11 @@ const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
 /** #155: like the original OWASP command, the link auditor reads most of a page. */
 export const EXCERPT_CHARS = 40_000;
+/**
+ * #161 items 8, 23: the text kept from a fetched page, before `focusExcerpt` cuts it to the
+ * auditor's share around what the citing sentence says. A long RFC or manual fits whole.
+ */
+export const DOC_CHARS = 300_000;
 /** #155: all page excerpts in one link-audit call together. */
 export const LINK_AUDIT_CHARS = 160_000;
 /** #155: the top of the page kept in front of an anchored excerpt. */
@@ -647,6 +665,11 @@ async function open(url: string, fetchImpl: typeof fetch, signal: AbortSignal): 
   return { kind: 'unreachable', why: 'too many redirects' };
 }
 
+const outdatedField = (url: string, text: string, title = ''): { outdated?: string } => {
+  const note = outdatedNote(url, text, title);
+  return note !== undefined ? { outdated: note } : {};
+};
+
 const failure = (err: unknown, signal: AbortSignal): string =>
   signal.aborted ? 'timeout' : err instanceof Error ? err.name : 'error';
 
@@ -657,6 +680,22 @@ export async function fetchLink(url: string, fetchImpl: typeof fetch): Promise<F
     ac.abort();
   }, TIMEOUT_MS);
   try {
+    const adapter = adapterFor(url);
+    if (adapter) {
+      const got = await open(adapter.url, fetchImpl, ac.signal);
+      if (got.kind !== 'open') return got;
+      const text = adapter.render(await readCapped(got.res));
+      if (text === undefined) return { kind: 'unreachable', why: 'record not readable' };
+      return {
+        kind: 'page',
+        status: got.res.status,
+        finalUrl: got.finalUrl,
+        title: adapter.title,
+        excerpt: cutWhole(text, DOC_CHARS),
+        ...(adapter.section !== undefined ? { section: adapter.section } : {}),
+        ...outdatedField(url, text),
+      };
+    }
     const got = await open(url, fetchImpl, ac.signal);
     if (got.kind !== 'open') return got;
     const { res, finalUrl } = got;
@@ -672,8 +711,9 @@ export async function fetchLink(url: string, fetchImpl: typeof fetch): Promise<F
       };
     }
     const body = await readCapped(res);
-    const { title, text } = /html/i.test(type) ? pageText(body) : { title: '', text: body };
-    const anchored = /html/i.test(type) ? anchorText(body, url) : undefined;
+    const html = /html/i.test(type);
+    const { title, text } = html ? pageText(body) : { title: '', text: body };
+    const anchored = html ? anchorText(body, url) : undefined;
     return {
       kind: 'page',
       status: res.status,
@@ -684,8 +724,10 @@ export async function fetchLink(url: string, fetchImpl: typeof fetch): Promise<F
         anchored !== undefined
           ? `${cutWhole(text, PAGE_TOP_CHARS)} … ${anchorMark(url)}${anchored}`
           : text,
-        EXCERPT_CHARS,
+        DOC_CHARS,
       ),
+      ...(html && looksLikeShell(body, title, text) ? { shell: true } : {}),
+      ...outdatedField(url, text, title),
     };
   } catch (err) {
     return { kind: 'unreachable', why: failure(err, ac.signal) };
@@ -729,6 +771,16 @@ export async function fetchSource(
   }, TIMEOUT_MS);
   let pdf: Uint8Array;
   try {
+    // #161 item 7: the same adapters as the link audit, so a claim on a CVE is checked on its record.
+    const adapter = adapterFor(url);
+    if (adapter) {
+      const got = await open(adapter.url, fetchImpl, ac.signal);
+      if (got.kind === 'broken') return { kind: 'failed', why: `HTTP ${got.status}` };
+      if (got.kind === 'unreachable') return { kind: 'failed', why: got.why };
+      const text = adapter.render(await readCapped(got.res));
+      if (text === undefined) return { kind: 'failed', why: 'record not readable' };
+      return { kind: 'text', text, format: 'text' };
+    }
     const got = await open(url, fetchImpl, ac.signal);
     if (got.kind === 'broken') return { kind: 'failed', why: `HTTP ${got.status}` };
     if (got.kind === 'unreachable') return { kind: 'failed', why: got.why };

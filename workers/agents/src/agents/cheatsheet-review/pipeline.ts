@@ -27,9 +27,12 @@ import {
   NON_TEXT_MARK,
   EXCERPT_CHARS,
   LINK_AUDIT_CHARS,
+  DOC_CHARS,
   type FetchedLink,
   type SourceDoc,
 } from './links.js';
+import { focusExcerpt } from './link-text.js';
+import { hostOf } from './claims.js';
 import {
   claimStage,
   enforceClaims,
@@ -197,6 +200,8 @@ interface LinkStage {
   allowed: Set<string>;
   notes: string[];
   checks: LinkCheck[];
+  /** #161 item 1: PDFs the audit converted, reused by the claim verifier instead of a refetch. */
+  docs: Map<string, Extract<SourceDoc, { kind: 'text' }>>;
 }
 
 async function linkStage(snap: Snapshot, deps: PipelineDeps): Promise<LinkStage> {
@@ -268,6 +273,7 @@ async function linkStage(snap: Snapshot, deps: PipelineDeps): Promise<LinkStage>
     }
   }
   const pages: LinkInput[] = [];
+  const docs: LinkStage['docs'] = new Map();
   const checks: LinkCheck[] = [];
   const check = (link: AddedLink, status: string) =>
     checks.push({
@@ -295,13 +301,51 @@ async function linkStage(snap: Snapshot, deps: PipelineDeps): Promise<LinkStage>
         `link change not checked: at ${m.file}:${m.line} ${link.url.slice(0, 150)} replaces ${m.previous.slice(0, 150)}`,
       );
     await deps.guard();
-    const got = await deps.limit(() => deps.fetchLink(link.url));
-    // A page with no text (a script-rendered shell) or a file that is not text (a PDF) cannot
-    // support or refute anything: the auditor would answer UNSUPPORTED for a correct source (OWASP
-    // PR 3008, crbug.com). Code says "verify manually" instead; the page is not sent and not linked.
+    // #161 item 1: a PDF is read as the claim verifier reads it (10 MB, Workers AI toMarkdown), so
+    // its section citations are checked (OWASP PR 3009, NIST SP 800-190). A URL that names a PDF
+    // goes there first (one download); any other answer that turns out to be a PDF goes there next.
+    const pdfUrl = /\.pdf(?:$|[?#])/i.test(link.url);
+    let got: FetchedLink = pdfUrl
+      ? {
+          kind: 'page',
+          status: 200,
+          finalUrl: link.url,
+          title: '',
+          excerpt: `${NON_TEXT_MARK}: application/pdf)`,
+        }
+      : await deps.limit(() => deps.fetchLink(link.url));
+    if (
+      got.kind === 'page' &&
+      got.excerpt.startsWith(NON_TEXT_MARK) &&
+      /application\/pdf/i.test(got.excerpt)
+    ) {
+      if (!pdfUrl) await deps.guard();
+      const doc = await deps.limit(() => deps.fetchSource(link.url));
+      if (doc.kind === 'failed' && pdfUrl)
+        got =
+          doc.why.startsWith('HTTP 404') || doc.why.startsWith('HTTP 410')
+            ? { kind: 'broken', status: Number(doc.why.slice(5)) }
+            : { kind: 'unreachable', why: doc.why };
+      if (doc.kind === 'text' && doc.text.trim() !== '') {
+        docs.set(link.url, doc);
+        got = {
+          kind: 'page',
+          status: 200,
+          finalUrl: link.url,
+          title: '',
+          excerpt: cutWhole(doc.text, DOC_CHARS),
+        };
+      }
+    }
+    // A page with no text (a script-rendered shell) or a file that is not text cannot support or
+    // refute anything: the auditor would answer UNSUPPORTED or WRONG-PAGE for a correct source
+    // (OWASP PR 3008 crbug.com, PR 3038 nvd.nist.gov). Code says "verify manually" instead; the page
+    // is not sent and not linked.
     const unreadable =
       got.kind === 'page' &&
-      (`${got.title}${got.excerpt}`.trim() === '' || got.excerpt.startsWith(NON_TEXT_MARK));
+      (`${got.title}${got.excerpt}`.trim() === '' ||
+        got.excerpt.startsWith(NON_TEXT_MARK) ||
+        got.shell === true);
     if (got.kind === 'broken') check(link, `broken (HTTP ${got.status})`);
     else if (got.kind === 'unreachable' || unreadable) check(link, 'verify manually');
     else check(link, 'not checked');
@@ -328,6 +372,8 @@ async function linkStage(snap: Snapshot, deps: PipelineDeps): Promise<LinkStage>
         title: got.title,
         excerpt: got.excerpt,
         ...(link.previous !== undefined ? { previous: link.previous } : {}),
+        ...(got.section !== undefined ? { section: got.section } : {}),
+        ...(got.outdated !== undefined ? { outdated: got.outdated } : {}),
       });
     }
   }
@@ -345,26 +391,67 @@ async function linkStage(snap: Snapshot, deps: PipelineDeps): Promise<LinkStage>
       'link-auditor',
       LinkAudit,
       LINK_PROMPT,
-      linkMessage(pages.map((p) => ({ ...p, excerpt: cutWhole(p.excerpt, share) }))),
+      // #161 items 8, 23: the parts of a long page that match the citing sentence, not its start.
+      linkMessage(
+        pages.map((p) => ({ ...p, excerpt: focusExcerpt(p.excerpt, p.context, share, p.section) })),
+      ),
     );
     outcome = r.outcome;
     injectionSeen = r.answer?.injectionSeen === true;
+    const answered: { page: LinkInput; status: string; reason: string }[] = [];
     for (const v of r.answer?.links ?? []) {
       const page = pages.find((p) => p.url === v.url);
-      if (!page) continue;
+      if (!page || answered.some((a) => a.page === page)) continue;
       // Injection taints the auditor's own call, as it does the verifier's: every link it answered
       // blocks, whatever status it gave (security review of #156: STALE kept a steered link live).
-      const status = injectionSeen
+      let status = injectionSeen
         ? 'UNSUPPORTED'
         : linkStatus(v.status, page.previous !== undefined);
+      let reason = v.reason;
+      // #161 item 15: a source code knows is outdated is STALE at least, whatever the auditor said.
+      if (
+        !injectionSeen &&
+        page.outdated !== undefined &&
+        (status === 'OK' || status === 'SAME-RESOURCE' || status === 'LOW-AUTHORITY')
+      ) {
+        status = 'STALE';
+        reason = `outdated source: ${page.outdated}`;
+      }
+      answered.push({ page, status, reason });
+    }
+    // #161 item 7: when every audited link on one host fails the same way, the fetch failed, not the
+    // sources (OWASP PR 3038: four NVD pages, one generic shell). One note instead of N blockers.
+    if (!injectionSeen)
+      for (const [host, group] of byHost(answered)) {
+        const statuses = new Set(group.map((a) => a.status));
+        const [only] = statuses;
+        if (group.length < 2 || statuses.size !== 1 || only === undefined || !BLOCKING.has(only))
+          continue;
+        for (const a of group) a.status = 'UNVERIFIED';
+        notes.push(
+          `all ${group.length} links on ${host} came back ${only}: the pages were probably not readable; check them by hand`,
+        );
+      }
+    for (const { page, status, reason: modelReason } of answered) {
       const row = checks.find((c) => c.url === page.url);
+      // #161 item 7: the auditor could not see the cited part (a generic page, an app shell, a cut
+      // page): verify manually, never a blocker.
+      if (status === 'UNVERIFIED') {
+        if (row) row.status = 'verify manually';
+        allowed.delete(page.url);
+        if (!notes.some((n) => n.startsWith('all ') && n.includes(hostOf(page.url))))
+          notes.push(
+            `${page.url.slice(0, 300)} (the page did not show the cited part; check it by hand)`,
+          );
+        continue;
+      }
       if (row) row.status = status;
       if (status === 'OK' || status === 'SAME-RESOURCE') continue;
       // As in the original OWASP command: WRONG-PAGE, UNSUPPORTED and DIFFERENT-RESOURCE block;
       // LOW-AUTHORITY and STALE are concerns. The operator sees each blocking link on the approval
       // page with its URL (#155). A steered call's own reason never reaches the judge: code writes
       // it, as claimStage does.
-      const reason = injectionSeen ? INJECTED_LINK_REASON : v.reason;
+      const reason = injectionSeen ? INJECTED_LINK_REASON : modelReason;
       findings.push({
         severity: status === 'LOW-AUTHORITY' || status === 'STALE' ? 'MINOR' : 'BLOCKER',
         file: page.file,
@@ -376,9 +463,9 @@ async function linkStage(snap: Snapshot, deps: PipelineDeps): Promise<LinkStage>
     // A steered call that leaves a link out must not keep it live: unanswered links from that call
     // block like an OK one would (security review of #156).
     if (injectionSeen) {
-      const answered = new Set((r.answer?.links ?? []).map((v) => v.url));
+      const seen = new Set(answered.map((a) => a.page.url));
       for (const page of pages) {
-        if (answered.has(page.url)) continue;
+        if (seen.has(page.url)) continue;
         const row = checks.find((c) => c.url === page.url);
         if (row) row.status = 'UNSUPPORTED';
         findings.push({
@@ -409,6 +496,7 @@ async function linkStage(snap: Snapshot, deps: PipelineDeps): Promise<LinkStage>
     allowed,
     notes,
     checks,
+    docs,
   };
 }
 
@@ -509,7 +597,9 @@ export async function reviewPipeline(snap: Snapshot, deps: PipelineDeps): Promis
   const added = (r: { role: ReviewerRole; index: number }) =>
     r.role === 'security-reviewer' && pass1Findings !== undefined && r.index >= pass1Findings;
   // #90: claims are checked before the judge, which sees only what the verdicts leave.
-  const claims = await claimStage(snap, reports, deps, sources?.docs, (role, index) =>
+  // #161 item 1: PDFs the link audit converted count as read, like the reviewer's own sources.
+  const read = new Map<string, SourceDoc>([...(links?.docs ?? []), ...(sources?.docs ?? [])]);
+  const claims = await claimStage(snap, reports, deps, read, (role, index) =>
     added({ role, index }),
   );
   if (claims.outcome) outcomes.push(claims.outcome);
@@ -597,6 +687,15 @@ export async function reviewPipeline(snap: Snapshot, deps: PipelineDeps): Promis
     machinerySentencesRemoved: plain?.removed ?? 0,
     sources: sources?.log,
   };
+}
+
+function byHost<T extends { page: { url: string } }>(items: readonly T[]): Map<string, T[]> {
+  const out = new Map<string, T[]>();
+  for (const it of items) {
+    const host = hostOf(it.page.url);
+    out.set(host, [...(out.get(host) ?? []), it]);
+  }
+  return out;
 }
 
 /** Link statuses that block, as in the original OWASP command. */

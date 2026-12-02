@@ -153,6 +153,10 @@ export interface LinkInput {
   previous?: string;
   /** Code-built `file:line` list of the further sentences in `context`, for the finding's text. */
   also?: string;
+  /** #161 item 23: the section the URL points at, a focus key for the excerpt. */
+  section?: string;
+  /** #161 item 15: code-written (fixed phrases only) note that the source is outdated. */
+  outdated?: string;
 }
 
 export function linkMessage(links: readonly LinkInput[]): string {
@@ -164,6 +168,7 @@ export function linkMessage(links: readonly LinkInput[]): string {
           'pr-claim',
           `URL: ${l.url}${l.previous !== undefined ? `\nPrevious URL: ${l.previous}` : ''}\nCited in: ${l.file} line ${l.line}\nSentence: ${l.context}`,
         ),
+        ...(l.outdated !== undefined ? [`Code note: ${l.outdated}.`] : []),
         untrusted(`page:${new URL(l.url).hostname}`, `Title: ${l.title}\n${l.excerpt}`),
       ].join('\n'),
     )

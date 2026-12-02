@@ -30,6 +30,8 @@ const INDEX_FILES = [
 const PAGE_CHARS = 120_000;
 /** HTML: the audit reads at most 40 000 characters of text a page, so more markup is dead weight. */
 const HTML_CHARS = 40_000;
+/** HTML with a deprecation banner, kept up to the banner however deep (MASTG: past 300 000). */
+const BANNER_HTML_CHARS = 600_000;
 /** PDFs as text: NIST SP 800-190 is ~160 000 characters and its cited sections sit past 120 000. */
 const PDF_CHARS = 200_000;
 const LOG_TAIL_CHARS = 8_000;
@@ -170,9 +172,14 @@ async function page(url: string): Promise<Page> {
       // JavaScript shell still looks like one.
       text = slimHtml(await res.text());
     }
+    // A deprecation or supersession banner can sit deep in a page (OWASP MAS puts it after its
+    // menus): keep such a page whole, so the outdated-source check sees what the agent sees.
+    const banner = /Deprecated Test|is deprecated|superseded by|withdrawn|Obsoleted by/i.test(text);
     const cap =
       contentType === 'text/html'
-        ? HTML_CHARS
+        ? banner
+          ? BANNER_HTML_CHARS
+          : HTML_CHARS
         : contentType === 'application/pdf'
           ? PDF_CHARS
           : PAGE_CHARS;

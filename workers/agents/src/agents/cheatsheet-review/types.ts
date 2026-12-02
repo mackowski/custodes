@@ -96,6 +96,8 @@ export const LinkVerdict = z.enum([
   'UNSUPPORTED',
   'LOW-AUTHORITY',
   'STALE',
+  // #161 item 7: the excerpt does not show the part the sentence cites; never a blocker.
+  'UNVERIFIED',
   // Moved links only (#89): is the new URL the same resource as the old one?
   'SAME-RESOURCE',
   'DIFFERENT-RESOURCE',

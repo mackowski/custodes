@@ -386,7 +386,8 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
         .filter((c) => c.status === 'OK' || c.status === 'SAME-RESOURCE')
         .map((c) => c.url),
     );
-    const checked = checkSuggestions(d.suggestions, hunks, accepted);
+    const stale = new Set(result.linkChecks.filter((c) => c.status === 'STALE').map((c) => c.url));
+    const checked = checkSuggestions(d.suggestions, hunks, accepted, stale);
     const ownPull = pr.user?.login.toLowerCase() === trigger.actor.toLowerCase();
     const event = reviewEvent(d, ownPull, result.blockedBy);
     const body = reviewBody({

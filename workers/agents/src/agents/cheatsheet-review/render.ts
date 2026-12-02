@@ -128,6 +128,8 @@ export function checkSuggestions(
   suggestions: ReviewDecision['suggestions'],
   hunksByFile: ReadonlyMap<string, Hunk[]>,
   allowed: ReadonlySet<string>,
+  /** #161 item 15: sources the link audit found outdated; a suggestion must replace, not keep, them. */
+  stale: ReadonlySet<string> = new Set(),
 ): CheckedSuggestions {
   const out: CheckedSuggestions = { comments: [], rejected: [] };
   const taken = new Set<string>();
@@ -169,6 +171,11 @@ export function checkSuggestions(
     // One click commits a suggestion into the cheat sheet: it may not add links, mentions or HTML.
     if (addedRisk(s.replacement, current ?? '').length > 0) {
       reject('replacement adds a link, mention or HTML; apply it by hand if it is right');
+      continue;
+    }
+    // OWASP PR 2941: a suggestion reworded the sentence around an outdated NIST FAQ and kept it.
+    if ([...stale].some((u) => s.replacement.includes(u))) {
+      reject('keeps a source the link audit found outdated; replace the source instead');
       continue;
     }
     const key = `${s.file}:${start}-${s.line}`;

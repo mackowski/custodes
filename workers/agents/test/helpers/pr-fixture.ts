@@ -58,7 +58,7 @@ const urlOf = (input: RequestInfo | URL): string =>
   typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
 
 /**
- * `fetchImpl` over the recorded pages. Unknown URLs answer 404, so a test sees exactly which pages
+ * `fetchImpl` over the recorded pages. Unknown URLs answer 503 (unreachable, "verify manually", never a blocker), and `fetched` shows which pages
  * the agent asked for (`fetched`). A PDF answers with a marker body that `fixtureToMarkdown` maps
  * back to the recorded text, standing in for Workers AI's conversion.
  */
@@ -67,7 +67,7 @@ export function fixtureFetch(f: PrFixture, fetched: string[] = []): typeof fetch
     const url = urlOf(input);
     fetched.push(url);
     const page = f.pages[url.split('#')[0] ?? url];
-    if (!page) return Promise.resolve(new Response('not recorded', { status: 404 }));
+    if (!page) return Promise.resolve(new Response('not recorded', { status: 503 }));
     const body =
       page.contentType === 'application/pdf' ? `${PDF_MARK}${url.split('#')[0]}` : page.text;
     return Promise.resolve(
