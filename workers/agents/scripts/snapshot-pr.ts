@@ -19,6 +19,7 @@ import process from 'node:process';
 // A dev script: the broker's own selection and excerpt, without making the agents depend on the adapter.
 import { latestFailedRuns, logExcerpt } from '../../../packages/github/src/read.js';
 import type { FailedJobLog } from '@custodes/schema';
+import { relatedSheets } from '../src/agents/cheatsheet-review/input.js';
 
 const REPO = 'OWASP/CheatSheetSeries';
 const DIR = new URL('../test/fixtures/cheatsheet-review/', import.meta.url);
@@ -417,7 +418,12 @@ async function record(entry: Entry): Promise<void> {
   const headTexts = Object.values(atRef).map(decode).join('\n');
   const linked = linkedSheets(headTexts);
   const related: Record<string, string> = {};
-  for (const name of linked.slice(0, MAX_LINKED_SHEETS))
+  // The sheets the head links to, and the two the agent reads as related by name (#161 replay).
+  const byName = relatedSheets(
+    Object.keys(atRef),
+    cheatsheets.map((c) => c.name),
+  );
+  for (const name of [...new Set([...linked.slice(0, MAX_LINKED_SHEETS), ...byName])])
     related[name] = decode(fileAt(`cheatsheets/${name}`, master));
   // Index files are large; keep them only where a test needs them (a hub sheet, an Index.md edit).
   const needsIndexes =

@@ -36,12 +36,9 @@ export interface CustodesEnv {
 /** When the daily prune of run events runs (ADR 0023: 14 days of retention). */
 export const RUNTIME_PRUNE_CRON = '23 3 * * *';
 
-export class AgentHaltedError extends Error {
-  constructor(agentId: string, reason?: string) {
-    super(`agent ${agentId} is halted${reason ? `: ${reason}` : ''}`);
-    this.name = 'AgentHaltedError';
-  }
-}
+// In its own module so code that runs outside Workers (eval bundles, #161) can catch it.
+import { AgentHaltedError } from './halted.js';
+export { AgentHaltedError };
 
 /** The runtime's `tracing`, or no spans when this runtime has none. */
 function runtimeTracer(): Tracer {

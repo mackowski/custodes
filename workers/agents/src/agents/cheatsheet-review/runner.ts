@@ -7,8 +7,7 @@
  * setting that failed would fail the same way (#79.6, #2884).
  */
 import type { z } from 'zod';
-import { errorType, invokeSubAgent, type Turn } from '@custodes/core';
-import { AgentHaltedError } from '@custodes/core/agent';
+import { AgentHaltedError, errorType, invokeSubAgent, type Turn } from '@custodes/core';
 import {
   GatewayError,
   ModelOutputError,

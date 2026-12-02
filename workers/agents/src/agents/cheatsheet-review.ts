@@ -6,7 +6,7 @@
  * broker as one `pr.review.inline` (never APPROVE), then the label is removed. A low-quality pull
  * request also produces an e-mail recommending to close it; nothing is closed or unassigned.
  */
-import { errorType, invokeAgent, pullThreadFrom, type Turn } from '@custodes/core';
+import { invokeAgent, pullThreadFrom, type Turn } from '@custodes/core';
 import { AgentHaltedError, CustodesAgent } from '@custodes/core/agent';
 import {
   AnthropicChat,
@@ -16,7 +16,7 @@ import {
   type ChatModel,
   type ReviewModel,
 } from '@custodes/llm';
-import type { BrokerAction, BrokerResponse, FailedJobLog, Trigger } from '@custodes/schema';
+import type { BrokerAction, BrokerResponse, Trigger } from '@custodes/schema';
 import type { AgentsEnv } from '../env.js';
 import { instanceOf, noSuchAction, UnknownInstanceError, unknownInstance } from '../instances.js';
 import {
@@ -25,53 +25,16 @@ import {
   lowQualityMail,
   type Mail,
 } from './cheatsheet-review/email.js';
-import { addedLines, parsePatch, removedLines } from './cheatsheet-review/diff.js';
-import {
-  processFacts,
-  HUB_LINKS,
-  relatedSheets,
-  resolutionSection,
-  sheetLinks,
-  type IssueFacts,
-  type Snapshot,
-} from './cheatsheet-review/input.js';
 import { fetchLink, fetchSource, type ToMarkdown } from './cheatsheet-review/links.js';
 import { claimLog, mixedClaimsNote, refutedNote } from './cheatsheet-review/claims.js';
 import { sourcesNote } from './cheatsheet-review/sources.js';
-import { linksNote, requesterRoles, reviewPipeline } from './cheatsheet-review/pipeline.js';
+import { linksNote, reviewPipeline } from './cheatsheet-review/pipeline.js';
 import { limiter } from './cheatsheet-review/runner.js';
-import { checkSuggestions, reviewBody, reviewEvent } from './cheatsheet-review/render.js';
-import { fencedLines, isSheet, type ScopedFile } from './cheatsheet-review/scope.js';
-import { disclosure, WAITING_UPDATE_LABEL as WAITING_UPDATE } from './pr-gate/rules.js';
-import { reviewIssueRefs } from './cheatsheet-review/refs.js';
-import {
-  earlierSuggestions,
-  maintainerRequests,
-  suggestedLines,
-  sheetSize,
-  sizeBefore,
-  type MaintainerRequest,
-  type SheetSize,
-} from './cheatsheet-review/requests.js';
+import { WAITING_UPDATE_LABEL as WAITING_UPDATE } from './pr-gate/rules.js';
+import { buildSnapshot } from './cheatsheet-review/snapshot.js';
+import { composeReview } from './cheatsheet-review/compose.js';
 import { describeError } from './triage/errors.js';
-import {
-  BrokerGitHubReader,
-  issueLabels,
-  type PublicPull,
-  type PullReview,
-  type ReviewComment,
-} from './triage/github.js';
-import {
-  brokenAnchorItems,
-  ciReport,
-  disclosurePlaceholder,
-  indexCountItem,
-  removedContent,
-  removedFacts,
-  reviewerFacts,
-  reviewerStates,
-  type ProcessItem,
-} from './cheatsheet-review/process.js';
+import { BrokerGitHubReader, type PublicPull } from './triage/github.js';
 
 export { CHEATSHEET_REVIEW_MANIFEST } from '../manifests.js';
 import { CHEATSHEET_REVIEW_MANIFEST } from '../manifests.js';
@@ -80,8 +43,6 @@ import { CHEATSHEET_REVIEW_MANIFEST } from '../manifests.js';
 const MAX_CONCURRENT_CALLS = 4;
 /** After this long a review still marked `running` was interrupted (operator decision, #127). */
 const STALE_RUN_SECONDS = 30 * 60;
-/** Changed cheat sheets read in full; a larger PR is still reviewed from its diff. */
-const MAX_FULL_FILES = 5;
 
 interface CheatsheetReviewState {
   lastRunAt: string | null;
@@ -329,7 +290,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
   ): Promise<ReviewOutcome> {
     const headSha = pr.head.sha;
     // 2. The frozen snapshot every reviewer sees.
-    const snap = await this.snapshot(reader, repo, pr, headSha);
+    const snap = await buildSnapshot(reader, repo, pr, headSha);
 
     // 3. Review.
     const result = await reviewPipeline(snap, {
@@ -400,32 +361,8 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     const d = result.decision;
 
     // 5. Post one review, then remove the label.
-    const hunks = new Map(snap.files.map((f) => [f.file.filename, f.hunks]));
-    // Only links the auditor accepted may stay in paste-ready text: `allowed` also holds
-    // LOW-AUTHORITY or STALE links, and every fetched link when the auditor was down (#154 review).
-    const accepted = new Set(
-      result.linkChecks
-        .filter((c) => c.status === 'OK' || c.status === 'SAME-RESOURCE')
-        .map((c) => c.url),
-    );
-    const stale = new Set(result.linkChecks.filter((c) => c.status === 'STALE').map((c) => c.url));
-    const checked = checkSuggestions(d.suggestions, hunks, accepted, stale);
     const ownPull = pr.user?.login.toLowerCase() === trigger.actor.toLowerCase();
-    const event = reviewEvent(d, ownPull, result.blockedBy);
-    const body = reviewBody({
-      decision: d,
-      outcomes: result.outcomes,
-      changeClass: result.changeClass,
-      classWhy: result.classWhy,
-      facts: processFacts(snap).split('\n').slice(1).join('\n'),
-      rejected: checked.rejected,
-      linkNotes: result.linkNotes,
-      linkChecks: result.linkChecks,
-      allowed: result.allowed,
-      process: snap.process?.items ?? [],
-      requesters: requesterRoles(snap.requests ?? []),
-      ciLogs: snap.process?.logs ?? [],
-    });
+    const { checked, event, body } = composeReview(snap, result, d, ownPull);
     const trig = { kind: 'webhook' as const, ref: `label:${labelEvent}` };
     // The label is the operator's go-ahead: if it was removed, or the author pushed, during the
     // review, publish nothing (a new label event asks again).
@@ -595,217 +532,6 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       status: 'posted',
       detail: `${d.verdict} ${event} ${checked.comments.length} suggestion(s)`,
     };
-  }
-
-  private async snapshot(
-    reader: BrokerGitHubReader,
-    repo: string,
-    pr: Awaited<ReturnType<BrokerGitHubReader['getPull']>>,
-    headSha: string,
-  ): Promise<Snapshot> {
-    const files = await reader.listPullFileDetails(repo, pr.number);
-    const unreviewedFiles = Math.max(0, (pr.changed_files ?? files.length) - files.length);
-    const contents = new Map<string, string>();
-    for (const f of files
-      .filter((x) => isSheet(x.filename) && x.status !== 'removed')
-      .slice(0, MAX_FULL_FILES))
-      contents.set(f.filename, await reader.getFileAtRef(repo, f.filename, headSha));
-    const scoped: ScopedFile[] = files.map((file) => ({
-      file,
-      hunks: parsePatch(file.patch),
-      // A sheet beyond MAX_FULL_FILES was not read: its code lines are unknown (reviewed as content).
-      codeLines:
-        isSheet(file.filename) && file.status !== 'removed' && !contents.has(file.filename)
-          ? null
-          : fencedLines(contents.get(file.filename) ?? ''),
-    }));
-    const sheetNames = await reader.listCheatSheets(repo);
-    const related = new Map<string, string>();
-    for (const name of relatedSheets([...contents.keys()], sheetNames))
-      related.set(name, await reader.getCheatSheet(repo, name));
-    const author = pr.user?.login ?? '';
-    const issues: IssueFacts[] = [];
-    for (const n of reviewIssueRefs(pr.body, repo, pr.number)) {
-      try {
-        const issue = await reader.getIssue(repo, n);
-        if (issue.pull_request !== undefined) continue;
-        const assignees = (issue.assignees ?? []).map((a) => a.login);
-        issues.push({
-          number: n,
-          state: issue.state ?? 'unknown',
-          labels: issueLabels(issue),
-          assignees,
-          authorAssigned: assignees.some((a) => a.toLowerCase() === author.toLowerCase()),
-          ...(resolutionSection(issue.body) ? { resolution: resolutionSection(issue.body) } : {}),
-        });
-      } catch (err) {
-        console.warn(
-          JSON.stringify({
-            event: 'cheatsheet-review.issue_read_failed',
-            issue: n,
-            error: errorType(err),
-          }),
-        );
-      }
-    }
-    // #91: earlier maintainer requests (conversation comments and review summaries) and the size
-    // of each changed sheet before and after. A failed read leaves them out, never the review.
-    let requests: MaintainerRequest[] = [];
-    let requestsTruncated = false;
-    let reviews: PullReview[] | null = null;
-    let inline: ReviewComment[] = [];
-    try {
-      const [comments, read] = await Promise.all([
-        reader.listComments(repo, pr.number),
-        reader.listPullReviews(repo, pr.number),
-      ]);
-      reviews = read;
-      // #161 item 16: inline threads too. Their read failing leaves the rest.
-      try {
-        inline = await reader.listPullReviewComments(repo, pr.number);
-        if (inline.length >= 100) requestsTruncated = true;
-      } catch (err) {
-        console.warn(
-          JSON.stringify({ event: 'cheatsheet-review.threads_read_failed', error: errorType(err) }),
-        );
-      }
-      requests = maintainerRequests(comments, read, author, inline);
-      // Both reads return the first 100, oldest first: say so instead of showing stale requests as current.
-      if (comments.length >= 100 || reviews.length >= 100) requestsTruncated = true;
-    } catch (err) {
-      console.warn(
-        JSON.stringify({ event: 'cheatsheet-review.requests_read_failed', error: errorType(err) }),
-      );
-    }
-    const sizes: { file: string; base?: SheetSize; head: SheetSize }[] = [];
-    // Only published sheets: a draft elsewhere would be compared with a different file. "Before"
-    // comes from the head and the diff, never the default branch (#155).
-    for (const s of scoped.filter(
-      (x) =>
-        x.file.status === 'modified' &&
-        x.file.filename.startsWith('cheatsheets/') &&
-        contents.has(x.file.filename),
-    )) {
-      const name = s.file.filename.split('/').pop() ?? s.file.filename;
-      if (!sheetNames.includes(name) || s.file.filename !== `cheatsheets/${name}`) continue;
-      const head = contents.get(s.file.filename) ?? '';
-      const base = sizeBefore(
-        head,
-        addedLines(s.hunks).map((l) => l.text),
-        removedLines(s.hunks).map((l) => l.text),
-        s.file,
-      );
-      if (base) sizes.push({ file: s.file.filename, base, head: sheetSize(head) });
-    }
-    // #161 item 17: a sheet this pull request adds has a size too.
-    for (const s of scoped.filter(
-      (x) =>
-        x.file.status === 'added' &&
-        x.file.filename.startsWith('cheatsheets/') &&
-        contents.has(x.file.filename),
-    ))
-      sizes.push({ file: s.file.filename, head: sheetSize(contents.get(s.file.filename) ?? '') });
-    // #161 item 18: a hub sheet's coverage is checked against the repository's indexes.
-    const indexes = new Map<string, string>();
-    if ([...contents.values()].some((t) => sheetLinks(t).size >= HUB_LINKS))
-      for (const name of ['IndexTopTen.md', 'IndexProactiveControls.md', 'IndexASVS.md'] as const)
-        try {
-          indexes.set(name, await reader.getRepoIndex(repo, name));
-        } catch (err) {
-          console.warn(
-            JSON.stringify({ event: 'cheatsheet-review.index_read_failed', error: errorType(err) }),
-          );
-        }
-    const process = await this.processFacts(reader, repo, pr.number, {
-      scoped,
-      contents,
-      related,
-      sheetNames,
-      reviews,
-      author,
-    });
-    return {
-      indexes,
-      suggested: suggestedLines(contents, earlierSuggestions(inline, author)),
-      process,
-      disclosurePlaceholder: disclosurePlaceholder(pr.body ?? ''),
-      requests,
-      requestsTruncated,
-      sizes,
-      repo,
-      pull: pr.number,
-      headSha,
-      author,
-      title: pr.title,
-      body: pr.body ?? '',
-      files: scoped,
-      contents,
-      disclosure: disclosure(pr.body),
-      issues,
-      sheetNames,
-      related,
-      unreviewedFiles,
-    };
-  }
-
-  /**
-   * #161 items 9, 16, 17, 22: CI at the head (with the failed jobs' logs), reviewer states, the
-   * Index.md count against master and links to headings this pull request removed. A failed read
-   * becomes a fact line ("could not be read"), never a failed review.
-   */
-  private async processFacts(
-    reader: BrokerGitHubReader,
-    repo: string,
-    pull: number,
-    x: {
-      scoped: readonly ScopedFile[];
-      contents: ReadonlyMap<string, string>;
-      related: ReadonlyMap<string, string>;
-      sheetNames: readonly string[];
-      reviews: readonly PullReview[] | null;
-      author: string;
-    },
-  ): Promise<NonNullable<Snapshot['process']>> {
-    const items: ProcessItem[] = [];
-    const facts: string[] = [];
-    let logs: FailedJobLog[] = [];
-    const anchor = [...x.contents.keys()][0] ?? x.scoped[0]?.file.filename ?? 'Index.md';
-    try {
-      const runs = await reader.listPullRuns(repo, pull);
-      let ci = ciReport(runs, [], anchor);
-      if (ci.items.length > 0) {
-        let read: FailedJobLog[] | null = null;
-        try {
-          read = await reader.listFailedLogs(repo, pull);
-        } catch (err) {
-          console.warn(
-            JSON.stringify({ event: 'cheatsheet-review.ci_logs_failed', error: errorType(err) }),
-          );
-        }
-        ci = ciReport(runs, read, anchor);
-      }
-      items.push(...ci.items);
-      facts.push(...ci.facts);
-      logs = ci.logs;
-    } catch (err) {
-      facts.push('- CI: the workflow runs could not be read; check the pull request by hand.');
-      console.warn(
-        JSON.stringify({ event: 'cheatsheet-review.ci_read_failed', error: errorType(err) }),
-      );
-    }
-    if (x.reviews) facts.push(...reviewerFacts(reviewerStates(x.reviews, x.author)));
-    const index = indexCountItem(x.scoped, x.sheetNames);
-    if (index) items.push(index);
-    const removed = x.scoped
-      .filter((f) => isSheet(f.file.filename))
-      .map((f) => removedContent(f.file.filename, f.hunks));
-    const heads = new Map<string, string>([
-      ...x.contents,
-      ...[...x.related].map(([name, text]) => [`cheatsheets/${name}`, text] as const),
-    ]);
-    items.push(...brokenAnchorItems(removed, heads));
-    facts.push(...removedFacts(removed));
-    return { items, facts, logs };
   }
 
   /**

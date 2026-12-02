@@ -64,7 +64,8 @@ jobs:
        !github.event.pull_request.draft &&
        github.actor != 'dependabot[bot]')
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # cheatsheet-review-replay reviews 14 pull requests on every model (#161).
+    timeout-minutes: 60
     environment: ci
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -128,8 +129,9 @@ jobs:
           fi
           filter=()
           [ -z "$PROVIDERS" ] || filter=(--filter-providers="$PROVIDERS")
-          # backlog-review's provider runs the agent runtime itself: bundle it first (#132).
-          case " $SUITES " in *" backlog-review "*) ./build-runtime.sh ;; esac
+          # backlog-review's provider runs the agent runtime itself, and cheatsheet-review-replay
+          # (#161, manual only) the review pipeline: bundle them first (#132).
+          case " $SUITES " in *" backlog-review "* | *" cheatsheet-review-replay "*) ./build-runtime.sh ;; esac
           # One config per agent that calls a model: evals/agents/<agent>/promptfooconfig.yaml
           for name in $SUITES; do
             pnpm dlx promptfoo@0.123.1 eval -c "agents/$name/promptfooconfig.yaml" --no-cache "${filter[@]}" -o "output/$name.json" || true

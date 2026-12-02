@@ -97,3 +97,60 @@ export function headText(f: PrFixture, path: string): string {
   if (t === undefined) throw new Error(`fixture #${f.number} has no head text for ${path}`);
   return t;
 }
+
+const b64 = (s: string): string => {
+  let bin = '';
+  for (const byte of new TextEncoder().encode(s)) bin += String.fromCharCode(byte);
+  return btoa(bin);
+};
+
+/**
+ * The broker's `/v1/read` over a recording, for the paid replay (`scripts/eval-review-replay.ts`):
+ * the pull request reopened as it was at its head. Acts and approvals are refused; nothing is
+ * posted anywhere.
+ */
+export function fixtureBroker(f: PrFixture): {
+  fetch(input: string, init?: RequestInit): Promise<Response>;
+} {
+  const file = (text: string | undefined) =>
+    text === undefined ? undefined : { type: 'file', encoding: 'base64', content: b64(text) };
+  return {
+    fetch: (input, init) => {
+      const notFound = Response.json({
+        ok: false,
+        code: 'github_error',
+        reason: 'nf',
+        status: 404,
+      });
+      if (!input.endsWith('/v1/read'))
+        return Promise.resolve(
+          Response.json({ ok: false, code: 'policy_denied', reason: 'replay' }),
+        );
+      const r = JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as {
+        resource: string;
+        number?: number;
+        path?: string;
+        file?: string;
+        index?: string;
+        query?: { page?: number };
+      };
+      const later = (r.query?.page ?? 1) > 1;
+      const data: Record<string, unknown> = {
+        pull: { ...f.pull, state: 'open' },
+        pull_files: later ? [] : f.files,
+        pull_file_at_ref: file(f.atRef[r.path ?? '']),
+        cheatsheets: f.cheatsheets,
+        cheatsheet: file(f.related[r.file ?? '']),
+        issue: f.issues[String(r.number)],
+        comments: later ? [] : f.comments,
+        pull_reviews: later ? [] : f.reviews,
+        pull_review_comments: later ? [] : f.reviewComments,
+        pull_runs: { total_count: f.runs.length, workflow_runs: f.runs },
+        pull_failed_logs: { jobs: f.failedLogs },
+        repo_index: file(f.indexes[r.index ?? '']),
+      };
+      const out = data[r.resource];
+      return Promise.resolve(out === undefined ? notFound : Response.json({ ok: true, data: out }));
+    },
+  };
+}
