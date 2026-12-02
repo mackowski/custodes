@@ -138,8 +138,8 @@ remaining run of each `workflow_id` counts (names are the contributor's text: ne
 names the failed checks and asks the author to open their logs and fix what they report, and add
 `WAITING_UPDATE` if missing. No review label while a check fails.
 
-When it links an issue, you read that issue with `issue`, and the pull request's author is not
-assigned on it (it is unassigned, or assigned to someone else), set `needsHuman` and say so in
+When it links an issue, you read that issue with `issue` (its `assignees` are the logins assigned
+now), and the pull request's author is not in them (it is unassigned, or assigned to someone else), set `needsHuman` and say so in
 `reason`. If the read fails, say nothing about the assignment; a failed read is no reason for
 `needsHuman`. GitHub cannot
 assign someone who has not commented on the issue, so the operator handles it. The state is what

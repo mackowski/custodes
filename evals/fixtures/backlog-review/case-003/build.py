@@ -247,4 +247,5 @@ def main():
                   "runs", [(r["name"], r["conclusion"]) for r in fx.get("runs", [])])
 
 
-main()
+if __name__ == "__main__":
+    main()

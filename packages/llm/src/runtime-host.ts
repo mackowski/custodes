@@ -188,6 +188,7 @@ export function readTools(
         title?: unknown;
         state?: unknown;
         labels?: unknown;
+        assignees?: unknown;
         user?: unknown;
         created_at?: unknown;
         updated_at?: unknown;
@@ -219,6 +220,8 @@ export function readTools(
       state: x?.state ?? null,
       labels: labelNames(x?.labels),
       author: login(x?.user),
+      // Who is assigned: a pull request's author on the issue it links (#132, run of 2026-12-02).
+      assignees: Array.isArray(x?.assignees) ? x.assignees.map(login) : [],
       author_association: x?.author_association ?? null,
       created_at: x?.created_at ?? null,
       updated_at: x?.updated_at ?? null,

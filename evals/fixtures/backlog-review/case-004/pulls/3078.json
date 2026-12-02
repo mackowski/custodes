@@ -1,0 +1,199 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 3078,
+  "kind": "pull",
+  "issue": {
+    "number": 3078,
+    "title": "docs: add security group and workload role scoping guidance",
+    "body": "# You're A Rockstar\n\nThank you for submitting a Pull Request (PR) to the Cheat Sheet Series.\n\nPlease make sure that for your contribution:\n\n- [ ] In case of a new Cheat Sheet, you have used the [Cheat Sheet template](../templates/New_CheatSheet.md).\n- [x] All the markdown files do not raise any validation policy violation, see the [policy](https://github.com/OWASP/CheatSheetSeries/actions?query=workflow%3A%22Markdown+Link+Check%22).\n- [x] All the markdown files follow these [format rules](../CONTRIBUTING.md#markdown).\n- [ ] All your assets are stored in the **assets** folder.\n- [ ] All the images used are in the **PNG** format.\n- [x] Any references to websites have been formatted as `[TEXT](URL)`\n- [x] You verified/tested the effectiveness of your contribution (e.g., the defensive code proposed is really an effective remediation? Please verify it works!).\n- [ ] The CI build of your PR pass, see the build status [here](https://github.com/OWASP/CheatSheetSeries/actions).\n\n## Scope and sourcing (required)\n\n- [x] This PR is focused: it modifies a single cheat sheet, or a small coordinated set, and the scope is described in the PR body.\n- [x] Every technical claim, recommendation, or threat assertion added in this PR is supported by a primary source (RFC, NIST, OWASP standard, vendor documentation, peer-reviewed research) linked inline as `[text](URL)`.\n- [x] I have read each source I cite and confirm it actually supports the claim. I have not relied on summaries, hearsay, or model-generated citations.\n\n### Summary\n- Added `### Security Groups and Workload Role Scoping` under `## Public and Private Components` in `cheatsheets/Secure_Cloud_Architecture_Cheat_Sheet.md`.\n- Explains why indirectly internet-exposed workloads in private subnets must be isolated in dedicated security groups, why default intra-group / internal-allow rules create lateral-movement paths, and how role-based scoping reduces misconfiguration risk while avoiding per-service rule sprawl.\n\nThis PR fixes issue #3061.\n\n## AI Tool Usage Disclosure (required for all PRs)\n\nPlease select exactly one of the following options. PRs that leave this section blank will be closed.\n\n- [ ] I have NOT used any AI tool to generate the contents of this PR.\n- [x] I have used AI tools to generate the contents of this PR. I have verified\n    the contents and I affirm the results. The LLM used is `Gemini`\n    and the prompt used is `Refine the wording so the proposal aligns with the overall OWASP CheatSheetSeries style, and polish terminology and formatting errors.`. I have independently verified every citation and technical claim against the cited source. Local `npm run lint-markdown`, `npx textlint cheatsheets/Secure_Cloud_Architecture_Cheat_Sheet.md`, and `npm run link-check -- --base master` passed before opening this PR.\n",
+    "state": "open",
+    "user": {
+      "login": "kentzjh-cmd"
+    },
+    "author_association": "CONTRIBUTOR",
+    "labels": [],
+    "assignees": [],
+    "created_at": "2026-12-02T01:39:11Z",
+    "updated_at": "2026-12-02T01:44:01Z",
+    "comments": 1,
+    "draft": false,
+    "merged_at": null,
+    "head": {
+      "sha": "45cf72f7afe723de49533376f78801619fc8b636"
+    }
+  },
+  "comments": [
+    {
+      "user": {
+        "login": "kentzjh-cmd"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-12-02T01:39:14Z",
+      "body": "@mackowski The PR for #3061 is up and ready for review whenever you have a moment.\n\n### Architectural Context: Defense in Depth vs. Micro-Segmentation Overreach\n\nOne practical trade-off behind how this section is scoped:\n\nIn traditional on-premises networks, teams grouped mixed workloads into one VLAN zone to avoid subnet sprawl and firewall hairpinning. Cloud security groups remove that hardware bottleneck at the virtual NIC, yet many teams still treat a private subnet as one flat trust zone, leaving SMB, RPC, WinRM, RDP, or SSH exposed to peers after a single Layer 7 compromise.\n\nAt the same time, swinging to the opposite extreme of creating a dedicated security group for every individual microservice or host quickly produces unmanageable rule sprawl. In practice, the real anchor isn't chasing micro-segmentation perfection\u2014it is **defense in depth**: isolating indirectly internet-exposed tiers from sensitive backends and removing default intra-group allow-all rules captures high blast-radius containment with modest operational overhead, while unavoidable colocation is covered by host hardening, patching, and service-level authentication.\n\n*(Verification note: `npm run lint-markdown`, `textlint`, and `npm run link-check -- --base master` passed locally with 0 blocking issues; `docs.cloud.google.com/firewall/docs/firewalls#more_rules_default_vpc` timed out in Node `link-check` and was verified manually with HTTP `200`.)*\n"
+    }
+  ],
+  "reviews": [],
+  "review_comments": [],
+  "timeline": [
+    {
+      "event": "committed",
+      "sha": "45cf72f7afe723de49533376f78801619fc8b636",
+      "committer": {
+        "date": "2026-12-02T01:28:03Z"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-12-02T01:39:12Z",
+      "actor": {
+        "login": "kentzjh-cmd"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-12-02T01:39:12Z",
+      "actor": {
+        "login": "kentzjh-cmd"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-12-02T01:39:12Z",
+      "actor": {
+        "login": "kentzjh-cmd"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    },
+    {
+      "event": "cross-referenced",
+      "created_at": "2026-12-02T01:44:01Z",
+      "actor": {
+        "login": "kentzjh-cmd"
+      },
+      "source": {
+        "type": "issue",
+        "issue": {
+          "number": 3079,
+          "repository": {
+            "full_name": "OWASP/CheatSheetSeries"
+          },
+          "title": "docs: add account and project isolation guidance",
+          "state": "open",
+          "pull_request": {
+            "merged_at": null
+          }
+        }
+      }
+    }
+  ],
+  "files": [
+    {
+      "filename": "cheatsheets/Secure_Cloud_Architecture_Cheat_Sheet.md",
+      "status": "modified",
+      "additions": 14,
+      "deletions": 0,
+      "patch": "@@ -107,6 +107,20 @@ Consider the simple architecture diagram below. A VPC will house all of the comp\n \n This architecture prevents less hardened backend components or higher risk services like databases from being exposed to the internet directly. It also provides common, public functionality access to the internet to avoid additional routing overhead. This architecture can be secured more easily by focusing on security at the entry points and separating functionality, putting non-public or sensitive information inside a private subnet where it will be harder to access by external parties.\n \n+### Security Groups and Workload Role Scoping\n+\n+Placing a workload in a private subnet removes direct internet routing, not external reachability. Web servers, APIs, and application nodes behind a load balancer, API gateway, or reverse proxy are **indirectly internet-exposed**: an application-layer compromise on one of those hosts gives an attacker a foothold inside the VPC. Because subnets group resources by network reachability rather than trust level, use security groups (or cloud virtual firewall rules) to scope membership by **effective exposure and workload role**, rather than by subnet, team, or application bucket. Group workloads that share the same exposure tier and trust level instead of creating a dedicated group for every individual microservice, which keeps rule sets manageable and reduces misconfiguration risk.\n+\n+Default cloud networking rules often create an implicit flat trust zone across internal hosts. For example, an [AWS VPC default security group](https://docs.aws.amazon.com/vpc/latest/userguide/default-security-group.html) includes a self-referencing inbound rule permitting all traffic among its members, an Azure Network Security Group (NSG) includes [`AllowVNetInBound`](https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview#allowvnetinbound) for traffic across the virtual network, and a Google Cloud default VPC includes [`default-allow-internal`](https://docs.cloud.google.com/firewall/docs/firewalls#more_rules_default_vpc) across `10.128.0.0/9` (auto-mode VPC subnets). Even if perimeter rules only forward HTTPS (`443`), permissive intra-group or default internal rules expose host-level and administrative services (such as SMB, RPC, WinRM, RDP, or SSH) to any compromised peer in the same group, enabling rapid local lateral movement without crossing a VPC firewall boundary.\n+\n+Follow these scoping rules when assigning workloads to security groups:\n+\n+- Assign private-subnet services that process external traffic (such as load-balanced web or API tiers) to dedicated security groups separate from purely internal backends, data stores, and administrative hosts.\n+- Omit self-referencing allow rules for stateless, horizontally scaled tiers (such as web or API servers) that do not need host-to-host communication, and override platform default internal-allow rules where required so compromising one instance cannot spread laterally to its peers.\n+- Restrict peer communication in stateful clusters (such as database replicas, caches, or message brokers) to the exact required ports and protocols (never `All`), and separate client and management access into distinct security groups.\n+- Authorize traffic across tiers by referencing source security group IDs (or workload tags or service accounts) rather than broad subnet or VPC CIDR blocks, and keep production and non-production workloads in separate security groups.\n+- Avoid attaching production workloads to default security groups, and review network flow logs to identify legitimate managed-service or cluster dependencies before removing permissive intra-group rules in legacy environments. Where services must remain colocated, pair workload segmentation with host hardening, timely patching, service-level authentication, [network segmentation policies](Network_Segmentation_Cheat_Sheet.md#network-security-policy), and [east-west inspection controls](#east-west-traffic-inspection-and-tls-decryption) consistent with [NIST SP 800-207](https://csrc.nist.gov/pubs/sp/800/207/final).\n+\n ## Trust Boundaries\n \n Trust boundaries are connections between components within a system where a trust decision has to be made by the components. Another way to phrase it, this boundary is a point where two components with potentially different trust levels meet. These boundaries can range in scale, from the degrees of trust given to users interacting with an application, to trusting or verifying specific claims between code functions or components within a cloud architecture. Do not grant access merely because a component is internal or owned by the same organization. [NIST SP 800-207](https://csrc.nist.gov/pubs/sp/800/207/final) requires explicit authentication and authorization for protected resources rather than trust based solely on network location or ownership. Identify these checks between cloud components as well as at connections to end users and other vendors."
+    }
+  ],
+  "runs": [
+    {
+      "id": 46788929672,
+      "workflow_id": 275643370,
+      "name": "Citation Density Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "45cf72f7afe723de49533376f78801619fc8b636",
+      "created_at": "2026-12-02T01:39:15Z"
+    },
+    {
+      "id": 46788929763,
+      "workflow_id": 409880,
+      "name": "Markdown Link Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "45cf72f7afe723de49533376f78801619fc8b636",
+      "created_at": "2026-12-02T01:39:15Z"
+    },
+    {
+      "id": 46788929754,
+      "workflow_id": 275643371,
+      "name": "PR Scope Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "45cf72f7afe723de49533376f78801619fc8b636",
+      "created_at": "2026-12-02T01:39:15Z"
+    },
+    {
+      "id": 46788929651,
+      "workflow_id": 23190,
+      "name": "Markdown Lint Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "45cf72f7afe723de49533376f78801619fc8b636",
+      "created_at": "2026-12-02T01:39:15Z"
+    },
+    {
+      "id": 46788929753,
+      "workflow_id": 326249232,
+      "name": "Index Drift Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "45cf72f7afe723de49533376f78801619fc8b636",
+      "created_at": "2026-12-02T01:39:15Z"
+    },
+    {
+      "id": 46788929778,
+      "workflow_id": 390191,
+      "name": "Build website",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "45cf72f7afe723de49533376f78801619fc8b636",
+      "created_at": "2026-12-02T01:39:15Z"
+    }
+  ],
+  "compares": {},
+  "pulls": {},
+  "now": "2026-12-02T11:00:00Z",
+  "issues": {
+    "3061": {
+      "number": 3061,
+      "title": "Update: Secure_Cloud_Architecture_Cheat_Sheet",
+      "body": "## What is missing or needs to be updated?\n\n    In `cheatsheets/Secure_Cloud_Architecture_Cheat_Sheet.md`, `### VPCs and Subnets` explains how to place internet-facing gateways and load balancers in public subnets and backend workloads or databases in private subnets. However, it does not explain how to scope **Security Groups (or cloud virtual firewall rules)** once workloads are placed inside a VPC, leaving two common architectural gaps:\n\n    1. **Misclassifying indirectly internet-exposed workloads in private subnets:** Web servers, APIs, and application nodes in private subnets behind a load balancer, API gateway, or reverse proxy have no public IP, yet remain reachable from the internet at Layer 7. Teams often treat a private subnet as a uniform trust zone and group these exposed servers with internal backends, data stores, or administrative hosts.\n    2. **Default intra-group and internal-allow rules creating a flat lateral-movement plane:** Major cloud platforms provide default rules that permit broad internal traffic within a default security group or virtual network (such as [AWS default security group self-referencing rules](https://docs.aws.amazon.com/vpc/latest/userguide/default-security-group.html), Azure [`AllowVNetInBound`](https://learn.microsoft.com/en-us/azure/virtual-network/network-security-groups-overview#allowvnetinbound), and Google Cloud [`default-allow-internal`](https://docs.cloud.google.com/firewall/docs/firewalls#more_rules_default_vpc)). Even when the perimeter only forwards HTTPS (`443`), an application-layer compromise on one server exposes host-level and administrative services (such as SMB, RPC, WinRM, RDP, or SSH) across peers in the same group\u2014enabling rapid local lateral movement without crossing a VPC firewall boundary.\n\n    ## How should this be resolved?\n\n    Add a concise subsection under `## Public and Private Components` immediately after `### VPCs and Subnets` (e.g., `### Security Groups and Workload Role Scoping`) that gives developers a principle-driven scoping boundary rather than complex vendor-specific rule mechanics\u2014reducing rule sprawl and misconfiguration risk:\n\n    1. **Scope security groups by effective exposure and workload role, not subnet or project:** Explicitly isolate private-subnet workloads that are indirectly internet-exposed from unexposed internal backends, data stores, and administrative hosts.\n    2. **Eliminate default intra-group allow-all rules for stateless tiers:** Clarify that stateless, horizontally scaled peers (such as web or API servers) rarely need host-to-host communication and should omit self-referencing allow rules; restrict stateful cluster rules to exact required cluster ports only.\n    3. **Authorize across tiers by role (SG IDs) rather than broad CIDRs, and audit legacy defaults via VPC flow logs** before tightening rules.\n    4. **Cross-link instead of duplicating guidance:** Reference `Network_Segmentation_Cheat_Sheet.md` and `#east-west-traffic-inspection-and-tls-decryption` instead of repeating traditional VLAN/firewall guidance, and cite [NIST SP 800-207](https://csrc.nist.gov/pubs/sp/800/207/final).\n\n    ## Scope & Practical Rationale\n\n    - **Why cloud needs different defaults from on-prem:** Traditional on-prem environments (largely reflected in `Network_Segmentation_Cheat_Sheet.md`) grouped multiple services into a single VLAN zone to avoid subnet proliferation and firewall hairpinning. Cloud security groups enforce distributed, workload-level filtering at the virtual NIC without those routing bottlenecks, so teams should not carry the \"one big zone\" habit into private subnets.\n    - **Defense in depth over rigid micro-segmentation:** Real-world deployments often involve co-located services and mixed workloads, where enforcing a dedicated security group per workload creates unmanageable rule sprawl. The goal is pragmatic blast-radius containment with modest operational overhead\u2014separating indirectly exposed tiers from sensitive backends and removing unnecessary intra-group allow-all rules, while handling unavoidable co-location through host hardening, patching, and service-level authentication.",
+      "state": "open",
+      "user": {
+        "login": "kentzjh-cmd"
+      },
+      "author_association": "CONTRIBUTOR",
+      "labels": [
+        {
+          "name": "UPDATE_CS"
+        },
+        {
+          "name": "ACK_OBTAINED"
+        }
+      ],
+      "assignees": [
+        {
+          "login": "kentzjh-cmd"
+        }
+      ],
+      "created_at": "2026-11-30T02:27:30Z",
+      "updated_at": "2026-12-02T01:44:01Z",
+      "comments": 4
+    }
+  }
+}

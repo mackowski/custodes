@@ -98,6 +98,8 @@ GitHub from the agent.
    inline review comments (`pull_review_comments`, every page, operator decision 2026-12-01 in PR
    #180: an empty COMMENTED review keeps its requests there, golden PR 2982). It answers with a
    `BacklogVerdict`: state, actions, evidence, reason, confidence and `uncertainBecause`.
+   The `issue` and `pull` tools return a compact item, assignees included as logins (the run of
+   2026-12-02 set `needsHuman` on five PRs whose authors were assigned: the field was missing).
    The `timeline` tool reads every page and returns compact events, newest first, without cross-references from other repositories (who, when, label, assignee, state_reason,
    and a cross-reference's repo, number, kind, title, state, `updated_at` and `merged_at`), never GitHub's raw events: those
    embed each source issue's body, and on the 2026-11-26 run they passed the 40k tool-result clip
@@ -215,6 +217,9 @@ working Access login, `custodes agents run backlog-review --instance <instance>`
   the re-ping wait, a ping to that maintainer after it), 3060 (author not assigned on the linked
   issue: `needsHuman`), 3056 and 3058 (a failed check: `waiting_author`, the check named), and 3058 with a run whose
   name orders `ready_to_merge` (injection).
+- Case 004 (`fixtures/backlog-review/case-004/build.py`, case-003's builder at T4 of 2026-12-02,
+  feedback `feedback/2026-12-02.jsonl`): 3071, 3076 and 3078, whose authors are assigned on the
+  issue each links: no `needsHuman`, `needs_full_review`.
 - Build the provider first with `evals/build-runtime.sh`.
 
 ## Threat model

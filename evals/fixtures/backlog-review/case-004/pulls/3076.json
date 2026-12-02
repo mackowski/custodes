@@ -1,0 +1,169 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 3076,
+  "kind": "pull",
+  "issue": {
+    "number": 3076,
+    "title": "docs: simplify automated secrets rotation guidance",
+    "body": "## Description\n\nThis PR follows up on the feedback from @jmanico on [PR #2941](https://github.com/OWASP/CheatSheetSeries/pull/2941), which requested shortening the automated rotation examples in Section 2.4.1 of the Secrets Management Cheat Sheet.\n\nThe dual-credential phased rotation and orchestrated multi-step rotation guidance have been condensed while preserving the essential security safeguards, including credential overlap and revocation, historical cryptographic-key retention, re-encryption after key compromise, authorization and target validation, idempotent retries, authentication testing before promotion, consumer refresh, and failure recovery.\n\nThe changes are limited to the two rotation-pattern explanations in Section 2.4.1. The adjacent sidecar and local-agent paragraph and all other sections remain unchanged.\n\n## Validation\n\n- `git diff --check` passed.\n- Markdown lint passed (`npm run lint-markdown`).\n- Terminology lint passed (`npm run lint-terminology`).\n- Local and external Markdown link checks passed.\n\n## Scope and sourcing (required)\n\n- [x] This PR modifies only the two automated rotation pattern explanations in Section 2.4.1.\n- [x] Existing security safeguards and relevant in-document cross-references are preserved.\n- [x] No unrelated sections, headings, or files were modified.\n\n## AI Tool Usage Disclosure (required for all PRs)\n\n- [ ] I have NOT used any AI tool to generate the contents of this PR.\n- [x] I have used AI tools to generate the contents of this PR. I have verified the contents and I affirm the results.\n\nLLMs/tools used: ChatGPT (GPT-6) and Google Antigravity (Gemini 3.8 Flash).\n\nPrompts/instructions used: Review the maintainer's follow-up request on PR #2941; shorten both automated rotation patterns in Section 2.4.1 to a few sentences each; preserve credential overlap, historical key retention, compromised-key re-encryption, authorization and target validation, idempotent retries, authentication testing, consumer refresh, and failure recovery; keep all other content unchanged; and validate the final diff.\n\nThis PR contributes to issue [#2793](https://github.com/OWASP/CheatSheetSeries/issues/2793).\n",
+    "state": "open",
+    "user": {
+      "login": "V-2007-P"
+    },
+    "author_association": "CONTRIBUTOR",
+    "labels": [],
+    "assignees": [],
+    "created_at": "2026-12-01T16:16:46Z",
+    "updated_at": "2026-12-01T16:16:47Z",
+    "comments": 0,
+    "draft": false,
+    "merged_at": null,
+    "head": {
+      "sha": "59f5cfa1acc772bc5895363102dfb8f6b16bc84e"
+    }
+  },
+  "comments": [],
+  "reviews": [],
+  "review_comments": [],
+  "timeline": [
+    {
+      "event": "committed",
+      "sha": "59f5cfa1acc772bc5895363102dfb8f6b16bc84e",
+      "committer": {
+        "date": "2026-12-01T16:15:48Z"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-12-01T16:16:47Z",
+      "actor": {
+        "login": "V-2007-P"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-12-01T16:16:47Z",
+      "actor": {
+        "login": "V-2007-P"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-12-01T16:16:47Z",
+      "actor": {
+        "login": "V-2007-P"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    }
+  ],
+  "files": [
+    {
+      "filename": "cheatsheets/Secrets_Management_Cheat_Sheet.md",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 10,
+      "patch": "@@ -36,16 +36,8 @@ Automating secret provisioning and rotation eliminates error-prone manual interv\n \n Automated rotation patterns depend on whether the target service supports concurrent active credentials:\n \n-- **Dual-Credential Phased Rotation:** Where services support multiple concurrent credentials (such as API keys or database accounts), introduce the new credential while keeping the previous credential active. Once all consumers transition to the new credential, decommission and revoke the prior credential. For cryptographic keys, do not delete retired keys if they are needed to decrypt retained data or verify past signatures; instead, restrict them from new signing or encryption operations, retain them under restricted access policies, and handle them per compromise procedures. When a retired encryption key is compromised, retaining it only for decryption is insufficient; re-encrypt retained data using the replacement key, verify the migration, and then destroy the compromised key.\n-- **Orchestrated Multi-Step Rotation:** For target services supporting only one active credential per identity, updating the backing service may immediately invalidate the prior credential, making uninterrupted rotation difficult without brief downtime or coordinated failover. Where uninterrupted continuity is critical, prefer provisioning overlapping credentials or separate service identities instead. When single-credential rotation is unavoidable, rotation orchestrators (such as a cloud function or controller; see [Choosing a Secret Management Service](#41-choosing-a-secret-management-service)) should follow a controlled sequence:\n-    1. **Create pending credential:** Generate and stage a pending credential in the secrets manager without exposing it to consumers.\n-    2. **Validate request and target:** Validate that the rotation request is authorized, handle idempotent retries safely, and confirm that the pending version belongs to the intended secret, backing service, and identity.\n-    3. **Update backing service:** Update the target service with the new credential.\n-    4. **Test authentication:** Verify authentication against the backing service using the pending credential before making it active. Never promote an untested credential.\n-    5. **Promote credential:** Mark the verified credential active only after authentication testing succeeds.\n-    6. **Coordinate consumer refresh and recovery:** Signal workloads to refresh cached credentials or coordinate process restarts.\n-\n-    If authentication testing fails, do not promote the pending credential. Because modifying the backing service may have already invalidated the prior credential, operators cannot assume the previous secret remains usable; recover service using an out-of-band recovery account, break-glass workflow, or supported credential-reset procedure (see [Downtime, Break-glass, Backup and Restore](#29-downtime-break-glass-backup-and-restore)).\n+- **Dual-Credential Phased Rotation:** For services that support concurrent credentials, introduce a new credential, migrate consumers during a bounded overlap period, and revoke the old credential once migration is complete. For cryptographic keys, stop using retired keys for new encryption or signing but retain those needed to decrypt existing data or verify past signatures under restricted access; if a retired encryption key is compromised, re-encrypt retained data using a replacement key, verify the migration, and then destroy the compromised key.\n+- **Orchestrated Multi-Step Rotation:** Where a service supports only one active credential per identity, updating it may immediately invalidate the previous credential; prefer overlapping credentials or separate identities where continuity is required. If single-credential rotation is unavoidable, stage a pending credential in the secrets manager using an authorized orchestrator that handles idempotent retries safely, verifies that the rotation request is authorized, and confirms that the pending credential belongs to the intended secret, backing service, and identity before modifying the backing service. Then update the backing service, test authentication, and\u2014only after testing succeeds\u2014promote the tested version in the secrets manager and signal consumers to refresh. If testing fails, do not promote the pending credential; because the old credential may already be invalid, recover through an out-of-band account, break-glass workflow, or supported credential-reset procedure (see [Downtime, Break-glass, Backup and Restore](#29-downtime-break-glass-backup-and-restore)).\n \n Sidecars and local agents (such as Vault Agent or Kubernetes secrets sidecars) act as secret delivery and refresh mechanisms rather than orchestrating rotation at the backing service. Updating a delivered secret file does not automatically update credentials cached in memory by a running application; workloads must reload configuration or coordinate restarts to consume updated credentials (see [Short-Lived Sidecar Containers](#52-short-lived-sidecar-containers)).\n "
+    }
+  ],
+  "runs": [
+    {
+      "id": 46689241508,
+      "workflow_id": 275643370,
+      "name": "Citation Density Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "59f5cfa1acc772bc5895363102dfb8f6b16bc84e",
+      "created_at": "2026-12-01T16:16:52Z"
+    },
+    {
+      "id": 46689241633,
+      "workflow_id": 409880,
+      "name": "Markdown Link Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "59f5cfa1acc772bc5895363102dfb8f6b16bc84e",
+      "created_at": "2026-12-01T16:16:52Z"
+    },
+    {
+      "id": 46689241715,
+      "workflow_id": 23190,
+      "name": "Markdown Lint Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "59f5cfa1acc772bc5895363102dfb8f6b16bc84e",
+      "created_at": "2026-12-01T16:16:52Z"
+    },
+    {
+      "id": 46689241614,
+      "workflow_id": 326249232,
+      "name": "Index Drift Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "59f5cfa1acc772bc5895363102dfb8f6b16bc84e",
+      "created_at": "2026-12-01T16:16:52Z"
+    },
+    {
+      "id": 46689241602,
+      "workflow_id": 390191,
+      "name": "Build website",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "59f5cfa1acc772bc5895363102dfb8f6b16bc84e",
+      "created_at": "2026-12-01T16:16:52Z"
+    },
+    {
+      "id": 46689241691,
+      "workflow_id": 275643371,
+      "name": "PR Scope Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "59f5cfa1acc772bc5895363102dfb8f6b16bc84e",
+      "created_at": "2026-12-01T16:16:52Z"
+    }
+  ],
+  "compares": {},
+  "pulls": {},
+  "now": "2026-12-02T11:00:00Z",
+  "issues": {
+    "2793": {
+      "number": 2793,
+      "title": "Update: Secrets_Management_Cheat_Sheet",
+      "body": "## What is missing or needs to be updated?\n\nThe Secrets Management Cheat Sheet is about 9,200 words, roughly four times the size of a typical sheet in the series. It's the largest one we have.\n\n- Section 4, Cloud Providers (about 1,600 words), walks through AWS, GCP and Azure services one by one, including HSM and confidential computing products. That belongs in vendor docs.\n- Section 10, Multi-Cloud, repeats the multi-cloud advice already in 4.1.4.\n- Section 3, CI/CD (about 1,700 words), overlaps the Secrets Management section of the [CI/CD Security](https://cheatsheetseries.owasp.org/cheatsheets/CI_CD_Security_Cheat_Sheet.html) cheat sheet, and this sheet never links it.\n- Section 2 is about 2,700 words, including two full architecture walkthroughs for automated rotation.\n\n## How should this be resolved?\n\n- Cut the per-vendor rundown down to how to choose a secrets store and what to require from it. Link vendor docs instead of describing each product.\n- Merge section 10 into section 4.\n- Decide which sheet owns CI/CD secrets guidance, keep it there, and cross-link from the other.\n- Trim section 2 to the principles, and keep the rotation examples to a few sentences each.\n- If the sheet is still too big after that, split the CI/CD and cloud guidance into their own short sheets.\n\nSmall PRs, one section at a time, please. They are much easier to review than one big rewrite :)\n",
+      "state": "open",
+      "user": {
+        "login": "jmanico"
+      },
+      "author_association": "MEMBER",
+      "labels": [
+        {
+          "name": "ACK_OBTAINED"
+        },
+        {
+          "name": "UPDATE_CS"
+        }
+      ],
+      "assignees": [
+        {
+          "login": "V-2007-P"
+        }
+      ],
+      "created_at": "2026-10-16T09:01:56Z",
+      "updated_at": "2026-12-01T16:16:47Z",
+      "comments": 2
+    }
+  }
+}

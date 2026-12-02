@@ -1289,4 +1289,19 @@ describe('runAgentTree', () => {
     expect(parsed.issue.body.startsWith('y'.repeat(4_000))).toBe(true);
     expect(parsed.issue.body).toContain('1000 characters cut');
   });
+
+  it('returns the assignees of an issue as logins, [] when GitHub sends none', async () => {
+    const withAssignees = { ...ISSUE, assignees: [{ login: 'alice' }, { login: 'bob' }] };
+    const run = async (raw: unknown) => {
+      const read = (_runId: string, req: ReadReq) =>
+        Promise.resolve({ ok: true as const, data: req.resource === 'issue' ? raw : [] });
+      const [issue] = readTools({ repos: [REPO], resources: ['issue', 'comments'], read }, 'r', [
+        'issue',
+      ]);
+      const out = await issue!.run({ repo: REPO, number: 7 });
+      return (JSON.parse(out.content) as { issue: { assignees: unknown } }).issue.assignees;
+    };
+    expect(await run(withAssignees)).toEqual(['alice', 'bob']);
+    expect(await run({ ...ISSUE, assignees: undefined })).toEqual([]);
+  });
 });
