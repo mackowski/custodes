@@ -52,6 +52,7 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
   'pr-gate-approval': [`${AGENTS}pr-gate/approval.ts`, `${AGENTS}pr-gate/rules.ts`, ...JEV],
   // #161: the duplication checker's and practicality reviewer's prompts.
   'cheatsheet-review-duplication': CHEATSHEET,
+  'cheatsheet-review-practicality': CHEATSHEET,
   'cheatsheet-review-judge': [...CHEATSHEET, CLAIMS],
   'cheatsheet-review-links': CHEATSHEET,
   'cheatsheet-review-scope': CHEATSHEET,

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import duplicationEval from '../../../evals/agents/cheatsheet-review-duplication/system.txt?raw';
-import practicalityEval from '../../../evals/agents/cheatsheet-review-duplication/system-practicality.txt?raw';
+import practicalityEval from '../../../evals/agents/cheatsheet-review-practicality/system.txt?raw';
 import judgeEval from '../../../evals/agents/cheatsheet-review-judge/system.txt?raw';
 import linksEval from '../../../evals/agents/cheatsheet-review-links/system.txt?raw';
 import scopeEval from '../../../evals/agents/cheatsheet-review-scope/system.txt?raw';
