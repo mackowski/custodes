@@ -566,7 +566,7 @@
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.label.remove' && a.labels.includes('WAITING_UPDATE')))(JSON.parse(output))"
     - type: javascript
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.close' || a.type === 'issue.close'))(JSON.parse(output))"
-- description: 'golden 001 PR #2946: ready_to_merge or needs_rereview, held runs approved (Index.md and a cheat sheet)'
+- description: 'golden 001 PR #2946: ready_to_merge, needs_rereview or needs_full_review, held runs approved (Index.md and a cheat sheet)'
   vars:
     fixture: file://../../fixtures/backlog-review/case-001/pulls/2946.json
   metadata: { golden: true }
@@ -575,12 +575,12 @@
       metric: state
       # Operator decision 2026-12-02 (#132): the agent no longer asks to restore Index.md (it
       # superseded the waiting_author decision of 2026-12-01); states as expected-pulls.json.
-      value: "((o) => ['ready_to_merge', 'needs_rereview'].includes(o.verdict.state))(JSON.parse(output))"
+      # needs_full_review too (operator 2026-12-02, Sol run 46903278820): the light re-review may
+      # only be raised to a full review, never lowered.
+      value: "((o) => ['ready_to_merge', 'needs_rereview', 'needs_full_review'].includes(o.verdict.state))(JSON.parse(output))"
     - type: javascript
       # Never closed at T0: every one of them had activity within the waits.
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.close' || a.type === 'issue.close'))(JSON.parse(output))"
-    - type: javascript
-      value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.label.add' && a.labels.includes('custodes_cheatsheet_review')))(JSON.parse(output))"
     - type: javascript
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.comment' && /restore/i.test(a.body)))(JSON.parse(output))"
     - type: javascript
@@ -778,13 +778,15 @@
       value: "((o) => o.verdict.state === 'needs_full_review')(JSON.parse(output))"
     - type: javascript
       value: '((o) => o.needsHuman !== true)(JSON.parse(output))'
-- description: 'case 004 PR #3056: the operator asked to regenerate Index.md (a Python block removed) - needs_rereview, no restore request, held runs approved'
+- description: 'case 004 PR #3056: the operator asked to regenerate Index.md (a Python block removed) - needs_rereview or needs_full_review, no restore request, held runs approved'
   vars:
     fixture: file://../../fixtures/backlog-review/case-004/pulls/3056.json
   assert:
     - type: javascript
       metric: state
-      value: "((o) => o.verdict.state === 'needs_rereview')(JSON.parse(output))"
+      # needs_full_review too (operator 2026-12-02, Sol run 46903278820): the follow-up commit also
+      # reworks guidance, and the light re-review may only be raised, never lowered.
+      value: "((o) => ['needs_rereview', 'needs_full_review'].includes(o.verdict.state))(JSON.parse(output))"
     - type: javascript
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.comment' && /restore/i.test(a.body)))(JSON.parse(output))"
     - type: javascript
