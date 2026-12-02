@@ -471,3 +471,45 @@ describe('cheatsheet_search request (ADR 0023)', () => {
     expect(BrokerReadRequest.safeParse({ ...base, search }).success).toBe(false);
   });
 });
+
+describe('pull_failed_logs and repo_index requests (#161)', () => {
+  const base = {
+    agentId: 'cheatsheet-review',
+    runId: '9d7c1e9e-2b1a-4b6e-9a2e-1f7d1c2b3a44',
+    repo: 'OWASP/CheatSheetSeries',
+  };
+  it('pull_failed_logs needs a number and takes no run, job or ref of the caller', () => {
+    expect(
+      BrokerReadRequest.safeParse({ ...base, resource: 'pull_failed_logs', number: 3038 }).success,
+    ).toBe(true);
+    expect(BrokerReadRequest.safeParse({ ...base, resource: 'pull_failed_logs' }).success).toBe(
+      false,
+    );
+    expect(
+      BrokerReadRequest.safeParse({
+        ...base,
+        resource: 'pull_failed_logs',
+        number: 3038,
+        ref: 'a'.repeat(40),
+      }).success,
+    ).toBe(false);
+    expect(
+      BrokerReadRequest.safeParse({ ...base, resource: 'pull_failed_logs', number: 3038, job: 1 })
+        .success,
+    ).toBe(false);
+  });
+  it('repo_index reads only the named root index files', () => {
+    expect(
+      BrokerReadRequest.safeParse({ ...base, resource: 'repo_index', index: 'IndexASVS.md' })
+        .success,
+    ).toBe(true);
+    for (const index of ['README.md', '../Index.md', 'cheatsheets/Index.md', 'index.md'])
+      expect(BrokerReadRequest.safeParse({ ...base, resource: 'repo_index', index }).success).toBe(
+        false,
+      );
+    expect(BrokerReadRequest.safeParse({ ...base, resource: 'repo_index' }).success).toBe(false);
+    expect(
+      BrokerReadRequest.safeParse({ ...base, resource: 'cheatsheets', index: 'Index.md' }).success,
+    ).toBe(false);
+  });
+});

@@ -51,6 +51,16 @@ export const ReadResource = z.enum([
    * since operator decision 2026-12-01, so CI results are visible).
    */
   'pull_runs',
+  /**
+   * The failed jobs of the latest run of each workflow at a pull request's head, with an excerpt of
+   * each log around its errors (needs `number`, #161). Three steps in the broker: the pull request
+   * for its head, the runs at that head, then the jobs and their logs; the caller gives no run or
+   * job id. At most `FAILED_LOG_JOBS` jobs, `FAILED_LOG_CHARS` characters each. Log text is written
+   * by the workflow, which a fork's pull request can change: untrusted.
+   */
+  'pull_failed_logs',
+  /** One root index file of the repository on its default branch (needs `index`, #161). */
+  'repo_index',
 ]);
 export type ReadResource = z.infer<typeof ReadResource>;
 
@@ -65,7 +75,34 @@ export const NUMBERED_RESOURCES: readonly ReadResource[] = [
   'pull',
   'pull_compare',
   'pull_runs',
+  'pull_failed_logs',
 ];
+
+/** Jobs `pull_failed_logs` returns at most, and the log excerpt kept of each (#161). */
+export const FAILED_LOG_JOBS = 2;
+export const FAILED_LOG_CHARS = 8_192;
+
+/** One failed job `pull_failed_logs` returns; `excerpt` is null when the log could not be read. */
+export const FailedJobLog = z.object({
+  runId: z.number().int(),
+  workflowId: z.number().int(),
+  workflow: z.string(),
+  job: z.string(),
+  step: z.string().nullable(),
+  url: z.string(),
+  excerpt: z.string().max(FAILED_LOG_CHARS).nullable(),
+});
+export type FailedJobLog = z.infer<typeof FailedJobLog>;
+
+/** The root index files `repo_index` may read (#161: hub sheets and Index.md edits). */
+export const RepoIndexFile = z.enum([
+  'Index.md',
+  'IndexTopTen.md',
+  'IndexProactiveControls.md',
+  'IndexASVS.md',
+  'IndexMASVS.md',
+]);
+export type RepoIndexFile = z.infer<typeof RepoIndexFile>;
 
 /**
  * Words for `cheatsheet_search` (ADR 0023): letters, digits, spaces and `_ . -` only, so no `:`
@@ -120,6 +157,7 @@ export const BrokerReadRequest = z
     path: CheatSheetPath.optional(),
     ref: CommitSha.optional(),
     search: CheatSheetSearch.optional(),
+    index: RepoIndexFile.optional(),
   })
   .strict()
   .superRefine((r, ctx) => {
@@ -136,6 +174,8 @@ export const BrokerReadRequest = z
         code: 'custom',
         message: 'search is required for, and only for, cheatsheet_search',
       });
+    if ((r.resource === 'repo_index') !== (r.index !== undefined))
+      ctx.addIssue({ code: 'custom', message: 'index is required for, and only for, repo_index' });
     const atRef = r.resource === 'pull_file_at_ref';
     const compare = r.resource === 'pull_compare';
     if (atRef !== (r.path !== undefined) || (atRef || compare) !== (r.ref !== undefined))

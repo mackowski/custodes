@@ -143,6 +143,7 @@
       "resources": ["pulls", "pull_files", "issue", "issues", "comments"]
     },
     "cheatsheet-review": {
+      "$comment_resources": "#161 (decisions on #161, 2026-12-02): pull_review_comments and pull_reviews for earlier requests and reviewer states, pull_runs and pull_failed_logs for CI at the head (latest run per workflow, two failed jobs, an 8 KB excerpt each, untrusted), repo_index for hub sheets and Index.md edits.",
       "tokenBinding": "PAT_READONLY",
       "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
       "resources": [
@@ -154,7 +155,11 @@
         "cheatsheets",
         "cheatsheet",
         "comments",
-        "pull_reviews"
+        "pull_reviews",
+        "pull_review_comments",
+        "pull_runs",
+        "pull_failed_logs",
+        "repo_index"
       ]
     },
     "triage-apply": {

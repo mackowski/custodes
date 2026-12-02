@@ -146,7 +146,11 @@
         "cheatsheets",
         "cheatsheet",
         "comments",
-        "pull_reviews"
+        "pull_reviews",
+        "pull_review_comments",
+        "pull_runs",
+        "pull_failed_logs",
+        "repo_index"
       ]
     },
     "triage-apply": {
