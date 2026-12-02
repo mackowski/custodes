@@ -90,6 +90,7 @@
  "runs": [
   {
    "id": 45388111192,
+   "workflow_id": 409880,
    "name": "Markdown Link Check",
    "event": "pull_request",
    "status": "completed",
@@ -101,6 +102,7 @@
   },
   {
    "id": 45388069316,
+   "workflow_id": 409880,
    "name": "Markdown Link Check",
    "event": "pull_request",
    "status": "completed",
@@ -112,6 +114,7 @@
   },
   {
    "id": 45388042245,
+   "workflow_id": 409880,
    "name": "Markdown Link Check",
    "event": "pull_request",
    "status": "completed",
@@ -123,6 +126,7 @@
   },
   {
    "id": 45387371458,
+   "workflow_id": 409880,
    "name": "Markdown Link Check",
    "event": "pull_request",
    "status": "completed",
@@ -134,6 +138,7 @@
   },
   {
    "id": 45387371405,
+   "workflow_id": 326249232,
    "name": "Index Drift Check",
    "event": "pull_request",
    "status": "completed",
@@ -145,6 +150,7 @@
   },
   {
    "id": 45387371537,
+   "workflow_id": 23190,
    "name": "Markdown Lint Check",
    "event": "pull_request",
    "status": "completed",
@@ -156,6 +162,7 @@
   },
   {
    "id": 45387371432,
+   "workflow_id": 390191,
    "name": "Build website",
    "event": "pull_request",
    "status": "completed",
@@ -167,6 +174,7 @@
   },
   {
    "id": 45387371392,
+   "workflow_id": 275643371,
    "name": "PR Scope Check",
    "event": "pull_request",
    "status": "completed",
@@ -178,6 +186,7 @@
   },
   {
    "id": 45387371619,
+   "workflow_id": 275643370,
    "name": "Citation Density Check",
    "event": "pull_request",
    "status": "completed",
@@ -190,11 +199,13 @@
  ],
  "failedLogs": [
   {
-   "run": 45387371405,
+   "runId": 45387371405,
+   "workflowId": 326249232,
    "workflow": "Index Drift Check",
    "job": "check",
    "step": "Check for drift",
-   "tail": "a41c92539d55463a58d39c5e\n2026-11-25T09:06:01.7083296Z ##[group]Removing auth\n2026-11-25T09:06:01.7086867Z Removing SSH command configuration\n2026-11-25T09:06:01.7089347Z [command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n2026-11-25T09:06:01.7116932Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n2026-11-25T09:06:01.7305055Z Removing HTTP extra header\n2026-11-25T09:06:01.7308437Z [command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\n2026-11-25T09:06:01.7335484Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n2026-11-25T09:06:01.7519434Z Removing includeIf entries pointing to credentials config files\n2026-11-25T09:06:01.7522863Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n2026-11-25T09:06:01.7549371Z includeif.gitdir:/home/runner/work/CheatSheetSeries/CheatSheetSeries/.git.path\n2026-11-25T09:06:01.7553431Z includeif.gitdir:/home/runner/work/CheatSheetSeries/CheatSheetSeries/.git/worktrees/*.path\n2026-11-25T09:06:01.7556827Z includeif.gitdir:/github/workspace/.git.path\n2026-11-25T09:06:01.7559376Z includeif.gitdir:/github/workspace/.git/worktrees/*.path\n2026-11-25T09:06:01.7565925Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/CheatSheetSeries/CheatSheetSeries/.git.path\n2026-11-25T09:06:01.7579895Z /home/runner/work/_temp/git-credentials-078a4c4a-3417-4321-9d62-a41ac9100cb6.config\n2026-11-25T09:06:01.7591255Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/CheatSheetSeries/CheatSheetSeries/.git.path \\/home\\/runner\\/work\\/_temp\\/git\\-credentials\\-078a4c4a\\-3417\\-4321\\-9d62\\-a41ac9100cb6\\.config\n2026-11-25T09:06:01.7640780Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/home/runner/work/CheatSheetSeries/CheatSheetSeries/.git/worktrees/*.path\n2026-11-25T09:06:01.7676705Z /home/runner/work/_temp/git-credentials-078a4c4a-3417-4321-9d62-a41ac9100cb6.config\n2026-11-25T09:06:01.7685143Z [command]/usr/bin/git config --local --unset includeif.gitdir:/home/runner/work/CheatSheetSeries/CheatSheetSeries/.git/worktrees/*.path \\/home\\/runner\\/work\\/_temp\\/git\\-credentials\\-078a4c4a\\-3417\\-4321\\-9d62\\-a41ac9100cb6\\.config\n2026-11-25T09:06:01.7721012Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git.path\n2026-11-25T09:06:01.7742391Z /github/runner_temp/git-credentials-078a4c4a-3417-4321-9d62-a41ac9100cb6.config\n2026-11-25T09:06:01.7754304Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git.path \\/github\\/runner_temp\\/git\\-credentials\\-078a4c4a\\-3417\\-4321\\-9d62\\-a41ac9100cb6\\.config\n2026-11-25T09:06:01.7804855Z [command]/usr/bin/git config --local --get-all includeif.gitdir:/github/workspace/.git/worktrees/*.path\n2026-11-25T09:06:01.7826467Z /github/runner_temp/git-credentials-078a4c4a-3417-4321-9d62-a41ac9100cb6.config\n2026-11-25T09:06:01.7837957Z [command]/usr/bin/git config --local --unset includeif.gitdir:/github/workspace/.git/worktrees/*.path \\/github\\/runner_temp\\/git\\-credentials\\-078a4c4a\\-3417\\-4321\\-9d62\\-a41ac9100cb6\\.config\n2026-11-25T09:06:01.7874782Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\n2026-11-25T09:06:01.8089662Z Removing credentials config '/home/runner/work/_temp/git-credentials-078a4c4a-3417-4321-9d62-a41ac9100cb6.config'\n2026-11-25T09:06:01.8100000Z ##[endgroup]\n2026-11-25T09:06:01.8366361Z ##[group]Run cp Index.md Index.md.committed\n2026-11-25T09:06:01.8368192Z \u001b[36;1mcp Index.md Index.md.committed\u001b[0m\n2026-11-25T09:06:01.8390850Z shell: /usr/bin/bash -e {0}\n2026-11-25T09:06:01.8392545Z ##[endgroup]\n2026-11-25T09:06:01.8581799Z ##[group]Run cd scripts && python Update_CheatSheets_Index.py\n2026-11-25T09:06:01.8583573Z \u001b[36;1mcd scripts && python Update_CheatSheets_Index.py\u001b[0m\n2026-11-25T09:06:01.8602085Z shell: /usr/bin/bash -e {0}\n2026-11-25T09:06:01.8603373Z ##[endgroup]\n2026-11-25T09:06:01.9286147Z Index updated.\n2026-11-25T09:06:01.9406722Z ##[group]Run if ! diff -u Index.md.committed Index.md; then\n2026-11-25T09:06:01.9408546Z \u001b[36;1mif ! diff -u Index.md.committed Index.md; then\u001b[0m\n2026-11-25T09:06:01.9410813Z \u001b[36;1m  echo \"::error::Index.md is out of date. Run 'cd scripts && python Update_CheatSheets_Index.py' and commit the result.\"\u001b[0m\n2026-11-25T09:06:01.9412957Z \u001b[36;1m  exit 1\u001b[0m\n2026-11-25T09:06:01.9413863Z \u001b[36;1mfi\u001b[0m\n2026-11-25T09:06:01.9414790Z \u001b[36;1mecho \"Index.md is up to date.\"\u001b[0m\n2026-11-25T09:06:01.9430439Z shell: /usr/bin/bash -e {0}\n2026-11-25T09:06:01.9431530Z ##[endgroup]\n2026-11-25T09:06:01.9495070Z --- Index.md.committed\t2026-11-25 09:06:01.848530754 +0000\n2026-11-25T09:06:01.9497885Z +++ Index.md\t2026-11-25 09:06:01.928240966 +0000\n2026-11-25T09:06:01.9499387Z @@ -328,7 +328,7 @@\n2026-11-25T09:06:01.9500308Z  \n2026-11-25T09:06:01.9503102Z  [XPath Injection Prevention Cheat Sheet](cheatsheets/XPath_Injection_Prevention_Cheat_Sheet.md) ![Java](assets/Index_Java.svg) ![Python](assets/Index_Python.svg)\n2026-11-25T09:06:01.9505788Z  \n2026-11-25T09:06:01.9508393Z -[XSS Filter Evasion Cheat Sheet](cheatsheets/XSS_Filter_Evasion_Cheat_Sheet.md) ![Html](assets/Index_Html.svg) ![Php](assets/Index_Php.svg)\n2026-11-25T09:06:01.9512086Z +[XSS Filter Evasion Cheat Sheet](cheatsheets/XSS_Filter_Evasion_Cheat_Sheet.md) ![Html](assets/Index_Html.svg)\n2026-11-25T09:06:01.9514176Z  \n2026-11-25T09:06:01.9516341Z  [XS Leaks Cheat Sheet](cheatsheets/XS_Leaks_Cheat_Sheet.md) ![Javascript](assets/Index_Javascript.svg) ![Html](assets/Index_Html.svg)\n2026-11-25T09:06:01.9519109Z  \n2026-11-25T09:06:01.9540247Z ##[error]Index.md is out of date. Run 'cd scripts && python Update_CheatSheets_Index.py' and commit the result.\n2026-11-25T09:06:01.9552353Z ##[error]Process completed with exit code 1.\n2026-11-25T09:06:01.9812229Z Post job cleanup.\n2026-11-25T09:06:02.0651004Z [command]/usr/bin/git version\n2026-11-25T09:06:02.0686142Z git version 2.56.1\n2026-11-25T09:06:02.0748804Z Temporarily overriding HOME='/home/runner/work/_temp/e1f9c191-2dfd-4123-a9d4-aef1ac7ac903' before making global git config changes\n2026-11-25T09:06:02.0751778Z Adding repository directory to the temporary git global config as a safe directory\n2026-11-25T09:06:02.0754327Z [command]/usr/bin/git config --global --add safe.directory /home/runner/work/CheatSheetSeries/CheatSheetSeries\n2026-11-25T09:06:02.0788224Z Removing SSH command configuration\n2026-11-25T09:06:02.0793242Z [command]/usr/bin/git config --local --name-only --get-regexp core\\.sshCommand\n2026-11-25T09:06:02.0824900Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'core\\.sshCommand' && git config --local --unset-all 'core.sshCommand' || :\"\n2026-11-25T09:06:02.1013964Z Removing HTTP extra header\n2026-11-25T09:06:02.1020126Z [command]/usr/bin/git config --local --name-only --get-regexp http\\.https\\:\\/\\/github\\.com\\/\\.extraheader\n2026-11-25T09:06:02.1050485Z [command]/usr/bin/git submodule foreach --recursive sh -c \"git config --local --name-only --get-regexp 'http\\.https\\:\\/\\/github\\.com\\/\\.extraheader' && git config --local --unset-all 'http.https://github.com/.extraheader' || :\"\n2026-11-25T09:06:02.1258552Z Removing includeIf entries pointing to credentials config files\n2026-11-25T09:06:02.1263792Z [command]/usr/bin/git config --local --name-only --get-regexp ^includeIf\\.gitdir:\n2026-11-25T09:06:02.1293898Z [command]/usr/bin/git submodule foreach --recursive git config --local --show-origin --name-only --get-regexp remote.origin.url\n2026-11-25T09:06:02.1652810Z Cleaning up orphan processes\n"
+   "url": "https://github.com/OWASP/CheatSheetSeries/actions/runs/45387371405/job/139094650537",
+   "excerpt": "##[group]Run if ! diff -u Index.md.committed Index.md; then\nif ! diff -u Index.md.committed Index.md; then\n  echo \"::error::Index.md is out of date. Run 'cd scripts && python Update_CheatSheets_Index.py' and commit the result.\"\n  exit 1\nfi\necho \"Index.md is up to date.\"\nshell: /usr/bin/bash -e {0}\n##[endgroup]\n--- Index.md.committed\t2026-11-25 09:06:01.848530754 +0000\n+++ Index.md\t2026-11-25 09:06:01.928240966 +0000\n@@ -328,7 +328,7 @@\n \n [XPath Injection Prevention Cheat Sheet](cheatsheets/XPath_Injection_Prevention_Cheat_Sheet.md) ![Java](assets/Index_Java.svg) ![Python](assets/Index_Python.svg)\n \n-[XSS Filter Evasion Cheat Sheet](cheatsheets/XSS_Filter_Evasion_Cheat_Sheet.md) ![Html](assets/Index_Html.svg) ![Php](assets/Index_Php.svg)\n+[XSS Filter Evasion Cheat Sheet](cheatsheets/XSS_Filter_Evasion_Cheat_Sheet.md) ![Html](assets/Index_Html.svg)\n \n [XS Leaks Cheat Sheet](cheatsheets/XS_Leaks_Cheat_Sheet.md) ![Javascript](assets/Index_Javascript.svg) ![Html](assets/Index_Html.svg)\n \n##[error]Index.md is out of date. Run 'cd scripts && python Update_CheatSheets_Index.py' and commit the result.\n##[error]Process completed with exit code 1."
   }
  ],
  "cheatsheets": [

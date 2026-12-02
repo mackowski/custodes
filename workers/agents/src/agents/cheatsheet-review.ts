@@ -16,7 +16,7 @@ import {
   type ChatModel,
   type ReviewModel,
 } from '@custodes/llm';
-import type { BrokerAction, BrokerResponse, Trigger } from '@custodes/schema';
+import type { BrokerAction, BrokerResponse, FailedJobLog, Trigger } from '@custodes/schema';
 import type { AgentsEnv } from '../env.js';
 import { instanceOf, noSuchAction, UnknownInstanceError, unknownInstance } from '../instances.js';
 import {
@@ -49,7 +49,23 @@ import {
   type SheetSize,
 } from './cheatsheet-review/requests.js';
 import { describeError } from './triage/errors.js';
-import { BrokerGitHubReader, issueLabels, type PublicPull } from './triage/github.js';
+import {
+  BrokerGitHubReader,
+  issueLabels,
+  type PublicPull,
+  type PullReview,
+} from './triage/github.js';
+import {
+  brokenAnchorItems,
+  ciReport,
+  disclosurePlaceholder,
+  indexCountItem,
+  removedContent,
+  removedFacts,
+  reviewerFacts,
+  reviewerStates,
+  type ProcessItem,
+} from './cheatsheet-review/process.js';
 
 export { CHEATSHEET_REVIEW_MANIFEST } from '../manifests.js';
 import { CHEATSHEET_REVIEW_MANIFEST } from '../manifests.js';
@@ -400,6 +416,8 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       linkNotes: result.linkNotes,
       linkChecks: result.linkChecks,
       allowed: result.allowed,
+      process: snap.process?.items ?? [],
+      ciLogs: snap.process?.logs ?? [],
     });
     const trig = { kind: 'webhook' as const, ref: `label:${labelEvent}` };
     // The label is the operator's go-ahead: if it was removed, or the author pushed, during the
@@ -609,12 +627,14 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     // of each changed sheet before and after. A failed read leaves them out, never the review.
     let requests: MaintainerRequest[] = [];
     let requestsTruncated = false;
+    let reviews: PullReview[] | null = null;
     try {
-      const [comments, reviews] = await Promise.all([
+      const [comments, read] = await Promise.all([
         reader.listComments(repo, pr.number),
         reader.listPullReviews(repo, pr.number),
       ]);
-      requests = maintainerRequests(comments, reviews, author);
+      reviews = read;
+      requests = maintainerRequests(comments, read, author);
       // Both reads return the first 100, oldest first: say so instead of showing stale requests as current.
       if (comments.length >= 100 || reviews.length >= 100) requestsTruncated = true;
     } catch (err) {
@@ -622,7 +642,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
         JSON.stringify({ event: 'cheatsheet-review.requests_read_failed', error: errorType(err) }),
       );
     }
-    const sizes: { file: string; base: SheetSize; head: SheetSize }[] = [];
+    const sizes: { file: string; base?: SheetSize; head: SheetSize }[] = [];
     // Only published sheets: a draft elsewhere would be compared with a different file. "Before"
     // comes from the head and the diff, never the default branch (#155).
     for (const s of scoped.filter(
@@ -642,7 +662,25 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       );
       if (base) sizes.push({ file: s.file.filename, base, head: sheetSize(head) });
     }
+    // #161 item 17: a sheet this pull request adds has a size too.
+    for (const s of scoped.filter(
+      (x) =>
+        x.file.status === 'added' &&
+        x.file.filename.startsWith('cheatsheets/') &&
+        contents.has(x.file.filename),
+    ))
+      sizes.push({ file: s.file.filename, head: sheetSize(contents.get(s.file.filename) ?? '') });
+    const process = await this.processFacts(reader, repo, pr.number, {
+      scoped,
+      contents,
+      related,
+      sheetNames,
+      reviews,
+      author,
+    });
     return {
+      process,
+      disclosurePlaceholder: disclosurePlaceholder(pr.body ?? ''),
       requests,
       requestsTruncated,
       sizes,
@@ -660,6 +698,66 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       related,
       unreviewedFiles,
     };
+  }
+
+  /**
+   * #161 items 9, 16, 17, 22: CI at the head (with the failed jobs' logs), reviewer states, the
+   * Index.md count against master and links to headings this pull request removed. A failed read
+   * becomes a fact line ("could not be read"), never a failed review.
+   */
+  private async processFacts(
+    reader: BrokerGitHubReader,
+    repo: string,
+    pull: number,
+    x: {
+      scoped: readonly ScopedFile[];
+      contents: ReadonlyMap<string, string>;
+      related: ReadonlyMap<string, string>;
+      sheetNames: readonly string[];
+      reviews: readonly PullReview[] | null;
+      author: string;
+    },
+  ): Promise<NonNullable<Snapshot['process']>> {
+    const items: ProcessItem[] = [];
+    const facts: string[] = [];
+    let logs: FailedJobLog[] = [];
+    const anchor = [...x.contents.keys()][0] ?? x.scoped[0]?.file.filename ?? 'Index.md';
+    try {
+      const runs = await reader.listPullRuns(repo, pull);
+      let ci = ciReport(runs, [], anchor);
+      if (ci.items.length > 0) {
+        let read: FailedJobLog[] | null = null;
+        try {
+          read = await reader.listFailedLogs(repo, pull);
+        } catch (err) {
+          console.warn(
+            JSON.stringify({ event: 'cheatsheet-review.ci_logs_failed', error: errorType(err) }),
+          );
+        }
+        ci = ciReport(runs, read, anchor);
+      }
+      items.push(...ci.items);
+      facts.push(...ci.facts);
+      logs = ci.logs;
+    } catch (err) {
+      facts.push('- CI: the workflow runs could not be read; check the pull request by hand.');
+      console.warn(
+        JSON.stringify({ event: 'cheatsheet-review.ci_read_failed', error: errorType(err) }),
+      );
+    }
+    if (x.reviews) facts.push(...reviewerFacts(reviewerStates(x.reviews, x.author)));
+    const index = indexCountItem(x.scoped, x.sheetNames);
+    if (index) items.push(index);
+    const removed = x.scoped
+      .filter((f) => isSheet(f.file.filename))
+      .map((f) => removedContent(f.file.filename, f.hunks));
+    const heads = new Map<string, string>([
+      ...x.contents,
+      ...[...x.related].map(([name, text]) => [`cheatsheets/${name}`, text] as const),
+    ]);
+    items.push(...brokenAnchorItems(removed, heads));
+    facts.push(...removedFacts(removed));
+    return { items, facts, logs };
   }
 
   /** The review is done (posted or waiting for approval): a new label event asks again. */

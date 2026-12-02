@@ -1818,14 +1818,24 @@ describe('input.processFacts', () => {
     expect(facts).not.toContain('Scope note');
   });
 
-  it('adds a scope note for more than 3 files without a linked issue', () => {
+  it('adds a scope note for more than 3 cheat sheets without a linked issue', () => {
     const facts = processFacts(snap({ files: [file(1), file(1), file(1), file(1)] }));
-    expect(facts).toContain('- Scope note: 4 files, no linked issue found.');
+    expect(facts).toContain('- Scope note: 4 cheat sheets, no linked issue found.');
     expect(processFacts(snap({ files: [file(1), file(1), file(1)] }))).not.toContain('Scope note');
   });
 
-  it('counts files the broker did not return', () => {
-    expect(processFacts(snap({ unreviewedFiles: 5 }))).toContain('6 files, no linked issue');
+  it('#161 item 10 (OWASP PR 3038): 3 cheat sheets and Index.md are within the limit', () => {
+    const index = scoped(undefined, { filename: 'Index.md', additions: 1, deletions: 1 });
+    const facts = processFacts(snap({ files: [file(1), file(1), file(1), index] }));
+    expect(facts).not.toContain('Scope note');
+    expect(facts).toContain('at most 3 cheat sheets');
+    expect(facts).not.toContain('at most 3 files');
+  });
+
+  it('counts files the broker did not return, and says they were not read', () => {
+    expect(processFacts(snap({ unreviewedFiles: 5 }))).toContain(
+      '1 cheat sheets and 5 unread files, no linked issue',
+    );
   });
 
   it('adds a scope note for more than 1500 net added lines, and names both when both exceed', () => {
@@ -1834,7 +1844,7 @@ describe('input.processFacts', () => {
     );
     expect(processFacts(snap({ files: [file(1500)] }))).not.toContain('Scope note');
     expect(processFacts(snap({ files: [file(1000), file(600, 10), file(1), file(1)] }))).toContain(
-      '- Scope note: 4 files and 1592 net added lines, no linked issue found.',
+      '- Scope note: 4 cheat sheets and 1592 net added lines, no linked issue found.',
     );
   });
 

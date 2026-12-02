@@ -16,6 +16,9 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
+// A dev script: the broker's own selection and excerpt, without making the agents depend on the adapter.
+import { latestFailedRuns, logExcerpt } from '../../../packages/github/src/read.js';
+import type { FailedJobLog } from '@custodes/schema';
 
 const REPO = 'OWASP/CheatSheetSeries';
 const DIR = new URL('../test/fixtures/cheatsheet-review/', import.meta.url);
@@ -34,7 +37,6 @@ const HTML_CHARS = 40_000;
 const BANNER_HTML_CHARS = 600_000;
 /** PDFs as text: NIST SP 800-190 is ~160 000 characters and its cited sections sit past 120 000. */
 const PDF_CHARS = 200_000;
-const LOG_TAIL_CHARS = 8_000;
 const MAX_LINKED_SHEETS = 2;
 /** A sheet with this many distinct links to other sheets is a hub (#161 item 18): keep the indexes. */
 const HUB_LINKS = 15;
@@ -111,29 +113,48 @@ const decode = (f: unknown): string => {
   return c ? Buffer.from(c, 'base64').toString('utf8') : '';
 };
 
-function failedLogs(runs: { id: number; name: string; conclusion: string | null }[]) {
-  const out: { run: number; workflow: string; job: string; step: string; tail: string }[] = [];
-  for (const run of runs.filter((r) => r.conclusion === 'failure')) {
+/** What the broker's `pull_failed_logs` returns for these runs (same selection, same excerpt). */
+function failedLogs(
+  runs: {
+    id: number;
+    workflow_id: number;
+    name: string;
+    conclusion: string | null;
+    created_at: unknown;
+  }[],
+) {
+  const out: FailedJobLog[] = [];
+  for (const run of latestFailedRuns(
+    runs.map((r) => ({ ...r, created_at: String(r.created_at) })),
+  )) {
     const jobs = (
       gh(`repos/${REPO}/actions/runs/${run.id}/jobs`) as {
         jobs: {
           id: number;
           name: string;
           conclusion: string;
+          html_url: string;
           steps?: { name: string; conclusion: string }[];
         }[];
       }
     ).jobs;
     for (const job of jobs.filter((j) => j.conclusion === 'failure')) {
       if (out.length >= 2) return out;
-      let tail: string;
+      let excerpt: string | null;
       try {
-        tail = ghRaw(`repos/${REPO}/actions/jobs/${job.id}/logs`).slice(-LOG_TAIL_CHARS);
+        excerpt = logExcerpt(ghRaw(`repos/${REPO}/actions/jobs/${job.id}/logs`));
       } catch {
-        tail = '(log unavailable)';
+        excerpt = null;
       }
-      const step = job.steps?.find((s) => s.conclusion === 'failure')?.name ?? '';
-      out.push({ run: run.id, workflow: run.name, job: job.name, step, tail });
+      out.push({
+        runId: run.id,
+        workflowId: run.workflow_id,
+        workflow: run.name ?? '',
+        job: job.name,
+        step: job.steps?.find((s) => s.conclusion === 'failure')?.name ?? null,
+        url: job.html_url,
+        excerpt,
+      });
     }
   }
   return out;
@@ -379,6 +400,7 @@ async function record(entry: Entry): Promise<void> {
     }
   ).workflow_runs.map((r) => ({
     id: r['id'] as number,
+    workflow_id: r['workflow_id'] as number,
     name: r['name'] as string,
     event: r['event'],
     status: r['status'],

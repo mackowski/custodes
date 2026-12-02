@@ -125,10 +125,10 @@ async function failedJobs(
       out.push({
         runId: run.id,
         workflowId: run.workflow_id,
-        workflow: String(run.name ?? ''),
-        job: String(job.name),
+        workflow: run.name ?? '',
+        job: job.name,
         step: job.steps?.find((s) => s.conclusion === 'failure')?.name ?? null,
-        url: String(job.html_url),
+        url: job.html_url,
         excerpt: log.ok ? logExcerpt(log.text) : null,
       });
     }

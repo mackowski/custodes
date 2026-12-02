@@ -10,6 +10,8 @@ import { inOneHunk, type Hunk } from './diff.js';
 import { LINEUP, model, type Role, type RoleOutcome } from './lineup.js';
 import type { ChangeClass } from './scope.js';
 import type { Dimension, Item, ReviewDecision } from './types.js';
+import { publicLogTail, type ProcessItem } from './process.js';
+import type { FailedJobLog } from '@custodes/schema';
 
 export const DOCS_URL =
   'https://github.com/mackowski/custodes/blob/main/docs/agents/cheatsheet-review.md';
@@ -320,19 +322,39 @@ export interface ReviewBodyInput {
     replaced?: string;
   }[];
   allowed: ReadonlySet<string>;
+  /** #161: findings made by code, listed before the judge's at their severity. */
+  process?: readonly ProcessItem[];
+  /** #161 item 9: failed CI jobs; their log tail is shown under Scope & process. */
+  ciLogs?: readonly FailedJobLog[];
 }
 
-function items(title: string, list: readonly Item[], allowed: ReadonlySet<string>): string[] {
-  if (list.length === 0) return [];
+function items(
+  title: string,
+  list: readonly Item[],
+  allowed: ReadonlySet<string>,
+  byCode: readonly ProcessItem[] = [],
+): string[] {
+  const all = [...byCode.map((i) => ({ ...i, dimension: i.label })), ...list];
+  if (all.length === 0) return [];
   return [
     `### ${title}`,
     '',
-    ...list.map(
+    ...all.map(
       (i, n) =>
         `${n + 1}. **${i.severity}** \`${inertText(i.file, 200).replace(/`/g, '')}${i.line ? `:${i.line}` : ''}\` (${i.dimension}): ${inertMarkdown(i.text, allowed)}`,
     ),
     '',
   ];
+}
+
+/** #161 item 9: each failed job's link and the end of its log, made inert (decisions on #161). */
+function ciLogLines(logs: readonly FailedJobLog[]): string[] {
+  return logs.flatMap((l) => [
+    `Failed job \`${inertText(l.job, 60).replace(/`/g, "'")}\` in \`${inertText(l.workflow, 80).replace(/`/g, "'")}\`: ${inertMarkdown(l.url, new Set(), 200)}`,
+    ...(l.excerpt
+      ? ['', '```text', publicLogTail(l.excerpt), '```', '']
+      : [' (the log could not be read)', '']),
+  ]);
 }
 
 export function reviewBody(r: ReviewBodyInput): string {
@@ -354,6 +376,7 @@ export function reviewBody(r: ReviewBodyInput): string {
     '',
     r.facts,
     '',
+    ...ciLogLines(r.ciLogs ?? []),
   ];
   const notRun = dimensionsNotRun(r.outcomes);
   const rows = [
@@ -385,9 +408,13 @@ export function reviewBody(r: ReviewBodyInput): string {
       '',
     );
   }
-  lines.push(...items('Must-fix before merge', d.mustFix, a));
+  const code = (s: ProcessItem['severity']) => (r.process ?? []).filter((i) => i.severity === s);
+  lines.push(...items('Must-fix before merge', d.mustFix, a, code('MAJOR')));
   if (d.verdict !== 'CLOSE') {
-    lines.push(...items('Should-fix', d.shouldFix, a), ...items('Nits', d.nits, a));
+    lines.push(
+      ...items('Should-fix', d.shouldFix, a, code('MINOR')),
+      ...items('Nits', d.nits, a, code('NIT')),
+    );
   }
   if (d.earlierRequests.length > 0)
     lines.push(

@@ -104,7 +104,9 @@ describe('isLogHost', () => {
     ['https://actions.githubusercontent.com.evil.example/x', false],
     ['https://productionresultssa3.blob.core.windows.net:8443/x', false],
     ['not a url', false],
-  ])('%s → %s', (url, ok) => expect(isLogHost(url)).toBe(ok));
+  ])('%s → %s', (url, ok) => {
+    expect(isLogHost(url)).toBe(ok);
+  });
 });
 
 describe('GitHubReadClient.getLog', () => {
@@ -144,7 +146,10 @@ describe('GitHubReadClient.getLog', () => {
     const chunk = new Uint8Array(1024 * 1024).fill(97);
     const body = new ReadableStream<Uint8Array>({
       pull(c) {
-        if (sent >= LOG_READ_BYTES * 2) return c.close();
+        if (sent >= LOG_READ_BYTES * 2) {
+          c.close();
+          return;
+        }
         sent += chunk.byteLength;
         c.enqueue(chunk);
       },

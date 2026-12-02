@@ -52,6 +52,9 @@ interface Scenario {
   reviewsFail?: boolean;
   /** #161: master's `cheatsheets/` listing, for a recorded pull request's internal links. */
   cheatsheets?: { name: string; type: string }[];
+  /** #161: workflow runs at the head and the failed jobs' logs (`pull_runs`, `pull_failed_logs`). */
+  runs?: unknown[];
+  failedLogs?: unknown[];
 }
 
 const issue = (over: Partial<PublicIssue> = {}): PublicIssue => ({
@@ -176,6 +179,12 @@ function fakeBroker(sc: Scenario) {
           return sc.reviewsFail
             ? Response.json({ ok: false, code: 'github_error', reason: 'x', status: 502 })
             : ok(sc.reviews ?? []);
+        case 'pull_runs':
+          return sc.runs
+            ? ok({ total_count: sc.runs.length, workflow_runs: sc.runs })
+            : Response.json({ ok: false, code: 'policy_denied', reason: 'x' });
+        case 'pull_failed_logs':
+          return ok({ jobs: sc.failedLogs ?? [] });
         case 'issue': {
           const found = sc.issues[r.number ?? 0];
           return found
@@ -2556,14 +2565,20 @@ const fixture = (name: string): PrFixture => {
   return JSON.parse(text) as PrFixture;
 };
 /** One recorded sheet as the scenario's only file, under the scenario's sheet name. */
-const fromFixture = (f: PrFixture, path: string): Scenario => {
+const fromFixture = (f: PrFixture, path: string, opts: { process?: boolean } = {}): Scenario => {
   const file = f.files.find((x) => x.filename === path);
   if (!file) throw new Error(`fixture #${f.number} has no ${path}`);
+  const index = f.files.find((x) => x.filename === 'Index.md');
   return scenario({
-    files: [{ ...file, filename: SHEET }],
+    files: [{ ...file, filename: SHEET }, ...(opts.process && index ? [index] : [])],
     headText: f.atRef[path] ?? '',
     pull: { title: f.pull.title, body: f.pull.body },
-    cheatsheets: [...f.cheatsheets, { name: 'Foo_Cheat_Sheet.md', type: 'file' }],
+    // The recorded sheet stands in as SHEET (Foo_Cheat_Sheet.md), which is not on master.
+    cheatsheets: [
+      ...f.cheatsheets.filter((c) => c.name !== path.split('/').pop()),
+      ...(opts.process ? [] : [{ name: 'Foo_Cheat_Sheet.md', type: 'file' }]),
+    ],
+    ...(opts.process ? { runs: f.runs, failedLogs: f.failedLogs, reviews: f.reviews } : {}),
   });
 };
 const auditorUser = (r: Run) =>
@@ -2717,5 +2732,55 @@ describe('cheatsheet-review: link audit on recorded OWASP pull requests (#161)',
     expect(body).toContain(`| \`${MASTG}\` | new | STALE |`);
     expect(body).toMatch(/keeps a source the link audit found outdated/);
     expect(reviewActs(r)[0]?.comments ?? []).toHaveLength(0);
+  });
+});
+
+describe('cheatsheet-review: process facts on recorded OWASP pull requests (#161 items 9, 16, 17)', () => {
+  const SSDMR = 'cheatsheets/Server_Side_Document_and_Media_Rendering_Cheat_Sheet.md';
+  const judgeUser = (r: Run) => r.models.calls.find((c) => c.role === 'judge')?.req.user ?? '';
+
+  it('3038 round 4: a failing Index Drift Check is a must-fix with its log, and keeps the review from MERGE', async () => {
+    const f = fixture('3038-7d8a810');
+    const r = await drive({
+      scenario: fromFixture(f, SSDMR, { process: true }),
+      fetchImpl: fixtureFetch(f),
+      // The judge says MERGE with nothing to fix, as in round 4.
+      script: auditAll(() => 'OK'),
+    });
+    expect(r.rows[0]).toMatchObject({ verdict: 'REQUEST_CHANGES' });
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toMatch(
+      /### Must-fix before merge\n\n1\. \*\*MAJOR\*\* `[^`]+` \(Scope & process\): CI check `Index Drift Check` fails/,
+    );
+    expect(body).toContain('```text\n');
+    expect(body).toContain('##[error]Index.md is out of date');
+    // Index.md says 140 while master already has 140 and the sheet is new: a nit.
+    expect(body).toMatch(/### Nits[\s\S]*Index\.md says \*\*140\*\* cheat sheets[\s\S]*says 141\./);
+    expect(body).toContain('(new):');
+    // The judge reads the log only as untrusted data.
+    expect(judgeUser(r)).toContain('<untrusted source="ci-log:45387371405"');
+    expect(judgeUser(r)).toContain('Findings made by code');
+  });
+
+  it("2976 round 7: randomstuff's open change request is under Scope & process", async () => {
+    const f = fixture('2976-817c013');
+    const r = await drive({
+      scenario: fromFixture(f, 'cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md', {
+        process: true,
+      }),
+      fetchImpl: fixtureFetch(f),
+      script: auditAll(() => 'OK'),
+    });
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toContain('Open change requests: `randomstuff` on 8da04a6.');
+    expect(body).toContain(
+      'CI at the head commit (latest run of each workflow): 6 passed, 0 failed.',
+    );
+  });
+
+  it('a CI read the broker refuses becomes a fact line, never a failed review', async () => {
+    const r = await drive({ scenario: scenario(), script: defaultScript(decisionJson()) });
+    expect(r.rows[0]?.status).toBe('posted');
+    expect(reviewActs(r)[0]?.body ?? '').toContain('CI: the workflow runs could not be read');
   });
 });

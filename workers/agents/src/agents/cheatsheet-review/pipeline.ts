@@ -660,7 +660,15 @@ export async function reviewPipeline(snap: Snapshot, deps: PipelineDeps): Promis
       .filter((e) => shown.has(e.by.toLowerCase()));
     // An open maintainer request blocks the promotion of REQUEST_CHANGES to MERGE.
     const open = earlierRequests.some((e) => e.status === 'open');
-    const n = normaliseDecision({ ...d, earlierRequests }, reviewerBlocked || open, targetOnly);
+    // #161: a MAJOR finding made by code (a failing required CI check, a link to a removed
+    // heading) keeps the pull request from MERGE whatever the judge wrote.
+    const processMust = (snap.process?.items ?? []).some((i) => i.severity === 'MAJOR');
+    const verdict = processMust && d.verdict === 'MERGE' ? 'REQUEST_CHANGES' : d.verdict;
+    const n = normaliseDecision(
+      { ...d, verdict, earlierRequests },
+      reviewerBlocked || open || processMust,
+      targetOnly,
+    );
     return {
       ...n,
       suggestions: n.suggestions.filter((x) => suggestionInScope(x, snap, targetOnly)),

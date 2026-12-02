@@ -164,7 +164,7 @@ export function isLogHost(url: string): boolean {
 /** Reads a body up to `LOG_READ_BYTES`, keeping only the last `LOG_KEEP_BYTES`. */
 async function readTail(res: Response): Promise<string> {
   if (!res.body) return '';
-  const reader = res.body.getReader();
+  const reader = (res.body as ReadableStream<Uint8Array>).getReader();
   let kept: Uint8Array[] = [];
   let keptBytes = 0;
   let total = 0;
@@ -249,6 +249,7 @@ const newer = (a: RunLike, b: RunLike): boolean =>
     ? (a.created_at ?? '') > (b.created_at ?? '')
     : a.id > b.id;
 
+// eslint-disable-next-line no-control-regex -- colour codes are what this removes
 const ANSI = /\u001b\[[0-9;]*[A-Za-z]/g;
 const STAMP = /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?Z ?/;
 

@@ -3,6 +3,7 @@
  * the GitHub answers a fake broker returns, and the external pages behind `fetchImpl` and
  * `toMarkdown`. Pure data; no network.
  */
+import type { FailedJobLog } from '@custodes/schema';
 import type { ToMarkdown } from '../../src/agents/cheatsheet-review/links.js';
 import type { PublicPull, PullFile } from '../../src/agents/triage/github.js';
 
@@ -15,6 +16,7 @@ export interface RecordedPage {
 
 export interface RecordedRun {
   id: number;
+  workflow_id: number;
   name: string;
   event: string;
   status: string;
@@ -40,7 +42,8 @@ export interface PrFixture {
   reviews: unknown[];
   reviewComments: unknown[];
   runs: RecordedRun[];
-  failedLogs: { run: number; workflow: string; job: string; step: string; tail: string }[];
+  /** What the broker's `pull_failed_logs` returned at the head (recorded with its own excerpt). */
+  failedLogs: FailedJobLog[];
   /** `cheatsheets/` on master when the review ran. */
   cheatsheets: { name: string; type: string }[];
   /** Sheets the head links to, as text on master. */
