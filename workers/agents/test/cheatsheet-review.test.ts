@@ -57,6 +57,8 @@ interface Scenario {
   failedLogs?: unknown[];
   /** #161 item 16: inline review comments (`pull_review_comments`). */
   reviewComments?: unknown[];
+  /** #161 item 18: root index files on master (`repo_index`); a missing one answers 404. */
+  indexes?: Record<string, string>;
 }
 
 const issue = (over: Partial<PublicIssue> = {}): PublicIssue => ({
@@ -126,7 +128,13 @@ const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(
 
 /** A broker that answers reads from the scenario and records every read and act. */
 function fakeBroker(sc: Scenario) {
-  const reads: { resource: string; ref?: string; path?: string; number?: number }[] = [];
+  const reads: {
+    resource: string;
+    ref?: string;
+    path?: string;
+    number?: number;
+    index?: string;
+  }[] = [];
   const acts: BrokerRequest[] = [];
   const approvals: { request: BrokerRequest; rationale: string }[] = [];
   let pullReads = 0;
@@ -150,7 +158,13 @@ function fakeBroker(sc: Scenario) {
         return Response.json(a.body, { status: a.status });
       }
       expect(url).toBe('https://broker.internal/v1/read');
-      const r = body as { resource: string; ref?: string; path?: string; number?: number };
+      const r = body as {
+        resource: string;
+        ref?: string;
+        path?: string;
+        number?: number;
+        index?: string;
+      };
       reads.push(r);
       const ok = (data: unknown) => Response.json({ ok: true, data });
       switch (r.resource) {
@@ -189,6 +203,12 @@ function fakeBroker(sc: Scenario) {
           return ok(sc.reviewComments ?? []);
         case 'pull_failed_logs':
           return ok({ jobs: sc.failedLogs ?? [] });
+        case 'repo_index': {
+          const text = sc.indexes?.[r.index ?? ''];
+          return text === undefined
+            ? Response.json({ ok: false, code: 'github_error', reason: 'nf', status: 404 })
+            : ok({ type: 'file', encoding: 'base64', content: b64(text) });
+        }
         case 'issue': {
           const found = sc.issues[r.number ?? 0];
           return found
@@ -2569,7 +2589,11 @@ const fixture = (name: string): PrFixture => {
   return JSON.parse(text) as PrFixture;
 };
 /** One recorded sheet as the scenario's only file, under the scenario's sheet name. */
-const fromFixture = (f: PrFixture, path: string, opts: { process?: boolean } = {}): Scenario => {
+const fromFixture = (
+  f: PrFixture,
+  path: string,
+  opts: { process?: boolean; indexes?: boolean } = {},
+): Scenario => {
   const file = f.files.find((x) => x.filename === path);
   if (!file) throw new Error(`fixture #${f.number} has no ${path}`);
   const index = f.files.find((x) => x.filename === 'Index.md');
@@ -2591,6 +2615,7 @@ const fromFixture = (f: PrFixture, path: string, opts: { process?: boolean } = {
           reviewComments: f.reviewComments,
         }
       : {}),
+    ...(opts.indexes ? { indexes: f.indexes } : {}),
   });
 };
 const auditorUser = (r: Run) =>
@@ -2894,5 +2919,47 @@ describe("cheatsheet-review: the linked issue's resolution section (#161 item 20
       expect(u).toContain('<untrusted source="issue#4:resolution"');
       expect(u).toContain('TRIM-7f3a: cut the examples.');
     }
+  });
+});
+
+describe('cheatsheet-review: hub sheets are checked against the index files (#161 item 18)', () => {
+  const SAD = 'cheatsheets/Secure_Application_Development_Cheat_Sheet.md';
+  const indexReads = (r: Run) =>
+    r.broker.reads.filter((x) => x.resource === 'repo_index').map((x) => x.index);
+
+  it('2982 round 8: a sheet with 45 sheet links reads three indexes, and only the duplication checker sees them', async () => {
+    const f = fixture('2982-c74dea9');
+    const r = await drive({
+      scenario: fromFixture(f, SAD, { indexes: true }),
+      fetchImpl: fixtureFetch(f),
+      script: auditAll(() => 'OK'),
+    });
+    expect(indexReads(r)).toEqual(['IndexTopTen.md', 'IndexProactiveControls.md', 'IndexASVS.md']);
+    const user = (role: string) => r.models.calls.find((c) => c.role === role)?.req.user ?? '';
+    expect(user('duplication-checker')).toContain('<untrusted source="index:IndexTopTen.md"');
+    expect(user('duplication-checker')).toContain('Insecure_Direct_Object_Reference_Prevention');
+    expect(user('duplication-checker')).toContain('<untrusted source="index:IndexASVS.md"');
+    for (const role of ['security-reviewer', 'practicality-reviewer', 'judge'])
+      expect(user(role)).not.toContain('source="index:');
+  });
+
+  it('a sheet with few sheet links reads no index', async () => {
+    const r = await drive({ scenario: scenario({ indexes: { 'IndexTopTen.md': 'x' } }) });
+    expect(indexReads(r)).toEqual([]);
+  });
+
+  it('a failed index read is skipped, not fatal', async () => {
+    const f = fixture('2982-c74dea9');
+    const sc = fromFixture(f, SAD);
+    const r = await drive({
+      scenario: { ...sc, indexes: { 'IndexASVS.md': f.indexes['IndexASVS.md'] ?? '' } },
+      fetchImpl: fixtureFetch(f),
+      script: auditAll(() => 'OK'),
+    });
+    expect(indexReads(r)).toHaveLength(3);
+    const dup = r.models.calls.find((c) => c.role === 'duplication-checker')?.req.user ?? '';
+    expect(dup).toContain('source="index:IndexASVS.md"');
+    expect(dup).not.toContain('source="index:IndexTopTen.md"');
+    expect(r.rows[0]).toMatchObject({ verdict: 'MERGE' });
   });
 });

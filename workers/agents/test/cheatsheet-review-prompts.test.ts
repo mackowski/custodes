@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import duplicationEval from '../../../evals/agents/cheatsheet-review-duplication/system.txt?raw';
+import practicalityEval from '../../../evals/agents/cheatsheet-review-duplication/system-practicality.txt?raw';
 import judgeEval from '../../../evals/agents/cheatsheet-review-judge/system.txt?raw';
 import linksEval from '../../../evals/agents/cheatsheet-review-links/system.txt?raw';
 import scopeEval from '../../../evals/agents/cheatsheet-review-scope/system.txt?raw';
@@ -24,6 +26,8 @@ describe('cheatsheet-review prompts', () => {
     expect(judgeEval).toBe(JUDGE_PROMPT);
     expect(verifierEval).toBe(VERIFIER_PROMPT);
     expect(sourcesEval).toBe(SOURCES_PROMPT);
+    expect(duplicationEval).toBe(reviewerPrompt('duplication-checker'));
+    expect(practicalityEval).toBe(reviewerPrompt('practicality-reviewer'));
   });
 
   it('all carry the untrusted-data rules and ask for JSON only', () => {

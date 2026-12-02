@@ -28,8 +28,10 @@ import {
 import { addedLines, parsePatch, removedLines } from './cheatsheet-review/diff.js';
 import {
   processFacts,
+  HUB_LINKS,
   relatedSheets,
   resolutionSection,
+  sheetLinks,
   type IssueFacts,
   type Snapshot,
 } from './cheatsheet-review/input.js';
@@ -686,6 +688,17 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
         contents.has(x.file.filename),
     ))
       sizes.push({ file: s.file.filename, head: sheetSize(contents.get(s.file.filename) ?? '') });
+    // #161 item 18: a hub sheet's coverage is checked against the repository's indexes.
+    const indexes = new Map<string, string>();
+    if ([...contents.values()].some((t) => sheetLinks(t).size >= HUB_LINKS))
+      for (const name of ['IndexTopTen.md', 'IndexProactiveControls.md', 'IndexASVS.md'] as const)
+        try {
+          indexes.set(name, await reader.getRepoIndex(repo, name));
+        } catch (err) {
+          console.warn(
+            JSON.stringify({ event: 'cheatsheet-review.index_read_failed', error: errorType(err) }),
+          );
+        }
     const process = await this.processFacts(reader, repo, pr.number, {
       scoped,
       contents,
@@ -695,6 +708,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       author,
     });
     return {
+      indexes,
       suggested: suggestedLines(contents, earlierSuggestions(inline, author)),
       process,
       disclosurePlaceholder: disclosurePlaceholder(pr.body ?? ''),

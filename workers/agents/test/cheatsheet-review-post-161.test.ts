@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { parsePatch } from '../src/agents/cheatsheet-review/diff.js';
-import { resolutionSection } from '../src/agents/cheatsheet-review/input.js';
+import { HUB_LINKS, resolutionSection, sheetLinks } from '../src/agents/cheatsheet-review/input.js';
 import { checkSuggestions, droppedFacts } from '../src/agents/cheatsheet-review/render.js';
 import { fromSuggestions, requesterRoles } from '../src/agents/cheatsheet-review/pipeline.js';
 import {
@@ -256,5 +256,25 @@ describe("input.resolutionSection: the linked issue's goal reaches the reviewers
     ).toBe('Do X.\n#### Detail\nY');
     expect(resolutionSection('## Description\nnothing')).toBe('');
     expect(resolutionSection(null)).toBe('');
+  });
+});
+
+describe('input.sheetLinks: what makes a hub sheet (#161 item 18)', () => {
+  it('2982: the Secure Application Development sheet links 45 distinct sheets', () => {
+    const f = fixture('2982-c74dea9');
+    const links = sheetLinks(
+      f.atRef['cheatsheets/Secure_Application_Development_Cheat_Sheet.md'] ?? '',
+    );
+    expect(links.size).toBe(45);
+    expect(links.size).toBeGreaterThanOrEqual(HUB_LINKS);
+  });
+
+  it('counts each sheet once, with or without ./ or an anchor; external and image links do not count', () => {
+    const text = [
+      '[a](A_Cheat_Sheet.md) [a again](./A_Cheat_Sheet.md#rule-1)',
+      '[b](../cheatsheets/B_Cheat_Sheet.md)',
+      '[ext](https://example.com/C_Cheat_Sheet.md) ![img](../assets/D.png)',
+    ].join('\n');
+    expect([...sheetLinks(text)]).toEqual(['A_Cheat_Sheet.md', 'B_Cheat_Sheet.md']);
   });
 });

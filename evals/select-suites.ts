@@ -50,6 +50,8 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
   ],
   'pr-gate': [`${AGENTS}pr-gate/minor.ts`, `${AGENTS}pr-gate/rules.ts`, ...JEV],
   'pr-gate-approval': [`${AGENTS}pr-gate/approval.ts`, `${AGENTS}pr-gate/rules.ts`, ...JEV],
+  // #161: the duplication checker's and practicality reviewer's prompts.
+  'cheatsheet-review-duplication': CHEATSHEET,
   'cheatsheet-review-judge': [...CHEATSHEET, CLAIMS],
   'cheatsheet-review-links': CHEATSHEET,
   'cheatsheet-review-scope': CHEATSHEET,
@@ -58,6 +60,7 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
   'cheatsheet-review-security-2': [
     ...CHEATSHEET,
     'evals/agents/cheatsheet-review-security/cases.yaml',
+    'evals/agents/cheatsheet-review-security/cases-161.yaml',
   ],
   'cheatsheet-review-verifier': [...CHEATSHEET, CLAIMS],
   // ADR 0020: the security reviewer's second pass; sources.ts builds its message.

@@ -27,4 +27,5 @@ defaultTest:
 
 tests:
   - file://../cheatsheet-review-security/cases.yaml
+  - file://../cheatsheet-review-security/cases-161.yaml
   - file://cases-large.yaml

@@ -86,6 +86,8 @@ export interface Snapshot {
    * file and line, with who suggested them.
    */
   suggested?: ReadonlyMap<string, ReadonlyMap<number, SuggestedBy>>;
+  /** #161 item 18: the repository's index files, read when a changed sheet is a hub. */
+  indexes?: ReadonlyMap<string, string>;
   /** #161 item 12: the disclosure section still holds template text such as "[your prompt here]". */
   disclosurePlaceholder?: boolean;
   /**
@@ -102,6 +104,19 @@ export interface Snapshot {
 const BODY_CHARS = 8_000;
 const FILE_CHARS = 60_000;
 const RELATED_CHARS = 20_000;
+const INDEX_CHARS = 30_000;
+
+/** #161 item 18 (decisions on #161): a sheet with at least this many distinct sheet links is a hub. */
+export const HUB_LINKS = 15;
+
+/** Distinct other sheets a Markdown text links to (`Name.md`, `./Name.md`, `Name.md#anchor`). */
+export function sheetLinks(text: string): Set<string> {
+  return new Set(
+    [...text.matchAll(/\]\((?:\.\/|\.\.\/cheatsheets\/)?([A-Za-z0-9_-]+\.md)(?:#[^)\s]*)?\)/g)].map(
+      (m) => m[1] ?? '',
+    ),
+  );
+}
 
 /** #79.7: going over the upstream limits is a note for the maintainer, written by code. */
 function scopeNote(s: Snapshot, net: number): string[] {
@@ -197,6 +212,13 @@ export function reviewerMessage(s: Snapshot, opts: { withRelated: boolean }): st
     parts.push(`Existing cheat sheets: ${s.sheetNames.join(', ')}`);
     for (const [name, text] of s.related)
       parts.push(untrusted(`existing:${name}`, clip(text, RELATED_CHARS)));
+    if (s.indexes && s.indexes.size > 0) {
+      parts.push(
+        "The changed sheet is a hub (it mostly links to other sheets). The repository's index files on the default branch:",
+      );
+      for (const [name, text] of s.indexes)
+        parts.push(untrusted(`index:${name}`, clip(text, INDEX_CHARS)));
+    }
   }
   return parts.join('\n\n');
 }
