@@ -150,8 +150,11 @@ export function commentProblem(body: string, repo: string): string | null {
   return problem === null ? null : PROBLEM_TEXT[problem];
 }
 
-/** A cheat sheet or draft in Markdown: the only files a CI approval may run on (#132 v2). */
-const SHEET = /^cheatsheets(_draft)?\/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}\.md$/;
+/**
+ * A cheat sheet or draft in Markdown, or the generated root `Index.md`: the only files a CI
+ * approval may run on (#132 v2; `Index.md` operator decision 2026-12-02, #132: data, never run).
+ */
+const SHEET = /^(cheatsheets(_draft)?\/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}\.md|Index\.md)$/;
 /** More files than this is not a Markdown edit to approve CI for. */
 const MAX_CI_FILES = 100;
 
@@ -159,7 +162,7 @@ const MAX_CI_FILES = 100;
  * Why `pr.ci.approve` may not run, or null (#132 v2): the pull request must be open, its head must
  * still be the commit the action names (read before and after its files, so a push in between
  * refuses), and every file it changes, renamed-from paths included, must be a cheat sheet in
- * Markdown. A workflow run of a fork pull request uses the workflow files of its branch.
+ * Markdown or the root `Index.md`. A workflow run of a fork pull request uses the workflow files of its branch.
  */
 export async function ciApproveProblem(
   env: BrokerEnv,

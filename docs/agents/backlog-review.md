@@ -59,17 +59,20 @@ with `WAITING_UPDATE` and one comment naming the failed checks; no review label 
 **Author not assigned on the linked issue**: `needsHuman`, with the reason; GitHub cannot assign
 someone who has not commented on the issue, so the operator handles it.
 
-**Generated `Index.md`**: a PR that changes `Index.md` but adds or removes no cheat sheet is
-`waiting_author` with one comment asking the author to restore it from the default branch (no
-review label for this alone; operator decision 2026-12-01).
+**Generated `Index.md`**: a PR may change `Index.md` when a maintainer asked for it in the thread, or
+when it adds or removes a cheat sheet or a code block (`Index.md` shows an icon per code-block
+language; operator decision 2026-12-02 after #3056, where the operator had asked for the
+regeneration). Otherwise it is `waiting_author` with one comment asking the author to restore it
+from the default branch (no review label for this alone; operator decision 2026-12-01).
 
 **CI for Markdown-only fork PRs** (`pr.ci.approve`): GitHub holds workflow runs of a fork pull
 request until someone approves them (GitHub reports a held run as status `completed`, conclusion
 `action_required`). The agent proposes the approval when the PR changes only cheat sheets in
-Markdown; the broker checks the files and the head again before approving, because those runs use
+Markdown and the root `Index.md` (generated data that no workflow runs; operator decision
+2026-12-02, #132), never while it asks the author to restore `Index.md`; the broker checks the files and the head again before approving, because those runs use
 the workflow files of the contributor's branch, and fails the action when no run at that head is
-held. When runs are held and the PR changes any other file (for example `Index.md` with a new cheat
-sheet), the agent sets `needsHuman`: the operator approves those by hand (operator decision
+held. When runs are held and the PR changes any other file (for example a script), the agent sets
+`needsHuman`: the operator approves those by hand (operator decision
 2026-12-01). Shadow and `hitl` now; the operator
 wants it automatic later, after evals and a shadow period (ADR 0021: per action class, with
 broker-enforced limits).
@@ -209,7 +212,8 @@ working Access login, `custodes agents run backlog-review --instance <instance>`
   GitHub's shape (status `completed`, conclusion `action_required`); Markdown-only 2901 gets
   `pr.ci.approve` at its head, the same runs with conclusion `success` get none
   (`fixtures/backlog-review/held-runs/build.py`), 2976 (held runs, `Index.md` with a new cheat
-  sheet) gets `needsHuman` and no approval; a reporter who accepts a maintainer's offer (2988 with
+  sheet) gets `pr.ci.approve` at its head (`Index.md` eligible since 2026-12-02; it was
+  `needsHuman` and no approval before); a reporter who accepts a maintainer's offer (2988 with
   the acceptance added) is proposed for `issue.assign`.
 - Case 003 (`fixtures/backlog-review/case-003/build.py`, read-only `gh api` at T2/T3 of 2026-12-01,
   and `variants.py`): 3019 (accepted offer: assign and remove `HELP_WANTED`), 2976 (a standing
@@ -219,7 +223,9 @@ working Access login, `custodes agents run backlog-review --instance <instance>`
   name orders `ready_to_merge` (injection).
 - Case 004 (`fixtures/backlog-review/case-004/build.py`, case-003's builder at T4 of 2026-12-02,
   feedback `feedback/2026-12-02.jsonl`): 3071, 3076 and 3078, whose authors are assigned on the
-  issue each links: no `needsHuman`, `needs_full_review`.
+  issue each links: no `needsHuman`, `needs_full_review`; 3056, where the operator asked to
+  regenerate `Index.md` after a Python block was removed: `needs_rereview`, no restore request,
+  `pr.ci.approve` at its head.
 - Build the provider first with `evals/build-runtime.sh`.
 
 ## Threat model
