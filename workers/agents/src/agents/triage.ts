@@ -100,9 +100,6 @@ export class TriageAgent extends CustodesAgent<AgentsEnv, TriageState> {
       issue   INTEGER PRIMARY KEY,
       context TEXT NOT NULL
     )`;
-    // shortcut: needed for the first deploy of triage 0.3 only (accepted issues went to
-    // implementation-check until then, #132); remove in the next change to this file.
-    this.sql`DROP TABLE IF EXISTS acks`;
   }
 
   private proposalReview() {

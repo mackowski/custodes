@@ -25,7 +25,7 @@ import {
   threadState,
   ThreadState,
   type LinkedPull,
-} from './implementation.js';
+} from './thread.js';
 import { linkedIssueNumbers } from '../pr-gate/rules.js';
 import { MAX_PROPOSAL_COMMENT, MAX_PROPOSAL_LABELS } from '../triage-apply/bundle.js';
 import { instanceForRepo } from '../../instances.js';

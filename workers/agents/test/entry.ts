@@ -5,7 +5,6 @@
  * are the per-agent ones (`src/*-worker.ts`), imported by the tests themselves.
  */
 export { TriageAgent } from '../src/agents/triage.js';
-export { ImplementationCheckAgent } from '../src/agents/implementation-check.js';
 export { ProposalReviewAgent } from '../src/agents/proposal-review.js';
 export { PrGateAgent } from '../src/agents/pr-gate.js';
 export { CheatsheetReviewAgent } from '../src/agents/cheatsheet-review.js';

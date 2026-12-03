@@ -15,15 +15,6 @@ export const TRIAGE_MANIFEST: AgentManifest = {
   repos: [...INSTANCE_REPOS],
 };
 
-export const IMPLEMENTATION_CHECK_MANIFEST: AgentManifest = {
-  id: 'implementation-check',
-  version: '0.1.0',
-  description:
-    'Read-only: for issues accepted (ACK_OBTAINED) over a week ago, checks whether the cheat sheets already implement them and quotes the evidence. Called by triage.',
-  mode: 'readonly',
-  repos: [...INSTANCE_REPOS],
-};
-
 export const PROPOSAL_REVIEW_MANIFEST: AgentManifest = {
   id: 'proposal-review',
   version: '0.2.0',

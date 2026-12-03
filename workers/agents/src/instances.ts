@@ -79,7 +79,6 @@ export function noSuchAction(request: Request): Response | null {
 /** The agent classes the gateway may route to, as the Agents SDK names them (kebab-case). */
 export const AGENT_CLASSES: ReadonlySet<string> = new Set([
   'triage-agent',
-  'implementation-check-agent',
   'proposal-review-agent',
   'pr-gate-agent',
   'cheatsheet-review-agent',

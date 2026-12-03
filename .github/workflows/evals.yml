@@ -26,7 +26,7 @@ on:
       - 'workers/agents/src/agents/triage/prompt.ts'
       - 'workers/agents/src/agents/triage/model.ts'
       - 'workers/agents/src/agents/triage/assess.ts'
-      - 'workers/agents/src/agents/specialists/implementation.ts'
+      - 'workers/agents/src/agents/specialists/thread.ts'
       - 'workers/agents/src/agents/specialists/proposal.ts'
       - 'workers/agents/src/agents/specialists/select.ts'
       - 'workers/agents/src/agents/specialists/model.ts'

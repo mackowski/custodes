@@ -332,8 +332,8 @@ describe('agentWorker: which Worker serves /agents/<class>/... (ADR 0018, cutove
     expect(to('/agents/backlog-review-agent/owasp-cheatsheetseries/run')).toBe(BACKLOG_REVIEW);
   });
 
-  it('sends triage and its two specialists to custodes-triage', () => {
-    for (const cls of ['triage-agent', 'implementation-check-agent', 'proposal-review-agent'])
+  it('sends triage and proposal-review to custodes-triage', () => {
+    for (const cls of ['triage-agent', 'proposal-review-agent'])
       expect(to(`/agents/${cls}/custodes-sandbox/report`), cls).toBe(TRIAGE);
   });
 

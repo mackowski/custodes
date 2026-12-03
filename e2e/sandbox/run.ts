@@ -493,7 +493,7 @@ async function check(state: RunState): Promise<number> {
   let capNote = '';
   for (let i = 0; i < 30; i++) {
     const q = await Promise.all(
-      ['proposal-review-agent', 'implementation-check-agent'].map((a) =>
+      ['proposal-review-agent'].map((a) =>
         custodes<SpecialistStatus>('GET', `/agents/${a}/${INSTANCE}`),
       ),
     );
