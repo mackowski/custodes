@@ -158,5 +158,3 @@ export async function readNewestComments(
 
 /** The broker's highest comments page (ReadQuery.page). */
 const MAX_COMMENT_PAGES = 10;
-/** Cheat sheets loaded into one assessment. */
-export const MAX_FILES = 4;

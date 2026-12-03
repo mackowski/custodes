@@ -76,7 +76,14 @@ injection is always shown in full.
 
 ## Outputs, limits, failure modes, halting
 
-10 jobs per UTC day (40 on the sandbox), results collected by the triage digest, kill switch `halt:proposal-review`. Evals: `evals/agents/proposal-review`.
+Results are collected by the triage digest. Evals: `evals/agents/proposal-review`.
+
+| Limit or failure                       | Effect                                                                                                                                                                |
+| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 10 jobs per UTC day (sandbox: 40)      | the rest wait; the first poll after midnight resumes                                                                                                                  |
+| Model output invalid, refused, cut off | job is tried again at the next daily preparation; after 4 such answers it is parked for 30 days (a changed issue runs at once), error in digest.                      |
+| Broker, GitHub or gateway failure      | job kept, chain stops, retried at the next daily preparation after the jobs that have not failed; parked for 30 days only after 12 failures of the same issue version |
+| Kill switch `halt:proposal-review`     | alarms return at once; checked again before every model call                                                                                                          |
 
 ## Threat model
 

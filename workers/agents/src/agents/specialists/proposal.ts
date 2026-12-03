@@ -20,7 +20,6 @@ import {
   lastCommentLine,
   linkedPulls,
   maintainersInThread,
-  MAX_FILES,
   readNewestComments,
   threadState,
   ThreadState,
@@ -37,6 +36,9 @@ import {
   SELECT_PROMPT,
   validateSelection,
 } from './select.js';
+
+/** Cheat sheets loaded into one assessment. */
+const MAX_FILES = 4;
 
 /** evals/agents/proposal-review/system.txt must match it byte for byte; a test enforces that. */
 export const PROPOSAL_PROMPT = `You are "proposal-review", a read-only assistant for the maintainers of the OWASP Cheat Sheet Series.

@@ -492,6 +492,13 @@ function fakeDeps(
 }
 
 describe('reviewProposal', () => {
+  it('skips issues that are no longer open, without model calls', async () => {
+    const deps = fakeDeps({ getIssue: (_r, n) => Promise.resolve(issue(n, { state: 'closed' })) });
+    expect(await reviewProposal(repo, 1, deps)).toBeNull();
+    expect(deps.select).not.toHaveBeenCalled();
+    expect(deps.assess).not.toHaveBeenCalled();
+  });
+
   it('reviews with the thread and labels and validates against them', async () => {
     const deps = fakeDeps(
       {

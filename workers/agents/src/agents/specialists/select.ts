@@ -46,7 +46,7 @@ export function buildSelectMessage(
 /**
  * The cheat sheet names a specialist may offer to the model: safe for a prompt, and readable
  * through the broker. A name the broker would refuse makes a read error later, which counts as an
- * infrastructure failure for the whole job; one rule for both specialists.
+ * infrastructure failure for the whole job.
  */
 export function offerableCheatSheets(all: readonly string[]): string[] {
   return all.filter((n) => isSafeName(n) && CheatSheetFile.safeParse(n).success);
