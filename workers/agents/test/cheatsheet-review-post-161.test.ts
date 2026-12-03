@@ -15,6 +15,7 @@ import {
 import {
   AUTOMATED_BY,
   earlierSuggestions,
+  MAX_REQUESTS,
   maintainerRequests,
   OWN_REVIEW_MARKER,
   OWN_SUGGESTION_MARKER,
@@ -268,6 +269,31 @@ describe('earlier suggestions the author applied (#161 items 19, 20)', () => {
     expect(maintainerRequests([], [review('operator', 'MEMBER')], 'author', [])).toMatchObject([
       { by: AUTOMATED_BY, kind: 'automated' },
     ]);
+  });
+});
+
+describe('requests.maintainerRequests: the window (second security review of #184)', () => {
+  it("keeps a maintainer's request when 30 newer comments by others come after it", () => {
+    const review = {
+      id: 1,
+      user: { login: 'maint' },
+      author_association: 'MEMBER',
+      body: 'Please restore the privacy reason.',
+      state: 'COMMENTED',
+      submitted_at: '2026-11-01T00:00:00Z',
+    } as unknown as PullReview;
+    const flood: ReviewComment[] = Array.from({ length: 30 }, (_, i) => ({
+      id: 100 + i,
+      user: { login: `x${i}` },
+      author_association: 'NONE',
+      body: `noise ${i}`,
+      created_at: `2026-11-02T00:${String(i).padStart(2, '0')}:00Z`,
+      path: 'cheatsheets/A.md',
+      line: 1,
+    }));
+    const out = maintainerRequests([], [review], 'author', flood);
+    expect(out).toHaveLength(MAX_REQUESTS);
+    expect(out[0]).toMatchObject({ by: 'maint', maintainer: true });
   });
 });
 

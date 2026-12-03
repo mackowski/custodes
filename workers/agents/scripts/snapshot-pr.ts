@@ -18,7 +18,12 @@ import process from 'node:process';
 import { latestFailedRuns, logExcerpt } from '../../../packages/github/src/read.js';
 import type { FailedJobLog } from '@custodes/schema';
 import { relatedSheets } from '../src/agents/cheatsheet-review/input.js';
-import { fetchable } from '../src/agents/cheatsheet-review/links.js';
+import {
+  fetchable,
+  MAX_BYTES,
+  PDF_MAX_BYTES,
+  readBytes,
+} from '../src/agents/cheatsheet-review/links.js';
 
 const REPO = 'OWASP/CheatSheetSeries';
 const DIR = new URL('../test/fixtures/cheatsheet-review/', import.meta.url);
@@ -198,17 +203,23 @@ async function page(url: string): Promise<Page> {
     const res = await get(url);
     const contentType = (res.headers.get('content-type') ?? '').split(';')[0]?.trim() ?? '';
     let text: string;
+    // The agent's caps (10 MiB for a PDF, 2 MB otherwise). pdftotext parses a file any PR author can
+    // link, on the operator's machine: accepted by the operator 2026-12-03 within this cap.
     if (contentType === 'application/pdf') {
+      const pdf = await readBytes(res, PDF_MAX_BYTES);
       // stdin to stdout: the downloaded bytes never touch the disk.
-      text = execFileSync('pdftotext', ['-', '-'], {
-        input: Buffer.from(await res.arrayBuffer()),
-        encoding: 'utf8',
-        maxBuffer: 64 << 20,
-      });
+      text = pdf.over
+        ? 'PDF over 10 MiB, not converted'
+        : execFileSync('pdftotext', ['-', '-'], {
+            input: Buffer.from(pdf.bytes),
+            encoding: 'utf8',
+            maxBuffer: 64 << 20,
+            timeout: 30_000,
+          });
     } else {
       // Script and style bodies never reach the auditor (`stripMarkup`); the tags stay, so a
       // JavaScript shell still looks like one.
-      text = slimHtml(await res.text());
+      text = slimHtml(new TextDecoder().decode((await readBytes(res, MAX_BYTES)).bytes));
     }
     // A deprecation or supersession banner can sit deep in a page (OWASP MAS puts it after its
     // menus): keep such a page whole, so the outdated-source check sees what the agent sees.

@@ -2556,6 +2556,23 @@ describe('cheatsheet-review: earlier requests from every reviewer (#161 items 16
     expect(body).toContain('Update Index.md with the correct total. (**needs refresh**)');
     expect(body).toMatch(/Index\.md says \*\*140\*\* cheat sheets/);
   });
+
+  it('a needs refresh status from the model is shown as unclear: only code sets it (second security review of #184)', async () => {
+    const r = await drive({
+      scenario: scenario({ reviews: [maintainerReview] }),
+      script: passing(
+        decisionJson({
+          mustFix: [],
+          earlierRequests: [
+            { by: 'maint', request: 'Add a section on X.', status: 'needs refresh' },
+          ],
+        }),
+      ),
+    });
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toContain('Add a section on X. (**unclear**');
+    expect(body).not.toContain('needs refresh');
+  });
 });
 
 describe("cheatsheet-review: the linked issue's resolution section (#161 item 20b)", () => {

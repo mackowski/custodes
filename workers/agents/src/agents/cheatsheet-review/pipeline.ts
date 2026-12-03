@@ -663,7 +663,13 @@ export async function reviewPipeline(snap: Snapshot, deps: PipelineDeps): Promis
     // addressed whatever the head says (OWASP PRs 2982, 3038).
     const indexStale = (snap.process?.items ?? []).some((i) => i.file === 'Index.md');
     const earlierRequests = d.earlierRequests
-      .map((e) => ({ ...e, by: e.by.replace(/^@/, '') }))
+      // `needs refresh` is code's word only: from the model it means unclear (second security
+      // review of #184).
+      .map((e) => ({
+        ...e,
+        by: e.by.replace(/^@/, ''),
+        status: e.status === 'needs refresh' ? ('unclear' as const) : e.status,
+      }))
       .filter((e) => roles.has(e.by.toLowerCase()))
       .map((e) =>
         indexStale && e.status === 'addressed' && /\bindex\b/i.test(e.request)

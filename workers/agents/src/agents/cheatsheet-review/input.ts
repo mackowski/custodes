@@ -294,18 +294,24 @@ export interface JudgeClaim {
 }
 
 /**
- * Code-built headers, quoted bodies, 1,500 characters each, 12,000 in all (newest kept). The header
+ * Code-built headers, quoted bodies, 1,500 characters each, 12,000 in all (maintainers kept first, then the newest). The header
  * says who asked, whether they are a maintainer and where (#161 item 16).
  */
 function requestsBlock(requests: readonly MaintainerRequest[]): string {
   const who = (r: MaintainerRequest) =>
     `@${r.by} (${r.kind === 'automated' ? 'an earlier automated review' : r.maintainer ? 'maintainer' : 'not a maintainer'})`;
-  const entries = requests.map(
-    (r) =>
-      `--- ${r.kind} by ${who(r)} on ${r.at.slice(0, 10)}${r.where ? ` at ${r.where}` : ''}\n${quoteBody(clip(r.body, 1_500))}`,
-  );
-  while (entries.length > 1 && entries.join('\n').length > 12_000) entries.shift();
-  return clip(entries.join('\n') || '(none)', 12_000);
+  const entries = requests.map((r) => ({
+    maintainer: r.maintainer,
+    text: `--- ${r.kind} by ${who(r)} on ${r.at.slice(0, 10)}${r.where ? ` at ${r.where}` : ''}\n${quoteBody(clip(r.body, 1_500))}`,
+  }));
+  const joined = () => entries.map((e) => e.text).join('\n');
+  // The oldest non-maintainer entry goes first, a maintainer's only when none is left (second
+  // security review of #184, finding 1).
+  while (entries.length > 1 && joined().length > 12_000) {
+    const other = entries.findIndex((e) => !e.maintainer);
+    entries.splice(other >= 0 ? other : 0, 1);
+  }
+  return clip(joined() || '(none)', 12_000);
 }
 
 export function judgeMessage(

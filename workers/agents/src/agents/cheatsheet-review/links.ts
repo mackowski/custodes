@@ -119,7 +119,7 @@ export const MAX_EXTERNAL_LINKS = 15;
 /** How a fetched file that is not text (a PDF, an image) starts its excerpt. */
 export const NON_TEXT_MARK = '(non-text content';
 const TIMEOUT_MS = 10_000;
-const MAX_BYTES = 2 * 1024 * 1024;
+export const MAX_BYTES = 2 * 1024 * 1024;
 const MAX_REDIRECTS = 5;
 /** #155: like the original OWASP command, the link auditor reads most of a page. */
 export const EXCERPT_CHARS = 40_000;
@@ -591,7 +591,7 @@ export function anchorText(html: string, url: string): string | undefined {
 export const anchorMark = (url: string) => `[from #${new URL(url).hash.slice(1, 81)}] `;
 
 /** At most `max` bytes of the body; `over` when the body had more. */
-async function readBytes(
+export async function readBytes(
   res: Response,
   max: number,
 ): Promise<{ bytes: Uint8Array; over: boolean }> {

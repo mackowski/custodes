@@ -2999,6 +2999,19 @@ describe('input.processFacts size line and judgeMessage requests (#91)', () => {
     expect(inner).toContain('by @m9 (maintainer) on');
     expect(inner).not.toContain('by @m0 (maintainer) on');
   });
+
+  it("drops other people's newer entries before a maintainer's older one (second security review of #184)", () => {
+    const flood = Array.from({ length: 12 }, (_, i) => ({
+      ...req(`x${i}`, 'z'.repeat(1400), 'comment', `2026-10-${12 + i}T00:00:00Z`),
+      maintainer: false,
+    }));
+    const msg = judgeMessage(
+      base({ requests: [req('maint', 'Please restore the privacy reason.'), ...flood] }),
+      [],
+      [],
+    );
+    expect(requestsEnvelope(msg)).toContain('by @maint (maintainer) on 2026-10-29');
+  });
 });
 
 describe('render earlier maintainer requests (#91)', () => {

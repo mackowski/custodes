@@ -219,7 +219,9 @@ async function processFacts(
   const items: ProcessItem[] = [];
   const facts: string[] = [];
   let logs: FailedJobLog[] = [];
-  const anchor = [...x.contents.keys()][0] ?? x.scoped[0]?.file.filename ?? 'Index.md';
+  // A sheet code read, else Index.md: never an arbitrary changed path, which reaches the judge as a
+  // code-made fact (second security review of #184, finding 2).
+  const anchor = [...x.contents.keys()][0] ?? 'Index.md';
   try {
     const runs = await reader.listPullRuns(repo, pull);
     let ci = ciReport(runs, [], anchor);

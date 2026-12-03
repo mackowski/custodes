@@ -245,7 +245,24 @@ export function maintainerRequests(
       .flatMap(automatedItems),
     ...threads(reviewComments, prAuthor),
   ].filter((r) => r.by !== 'unknown' && r.body !== '');
-  return all.sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(-MAX_REQUESTS);
+  const byDate = (a: MaintainerRequest, b: MaintainerRequest) =>
+    Date.parse(a.at) - Date.parse(b.at);
+  // Maintainers first, then the newest of everyone else in the room left: anyone may now comment,
+  // and a flood of other comments must not push a maintainer's request out of the window (second
+  // security review of #184, finding 1).
+  const maintainers = all
+    .filter((r) => r.maintainer)
+    .sort(byDate)
+    .slice(-MAX_REQUESTS);
+  const room = MAX_REQUESTS - maintainers.length;
+  const others =
+    room > 0
+      ? all
+          .filter((r) => !r.maintainer)
+          .sort(byDate)
+          .slice(-room)
+      : [];
+  return [...maintainers, ...others].sort(byDate);
 }
 
 export interface SheetSize {
