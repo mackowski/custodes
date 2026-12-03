@@ -201,7 +201,19 @@ export async function runItemReview(
     routes: routes.map((r) =>
       r.route === 'drop'
         ? { type: r.action.type, route: r.route, reason: r.reason }
-        : { type: r.action.type, route: r.route, ...(r.live ? { live: r.live } : {}) },
+        : {
+            type: r.action.type,
+            route: r.route,
+            ...(r.live ? { live: r.live } : {}),
+            // The agent's HOTL class, whatever the policy holds (OWASP's requiresApprovalOn
+            // makes `live` approval): what would act once the repository is live (r7 of #188).
+            hotl:
+              hotlClass(verdict, r.action, {
+                snapshot: r.snapshot,
+                now: new Date(fixture.now ?? Date.now()),
+                maintainers: POLICY.maintainers[verdict.target.repo] ?? [],
+              }) ?? null,
+          },
     ),
     tools: toolNames,
     usd: result.usd,

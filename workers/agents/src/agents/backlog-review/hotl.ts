@@ -82,5 +82,6 @@ export function hotlClass(
 
 /** The class shown for a HOTL action in the summary e-mail and the digest (by its type). */
 export function hotlLabel(type: string): string {
-  return type === 'issue.comment' ? 'status ping' : 'HELP_WANTED removed';
+  // The class, not a past tense: a row may say `halted` or `stale` (security review r7 of #188).
+  return type === 'issue.comment' ? 'status ping' : 'HELP_WANTED removal';
 }
