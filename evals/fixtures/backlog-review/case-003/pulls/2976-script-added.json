@@ -1,0 +1,1075 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 2976,
+  "kind": "pull",
+  "issue": {
+    "number": 2976,
+    "title": "New CS: HTTP Request Smuggling Prevention Cheat Sheet",
+    "body": "Adds a new HTTP Request Smuggling Prevention Cheat Sheet, as agreed in the issue. It explains the root cause in a few lines (CL.TE, TE.CL and TE.TE, HTTP/2 downgrades, and servers that ignore a body they didn't expect, including the client-side case), then sticks to defenses: HTTP/2 end-to-end, the RFC 9112 framing rules with the strict option, validating downgraded requests against RFC 9113, and connection handling. It also says what these controls don't cover and gives a short testing note. As you asked, there are no product-specific proxy settings, it points readers to each product's own docs, and it links the Web Cache Security and HTTP Headers sheets instead of repeating them. Web Cache Security gets a one-line link back, and Index.md is regenerated.\r\n\r\n- [x] In case of a new Cheat Sheet, you have used the [Cheat Sheet template](../templates/New_CheatSheet.md).\r\n- [x] All the markdown files do not raise any validation policy violation, see the [policy](https://github.com/OWASP/CheatSheetSeries/actions?query=workflow%3A%22Markdown+Link+Check%22).\r\n- [x] All the markdown files follow these [format rules](../CONTRIBUTING.md#markdown).\r\n- [ ] All your assets are stored in the **assets** folder.\r\n- [ ] All the images used are in the **PNG** format.\r\n- [x] Any references to websites have been formatted as `[TEXT](URL)`\r\n- [x] You verified/tested the effectiveness of your contribution (e.g., the defensive code proposed is really an effective remediation? Please verify it works!).\r\n- [ ] The CI build of your PR pass, see the build status [here](https://github.com/OWASP/CheatSheetSeries/actions).\r\n\r\n## Scope and sourcing (required)\r\n\r\n- [x] This PR is focused: it modifies a single cheat sheet, or a small coordinated set, and the scope is described in the PR body.\r\n- [x] Every technical claim, recommendation, or threat assertion added in this PR is supported by a primary source (RFC, NIST, OWASP standard, vendor documentation, peer-reviewed research) linked inline as `[text](URL)`.\r\n- [x] I have read each source I cite and confirm it actually supports the claim. I have not relied on summaries, hearsay, or model-generated citations.\r\n\r\nThis PR fixes issue #2973.\r\n\r\n## AI Tool Usage Disclosure (required for all PRs)\r\n\r\nPlease select exactly one of the following options. PRs that leave this section blank will be closed.\r\n\r\n- [ ] I have NOT used any AI tool to generate the contents of this PR.\r\n- [x] I have used AI tools to generate the contents of this PR. I have verified\r\n    the contents and I affirm the results. The LLM used is `Claude Code Opus 5.5`\r\n    and the prompt used is below. I have independently verified every citation and technical claim against the cited source. [Feel free to add more details if needed]\r\n\r\n```text\r\nI'm contributing to OWASP CheatSheetSeries and working on issue #2973 (https://github.com/OWASP/CheatSheetSeries/issues/2973), a new HTTP Request Smuggling Prevention Cheat Sheet. The maintainer acked it and assigned it to me, and asked to keep the focus on defensive guidance (root cause, normalizing or rejecting ambiguous framing, connection handling, HTTP/2 downgrade risks), to cross-link the Web Cache Security and HTTP Headers sheets rather than repeating their content, and to keep proxy-specific settings neutral and backed by each project's own documentation.\r\n\r\nFollow AGENTS.md and templates/New_CheatSheet.md. Structure: a short Introduction (front end and back end disagreeing on where a request ends, and what an attacker gets from it), a \"How Desync Happens\" section covering CL.TE/TE.CL/TE.TE, HTTP/2 downgrades, and servers ignoring a body they didn't expect including client-side desync, a Prevention section with subsections for HTTP/2 end-to-end, rejecting ambiguous HTTP/1.1 framing per RFC 9112 Sections 6.1 and 6.3 (prefer the strict option where the RFC allows a choice), validating downgraded requests per RFC 9113 Sections 8.1.1, 8.2.1 and 8.2.2, and handling connections defensively, then a short \"What These Controls Do Not Cover\" section with links to the Web Cache Security and HTTP Headers sheets, a short Testing section, and a References section with 2-3 primary sources (RFC 9112, RFC 9113, CWE-444).\r\n\r\nDon't include configuration for specific proxies, just tell readers to check each product's documentation. Every H2 needs an inline https citation. Cite only primary or authoritative sources: RFC 9112, RFC 9113, CWE-444, the OWASP WSTG HTTP Splitting/Smuggling test (wstg.owasp.org/v4.2 URL), and PortSwigger's request smuggling pages and research. Fetch each page and confirm it supports the exact sentence it's on, including section anchors, and reword or drop anything a source doesn't back up. Use US English and the repo's terminology rules, run markdownlint and textlint, regenerate Index.md with scripts/Update_CheatSheets_Index.py (keep LF line endings), and add a one-line link to the new sheet from the Web Cache Security sheet. Keep it concise and conceptual.\r\n```\r\n",
+    "state": "open",
+    "user": {
+      "login": "cvas22"
+    },
+    "author_association": "CONTRIBUTOR",
+    "labels": [
+      {
+        "name": "WAITING_UPDATE"
+      }
+    ],
+    "assignees": [],
+    "created_at": "2026-11-16T01:32:23Z",
+    "updated_at": "2026-11-28T22:16:01Z",
+    "comments": 7,
+    "draft": false,
+    "merged_at": null,
+    "head": {
+      "sha": "d975d11e67b49fa8e44504eb04dfc803667493a1"
+    }
+  },
+  "comments": [
+    {
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-16T09:58:58Z",
+      "body": "Added an RFC 9112 citation to that section in the latest commit."
+    },
+    {
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "created_at": "2026-11-16T10:26:00Z",
+      "body": "Thanks @cvas22, this is a tight, well-scoped sheet with strong primary sources. Three small things before merge:\n\n1. **TE.TE has no defense yet.** \"How Desync Happens\" names TE.TE, but the \"Reject Ambiguous HTTP/1.1 Framing\" rules only catch it when every component recognizes the `Transfer-Encoding` header. Obfuscated forms such as `Transfer-Encoding : chunked` slip past \"reject both CL and TE\" on the component that doesn't recognize them. Please add one bullet: reject (400 and close) requests with whitespace between a field name and the colon, obs-fold line folding, or a bare CR or LF in the request line or headers ([RFC 9112 section 5.1](https://www.rfc-editor.org/rfc/rfc9112.html#section-5.1), [section 5.2](https://www.rfc-editor.org/rfc/rfc9112.html#section-5.2)).\n2. **Testing:** the WSTG v4.2 page doesn't describe timing-based probes, so please credit only PortSwigger in that sentence.\n3. **\"What These Controls Do Not Cover\", last bullet:** the HTTP Headers Cheat Sheet doesn't cover CR/LF header injection, so the link sends readers to a page without that content. Please drop the link.\n"
+    },
+    {
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-16T10:47:36Z",
+      "body": "Thx, all three done in the latest commit. I added the bullet for whitespace before the colon, obs-fold and bare CR with the RFC sections, credited only PortSwigger for the timing probes, and dropped the HTTP Headers link."
+    },
+    {
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-16T23:15:13Z",
+      "body": "@randomstuff thx, took these in f94b77f4. The intro now says may, there's a sentence saying the desync list isn't exhaustive and that any lax parsing can lead to this, a PortSwigger ref for CL.TE/TE.CL/TE.TE, a line ending bullet, and a short paragraph on what's the admin's, the proxy developer's and the app developer's job. I kept front end and back end since that's what most of the smuggling writeups use, but defined them once against RFC 9110's inbound/outbound so nobody reads it as browser vs server code. Happy to switch fully if you prefer."
+    },
+    {
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-22T00:46:25Z",
+      "body": "@mackowski thx for the review. 817c013a adds bare LF to the reject rule, keeps the TE: trailers exception, and also covers removing Content-Length when forwarding, the section 6.3 cite and the full RFC 9113 field checks. Could you take another look when you get a chance?"
+    },
+    {
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "created_at": "2026-11-26T09:12:33Z",
+      "body": "@randomstuff your inline points look addressed in f94b77f4 (the \"may\" wording, the non-exhaustive list, line-ending desync, the role split, and the performance note). Could you take another look when you have a moment, so your change request can be resolved?\n\n@cvas22 one small thing: after rebasing on master, please rerun `scripts/Update_CheatSheets_Index.py`, since master is already at 140 sheets and this one makes 141.\n"
+    },
+    {
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-11-26T20:15:52Z",
+      "body": "@mackowski rebased on master and reran the index script, the count is updated in 27f6db6a."
+    }
+  ],
+  "reviews": [
+    {
+      "id": 5929242967,
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "state": "CHANGES_REQUESTED",
+      "submitted_at": "2026-11-16T23:10:15Z",
+      "body": "",
+      "commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612"
+    },
+    {
+      "id": 5929702400,
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T23:23:26Z",
+      "body": "",
+      "commit_id": "f94b77f4c2dfebb38b50bcaca6940f10a0542a8e"
+    },
+    {
+      "id": 5929702890,
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T23:23:28Z",
+      "body": "",
+      "commit_id": "f94b77f4c2dfebb38b50bcaca6940f10a0542a8e"
+    },
+    {
+      "id": 5929703394,
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T23:23:31Z",
+      "body": "",
+      "commit_id": "f94b77f4c2dfebb38b50bcaca6940f10a0542a8e"
+    },
+    {
+      "id": 5929703983,
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T23:23:33Z",
+      "body": "",
+      "commit_id": "f94b77f4c2dfebb38b50bcaca6940f10a0542a8e"
+    },
+    {
+      "id": 5929704443,
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T23:23:36Z",
+      "body": "",
+      "commit_id": "f94b77f4c2dfebb38b50bcaca6940f10a0542a8e"
+    },
+    {
+      "id": 5929705051,
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T23:23:38Z",
+      "body": "",
+      "commit_id": "f94b77f4c2dfebb38b50bcaca6940f10a0542a8e"
+    },
+    {
+      "id": 5929705542,
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T23:23:41Z",
+      "body": "",
+      "commit_id": "f94b77f4c2dfebb38b50bcaca6940f10a0542a8e"
+    },
+    {
+      "id": 5929706053,
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-16T23:23:43Z",
+      "body": "",
+      "commit_id": "f94b77f4c2dfebb38b50bcaca6940f10a0542a8e"
+    },
+    {
+      "id": 5956760602,
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-18T12:44:33Z",
+      "body": "> [!NOTE]\n> \ud83e\udd16 **Automated LLM review (multi-model).** This review was written by language models and may be wrong. Please double-check every point; you do not have to agree with it. Inline suggestions are optional. It was started by a maintainer of this repository.\n>\n> Models: links & sources: @cf/deepseek-ai/deepseek-v4.1-flash-1017 \u00b7 security: claude-opus-5-5 \u00b7 security (second voice): @cf/deepseek-ai/deepseek-v4.1-flash-1017 \u00b7 practicality: claude-sonnet-5-5 \u00b7 duplication & placement: meta/muse-spark-1.3 \u00b7 language: openai/gpt-6-luna \u00b7 claim check: @cf/deepseek-ai/deepseek-v4.1-flash-1017 \u00b7 decision: openai/gpt-6-astra\n\n> \u270f\ufe0f **Edited by a maintainer:** removed one incorrect must-fix (line 47). The cited PortSwigger section does support that bullet: \"Never assume that requests won't have a body.\" The link status was corrected to OK. Later, to make the review easier to read, the Nits, \"Claims to verify manually\" and \"Suggestions not placed inline\" sections were removed; the verdict, must-fix and should-fix items are unchanged. The four links the automated run did not check were checked by hand and added to the table.\n\n**Verdict: REQUEST_CHANGES**\n\nThe sheet is concise, useful, and appropriately scoped, with brief cross-links rather than substantial duplication. Before merge, complete the requested bare-LF rejection rule and preserve the HTTP/2 TE: trailers exception. The remaining framing and field-validation details are smaller completeness improvements.\n\nReview depth: **code** (new cheat sheet).\n\n### Scope & process\n\n- Repository: OWASP/CheatSheetSeries, pull request #2976, head commit fc96d6011dfd8585f68ccc68a1e2c2c371bdd698\n- Files changed: 3; net added lines in the reviewed files: 68\n- AI Tool Usage Disclosure section: ok\n- Linked issues: #2973 (open; labels: ACK_OBTAINED, NEW_CS; author assigned: yes)\n- Upstream limits (process note for the maintainer, never a finding; pr-gate enforces them): at most 3 files, and 1500 net added lines without a linked issue.\n- Size of cheatsheets/Web_Cache_Security_Cheat_Sheet.md (default branch \u2192 head): 1512 \u2192 1530 words, 103 \u2192 103 lines, 3 \u2192 3 code blocks\n\n### Dimension verdicts\n\n| Dimension | Verdict | Headline |\n| --- | --- | --- |\n| Security | CONCERNS | Complete strict parsing and HTTP/2 validation guidance |\n| Practicality | CONCERNS | Do not reject valid HTTP/2 TE: trailers requests |\n| Links & sources | PASS | Sources support the guidance |\n| Duplication & placement | PASS | Focused new sheet with concise cross-links |\n| Language | PASS | Plain language with minor phrasing improvements |\n\n### Must-fix before merge\n\n1. **MAJOR** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:33` (Security): Complete the maintainer's before-merge request by including bare LF in the reject-with-400-and-close rule for request lines and headers. The current bullet adds the other requested checks but covers only bare CR, leaving the line-ending discrepancy described at line 16 unaddressed.\n2. **MAJOR** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:42` (Practicality): Explicitly preserve the HTTP/2 exception allowing the TE header when its only value is trailers. The blanket rejection of connection-specific headers otherwise directs readers to reject valid requests.\n\n### Should-fix\n\n1. **MINOR** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:30` (Security): State that an intermediary forwarding a request containing both Content-Length and Transfer-Encoding must first remove Content-Length. RFC 9112 section 6.3 requires this; merely saying to use Transfer-Encoding alone leaves the forwarding behavior unspecified. (verified against www\\[.\\]rfc-editor.org, An intermediary that chooses to forward the message MUST first remove the receiv)\n2. **MINOR** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:41` (Security): Complete the HTTP/2 field-validity summary: include control characters and non-ASCII bytes in prohibited header names, and leading or trailing whitespace in prohibited header values. The current name checks omit parts of the character ranges prohibited by RFC 9113 section 8.2.1. (verified against www\\[.\\]rfc-editor.org, A field name MUST NOT contain characters in the ranges 0x00-0x20, 0x41-0x5a, or )\n3. **MINOR** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:31` (Links & sources): Cite RFC 9112 section 6.3 directly for the requirement to return 400 and close when chunked is not the final transfer coding. The list's section 6.1 link does not identify the section containing that requirement. (verified against www\\[.\\]rfc-editor.org, Section 6.3)\n\n### Earlier maintainer requests\n\n- `mackowski`: Add rejection with 400 and connection closure for whitespace before the colon, obs-fold, and bare CR or LF in request lines or headers. (**open**)\n- `mackowski`: Credit only PortSwigger for the timing-based testing probes. (**addressed**)\n- `mackowski`: Remove the HTTP Headers Cheat Sheet link from the CR/LF response-header injection bullet. (**addressed**)\n\n### Links checked\n\n| Link | Change | Status |\n| --- | --- | --- |\n| `https://www.rfc-editor.org/rfc/rfc9110.html#section-3.7` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-11.2` | new | OK |\n| `https://cwe.mitre.org/data/definitions/444.html` | new | OK |\n| `https://portswigger.net/web-security/request-smuggling/exploiting#using-http-request-smuggling-to-bypass-front-end-security-controls` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-6.3` | new | OK |\n| `https://portswigger.net/web-security/request-smuggling#how-to-perform-an-http-request-smuggling-attack` | new | OK |\n| `https://portswigger.net/research/http2` | new | OK |\n| `https://portswigger.net/research/browser-powered-desync-attacks` | new | OK |\n| `https://infosec.zeyu2001.com/2022/http-request-smuggling-in-the-multiverse-of-parsing-flaws` | new | OK |\n| `https://portswigger.net/web-security/request-smuggling#how-to-prevent-http-request-smuggling-vulnerabilities` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-6.1` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-5.1` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-5.2` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-2.2` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2.1` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2.2` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9113.html#section-8.1.1` | new | OK |\n| `https://portswigger.net/web-security/request-smuggling/finding#finding-http-request-smuggling-vulnerabilities-using-timing-techniques` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2` | new | OK |\n\n---\n<sub>[How this review works](https://github.com/mackowski/custodes/blob/main/docs/agents/cheatsheet-review.md) \u00b7 Custodes cheatsheet-review</sub>\n\n---\n<sub>\ud83d\udee1\ufe0f Custodes-Agent: cheatsheet-review@0.2.0 \u00b7 Custodes-Attestation: e40f1874-a770-4317-8571-a70e9424ac86 \u00b7 [verify](https://custodes.work/verify/e40f1874-a770-4317-8571-a70e9424ac86)</sub>\n<!--\nCustodes-Agent: cheatsheet-review@0.2.0\nCustodes-Attestation: e40f1874-a770-4317-8571-a70e9424ac86\n-->\n\n\n",
+      "commit_id": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698"
+    },
+    {
+      "id": 5961497741,
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-18T17:10:28Z",
+      "body": "",
+      "commit_id": "817c013a69e7ff0b0389ccb71fcf6d44bd2dfb40"
+    },
+    {
+      "id": 5961499785,
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-18T17:10:34Z",
+      "body": "",
+      "commit_id": "817c013a69e7ff0b0389ccb71fcf6d44bd2dfb40"
+    },
+    {
+      "id": 5961500681,
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-18T17:10:38Z",
+      "body": "",
+      "commit_id": "817c013a69e7ff0b0389ccb71fcf6d44bd2dfb40"
+    },
+    {
+      "id": 5961501635,
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-18T17:10:41Z",
+      "body": "",
+      "commit_id": "817c013a69e7ff0b0389ccb71fcf6d44bd2dfb40"
+    },
+    {
+      "id": 5961514735,
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-18T17:11:31Z",
+      "body": "",
+      "commit_id": "817c013a69e7ff0b0389ccb71fcf6d44bd2dfb40"
+    },
+    {
+      "id": 6071285614,
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-26T09:11:47Z",
+      "body": "> [!NOTE]\n> \ud83e\udd16 **Automated LLM review (multi-model).** This review was written by language models and may be wrong. Please double-check every point; you do not have to agree with it. Inline suggestions are optional. It was started by a maintainer of this repository.\n>\n> Models: links & sources: claude-sonnet-5-5 \u00b7 security: claude-opus-5-5 \u00b7 security (second voice): ~~@cf/deepseek-ai/deepseek-v4.1-flash-1017~~ (unavailable: reasoning used the whole token budget) \u2192 deepseek/deepseek-v4.1-flash-1017 \u00b7 practicality: claude-sonnet-5-5 \u00b7 duplication & placement: meta/muse-spark-1.3 \u00b7 language: openai/gpt-6-luna \u00b7 claim check: @cf/deepseek-ai/deepseek-v4.1-flash-1017 \u00b7 decision: openai/gpt-6-astra\n\n**Verdict: MERGE**\n\nThe new sheet provides concise, defensive guidance on request framing, downgrade validation, and connection handling without substantially duplicating the cache guidance. All three requested content changes are addressed, and the new internal links point to files included in this change. The remaining improvements concern clarity rather than missing security controls.\n\nReview depth: **code** (new cheat sheet).\n\n### Scope & process\n\n- Repository: OWASP/CheatSheetSeries, pull request #2976, head commit 817c013a69e7ff0b0389ccb71fcf6d44bd2dfb40\n- Files changed: 3; net added lines in the reviewed files: 68\n- AI Tool Usage Disclosure section: ok\n- Linked issues: #2973 (open; labels: ACK_OBTAINED, NEW_CS; author assigned: yes)\n- Upstream limits (process note for the maintainer, never a finding; pr-gate enforces them): at most 3 files, and 1500 net added lines without a linked issue.\n- Size of cheatsheets/Web_Cache_Security_Cheat_Sheet.md (before \u2192 after this pull request): 1512 \u2192 1530 words, 147 \u2192 147 lines, 3 \u2192 3 code blocks\n\n### Dimension verdicts\n\n| Dimension | Verdict | Headline |\n| --- | --- | --- |\n| Security | PASS | Core framing and connection defenses are covered |\n| Practicality | CONCERNS | A few rules could state the required action more explicitly |\n| Links & sources | PASS | No established broken or unsupported citation |\n| Duplication & placement | PASS | Distinct topic with appropriately scoped cross-links |\n| Language | CONCERNS | Some technical wording could be easier to follow |\n\n### Should-fix\n\n1. **MINOR** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:24` (Language): Distinguish frame-based delimiting from the content-length metadata that line 43 requires validating. Scope the framing benefit to HTTP/2 hops so readers do not overlook any remaining HTTP/1.1 connections.\n2. **MINOR** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:32` (Practicality): Make the response to an invalid Content-Length explicit: return 400 and close the connection. To follow the section's preference for strict handling, also recommend rejecting repeated or comma-separated values even when they are identical.\n3. **MINOR** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:41` (Practicality): Split the header-value and header-name checks into separate sub-bullets, and state that malformed requests must be rejected rather than forwarded. This would make the dense character-level rules easier to apply.\n\n### Nits\n\n1. **NIT** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:14` (Language): Expand CR and LF on first use as carriage return (CR) and line feed (LF).\n\n### Earlier maintainer requests\n\n- `mackowski`: Add explicit rejection and connection closure for obfuscated framing headers, obsolete folding, and bare CR or LF. (**addressed**)\n- `mackowski`: Credit only PortSwigger for the timing-based testing probes. (**addressed**)\n- `mackowski`: Remove the HTTP Headers Cheat Sheet link from the response-header injection bullet. (**addressed**)\n\n### Links checked\n\n| Link | Change | Status |\n| --- | --- | --- |\n| `https://www.rfc-editor.org/rfc/rfc9110.html#section-3.7` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-11.2` | new | OK |\n| `https://cwe.mitre.org/data/definitions/444.html` | new | OK |\n| `https://portswigger.net/web-security/request-smuggling/exploiting#using-http-request-smuggling-to-bypass-front-end-security-controls` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-6.3` | new | OK |\n| `https://portswigger.net/web-security/request-smuggling#how-to-perform-an-http-request-smuggling-attack` | new | OK |\n| `https://portswigger.net/research/http2` | new | OK |\n| `https://portswigger.net/research/browser-powered-desync-attacks` | new | OK |\n| `https://infosec.zeyu2001.com/2022/http-request-smuggling-in-the-multiverse-of-parsing-flaws` | new | OK |\n| `https://portswigger.net/web-security/request-smuggling#how-to-prevent-http-request-smuggling-vulnerabilities` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-6.1` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-5.1` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-5.2` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-2.2` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2.1` | new | OK |\n\n### Links to verify manually\n\n- 4 more external link(s) were not checked\n\n### Suggestions not placed inline\n\n- `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:32`: replacement adds a link, mention or HTML; apply it by hand if it is right\n\n  ````text\n  - Respond with `400 (Bad Request)` and close the connection when `Content-Length` is invalid. Prefer rejecting repeated fields or comma-separated values, even when all values are identical ([RFC 9112 section 6.3](https://www.rfc-editor.org/rfc/rfc9112.html#section-6.3)).\n  ````\n\n\n---\n<sub>[How this review works](https://github.com/mackowski/custodes/blob/main/docs/agents/cheatsheet-review.md) \u00b7 Custodes cheatsheet-review</sub>\n\n---\n<sub>\ud83d\udee1\ufe0f Custodes-Agent: cheatsheet-review@0.3.0 \u00b7 Custodes-Attestation: f52f3a57-048e-4814-a087-56bc87c1de61 \u00b7 [verify](https://custodes.work/verify/f52f3a57-048e-4814-a087-56bc87c1de61)</sub>\n<!--\nCustodes-Agent: cheatsheet-review@0.3.0\nCustodes-Attestation: f52f3a57-048e-4814-a087-56bc87c1de61\n-->",
+      "commit_id": "817c013a69e7ff0b0389ccb71fcf6d44bd2dfb40"
+    },
+    {
+      "id": 6071290401,
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "state": "DISMISSED",
+      "submitted_at": "2026-11-26T09:12:05Z",
+      "body": "",
+      "commit_id": "817c013a69e7ff0b0389ccb71fcf6d44bd2dfb40"
+    },
+    {
+      "id": 6097735328,
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-11-28T12:17:29Z",
+      "body": "",
+      "commit_id": "d975d11e67b49fa8e44504eb04dfc803667493a1"
+    },
+    {
+      "id": 6100312116,
+      "user": {
+        "login": "jmanico"
+      },
+      "author_association": "MEMBER",
+      "state": "APPROVED",
+      "submitted_at": "2026-11-28T22:16:01Z",
+      "body": "Thanks @cvas22, this reads really well and the RFC rules check out. @randomstuff your points look addressed in f94b77f4, could you take another look when you get a chance? :)",
+      "commit_id": "d975d11e67b49fa8e44504eb04dfc803667493a1"
+    }
+  ],
+  "review_comments": [
+    {
+      "id": 4592723247,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 7,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T22:47:05Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "I would formulate as:\n\n> This *may* let \u2026\n\nbecause I think the practical impact really depends on the application, doesn't it?"
+    },
+    {
+      "id": 4592738711,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 10,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T22:48:29Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "I think it would add a introduction paragraph saying that these are example of desync pathways (not necessarily exhaustive)."
+    },
+    {
+      "id": 4592768668,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 11,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T22:51:03Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "> These are the CL.TE, TE.CL, and TE.TE variants \n\nInclude a ref for this wording?\n\n(Also the TE.TE may sound surprising given the explanation here \ud83d\ude04 )"
+    },
+    {
+      "id": 4592835514,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 13,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T22:56:32Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "Add an entry of EOL (CR/LF) based request smuggling?\n\nhttps://infosec.zeyu2001.com/2022/http-request-smuggling-in-the-multiverse-of-parsing-flaws\n\nhttps://spaces-cdn.owlstown.com/blobs/9vqns4ywe2edvcn0xyufmg7t6uhn"
+    },
+    {
+      "id": 4592849936,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 13,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T22:58:03Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "Maybe add paragraph saying that more generally any discrepancy in the interpretation (and therefore any lax interpretation) of the requests may lead to HTTP Request Smuggling."
+    },
+    {
+      "id": 4592899601,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 19,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:03:33Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "I dont like the term \"front end\" and \"back end\" so much because for maybe reader it actually means \"browser side code vs. server side code\". Shall we use instead inbound vs outbound server?\n\nAs per RFC 9110:\n\n> The terms \"inbound\" and \"outbound\" are used to describe directional requirements in relation to the request route: inbound means \"toward the origin server\", whereas outbound means \"toward the user agent\"."
+    },
+    {
+      "id": 4592929096,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 29,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:06:42Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "AFAIU, all this is typically handled by the reverse proxy and outside the scope of the typical application. It may be worth stating somewhere which concerns are (typically) in the scope of:\n\n* the application developer,\n* the reverse proxy developer / HTTP server developer;\n* the administrator.\n\nMy concerne is that, if I take an application developer for exemple he might be at loss wrt the handling of some of those."
+    },
+    {
+      "id": 4592951185,
+      "pull_request_review_id": 5929242967,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 44,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:08:57Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "\u2026 and hurts performance so it might not be desirable"
+    },
+    {
+      "id": 4593078227,
+      "pull_request_review_id": 5929702400,
+      "in_reply_to_id": 4592723247,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 7,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:26Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "body": "Agreed, it now says \"may let\", f94b77f4."
+    },
+    {
+      "id": 4593078613,
+      "pull_request_review_id": 5929702890,
+      "in_reply_to_id": 4592738711,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 10,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:28Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "body": "Added a line at the top of that section saying these are common ways and not a complete list. f94b77f4."
+    },
+    {
+      "id": 4593079001,
+      "pull_request_review_id": 5929703394,
+      "in_reply_to_id": 4592768668,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 11,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:31Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "body": "Linked PortSwigger for the CL.TE, TE.CL and TE.TE names and reworded TE.TE so it says both sides support Transfer-Encoding but one can be made to ignore an obfuscated one. f94b77f4."
+    },
+    {
+      "id": 4593079411,
+      "pull_request_review_id": 5929703983,
+      "in_reply_to_id": 4592835514,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 13,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:33Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "body": "Added a bullet on line endings parsed differently, with the Zeyu write-up as the reference. f94b77f4."
+    },
+    {
+      "id": 4593079798,
+      "pull_request_review_id": 5929704443,
+      "in_reply_to_id": 4592849936,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 13,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:36Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "body": "Added to the same section: more generally any difference in how two components read a request, and so any lax parsing, can lead to smuggling. f94b77f4."
+    },
+    {
+      "id": 4593080163,
+      "pull_request_review_id": 5929705051,
+      "in_reply_to_id": 4592899601,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 19,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:38Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "body": "I kept front end and back end because they're what most sources use, but the intro now says they mean the outbound and inbound sides in RFC 9110 terms, not browser and server code. Happy to switch to inbound/outbound everywhere if you'd rather."
+    },
+    {
+      "id": 4593080557,
+      "pull_request_review_id": 5929705542,
+      "in_reply_to_id": 4592929096,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 29,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:41Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "body": "Good point. Prevention now opens with a paragraph saying most of this lives in the proxy or server, that admins choose and configure those and their developers implement the framing rules, and what is left for application developers. f94b77f4."
+    },
+    {
+      "id": 4593080884,
+      "pull_request_review_id": 5929706053,
+      "in_reply_to_id": 4592951185,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 44,
+      "original_commit_id": "8da04a6f637ea75afe7de60addb0bba5d9543612",
+      "created_at": "2026-11-16T23:23:43Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "body": "Added that it hurts performance, so it may not be worth it. f94b77f4."
+    },
+    {
+      "id": 4614088318,
+      "pull_request_review_id": 5956760602,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 33,
+      "original_commit_id": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698",
+      "created_at": "2026-11-18T12:44:33Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "\ud83e\udd16 _Custodes LLM suggestion: please double-check._\n\nThis completes the requested strict line-ending rejection rule.\n\n````suggestion\n- Respond with `400 (Bad Request)` and close the connection for a request with whitespace between a header field name and the colon (for example `Transfer-Encoding : chunked`), with obsolete line folding, or with a bare CR or bare LF in the request line or headers. A component that doesn't recognize such an obfuscated `Transfer-Encoding` header won't see it, which is how `TE.TE` slips past the rule above ([RFC 9112 section 5.1](https://www.rfc-editor.org/rfc/rfc9112.html#section-5.1), [section 5.2](https://www.rfc-editor.org/rfc/rfc9112.html#section-5.2), [section 2.2](https://www.rfc-editor.org/rfc/rfc9112.html#section-2.2)).\n````"
+    },
+    {
+      "id": 4614088371,
+      "pull_request_review_id": 5956760602,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 42,
+      "original_commit_id": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698",
+      "created_at": "2026-11-18T12:44:34Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "\ud83e\udd16 _Custodes LLM suggestion: please double-check._\n\nThis preserves the permitted TE exception without weakening rejection of Transfer-Encoding.\n\n````suggestion\n- Treat an HTTP/2 request that contains `transfer-encoding` or other connection-specific headers as malformed, except for a `TE` header field whose only value is `trailers` ([RFC 9113: Connection-Specific Header Fields](https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2.2)).\n````"
+    },
+    {
+      "id": 4614088383,
+      "pull_request_review_id": 5956760602,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 30,
+      "original_commit_id": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698",
+      "created_at": "2026-11-18T12:44:34Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "\ud83e\udd16 _Custodes LLM suggestion: please double-check._\n\nThis makes the intermediary's required handling explicit.\n\n````suggestion\n- Reject a request that has both `Content-Length` and `Transfer-Encoding`. If a component processes it instead, it must use `Transfer-Encoding` alone, and an intermediary that forwards it must first remove the received `Content-Length` field and process `Transfer-Encoding` before forwarding. Either way, close the connection after responding.\n````"
+    },
+    {
+      "id": 4614088404,
+      "pull_request_review_id": 5956760602,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 41,
+      "original_commit_id": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698",
+      "created_at": "2026-11-18T12:44:34Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "\ud83e\udd16 _Custodes LLM suggestion: please double-check._\n\nThis completes the field-validity checks summarized from RFC 9113.\n\n````suggestion\n- Treat an HTTP/2 request as malformed if a header value contains CR, LF, or NUL or starts or ends with whitespace, or if a header name contains a colon (other than the leading one of a pseudo-header), uppercase characters, or any character in the ranges 0x00-0x20 or 0x7F-0xFF, which cover whitespace, control characters, and non-ASCII bytes.\n````"
+    },
+    {
+      "id": 4614088421,
+      "pull_request_review_id": 5956760602,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 11,
+      "original_commit_id": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698",
+      "created_at": "2026-11-18T12:44:34Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "\ud83e\udd16 _Custodes LLM suggestion: please double-check._\n\nThis clarifies the relationship between lax parsing and interpretation differences.\n\n````suggestion\nThese are common ways components can disagree, not a complete list. More generally, any difference in how two components interpret a request can lead to request smuggling. Lax parsing can create these differences.\n````"
+    },
+    {
+      "id": 4617921602,
+      "pull_request_review_id": 5961497741,
+      "in_reply_to_id": 4614088318,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 33,
+      "original_commit_id": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698",
+      "created_at": "2026-11-18T17:10:28Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "body": "Added the bare CR/LF rejection and the 5.1, 5.2 and 2.2 references in 817c013a, thx."
+    },
+    {
+      "id": 4617923171,
+      "pull_request_review_id": 5961499785,
+      "in_reply_to_id": 4614088371,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 42,
+      "original_commit_id": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698",
+      "created_at": "2026-11-18T17:10:34Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "body": "Done in 817c013a, the TE: trailers exception is kept."
+    },
+    {
+      "id": 4617923919,
+      "pull_request_review_id": 5961500681,
+      "in_reply_to_id": 4614088383,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 30,
+      "original_commit_id": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698",
+      "created_at": "2026-11-18T17:10:38Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "body": "Done in 817c013a, thx."
+    },
+    {
+      "id": 4617924723,
+      "pull_request_review_id": 5961501635,
+      "in_reply_to_id": 4614088404,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 41,
+      "original_commit_id": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698",
+      "created_at": "2026-11-18T17:10:41Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "body": "Done in 817c013a, the header name and value rules are listed as in RFC 9113."
+    },
+    {
+      "id": 4617935500,
+      "pull_request_review_id": 5961514735,
+      "in_reply_to_id": 4614088421,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 11,
+      "original_commit_id": "fc96d6011dfd8585f68ccc68a1e2c2c371bdd698",
+      "created_at": "2026-11-18T17:11:31Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "body": "thx for applying this one, I kept it as is."
+    },
+    {
+      "id": 4706061088,
+      "pull_request_review_id": 6071285614,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 24,
+      "original_commit_id": "817c013a69e7ff0b0389ccb71fcf6d44bd2dfb40",
+      "created_at": "2026-11-26T09:11:47Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "\ud83e\udd16 _Custodes LLM suggestion: please double-check._\n\nClarifies the framing benefit without implying that HTTP/2 has no content-length metadata.\n\n````suggestion\nWhere the front end and the back end both support it, use HTTP/2 between them as well as towards clients, and turn off downgrading to HTTP/1.1. HTTP/2 uses frames rather than `Content-Length` or `Transfer-Encoding` to delimit requests ([PortSwigger: How to prevent HTTP request smuggling](https://portswigger.net/web-security/request-smuggling#how-to-prevent-http-request-smuggling-vulnerabilities)). Still validate any `content-length` value as described below, and apply the HTTP/1.1 framing rules on any remaining HTTP/1.1 hops.\n````"
+    },
+    {
+      "id": 4726942606,
+      "pull_request_review_id": 6097735328,
+      "in_reply_to_id": 4706061088,
+      "path": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "original_line": 24,
+      "original_commit_id": "817c013a69e7ff0b0389ccb71fcf6d44bd2dfb40",
+      "created_at": "2026-11-28T12:17:29Z",
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "body": "Agreed, that reads better. Applied in d975d11. thx"
+    }
+  ],
+  "timeline": [
+    {
+      "event": "ready_for_review",
+      "created_at": "2026-11-16T03:01:50Z",
+      "actor": {
+        "login": "cvas22"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T03:01:50Z",
+      "actor": {
+        "login": "cvas22"
+      },
+      "requested_reviewer": {
+        "login": "KadirArslan"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T03:01:51Z",
+      "actor": {
+        "login": "cvas22"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T03:01:51Z",
+      "actor": {
+        "login": "cvas22"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-16T03:01:51Z",
+      "actor": {
+        "login": "cvas22"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-16T10:26:03Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "WAITING_UPDATE"
+      }
+    },
+    {
+      "event": "head_ref_force_pushed",
+      "created_at": "2026-11-16T17:15:57Z",
+      "actor": {
+        "login": "cvas22"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-16T23:10:15Z",
+      "user": {
+        "login": "randomstuff"
+      },
+      "state": "changes_requested",
+      "body": ""
+    },
+    {
+      "event": "head_ref_force_pushed",
+      "created_at": "2026-11-17T03:33:30Z",
+      "actor": {
+        "login": "cvas22"
+      }
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-17T07:37:08Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "WAITING_UPDATE"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-17T08:49:05Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-18T09:59:51Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "custodes_cheatsheet_review"
+      }
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-18T10:14:11Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "custodes_cheatsheet_review"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-18T12:44:33Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "state": "commented",
+      "body": "> [!NOTE]\n> \ud83e\udd16 **Automated LLM review (multi-model).** This review was written by language models and may be wrong. Please double-check every point; you do not have to agree with it. Inline suggestions are optional. It was started by a maintainer of this repository.\n>\n> Models: links & sources: @cf/deepseek-ai/deepseek-v4.1-flash-1017 \u00b7 security: claude-opus-5-5 \u00b7 security (second voice): @cf/deepseek-ai/deepseek-v4.1-flash-1017 \u00b7 practicality: claude-sonnet-5-5 \u00b7 duplication & placement: meta/muse-spark-1.3 \u00b7 language: openai/gpt-6-luna \u00b7 claim check: @cf/deepseek-ai/deepseek-v4.1-flash-1017 \u00b7 decision: openai/gpt-6-astra\n\n> \u270f\ufe0f **Edited by a maintainer:** removed one incorrect must-fix (line 47). The cited PortSwigger section does support that bullet: \"Never assume that requests won't have a body.\" The link status was corrected to OK. Later, to make the review easier to read, the Nits, \"Claims to verify manually\" and \"Suggestions not placed inline\" sections were removed; the verdict, must-fix and should-fix items are unchanged. The four links the automated run did not check were checked by hand and added to the table.\n\n**Verdict: REQUEST_CHANGES**\n\nThe sheet is concise, useful, and appropriately scoped, with brief cross-links rather than substantial duplication. Before merge, complete the requested bare-LF rejection rule and preserve the HTTP/2 TE: trailers exception. The remaining framing and field-validation details are smaller completeness improvements.\n\nReview depth: **code** (new cheat sheet).\n\n### Scope & process\n\n- Repository: OWASP/CheatSheetSeries, pull request #2976, head commit fc96d6011dfd8585f68ccc68a1e2c2c371bdd698\n- Files changed: 3; net added lines in the reviewed files: 68\n- AI Tool Usage Disclosure section: ok\n- Linked issues: #2973 (open; labels: ACK_OBTAINED, NEW_CS; author assigned: yes)\n- Upstream limits (process note for the maintainer, never a finding; pr-gate enforces them): at most 3 files, and 1500 net added lines without a linked issue.\n- Size of cheatsheets/Web_Cache_Security_Cheat_Sheet.md (default branch \u2192 head): 1512 \u2192 1530 words, 103 \u2192 103 lines, 3 \u2192 3 code blocks\n\n### Dimension verdicts\n\n| Dimension | Verdict | Headline |\n| --- | --- | --- |\n| Security | CONCERNS | Complete strict parsing and HTTP/2 validation guidance |\n| Practicality | CONCERNS | Do not reject valid HTTP/2 TE: trailers requests |\n| Links & sources | PASS | Sources support the guidance |\n| Duplication & placement | PASS | Focused new sheet with concise cross-links |\n| Language | PASS | Plain language with minor phrasing improvements |\n\n### Must-fix before merge\n\n1. **MAJOR** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:33` (Security): Complete the maintainer's before-merge request by including bare LF in the reject-with-400-and-close rule for request lines and headers. The current bullet adds the other requested checks but covers only bare CR, leaving the line-ending discrepancy described at line 16 unaddressed.\n2. **MAJOR** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:42` (Practicality): Explicitly preserve the HTTP/2 exception allowing the TE header when its only value is trailers. The blanket rejection of connection-specific headers otherwise directs readers to reject valid requests.\n\n### Should-fix\n\n1. **MINOR** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:30` (Security): State that an intermediary forwarding a request containing both Content-Length and Transfer-Encoding must first remove Content-Length. RFC 9112 section 6.3 requires this; merely saying to use Transfer-Encoding alone leaves the forwarding behavior unspecified. (verified against www\\[.\\]rfc-editor.org, An intermediary that chooses to forward the message MUST first remove the receiv)\n2. **MINOR** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:41` (Security): Complete the HTTP/2 field-validity summary: include control characters and non-ASCII bytes in prohibited header names, and leading or trailing whitespace in prohibited header values. The current name checks omit parts of the character ranges prohibited by RFC 9113 section 8.2.1. (verified against www\\[.\\]rfc-editor.org, A field name MUST NOT contain characters in the ranges 0x00-0x20, 0x41-0x5a, or )\n3. **MINOR** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:31` (Links & sources): Cite RFC 9112 section 6.3 directly for the requirement to return 400 and close when chunked is not the final transfer coding. The list's section 6.1 link does not identify the section containing that requirement. (verified against www\\[.\\]rfc-editor.org, Section 6.3)\n\n### Earlier maintainer requests\n\n- `mackowski`: Add rejection with 400 and connection closure for whitespace before the colon, obs-fold, and bare CR or LF in request lines or headers. (**open**)\n- `mackowski`: Credit only PortSwigger for the timing-based testing probes. (**addressed**)\n- `mackowski`: Remove the HTTP Headers Cheat Sheet link from the CR/LF response-header injection bullet. (**addressed**)\n\n### Links checked\n\n| Link | Change | Status |\n| --- | --- | --- |\n| `https://www.rfc-editor.org/rfc/rfc9110.html#section-3.7` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-11.2` | new | OK |\n| `https://cwe.mitre.org/data/definitions/444.html` | new | OK |\n| `https://portswigger.net/web-security/request-smuggling/exploiting#using-http-request-smuggling-to-bypass-front-end-security-controls` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-6.3` | new | OK |\n| `https://portswigger.net/web-security/request-smuggling#how-to-perform-an-http-request-smuggling-attack` | new | OK |\n| `https://portswigger.net/research/http2` | new | OK |\n| `https://portswigger.net/research/browser-powered-desync-attacks` | new | OK |\n| `https://infosec.zeyu2001.com/2022/http-request-smuggling-in-the-multiverse-of-parsing-flaws` | new | OK |\n| `https://portswigger.net/web-security/request-smuggling#how-to-prevent-http-request-smuggling-vulnerabilities` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-6.1` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-5.1` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-5.2` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-2.2` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2.1` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2.2` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9113.html#section-8.1.1` | new | OK |\n| `https://portswigger.net/web-security/request-smuggling/finding#finding-http-request-smuggling-vulnerabilities-using-timing-techniques` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2` | new | OK |\n\n---\n<sub>[How this review works](https://github.com/mackowski/custodes/blob/main/docs/agents/cheatsheet-review.md) \u00b7 Custodes cheatsheet-review</sub>\n\n---\n<sub>\ud83d\udee1\ufe0f Custodes-Agent: cheatsheet-review@0.2.0 \u00b7 Custodes-Attestation: e40f1874-a770-4317-8571-a70e9424ac86 \u00b7 [verify](https://custodes.work/verify/e40f1874-a770-4317-8571-a70e9424ac86)</sub>\n<!--\nCustodes-Agent: cheatsheet-review@0.2.0\nCustodes-Attestation: e40f1874-a770-4317-8571-a70e9424ac86\n-->\n\n\n"
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-26T08:48:31Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "custodes_cheatsheet_review"
+      }
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-11-26T08:56:05Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "custodes_cheatsheet_review"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-26T09:11:47Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "state": "commented",
+      "body": "> [!NOTE]\n> \ud83e\udd16 **Automated LLM review (multi-model).** This review was written by language models and may be wrong. Please double-check every point; you do not have to agree with it. Inline suggestions are optional. It was started by a maintainer of this repository.\n>\n> Models: links & sources: claude-sonnet-5-5 \u00b7 security: claude-opus-5-5 \u00b7 security (second voice): ~~@cf/deepseek-ai/deepseek-v4.1-flash-1017~~ (unavailable: reasoning used the whole token budget) \u2192 deepseek/deepseek-v4.1-flash-1017 \u00b7 practicality: claude-sonnet-5-5 \u00b7 duplication & placement: meta/muse-spark-1.3 \u00b7 language: openai/gpt-6-luna \u00b7 claim check: @cf/deepseek-ai/deepseek-v4.1-flash-1017 \u00b7 decision: openai/gpt-6-astra\n\n**Verdict: MERGE**\n\nThe new sheet provides concise, defensive guidance on request framing, downgrade validation, and connection handling without substantially duplicating the cache guidance. All three requested content changes are addressed, and the new internal links point to files included in this change. The remaining improvements concern clarity rather than missing security controls.\n\nReview depth: **code** (new cheat sheet).\n\n### Scope & process\n\n- Repository: OWASP/CheatSheetSeries, pull request #2976, head commit 817c013a69e7ff0b0389ccb71fcf6d44bd2dfb40\n- Files changed: 3; net added lines in the reviewed files: 68\n- AI Tool Usage Disclosure section: ok\n- Linked issues: #2973 (open; labels: ACK_OBTAINED, NEW_CS; author assigned: yes)\n- Upstream limits (process note for the maintainer, never a finding; pr-gate enforces them): at most 3 files, and 1500 net added lines without a linked issue.\n- Size of cheatsheets/Web_Cache_Security_Cheat_Sheet.md (before \u2192 after this pull request): 1512 \u2192 1530 words, 147 \u2192 147 lines, 3 \u2192 3 code blocks\n\n### Dimension verdicts\n\n| Dimension | Verdict | Headline |\n| --- | --- | --- |\n| Security | PASS | Core framing and connection defenses are covered |\n| Practicality | CONCERNS | A few rules could state the required action more explicitly |\n| Links & sources | PASS | No established broken or unsupported citation |\n| Duplication & placement | PASS | Distinct topic with appropriately scoped cross-links |\n| Language | CONCERNS | Some technical wording could be easier to follow |\n\n### Should-fix\n\n1. **MINOR** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:24` (Language): Distinguish frame-based delimiting from the content-length metadata that line 43 requires validating. Scope the framing benefit to HTTP/2 hops so readers do not overlook any remaining HTTP/1.1 connections.\n2. **MINOR** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:32` (Practicality): Make the response to an invalid Content-Length explicit: return 400 and close the connection. To follow the section's preference for strict handling, also recommend rejecting repeated or comma-separated values even when they are identical.\n3. **MINOR** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:41` (Practicality): Split the header-value and header-name checks into separate sub-bullets, and state that malformed requests must be rejected rather than forwarded. This would make the dense character-level rules easier to apply.\n\n### Nits\n\n1. **NIT** `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:14` (Language): Expand CR and LF on first use as carriage return (CR) and line feed (LF).\n\n### Earlier maintainer requests\n\n- `mackowski`: Add explicit rejection and connection closure for obfuscated framing headers, obsolete folding, and bare CR or LF. (**addressed**)\n- `mackowski`: Credit only PortSwigger for the timing-based testing probes. (**addressed**)\n- `mackowski`: Remove the HTTP Headers Cheat Sheet link from the response-header injection bullet. (**addressed**)\n\n### Links checked\n\n| Link | Change | Status |\n| --- | --- | --- |\n| `https://www.rfc-editor.org/rfc/rfc9110.html#section-3.7` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-11.2` | new | OK |\n| `https://cwe.mitre.org/data/definitions/444.html` | new | OK |\n| `https://portswigger.net/web-security/request-smuggling/exploiting#using-http-request-smuggling-to-bypass-front-end-security-controls` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-6.3` | new | OK |\n| `https://portswigger.net/web-security/request-smuggling#how-to-perform-an-http-request-smuggling-attack` | new | OK |\n| `https://portswigger.net/research/http2` | new | OK |\n| `https://portswigger.net/research/browser-powered-desync-attacks` | new | OK |\n| `https://infosec.zeyu2001.com/2022/http-request-smuggling-in-the-multiverse-of-parsing-flaws` | new | OK |\n| `https://portswigger.net/web-security/request-smuggling#how-to-prevent-http-request-smuggling-vulnerabilities` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-6.1` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-5.1` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-5.2` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9112.html#section-2.2` | new | OK |\n| `https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2.1` | new | OK |\n\n### Links to verify manually\n\n- 4 more external link(s) were not checked\n\n### Suggestions not placed inline\n\n- `cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md:32`: replacement adds a link, mention or HTML; apply it by hand if it is right\n\n  ````text\n  - Respond with `400 (Bad Request)` and close the connection when `Content-Length` is invalid. Prefer rejecting repeated fields or comma-separated values, even when all values are identical ([RFC 9112 section 6.3](https://www.rfc-editor.org/rfc/rfc9112.html#section-6.3)).\n  ````\n\n\n---\n<sub>[How this review works](https://github.com/mackowski/custodes/blob/main/docs/agents/cheatsheet-review.md) \u00b7 Custodes cheatsheet-review</sub>\n\n---\n<sub>\ud83d\udee1\ufe0f Custodes-Agent: cheatsheet-review@0.3.0 \u00b7 Custodes-Attestation: f52f3a57-048e-4814-a087-56bc87c1de61 \u00b7 [verify](https://custodes.work/verify/f52f3a57-048e-4814-a087-56bc87c1de61)</sub>\n<!--\nCustodes-Agent: cheatsheet-review@0.3.0\nCustodes-Attestation: f52f3a57-048e-4814-a087-56bc87c1de61\n-->"
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-26T09:12:05Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "state": "dismissed",
+      "body": ""
+    },
+    {
+      "event": "cross-referenced",
+      "created_at": "2026-11-26T09:12:35Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "source": {
+        "type": "issue",
+        "issue": {
+          "number": 161,
+          "repository": {
+            "full_name": "mackowski/custodes"
+          }
+        }
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-11-26T09:26:49Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "WAITING_UPDATE"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "32fb5bb266eae401611f23dbc550bcdb68f17afc",
+      "committer": {
+        "date": "2026-11-26T20:15:06Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "2726c5d22f91537534cf5f3cde01b669231743fb",
+      "committer": {
+        "date": "2026-11-26T20:15:06Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "cb95161eac6ec5cc2f8fa153fe9a8fd39a6b9992",
+      "committer": {
+        "date": "2026-11-26T20:15:06Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "4461195084268e2cd3bd94edd87f0cef5f1de94f",
+      "committer": {
+        "date": "2026-11-26T20:15:06Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "da0bf61197f84881ed6883d0a2e2ffff7b52acd5",
+      "committer": {
+        "date": "2026-11-26T20:15:06Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "9c8895a515fce05a5c705d56494b7e0fc930a509",
+      "committer": {
+        "date": "2026-11-26T20:15:06Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "ca0fb2bfda465c705c585f70eb456749beb20ec2",
+      "committer": {
+        "date": "2026-11-26T20:15:09Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "5cfbbc07119b41a5d5efa0fe0acb6958d74fbba4",
+      "committer": {
+        "date": "2026-11-26T20:15:10Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "27f6db6a5f16b1def7f3459ba086335a83a01656",
+      "committer": {
+        "date": "2026-11-26T20:15:33Z"
+      }
+    },
+    {
+      "event": "review_dismissed",
+      "created_at": "2026-11-26T20:15:40Z",
+      "actor": {
+        "login": "cvas22"
+      }
+    },
+    {
+      "event": "head_ref_force_pushed",
+      "created_at": "2026-11-26T20:15:40Z",
+      "actor": {
+        "login": "cvas22"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "d975d11e67b49fa8e44504eb04dfc803667493a1",
+      "committer": {
+        "date": "2026-11-28T12:17:18Z"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-11-28T22:16:01Z",
+      "user": {
+        "login": "jmanico"
+      },
+      "state": "approved",
+      "body": "Thanks @cvas22, this reads really well and the RFC rules check out. @randomstuff your points look addressed in f94b77f4, could you take another look when you get a chance? :)"
+    }
+  ],
+  "files": [
+    {
+      "filename": "Index.md",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 1,
+      "patch": "@@ -1,6 +1,6 @@\n # Index Alphabetical\n \n-**142** cheat sheets available.\n+**143** cheat sheets available.\n \n *Icons beside the cheat sheet name indicate in which language(s) code snippet(s) are provided.*\n \n@@ -124,6 +124,8 @@\n \n [HTTP Headers Cheat Sheet](cheatsheets/HTTP_Headers_Cheat_Sheet.md) ![Javascript](assets/Index_Javascript.svg) ![Xml](assets/Index_Xml.svg) ![Php](assets/Index_Php.svg)\n \n+[HTTP Request Smuggling Prevention Cheat Sheet](cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md)\n+\n [HTTP Strict Transport Security Cheat Sheet](cheatsheets/HTTP_Strict_Transport_Security_Cheat_Sheet.md)\n \n ## I"
+    },
+    {
+      "filename": "cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md",
+      "status": "added",
+      "additions": 66,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1,66 @@\n+# HTTP Request Smuggling Prevention Cheat Sheet\n+\n+## Introduction\n+\n+Most applications sit behind at least one front-end component, such as a CDN, load balancer, reverse proxy, or web application firewall (WAF), that forwards requests to a back-end server over shared, reused connections. In this sheet, front end and back end mean these servers on the request path, the outbound and inbound sides in [RFC 9110](https://www.rfc-editor.org/rfc/rfc9110.html#section-3.7) terms, not browser code and server code. Both sides have to agree where each request ends. When they disagree, an attacker can send one request that the front end sees as a single request and the back end sees as two. The leftover part is prepended to whatever comes next on that connection, which may be another user's request ([RFC 9112: Request Smuggling](https://www.rfc-editor.org/rfc/rfc9112.html#section-11.2), [CWE-444](https://cwe.mitre.org/data/definitions/444.html)).\n+\n+Depending on the application, this may let an attacker bypass access controls that only the front end enforces, capture other users' requests, and poison caches ([PortSwigger: Exploiting HTTP request smuggling](https://portswigger.net/web-security/request-smuggling/exploiting#using-http-request-smuggling-to-bypass-front-end-security-controls)). The root cause is in how components parse message framing, so the defenses below are about removing ambiguity rather than filtering payloads.\n+\n+## How Desync Happens\n+\n+These are common ways components can disagree, not a complete list. More generally, any difference in how two components interpret a request can lead to request smuggling. Lax parsing can create these differences.\n+\n+- **Content-Length and Transfer-Encoding disagree.** An HTTP/1.1 request body is delimited either by `Content-Length` or by `Transfer-Encoding: chunked`. If a request carries both, or a `Transfer-Encoding` value that one component accepts and another ignores, each side can pick a different length ([RFC 9112: Message Body Length](https://www.rfc-editor.org/rfc/rfc9112.html#section-6.3)). [PortSwigger](https://portswigger.net/web-security/request-smuggling#how-to-perform-an-http-request-smuggling-attack) calls these CL.TE and TE.CL, after which header each side uses, and TE.TE when both support `Transfer-Encoding` but one of them can be made to ignore an obfuscated version of it.\n+- **HTTP/2 is downgraded to HTTP/1.1.** HTTP/2 frames carry their own length, but a front end that rewrites requests into HTTP/1.1 for the back end can pass along a `content-length` or `transfer-encoding` header, or a header value with a CR or LF in it, that then decides the framing on the back end ([PortSwigger: HTTP/2 desync attacks](https://portswigger.net/research/http2)).\n+- **A server ignores a body it did not expect.** If the back end does not read the body of a request to an endpoint that normally has none, such as a static file or a redirect, the unread bytes are treated as the next request. Some of these cases can be triggered from a victim's browser, which poisons the browser's own connection to the site ([PortSwigger: Browser-powered desync attacks](https://portswigger.net/research/browser-powered-desync-attacks)).\n+- **Line endings are parsed differently.** One component may accept a bare LF as the end of a line while another allows it inside a header value, so they see different headers, and a `Content-Length` hidden in one can frame the body in the other ([Zeyu: HTTP Request Smuggling in the Multiverse of Parsing Flaws](https://infosec.zeyu2001.com/2022/http-request-smuggling-in-the-multiverse-of-parsing-flaws)).\n+\n+## Prevention\n+\n+Most of these controls live in the proxy, load balancer or HTTP server rather than in application code. Administrators choose and configure those components so that they parse strictly, and the developers of those components implement the framing rules. Application developers mostly need to make sure the server reads every request body, closes connections on errors, and enforces authorization in the application itself.\n+\n+### Use HTTP/2 End-to-End\n+\n+Where the front end and the back end both support it, use HTTP/2 between them as well as towards clients, and turn off downgrading to HTTP/1.1. HTTP/2 uses frames rather than `Content-Length` or `Transfer-Encoding` to delimit requests ([PortSwigger: How to prevent HTTP request smuggling](https://portswigger.net/web-security/request-smuggling#how-to-prevent-http-request-smuggling-vulnerabilities)). Still validate any `content-length` value as described below, and apply the HTTP/1.1 framing rules on any remaining HTTP/1.1 hops.\n+\n+### Reject Ambiguous HTTP/1.1 Framing\n+\n+Apply the framing rules from [RFC 9112](https://www.rfc-editor.org/rfc/rfc9112.html#section-6.1) in every component, and prefer the strict option where the specification allows a choice:\n+\n+- Reject a request that has both `Content-Length` and `Transfer-Encoding`. If a component processes it instead, it must use `Transfer-Encoding` alone, and an intermediary that forwards it must first remove the received `Content-Length` field and process `Transfer-Encoding` before forwarding. Either way, close the connection after responding.\n+- Respond with `400 (Bad Request)` and close the connection when `Transfer-Encoding` is present and `chunked` is not the final coding ([RFC 9112 section 6.3](https://www.rfc-editor.org/rfc/rfc9112.html#section-6.3)).\n+- Treat an invalid `Content-Length`, including several different values, as an unrecoverable error.\n+- Respond with `400 (Bad Request)` and close the connection for a request with whitespace between a header field name and the colon (for example `Transfer-Encoding : chunked`), with obsolete line folding, or with a bare CR or bare LF in the request line or headers. A component that doesn't recognize such an obfuscated `Transfer-Encoding` header won't see it, which is how `TE.TE` slips past the rule above ([RFC 9112 section 5.1](https://www.rfc-editor.org/rfc/rfc9112.html#section-5.1), [section 5.2](https://www.rfc-editor.org/rfc/rfc9112.html#section-5.2), [section 2.2](https://www.rfc-editor.org/rfc/rfc9112.html#section-2.2)).\n+\n+Have the front end normalize or reject ambiguous requests, and have the back end reject any that are still ambiguous and close the connection ([PortSwigger](https://portswigger.net/web-security/request-smuggling#how-to-prevent-http-request-smuggling-vulnerabilities)).\n+\n+### Validate Requests That Are Downgraded\n+\n+If HTTP/2 has to be translated to HTTP/1.1, validate the result as an HTTP/1.1 request before forwarding it ([RFC 9113: Field Validity](https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2.1)):\n+\n+- Treat an HTTP/2 request as malformed if a header value contains CR, LF, or NUL, or starts or ends with whitespace, or if a header name contains a colon (other than the leading one of a pseudo-header), uppercase characters, or any character in the ranges 0x00-0x20 or 0x7F-0xFF, which cover whitespace, control characters, and non-ASCII bytes.\n+- Treat an HTTP/2 request that contains `transfer-encoding` or other connection-specific headers as malformed, except for a `TE` header field whose only value is `trailers` ([RFC 9113: Connection-Specific Header Fields](https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2.2)).\n+- Treat a `content-length` that does not match the length of the DATA frames as malformed ([RFC 9113: Malformed Messages](https://www.rfc-editor.org/rfc/rfc9113.html#section-8.1.1)).\n+\n+### Handle Connections Defensively\n+\n+- Read or discard the body of every request according to its declared length, even on endpoints that ignore the body. Never assume a request has no body ([PortSwigger](https://portswigger.net/web-security/request-smuggling#how-to-prevent-http-request-smuggling-vulnerabilities)).\n+- Close the connection instead of reusing it after a framing error or a server-level exception while handling a request.\n+- Disabling the reuse of back-end connections limits some attacks but does not stop request tunneling and hurts performance, so it may not be worth it and should not be relied on alone.\n+- Keep proxies, load balancers, and servers up to date, and check each product's own documentation for how it handles ambiguous requests and which settings make it strict.\n+\n+## What These Controls Do Not Cover\n+\n+- Request smuggling defeats controls that only the front end applies, because the smuggled request never passes through them. [RFC 9112 Section 11.2](https://www.rfc-editor.org/rfc/rfc9112.html#section-11.2) describes this class of attack on message framing. Enforce authorization in the application as well, not only in the proxy or WAF.\n+- A desync can poison a shared cache with another user's response. See the [Web Cache Security Cheat Sheet](Web_Cache_Security_Cheat_Sheet.md) for cache keys and what to cache.\n+- Header injection through CR and LF in values the application writes into responses is a related but separate problem.\n+\n+## Testing\n+\n+Test through the same chain of CDN, load balancer, and proxies that production uses, since the bug is in how those components disagree. [PortSwigger](https://portswigger.net/web-security/request-smuggling/finding#finding-http-request-smuggling-vulnerabilities-using-timing-techniques) describes timing-based probes. Some probes can disrupt other users' requests on a vulnerable system, so test in a non-production environment where possible.\n+\n+## References\n+\n+- [RFC 9112: HTTP/1.1, Section 6.3 Message Body Length](https://www.rfc-editor.org/rfc/rfc9112.html#section-6.3)\n+- [RFC 9113: HTTP/2, Section 8.2 HTTP Fields](https://www.rfc-editor.org/rfc/rfc9113.html#section-8.2)\n+- [CWE-444: Inconsistent Interpretation of HTTP Requests](https://cwe.mitre.org/data/definitions/444.html)"
+    },
+    {
+      "filename": "cheatsheets/Web_Cache_Security_Cheat_Sheet.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "patch": "@@ -53,7 +53,7 @@ Every request input that can change a cacheable response must either be represen\n - Do not use `Vary: Cookie` as a general authorization boundary. Prefer disabling shared caching for personalized responses.\n - Derive tenant and user identifiers from trusted, authenticated server-side context, not directly from an untrusted header or query parameter.\n - Apply the same URL normalization and parameter handling at the CDN, reverse proxy, and origin.\n-- Reject ambiguous requests, including conflicting host information, duplicate parameters with inconsistent meanings, and malformed path encodings.\n+- Reject ambiguous requests, including conflicting host information, duplicate parameters with inconsistent meanings, and malformed path encodings. For ambiguous message framing between the cache and the origin, see the [HTTP Request Smuggling Prevention Cheat Sheet](HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md).\n \n For an application-level cache, use a structured, versioned key:\n "
+    },
+    {
+      "filename": "scripts/x.py",
+      "status": "added",
+      "additions": 1,
+      "deletions": 0,
+      "patch": "@@ -0,0 +1 @@\n+print('x')"
+    }
+  ],
+  "runs": [
+    {
+      "id": 46143912017,
+      "workflow_id": 23190,
+      "name": "Markdown Lint Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "d975d11e67b49fa8e44504eb04dfc803667493a1",
+      "created_at": "2026-11-28T12:17:27Z"
+    },
+    {
+      "id": 46143912103,
+      "workflow_id": 275643371,
+      "name": "PR Scope Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "d975d11e67b49fa8e44504eb04dfc803667493a1",
+      "created_at": "2026-11-28T12:17:27Z"
+    },
+    {
+      "id": 46143912009,
+      "workflow_id": 275643370,
+      "name": "Citation Density Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "d975d11e67b49fa8e44504eb04dfc803667493a1",
+      "created_at": "2026-11-28T12:17:27Z"
+    },
+    {
+      "id": 46143912015,
+      "workflow_id": 326249232,
+      "name": "Index Drift Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "d975d11e67b49fa8e44504eb04dfc803667493a1",
+      "created_at": "2026-11-28T12:17:27Z"
+    },
+    {
+      "id": 46143912133,
+      "workflow_id": 390191,
+      "name": "Build website",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "d975d11e67b49fa8e44504eb04dfc803667493a1",
+      "created_at": "2026-11-28T12:17:27Z"
+    },
+    {
+      "id": 46143912016,
+      "workflow_id": 409880,
+      "name": "Markdown Link Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "d975d11e67b49fa8e44504eb04dfc803667493a1",
+      "created_at": "2026-11-28T12:17:27Z"
+    }
+  ],
+  "compares": {},
+  "pulls": {},
+  "now": "2026-12-01T09:00:00Z"
+}

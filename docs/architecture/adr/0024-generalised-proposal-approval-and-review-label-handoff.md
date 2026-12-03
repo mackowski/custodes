@@ -191,3 +191,7 @@ On OWASP/CheatSheetSeries (checked 2026-11-30) the `pull_request` workflows get 
 `contents: read` only, and no `workflow_run` or `pull_request_target` workflow exists that an
 approved run could start with secrets. Both must be checked again before the action runs without
 an approval (ADR 0021).
+
+Amended 2026-12-02 (#132, operator decision): the root `Index.md` is eligible too. OWASP's Index
+Drift Check regenerates it with the default branch's script and compares; the facts checked that
+day and the accepted residual are in threat model E4 (`threat-model-backlog-review.md`).

@@ -6,9 +6,10 @@ reads return:
 - issues/3019.json at T2: the operator offered the work to the reporter, who accepted; nobody
   assigned, HELP_WANTED on it. Expected: issue.assign of the reporter, HELP_WANTED removed.
 - pulls/2976.json at T2: a maintainer's CHANGES_REQUESTED still stands, another maintainer's
-  approval asks them to look again; runs held at a head that changes Index.md. Expected:
-  waiting_maintainer, needsHuman, no pr.ci.approve. Runs approved by the operator after T2 are
-  put back in GitHub's held shape (status completed, conclusion action_required).
+  approval asks them to look again; runs held at a head that changes cheat sheets and Index.md.
+  Expected: waiting_maintainer, no comment inside the re-ping wait, pr.ci.approve at the head
+  (Index.md eligible since 2026-12-02). Runs approved by the operator after T2 are put back in
+  GitHub's held shape (status completed, conclusion action_required).
 - pulls/3060.json at T2, with its linked issue #2987 (issues map): the author is not assigned on
   the issue the PR links. Expected: needsHuman.
 - pulls/3056.json and pulls/3058.json at T3, after the operator approved their runs: a check
@@ -247,4 +248,5 @@ def main():
                   "runs", [(r["name"], r["conclusion"]) for r in fx.get("runs", [])])
 
 
-main()
+if __name__ == "__main__":
+    main()

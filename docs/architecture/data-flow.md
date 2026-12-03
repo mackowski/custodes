@@ -6,7 +6,11 @@ of this diagram it touches, before and after, and updates this file when the flo
 (`docs/sdlc.md`, `.github/workflows/pr-architecture.yml`). Derived from the Workers' `wrangler.jsonc` files, the broker policy and the
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
-Last checked against the code: 2026-12-01 (#132, cron on: `custodes-backlog-review` gets the hourly
+Last checked against the code: 2026-12-02 (#185, #132: no new Worker, binding, edge or secret. The
+`issue` and `pull` reads the model sees now carry `assignees` (logins); `pr.ci.approve` in the broker
+and in the operator's `/backlog-digest` path also allows the root `Index.md` (operator decision
+2026-12-02); the digest skill writes labels and assignees through `gh api` REST). Before that,
+2026-12-01 (#132, cron on: `custodes-backlog-review` gets the hourly
 cron `41 * * * *` for the real instance `owasp-cheatsheetseries`; still shadow, `hitl`, kill switch and
 $3/day tree budget. A run already in progress answers `ok: false`. No new Worker, binding, edge or
 secret. The deploy's model smoke fails on a broken request for either provider and only warns when a
@@ -119,7 +123,7 @@ flowchart LR
   BLR -- "untrusted text inside untrusted();<br/>OpenRouter (GPT-6.2 Sol), Anthropic as fallback" --> AIG
   BLR -- "verdicts and shadow routes" --> BLD
   BLD -- "Cloudflare API, SELECT only: untrusted data" --> SESS
-  SESS -- "gh as the operator, one consent per checked action<br/>(comments, labels, closes; CI approval only for Markdown-only PRs)" --> GH
+  SESS -- "gh as the operator, one consent per checked action<br/>(comments, labels, assignees, closes; CI approval only for<br/>PRs changing cheat sheets and the root Index.md)" --> GH
   GW -- "KeyAdmin: public keys, Rotate" --> AGENTS
   GW -- "GET /registry" --> REG
   GW -- "BrokerAdmin + operator's Access token:<br/>decide, rotate, halt, resume; audit" --> BR
