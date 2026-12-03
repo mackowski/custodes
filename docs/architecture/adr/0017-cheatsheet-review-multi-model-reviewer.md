@@ -486,3 +486,14 @@ new model, authority or data flow):
 Consequences: a large PR can take about 4 minutes longer before the review is ready, and costs
 more output tokens on the second voice (DeepSeek V4.1 Flash, cents per review). The invariant is
 unchanged: if both hosts still fail, nothing is published.
+
+## Amendment 2026-12-03: `WAITING_UPDATE` after a REQUEST_CHANGES verdict (#161)
+
+The policy grants a third action: `issue.label.add`, limited by the new policy field `labelsToAdd`
+to `WAITING_UPDATE` (`labels` still bounds removal, so the trigger label and `WAITING_UPDATE` may be
+removed). After a REQUEST_CHANGES verdict the agent adds the label; on OWASP only in the same
+approved bundle as the review, after the review is posted, and never when the review fails. The
+broker checks that bundle against the head commit and the open state only, for cheatsheet-review
+and that exact shape (operator decision 2026-12-02). Accepted by the operator on 2026-12-03 (security
+reviews of #184): the agent may also remove `WAITING_UPDATE`; only code chooses label actions.
+The label makes pr-gate skip the pull request, the safe direction.
