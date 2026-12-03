@@ -60,7 +60,8 @@
     },
     "backlog-review": {
       "tokenBinding": "PAT_BACKLOG_REVIEW",
-      "mode": "hitl",
+      "$comment_mode": "#132 cutover (operator decisions 2026-12-03, https://github.com/mackowski/custodes/issues/132#issuecomment-7383325037): hotl for issue.comment and issue.label.remove only; every other action needs an approval.",
+      "mode": "hotl",
       "tier": "T1",
       "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
       "actions": [
@@ -73,8 +74,17 @@
         "pr.close",
         "pr.ci.approve"
       ],
-      "requiresApproval": [],
-      "requiresApprovalOn": {},
+      "requiresApproval": [
+        "issue.label.add",
+        "issue.assign",
+        "issue.unassign",
+        "issue.close",
+        "pr.close",
+        "pr.ci.approve"
+      ],
+      "requiresApprovalOn": {
+        "OWASP/CheatSheetSeries": ["issue.comment", "issue.label.remove"]
+      },
       "rateLimitPerHour": 30,
       "labels": [
         "ACK_OBTAINED",

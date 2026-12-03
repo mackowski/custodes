@@ -47,8 +47,7 @@ beforeAll(() => {
     PAT_TRIAGE_APPLY: { get: () => Promise.resolve('apply-token') },
     PAT_PR_GATE: { get: () => Promise.resolve('gate-token') },
     PAT_READONLY: { get: () => Promise.resolve('read-token') },
-    // PAT_BACKLOG_REVIEW is not a binding of wrangler.jsonc yet (#132 v2): a test-only secret.
-  } as BrokerEnv;
+  };
   saved = {
     agents: { ...policy.agents },
     reads: { ...policy.reads },

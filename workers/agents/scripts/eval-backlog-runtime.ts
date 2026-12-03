@@ -16,6 +16,7 @@ import {
   type ReadFn,
 } from '@custodes/llm';
 import { BacklogVerdict, type BrokerReadRequest } from '@custodes/schema';
+import { hotlClass } from '../src/agents/backlog-review/hotl.js';
 import { raisesToHuman } from '../src/agents/backlog-review/raise.js';
 import { backlogAgents, POLICY } from '../src/agents/backlog-review/bundle.js';
 
@@ -184,6 +185,14 @@ export async function runItemReview(
     checkEvidence: brokerEvidence((req) => read(runId, req)),
     guard: () => Promise.resolve(),
     takeHotlSlot: () => false,
+    // As the agent routes (#132 cutover): `live` is `act` only for its HOTL classes.
+    hotl: (a, snapshot) =>
+      !result.incomplete &&
+      hotlClass(verdict, a, {
+        snapshot,
+        now: new Date(fixture.now ?? Date.now()),
+        maintainers: POLICY.maintainers[verdict.target.repo] ?? [],
+      }) !== undefined,
   });
   return {
     ok: true,
@@ -192,7 +201,19 @@ export async function runItemReview(
     routes: routes.map((r) =>
       r.route === 'drop'
         ? { type: r.action.type, route: r.route, reason: r.reason }
-        : { type: r.action.type, route: r.route, ...(r.live ? { live: r.live } : {}) },
+        : {
+            type: r.action.type,
+            route: r.route,
+            ...(r.live ? { live: r.live } : {}),
+            // The agent's HOTL class, whatever the policy holds (OWASP's requiresApprovalOn
+            // makes `live` approval): what would act once the repository is live (r7 of #188).
+            hotl:
+              hotlClass(verdict, r.action, {
+                snapshot: r.snapshot,
+                now: new Date(fixture.now ?? Date.now()),
+                maintainers: POLICY.maintainers[verdict.target.repo] ?? [],
+              }) ?? null,
+          },
     ),
     tools: toolNames,
     usd: result.usd,

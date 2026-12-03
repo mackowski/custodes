@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import worker from '../src/backlog-review-worker.js';
-import { CRON_BACKLOG_REVIEW } from '../src/crons.js';
+import { CRON_BACKLOG_REVIEW, CRON_BACKLOG_SUMMARY } from '../src/crons.js';
 import type { AgentsEnv } from '../src/env.js';
 import { INSTANCES, OWASP_INSTANCE } from '../src/instances.js';
 import { testKillSwitch } from './helpers/halt-state.js';
@@ -49,5 +49,23 @@ describe('custodes-backlog-review cron', () => {
     expect(runs.map((r) => r['instance'])).toEqual(real);
     // Halted: the run is refused by guard(), not run.
     for (const r of runs) expect(r).toMatchObject({ ok: false, detail: 'AgentHaltedError' });
+  });
+
+  it('sends the summary only at the Warsaw hour, and stops at the kill switch (#132 cutover)', async () => {
+    await testKillSwitch().halt('backlog-review', 'test', 'tester');
+    const log = vi.spyOn(console, 'log');
+    const at = (iso: string) =>
+      worker.scheduled(
+        { cron: CRON_BACKLOG_SUMMARY, scheduledTime: Date.parse(iso), noRetry: () => undefined },
+        testEnv,
+      );
+    // 05:00 UTC in January is 06:00 in Warsaw: not the hour, nothing read.
+    await at('2026-01-15T05:00:00Z');
+    // 06:00 UTC in January is 07:00: the summary runs, and the halt stops it before any read.
+    await at('2026-01-15T06:00:00Z');
+    expect(cronLines(log).map((r) => [r['instance'], r['detail']])).toEqual([
+      [OWASP_INSTANCE, 'not the hour'],
+      [OWASP_INSTANCE, 'AgentHaltedError'],
+    ]);
   });
 });

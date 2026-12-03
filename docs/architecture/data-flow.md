@@ -6,7 +6,15 @@ of this diagram it touches, before and after, and updates this file when the flo
 (`docs/sdlc.md`, `.github/workflows/pr-architecture.yml`). Derived from the Workers' `wrangler.jsonc` files, the broker policy and the
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
-Last checked against the code: 2026-12-02 (#185, #132: no new Worker, binding, edge or secret. The
+Last checked against the code: 2026-12-03 (#132 cutover, operator decisions 2026-12-03: two new
+edges. `custodes-backlog-review` writes through the broker (`/v1/act` on `BacklogReviewBroker`, run
+on `PAT_BACKLOG_REVIEW`) for its two HOTL classes only, the author status ping and `HELP_WANTED`
+removal, capped at 5 a day, on instances in `LIVE_INSTANCES` (the sandbox; OWASP stays in shadow
+until the sandbox e2e); every other action still goes to its D1 digest, and it asks for no approval
+link. It gets the `EMAIL` binding (same sender and recipient as triage's digest) for a summary
+e-mail at 07:00 and 16:00 Warsaw time (second cron `0 5,6,14,15 * * *`). D1 gets a `reported_at`
+column. The broker gets the Secrets Store binding `PAT_BACKLOG_REVIEW` (`github-pat-backlog-review`,
+synced by deploy-workers from the `prod` secret). No new Worker). Before that, 2026-12-02 (#185, #132: no new Worker, binding, edge or secret. The
 `issue` and `pull` reads the model sees now carry `assignees` (logins); `pr.ci.approve` in the broker
 and in the operator's `/backlog-digest` path also allows the root `Index.md` (operator decision
 2026-12-02); the digest skill writes labels and assignees through `gh api` REST). Before that,
@@ -85,7 +93,7 @@ flowchart LR
     TAP["custodes-triage-apply<br/>no model, no secret"]
     PRG["custodes-pr-gate<br/>crons and queue<br/>secrets: AI_GATEWAY_TOKEN, OPENROUTER_API_KEY"]:::secret
     CSR["custodes-cheatsheet-review<br/>queue; secret: AI_GATEWAY_TOKEN<br/>Workers AI toMarkdown for PDF sources"]:::secret
-    BLR["custodes-backlog-review<br/>runtime agent (ADR 0023), shadow<br/>hourly cron (OWASP) and on demand; secret: AI_GATEWAY_TOKEN"]:::secret
+    BLR["custodes-backlog-review<br/>runtime agent (ADR 0023); HOTL for two classes<br/>on LIVE_INSTANCES (sandbox), shadow on OWASP<br/>hourly cron (OWASP), summary cron and on demand; secret: AI_GATEWAY_TOKEN"]:::secret
   end
 
   BLD[("D1: custodes-backlog<br/>verdicts, routed actions (90 days)")]:::store
@@ -118,10 +126,12 @@ flowchart LR
   GW -- "/agents/:class after Access" --> TRI
   GW -- "/agents/:class after Access" --> PRG
   GW -- "/agents/:class after Access" --> CSR
-  GW -- "/agents/:class after Access: run, run kill, events" --> BLR
+  GW -- "/agents/:class after Access: run, summary, run kill, events" --> BLR
   BLR -- "signed, BacklogReviewBroker: reads (issues, pulls, pull_files,<br/>pull_compare, pull_runs, pull_review_comments;<br/>cheatsheet_search limited)" --> BR
   BLR -- "untrusted text inside untrusted();<br/>OpenRouter (GPT-6.2 Sol), Anthropic as fallback" --> AIG
-  BLR -- "verdicts and shadow routes" --> BLD
+  BLR -- "signed, BacklogReviewBroker /v1/act: HOTL only (status ping,<br/>HELP_WANTED removal), 5/day, snapshot checked; no approval requests" --> BR
+  BLR -- "verdicts, routes (act, digest); reported_at" --> BLD
+  BLR -- "summary 07:00 and 16:00 Warsaw: HOTL actions, inert reasons,<br/>digest counts by state, stops" --> OUTMAIL
   BLD -- "Cloudflare API, SELECT only: untrusted data" --> SESS
   SESS -- "gh as the operator, one consent per checked action<br/>(comments, labels, assignees, closes; CI approval only for<br/>PRs changing cheat sheets and the root Index.md)" --> GH
   GW -- "KeyAdmin: public keys, Rotate" --> AGENTS

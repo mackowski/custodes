@@ -58,6 +58,14 @@
       "store_id": "92c5c38062fc4da98fad1fe4f5a8bda1",
       "secret_name": "github-pat-triage-apply",
     },
+    // backlog-review (#132 cutover, 2026-12-03): classic public_repo PAT on account mackowski, like
+    // triage-apply; the policy lets it comment and remove labels without approval on the sandbox
+    // only (OWASP needs approval until its switch), the agent narrows both to one class each.
+    {
+      "binding": "PAT_BACKLOG_REVIEW",
+      "store_id": "92c5c38062fc4da98fad1fe4f5a8bda1",
+      "secret_name": "github-pat-backlog-review",
+    },
     // Read-only PAT (public repositories only, no permissions) for agent reads via /v1/read.
     {
       "binding": "PAT_READONLY",

@@ -1,13 +1,13 @@
 import { getAgentByName, routeAgentRequest } from 'agents';
-import { CRON_BACKLOG_REVIEW } from './crons.js';
+import { CRON_BACKLOG_REVIEW, CRON_BACKLOG_SUMMARY } from './crons.js';
 import type { AgentsEnv } from './env.js';
 import { allowedAgentPath, INSTANCES, unknownInstance } from './instances.js';
 
 /**
  * Entry point of the `custodes-backlog-review` Worker (ADR 0018, workers/backlog-review/
  * wrangler.jsonc): backlog-review alone (#132 v1), with its own Keyholder, broker entrypoint
- * (`BacklogReviewBroker`) and D1 digest. Its hourly cron runs every real (non-sandbox) instance;
- * sandbox instances run on demand only.
+ * (`BacklogReviewBroker`) and D1 digest. Its hourly cron runs every real (non-sandbox) instance,
+ * and its summary cron sends their summary e-mails; sandbox instances run on demand only.
  */
 export { BacklogReviewAgent } from './agents/backlog-review.js';
 export { KeyAdmin, Keyholder } from '@custodes/core/keyholder';
@@ -26,7 +26,8 @@ export default {
   },
 
   async scheduled(controller: ScheduledController, env: AgentsEnv): Promise<void> {
-    if (controller.cron !== CRON_BACKLOG_REVIEW) {
+    const summary = controller.cron === CRON_BACKLOG_SUMMARY;
+    if (controller.cron !== CRON_BACKLOG_REVIEW && !summary) {
       console.warn(JSON.stringify({ event: 'cron.unknown', cron: controller.cron }));
       return;
     }
@@ -34,12 +35,12 @@ export default {
     if (ns === undefined) throw new Error('BacklogReviewAgent is not bound');
     for (const [name, inst] of Object.entries(INSTANCES)) {
       if (inst.sandbox) continue;
-      const r = await (
-        await getAgentByName(ns, name)
-      ).review({
-        kind: 'schedule',
-        ref: CRON_BACKLOG_REVIEW,
-      });
+      const agent = await getAgentByName(ns, name);
+      // The summary cron fires at both UTC hours of 07:00 and 16:00 in Warsaw; the agent sends
+      // only at the Warsaw hour (#132 cutover).
+      const r = summary
+        ? await agent.summary(new Date(controller.scheduledTime))
+        : await agent.review({ kind: 'schedule', ref: CRON_BACKLOG_REVIEW });
       console.log(
         JSON.stringify({
           event: 'cron',

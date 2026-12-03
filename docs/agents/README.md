@@ -2,15 +2,15 @@
 
 One page per agent. Create pages with `/new-agent`; the template is below.
 
-| Agent                                           | Tier | Mode     | Repos                           | Actions                                                                                | Status |
-| ----------------------------------------------- | ---- | -------- | ------------------------------- | -------------------------------------------------------------------------------------- | ------ |
-| [triage](triage.md)                             | T0   | readonly | OWASP/CheatSheetSeries          | none (read-only)                                                                       | active |
-| [implementation-check](implementation-check.md) | T0   | readonly | OWASP/CheatSheetSeries          | none (read-only)                                                                       | paused |
-| [proposal-review](proposal-review.md)           | T0   | readonly | OWASP/CheatSheetSeries          | none (read-only)                                                                       | active |
-| [pr-gate](pr-gate.md)                           | T1   | hotl     | OWASP/CheatSheetSeries          | pr.close                                                                               | active |
-| [cheatsheet-review](cheatsheet-review.md)       | T2   | hotl     | OWASP/CheatSheetSeries, sandbox | pr.review.inline, issue.label.remove (trigger label)                                   | active |
-| [triage-apply](triage-apply.md)                 | T1   | hitl     | OWASP/CheatSheetSeries, sandbox | issue.assign, issue.label.add/remove, issue.comment (one approval per issue, ADR 0019) | active |
-| [backlog-review](backlog-review.md)             | T1   | hitl     | OWASP/CheatSheetSeries, sandbox | issue and pull request actions, digest only (shadow, #132 v2)                          | shadow |
+| Agent                                           | Tier | Mode     | Repos                           | Actions                                                                                | Status                           |
+| ----------------------------------------------- | ---- | -------- | ------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------- |
+| [triage](triage.md)                             | T0   | readonly | OWASP/CheatSheetSeries          | none (read-only)                                                                       | active                           |
+| [implementation-check](implementation-check.md) | T0   | readonly | OWASP/CheatSheetSeries          | none (read-only)                                                                       | paused                           |
+| [proposal-review](proposal-review.md)           | T0   | readonly | OWASP/CheatSheetSeries          | none (read-only)                                                                       | active                           |
+| [pr-gate](pr-gate.md)                           | T1   | hotl     | OWASP/CheatSheetSeries          | pr.close                                                                               | active                           |
+| [cheatsheet-review](cheatsheet-review.md)       | T2   | hotl     | OWASP/CheatSheetSeries, sandbox | pr.review.inline, issue.label.remove (trigger label)                                   | active                           |
+| [triage-apply](triage-apply.md)                 | T1   | hitl     | OWASP/CheatSheetSeries, sandbox | issue.assign, issue.label.add/remove, issue.comment (one approval per issue, ADR 0019) | active                           |
+| [backlog-review](backlog-review.md)             | T1   | hotl     | OWASP/CheatSheetSeries, sandbox | status ping and HELP_WANTED removal direct (5/day); the rest digest only (#132)        | live on sandbox, shadow on OWASP |
 
 ## Template
 

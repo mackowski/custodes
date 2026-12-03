@@ -20,8 +20,9 @@ export type Route =
       route: 'digest' | 'approval' | 'act';
       snapshot: IssueSnapshot | PullSnapshot;
       /**
-       * On a shadow digest route: where the action would go live, by policy and `needsHuman`
-       * (#132: agreement per action class before HOTL). The tree's HOTL cap is not counted.
+       * On a digest route: the action's mode, by policy, `needsHuman` and the agent's own HOTL
+       * classes (#132: agreement per action class before HOTL). In shadow, where it would go live
+       * (the HOTL caps not counted); live, with `approvals: 'digest'`, `act` means a cap held it.
        */
       live?: 'approval' | 'act';
     }
@@ -52,6 +53,18 @@ export interface DispatchInput {
    * run in the store (`RunStore.takeHotlSlot`); false once the tree has used them all.
    */
   takeHotlSlot: () => boolean | Promise<boolean>;
+  /**
+   * Where an action that needs a human goes (#132 cutover, decisions 2026-12-03): `broker` (the
+   * default) asks the broker for an approval link; `digest` records it in the agent's own digest,
+   * where the operator acts by hand. No link and no e-mail is made for it.
+   */
+  approvals?: 'broker' | 'digest';
+  /**
+   * The agent's own HOTL classes, decided by code from typed fields (never model text): an action
+   * the policy lets act directly but this refuses needs a human. It can only raise, never lower.
+   * Gets the snapshot code built from this run's read of the target (its age, its assignees).
+   */
+  hotl?: (action: BrokerAction, snapshot: IssueSnapshot | PullSnapshot) => boolean;
 }
 
 function numberOf(a: BrokerAction): number {
@@ -134,29 +147,33 @@ export async function routeProposal(input: DispatchInput): Promise<Route[]> {
       drop(evidence.reason);
       continue;
     }
+    // 4. Mode from policy; needsHuman and the agent's HOTL classes only raise.
+    const mode =
+      live &&
+      !proposal.needsHuman &&
+      !needsApproval(agent, action.repo, action.type) &&
+      (input.hotl?.(action, snapshot) ?? true)
+        ? 'act'
+        : 'approval';
     if (input.shadow || !live) {
       routes.push(
         input.shadow && live
-          ? {
-              action,
-              route: 'digest',
-              snapshot,
-              live:
-                proposal.needsHuman || needsApproval(agent, action.repo, action.type)
-                  ? 'approval'
-                  : 'act',
-            }
+          ? { action, route: 'digest', snapshot, live: mode }
           : { action, route: 'digest', snapshot },
       );
       continue;
     }
-    // 4. Mode from policy; needsHuman only raises; at most MAX_HOTL_WRITES_PER_TREE direct writes.
-    if (proposal.needsHuman || needsApproval(agent, action.repo, action.type)) {
-      routes.push({ action, route: 'approval', snapshot });
-      continue;
+    // At most MAX_HOTL_WRITES_PER_TREE direct writes (and the agent's daily cap, if it has one).
+    let route: 'act' | 'approval' = mode;
+    if (mode === 'act') {
+      await input.guard();
+      if (!(await input.takeHotlSlot())) route = 'approval';
     }
-    await input.guard();
-    routes.push({ action, route: (await input.takeHotlSlot()) ? 'act' : 'approval', snapshot });
+    routes.push(
+      route === 'approval' && input.approvals === 'digest'
+        ? { action, route: 'digest', snapshot, live: mode }
+        : { action, route, snapshot },
+    );
   }
   return routes;
 }
