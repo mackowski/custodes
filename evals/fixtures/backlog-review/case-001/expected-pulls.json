@@ -7,7 +7,7 @@
     "2972": ["waiting_author"],
     "2970": ["needs_full_review"],
     "2955": ["waiting_maintainer"],
-    "2946": ["ready_to_merge", "needs_rereview"],
+    "2946": ["ready_to_merge", "needs_rereview", "needs_full_review"],
     "2941": ["waiting_author"],
     "2901": ["needs_full_review", "needs_rereview"]
   }

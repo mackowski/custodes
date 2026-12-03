@@ -1,0 +1,176 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 3071,
+  "kind": "pull",
+  "issue": {
+    "number": 3071,
+    "title": "docs: add browser telemetry and session replay guidance to Logging Cheat Sheet",
+    "body": "# You're A Rockstar\n\nThank you for submitting a Pull Request (PR) to the Cheat Sheet Series.\n\n> :triangular_flag_on_post: If your PR is related to grammar/typo mistakes, please double-check the file for other mistakes in order to fix all the issues in the current cheat sheet.\n\nPlease make sure that for your contribution:\n\n- [ ] In case of a new Cheat Sheet, you have used the [Cheat Sheet template](../templates/New_CheatSheet.md).\n- [x] All the markdown files do not raise any validation policy violation, see the [policy](https://github.com/OWASP/CheatSheetSeries/actions?query=workflow%3A%22Markdown+Link+Check%22).\n- [x] All the markdown files follow these [format rules](../CONTRIBUTING.md#markdown).\n- [ ] All your assets are stored in the **assets** folder.\n- [ ] All the images used are in the **PNG** format.\n- [x] Any references to websites have been formatted as `[TEXT](URL)`\n- [x] You verified/tested the effectiveness of your contribution (e.g., the defensive code proposed is really an effective remediation? Please verify it works!).\n- [ ] The CI build of your PR pass, see the build status [here](https://github.com/OWASP/CheatSheetSeries/actions).\n\n## Scope and sourcing (required)\n\n- [x] This PR is focused: it modifies a single cheat sheet, or a small coordinated set, and the scope is described in the PR body.\n- [x] Every technical claim, recommendation, or threat assertion added in this PR is supported by a primary source (RFC, NIST, OWASP standard, vendor documentation, peer-reviewed research) linked inline as `[text](URL)`.\n- [x] I have read each source I cite and confirm it actually supports the claim. I have not relied on summaries, hearsay, or model-generated citations.\n\nUpdates `cheatsheets/Logging_Cheat_Sheet.md` to cover sensitive data in browser telemetry and session replay under `Data to exclude` and `Verification`. Checked locally with markdown lint, terminology lint, the repository tests, and a site build.\n\nThis PR fixes issue #3069.\n\n## AI Tool Usage Disclosure (required for all PRs)\n\nPlease select exactly one of the following options. PRs that leave this section blank will be closed.\n\n- [x] I have NOT used any AI tool to generate the contents of this PR.\n- [ ] I have used AI tools to generate the contents of this PR. I have verified\n    the contents and I affirm the results. The LLM used is `[llm name and version]`\n    and the prompt used is `[your prompt here]`. I have independently verified every citation and technical claim against the cited source. [Feel free to add more details if needed]\n\nThank you again for your contribution :smiley:\n",
+    "state": "open",
+    "user": {
+      "login": "adityareddy-dev"
+    },
+    "author_association": "FIRST_TIME_CONTRIBUTOR",
+    "labels": [],
+    "assignees": [],
+    "created_at": "2026-12-01T07:59:07Z",
+    "updated_at": "2026-12-01T07:59:32Z",
+    "comments": 0,
+    "draft": false,
+    "merged_at": null,
+    "head": {
+      "sha": "2ccf2397ef3fcf07c45d2e18233f18642231b292"
+    }
+  },
+  "comments": [],
+  "reviews": [],
+  "review_comments": [],
+  "timeline": [
+    {
+      "event": "review_requested",
+      "created_at": "2026-12-01T07:59:08Z",
+      "actor": {
+        "login": "adityareddy-dev"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-12-01T07:59:08Z",
+      "actor": {
+        "login": "adityareddy-dev"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-12-01T07:59:08Z",
+      "actor": {
+        "login": "adityareddy-dev"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "2ccf2397ef3fcf07c45d2e18233f18642231b292",
+      "committer": {
+        "date": "2026-12-01T07:59:29Z"
+      }
+    },
+    {
+      "event": "head_ref_force_pushed",
+      "created_at": "2026-12-01T07:59:32Z",
+      "actor": {
+        "login": "adityareddy-dev"
+      }
+    }
+  ],
+  "files": [
+    {
+      "filename": "cheatsheets/Logging_Cheat_Sheet.md",
+      "status": "modified",
+      "additions": 3,
+      "deletions": 0,
+      "patch": "@@ -192,6 +192,8 @@ The following should usually not be recorded directly in the logs, but instead s\n - Access tokens\n - Sensitive personal data and some forms of personally identifiable information (PII) e.g. health, government identifiers, vulnerable people\n - Authentication passwords\n+- [URL userinfo (username and password) and sensitive query parameter values](https://opentelemetry.io/docs/specs/semconv/url/#sensitive-information). Strip userinfo and redact sensitive query values before browser telemetry libraries export network spans or logs\n+- Sensitive form fields, including framework-controlled `input` and `textarea` elements. [Mask their values or exclude the fields](https://rrweb.com/docs/guide#privacy) when recording session replays\n - Database connection strings\n - Encryption keys and other primary secrets\n - Bank account or payment card holder data\n@@ -248,6 +250,7 @@ Logging functionality and systems must be included in code review, application t\n - Ensure the logging is working correctly and as specified\n - Check that events are being classified consistently and the field names, types and lengths are correctly defined to an agreed standard\n - Ensure logging is implemented and enabled during application security, fuzz, penetration, and performance testing\n+- During security testing, inspect exported browser telemetry and [session replay payloads](https://petsymposium.org/popets/2020/popets-2020-0070.php) directly rather than relying only on SDK defaults, and verify that test values placed in sensitive URL components and form fields are absent\n - Test the mechanisms are not susceptible to injection attacks\n - Ensure there are no unwanted side-effects when logging occurs\n - Check the effect on the logging mechanisms when external network connectivity is lost (if this is usually required)"
+    }
+  ],
+  "runs": [
+    {
+      "id": 46602970202,
+      "workflow_id": 409880,
+      "name": "Markdown Link Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "2ccf2397ef3fcf07c45d2e18233f18642231b292",
+      "created_at": "2026-12-01T07:59:37Z"
+    },
+    {
+      "id": 46602970365,
+      "workflow_id": 23190,
+      "name": "Markdown Lint Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "2ccf2397ef3fcf07c45d2e18233f18642231b292",
+      "created_at": "2026-12-01T07:59:37Z"
+    },
+    {
+      "id": 46602970321,
+      "workflow_id": 275643371,
+      "name": "PR Scope Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "2ccf2397ef3fcf07c45d2e18233f18642231b292",
+      "created_at": "2026-12-01T07:59:37Z"
+    },
+    {
+      "id": 46602970356,
+      "workflow_id": 326249232,
+      "name": "Index Drift Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "2ccf2397ef3fcf07c45d2e18233f18642231b292",
+      "created_at": "2026-12-01T07:59:37Z"
+    },
+    {
+      "id": 46602970203,
+      "workflow_id": 390191,
+      "name": "Build website",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "2ccf2397ef3fcf07c45d2e18233f18642231b292",
+      "created_at": "2026-12-01T07:59:37Z"
+    },
+    {
+      "id": 46602970396,
+      "workflow_id": 275643370,
+      "name": "Citation Density Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "2ccf2397ef3fcf07c45d2e18233f18642231b292",
+      "created_at": "2026-12-01T07:59:37Z"
+    }
+  ],
+  "compares": {},
+  "pulls": {},
+  "now": "2026-12-02T11:00:00Z",
+  "issues": {
+    "3069": {
+      "number": 3069,
+      "title": "Update: Logging Cheat Sheet",
+      "body": "## What is missing or needs to be updated?\n\nThe `Data to exclude` and `Verification` sections in `Logging_Cheat_Sheet.md` focus on server-side application logs and do not cover client-side browser telemetry or session-replay SDKs.\n\nObservability and session-replay SDKs in the browser ship spans, logs, and DOM recordings to external collectors. Two real failure patterns show up there that server-side log rules miss:\n\n1. Browser HTTP instrumentation (`fetch` and `XMLHttpRequest`) often captures the full request URL (`url.full`), including embedded URL userinfo or sensitive query tokens, unless explicit URL sanitization runs before export (for example, `GHSA-qmwq-c476-x7q2` in OpenTelemetry JavaScript fetch/XHR instrumentation).\n2. Session-replay SDKs with default input masking can still export cleartext user input from framework-managed controls such as React-controlled `<textarea>` elements when DOM mutation hooks diverge from native input listeners (for example, `GHSA-jr4f-2fpr-j3pj` in OpenReplay Tracker).\n\n## How should this be resolved?\n\nAdd short, concrete items under `### Data to exclude` and `### Verification` in `cheatsheets/Logging_Cheat_Sheet.md`:\n\n- Under **Data to exclude**, note that client-side RUM/telemetry SDKs should strip URL userinfo and sensitive query parameters (such as OAuth codes, signed URL tokens, and password-reset tokens) before exporting browser network spans or logs, and should mask or exclude sensitive DOM fields (including framework-controlled inputs and textareas) in session replay.\n- Under **Verification**, add payload-level verification on actual exported client-side telemetry and session-replay payloads during security testing, rather than relying only on SDK configuration defaults.\n\nI can open a PR with the wording if this direction looks good.\n",
+      "state": "open",
+      "user": {
+        "login": "adityareddy-dev"
+      },
+      "author_association": "NONE",
+      "labels": [
+        {
+          "name": "ACK_OBTAINED"
+        },
+        {
+          "name": "UPDATE_CS"
+        }
+      ],
+      "assignees": [
+        {
+          "login": "adityareddy-dev"
+        }
+      ],
+      "created_at": "2026-11-30T23:43:14Z",
+      "updated_at": "2026-12-01T07:59:08Z",
+      "comments": 1
+    }
+  }
+}

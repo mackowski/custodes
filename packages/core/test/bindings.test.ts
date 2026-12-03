@@ -108,6 +108,15 @@ describe('bindings that carry approval authority', () => {
     }
   });
 
+  it('give custodes-backlog-review exactly the cron its scheduled() handler accepts (#132)', () => {
+    // The handler ignores any other cron, so a drift would silently stop the hourly run.
+    const src = readFileSync(new URL('agents/src/crons.ts', WORKERS), 'utf8');
+    const cron = /CRON_BACKLOG_REVIEW = '([^']+)'/.exec(src)?.[1];
+    expect(cron).toBe('41 * * * *');
+    const w = readWrangler('backlog-review') as Bindings & { triggers?: { crons?: string[] } };
+    expect(w.triggers?.crons).toEqual([cron]);
+  });
+
   it('let only the broker bind the kill switch (a KV binding can also write; #104)', () => {
     expect(killSwitch?.id).toMatch(/^[0-9a-f]{32}$/);
     // The gateway halts and resumes through BrokerAdmin, which checks the operator's own token.

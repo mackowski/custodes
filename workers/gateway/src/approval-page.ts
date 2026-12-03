@@ -109,7 +109,7 @@ function bundleStep(a: ApprovalRequest['action'], i: number): string {
         '</dd>',
       ].join('');
     case 'pr.ci.approve':
-      return `<dt>${n} Approve the held CI runs</dt><dd>at commit ${escapeHtml(a.headSha.slice(0, 12))} (the broker checks that only cheat sheets in Markdown changed)</dd>`;
+      return `<dt>${n} Approve the held CI runs</dt><dd>at commit ${escapeHtml(a.headSha.slice(0, 12))} (the broker checks that only cheat sheets in Markdown and the root Index.md changed)</dd>`;
     case 'pr.review.inline':
       // #161 item 3: cheatsheet-review's review, then WAITING_UPDATE.
       return `<dt>${n} Post the review (${escapeHtml(a.event)}) at commit <code>${escapeHtml(a.commitId)}</code></dt><dd>${reviewDetails(a)}</dd>`;

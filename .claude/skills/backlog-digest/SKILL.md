@@ -83,17 +83,23 @@ acts by hand and teaches the agent. Threat model: `docs/architecture/threat-mode
      `gh repo view REPO --json defaultBranchRef --jq .defaultBranchRef.name`:
      `gh pr view N -R REPO --json state,headRefOid,baseRefName,changedFiles --jq '.state == "OPEN" and .headRefOid == "SHA" and .changedFiles <= 100 and .baseRefName == "BASE"'`
      (the file list below stops silently at 3000 files, so more than 100 is never approved) and, for every file and every rename-from path (`gh pr view` stops at 100 files),
-     `gh api --paginate repos/REPO/pulls/N/files --jq '.[] | [.filename, (.previous_filename // .filename)] | all(test("^cheatsheets(_draft)?/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}\\.md$"))' | sort -u`
+     `gh api --paginate repos/REPO/pulls/N/files --jq '.[] | [.filename, (.previous_filename // .filename)] | all(test("\\A(cheatsheets(_draft)?/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}\\.md|Index\\.md)\\z"))' | sort -u`
      (it must print exactly one line, `true`; nothing, or any `false`, means stop), then the first check again.
-     Then list the held runs: `gh api "repos/REPO/actions/runs?head_sha=SHA&status=action_required&per_page=100" --jq '[.workflow_runs[] | select(.event == "pull_request" and .head_sha == "SHA") | .id]'`,
-     and approve each id: `gh api -X POST repos/REPO/actions/runs/ID/approve`, at most 20 ids (the
-     broker's cap); if the list has more than 20, stop and leave it to the operator by hand. A pull request
-     that changes any other file (a workflow, a script, `Index.md`) is never approved: its runs
-     would use the workflow files of the contributor's branch.
+     Then list the held runs, one id a line:
+     `ids=$(gh api "repos/REPO/actions/runs?head_sha=SHA&status=action_required&per_page=100" --jq '.workflow_runs[] | select(.event == "pull_request" and .head_sha == "SHA") | .id')`;
+     count them with `printf '%s\n' "$ids" | grep -c .`: at most 20 (the broker's cap); if more
+     than 20, stop and leave it to the operator by hand. Approve each id in a loop that does not
+     rely on word splitting (zsh does not split `$(...)`):
+     `printf '%s\n' "$ids" | grep -E '^[0-9]+$' | while read -r id; do gh api -X POST "repos/REPO/actions/runs/$id/approve"; done`.
+     Only cheat sheets in Markdown and the root `Index.md` (generated data, never run; operator
+     decision 2026-12-02, #132) pass. A pull request that changes any other file (a workflow, a
+     script) is never approved: its runs would use the workflow files of the contributor's branch.
    - `pr.close`: first `gh pr comment N -R REPO --body-file <bodyFile>`, then `gh pr close N -R REPO`,
      with no `--comment` and never `--delete-branch`.
-   - Labels: `gh issue edit N -R REPO --add-label X` (or `--remove-label X`), X from `action.labels`
-     (`gh pr edit` for a pull request). Adding `custodes_cheatsheet_review` starts a cheatsheet-review
+   - Labels, through REST on an issue and a pull request alike (`gh pr edit --add-label` fails on a
+     pull request with a GraphQL `projectCards` deprecation error and adds nothing), X from
+     `action.labels`: add with `gh api -X POST repos/REPO/issues/N/labels -f "labels[]=X"`, remove
+     with `gh api -X DELETE "repos/REPO/issues/N/labels/$(jq -rn --arg x 'X' '$x|@uri')"`. Adding `custodes_cheatsheet_review` starts a cheatsheet-review
      run, whose OWASP review still waits for the operator's approval: run it only when the row is a
      pull request (the one-boolean read above), never on an issue. Right before adding it, re-read
      the labels (`gh pr view N -R REPO --json labels --jq '[.labels[].name] | index("custodes_cheatsheet_review") != null'`)
@@ -103,8 +109,10 @@ acts by hand and teaches the agent. Threat model: `docs/architecture/threat-mode
      date (`date -u +%F`):
      `gh api "repos/OWASP/CheatSheetSeries/issues/events?per_page=100" --jq "if (.[-1].created_at|startswith(\"$D\")) then 99 else [.[] | select(.event==\"labeled\" and .label.name==\"custodes_cheatsheet_review\" and .actor.login==\"mackowski\" and (.created_at|startswith(\"$D\")))] | length end"`.
      Stop the adds when it prints 3 or more (99: over 100 events today, so it cannot tell).
-   - Assignments: `gh issue edit N -R REPO --add-assignee X` (or `--remove-assignee X`), X from
-     `action.assignees`.
+   - Assignments, through REST (`gh issue edit --remove-assignee` fails when GitHub cannot resolve
+     another assignee of the issue), X from `action.assignees`: add with
+     `gh api -X POST repos/REPO/issues/N/assignees -f "assignees[]=X"`, remove with
+     `gh api -X DELETE repos/REPO/issues/N/assignees -f "assignees[]=X"`.
 6. **Feedback.** For each verdict the operator comments on, append one JSON line to
    `evals/fixtures/backlog-review/feedback/<YYYY-MM-DD>.jsonl`:
    `{ "repo", "issue", "verdictId", "issueUpdatedAt", "agentState", "operatorState", "actionsOk": bool, "note" }`.

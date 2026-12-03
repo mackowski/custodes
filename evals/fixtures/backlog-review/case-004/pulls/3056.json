@@ -1,0 +1,325 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 3056,
+  "kind": "pull",
+  "issue": {
+    "number": 3056,
+    "title": "docs: improve SSRF DNS monitoring and domain allowlisting guidance",
+    "body": "## Summary\n\nThis PR updates the SSRF Prevention Cheat Sheet's domain allowlisting and DNS monitoring guidance in response to maintainer feedback on issue #3050.\n\n## Changes\n\n- Clarifies that DNS domain comparisons should be case-insensitive through lowercase normalization and exact equality matching.\n- Explicitly discourages substring and unsafe suffix matching.\n- Replaces the previous standalone Python DNS monitoring script with conceptual guidance.\n- Recommends monitoring both A and AAAA records using the application's existing DNS resolver and configuration.\n- Clarifies handling of special-purpose, multicast, private, and internal IP addresses.\n- Distinguishes resolver failures, NXDOMAIN, and NODATA responses.\n- Preserves connection-time IP validation, IP pinning, and DNS-rebinding protection guidance.\n- Adds references to relevant IANA registries and RFCs.\n\n## Rationale\n\nThe changes aim to provide implementation-independent security guidance while avoiding assumptions about a separate DNS resolver or a particular monitoring implementation.\n\n## References\n\n- OWASP Issue #3050: https://github.com/OWASP/CheatSheetSeries/issues/3050\n- RFC 4343: https://www.rfc-editor.org/rfc/rfc4343.html\n- RFC 9520: https://www.rfc-editor.org/rfc/rfc9520.html\n- RFC 7129: https://www.rfc-editor.org/rfc/rfc7129.html\n\n## Testing\n\n- `git diff --check` \u2014 passed.\n- `node --test tests/pr-workflow-approvals.test.js` \u2014 8/8 passed.\n- Markdown lint, terminology lint, and link checker could not run locally because the required `node_modules` dependencies were unavailable.\n\nThis PR fixes issue #3050.\n\n## AI Tool Usage Disclosure (required for all PRs)\n\n- [x] I have used AI tools to generate the contents of this PR. I have verified\n    the contents and I affirm the results. The LLM used is `Antigravity (Gemini 4 Hydrogen)`\n    and the prompt used is `Replace the broken Python DNS-monitoring script in cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md (Domain name section) with conceptual monitoring guidance covering A/AAAA records, multicast/special-purpose IP registries, application DNS resolver usage, DNS failure vs NODATA handling, and case-insensitive exact-match domain allowlisting per issue #3050 maintainer feedback.` I have independently verified every citation and technical claim against the cited source.\n",
+    "state": "open",
+    "user": {
+      "login": "shlok0803"
+    },
+    "author_association": "FIRST_TIME_CONTRIBUTOR",
+    "labels": [],
+    "assignees": [],
+    "created_at": "2026-11-29T09:50:19Z",
+    "updated_at": "2026-12-01T14:56:54Z",
+    "comments": 2,
+    "draft": false,
+    "merged_at": null,
+    "head": {
+      "sha": "05bc49ac2b5fc0759bf7cbaad8604de276a00e68"
+    }
+  },
+  "comments": [
+    {
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "created_at": "2026-12-01T13:12:06Z",
+      "body": "Thanks for the update! The **Index Drift Check** fails because this PR removes the Python code block from the SSRF cheat sheet, so the Python icon next to it in `Index.md` is now out of date. Please run `cd scripts && python Update_CheatSheets_Index.py` and commit the regenerated `Index.md`. Thanks!\n"
+    },
+    {
+      "user": {
+        "login": "shlok0803"
+      },
+      "author_association": "NONE",
+      "created_at": "2026-12-01T14:56:34Z",
+      "body": "Thanks @mackowski  for the detailed review, I have  pushed the requested changes in commit `05bc49a`.\r\n\r\nThis addresses the dangling Python reference, consolidates the DNS monitoring guidance, updates the NODATA/NXDOMAIN reference to RFC 9499, and clarifies ASCII normalization. The `Index.md` drift fix is also included.\r\n\r\nCould you please take another look when convenient?&#x20;\r\n"
+    }
+  ],
+  "reviews": [
+    {
+      "id": 6133481388,
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "state": "CHANGES_REQUESTED",
+      "submitted_at": "2026-12-01T14:38:48Z",
+      "body": "Thanks @shlok0803. Replacing the script with conceptual guidance is the right direction, and the security content looks correct: connection-time validation and IP pinning are kept, and monitoring is clearly framed as a supplement. Two things are needed before merge, both caused by removing the Python block:\n\n1. **Failing `check` CI job (Index.md drift).** As in my earlier comment, `Index.md` still shows the Python icon for this sheet. Please run `cd scripts && python Update_CheatSheets_Index.py` and commit the result.\n2. **Dangling reference at line 237.** It still says \"see the hint provided in the next paragraph with the python code sample\", but that sample is removed in this PR. Please point it to the new monitoring guidance (or the IANA special-purpose registries) instead.\n\nOptional but recommended:\n\n- The list just above (\"Monitor the domains allowlist in order to detect when any of them resolves to a/an: Local IP address\u2026 / Internal IP\u2026\") and the new paragraph now say largely the same thing. Consider merging them into one short bulleted list (address alerts, expected internal ranges for organization-owned domains, DNS response handling). That also breaks up the long paragraph.\n- RFC 7129 does describe NODATA (\u00a72.2), but it is a DNSSEC document. [RFC 9499 \u00a73](https://www.rfc-editor.org/rfc/rfc9499.html) (DNS Terminology, BCP 219) defines both NODATA and NXDOMAIN and is a better fit.\n- On line 165, consider saying \"lowercase ASCII letters using a locale-independent operation\": [RFC 4343](https://www.rfc-editor.org/rfc/rfc4343.html) \u00a73 limits DNS case-insensitivity to ASCII.\n",
+      "commit_id": "41b6323d2f23b2cf2b362249dcecd39e35a13b07"
+    }
+  ],
+  "review_comments": [],
+  "timeline": [
+    {
+      "event": "committed",
+      "sha": "9d18614e23788cecb4295d62c903aeeb59e3d725",
+      "committer": {
+        "date": "2026-11-29T09:08:48Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "9452be4a00816655619db40a59b021f5b305f790",
+      "committer": {
+        "date": "2026-11-29T09:13:12Z"
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "41b6323d2f23b2cf2b362249dcecd39e35a13b07",
+      "committer": {
+        "date": "2026-11-29T09:29:16Z"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-29T09:50:20Z",
+      "actor": {
+        "login": "shlok0803"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-29T09:50:20Z",
+      "actor": {
+        "login": "shlok0803"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-11-29T09:50:20Z",
+      "actor": {
+        "login": "shlok0803"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    },
+    {
+      "event": "cross-referenced",
+      "created_at": "2026-11-29T09:55:07Z",
+      "actor": {
+        "login": "shlok0803"
+      },
+      "source": {
+        "type": "issue",
+        "issue": {
+          "number": 3050,
+          "repository": {
+            "full_name": "OWASP/CheatSheetSeries"
+          }
+        }
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-12-01T12:48:36Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "custodes_cheatsheet_review"
+      }
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-12-01T12:50:36Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "custodes_cheatsheet_review"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-12-01T14:38:48Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "state": "changes_requested",
+      "body": "Thanks @shlok0803. Replacing the script with conceptual guidance is the right direction, and the security content looks correct: connection-time validation and IP pinning are kept, and monitoring is clearly framed as a supplement. Two things are needed before merge, both caused by removing the Python block:\n\n1. **Failing `check` CI job (Index.md drift).** As in my earlier comment, `Index.md` still shows the Python icon for this sheet. Please run `cd scripts && python Update_CheatSheets_Index.py` and commit the result.\n2. **Dangling reference at line 237.** It still says \"see the hint provided in the next paragraph with the python code sample\", but that sample is removed in this PR. Please point it to the new monitoring guidance (or the IANA special-purpose registries) instead.\n\nOptional but recommended:\n\n- The list just above (\"Monitor the domains allowlist in order to detect when any of them resolves to a/an: Local IP address\u2026 / Internal IP\u2026\") and the new paragraph now say largely the same thing. Consider merging them into one short bulleted list (address alerts, expected internal ranges for organization-owned domains, DNS response handling). That also breaks up the long paragraph.\n- RFC 7129 does describe NODATA (\u00a72.2), but it is a DNSSEC document. [RFC 9499 \u00a73](https://www.rfc-editor.org/rfc/rfc9499.html) (DNS Terminology, BCP 219) defines both NODATA and NXDOMAIN and is a better fit.\n- On line 165, consider saying \"lowercase ASCII letters using a locale-independent operation\": [RFC 4343](https://www.rfc-editor.org/rfc/rfc4343.html) \u00a73 limits DNS case-insensitivity to ASCII.\n"
+    },
+    {
+      "event": "committed",
+      "sha": "c8ae0b7569b47968a116010b6e29ff7cac2d654e",
+      "committer": {
+        "date": "2026-12-01T14:38:57Z"
+      }
+    },
+    {
+      "event": "cross-referenced",
+      "created_at": "2026-12-01T14:39:10Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "source": {
+        "type": "issue",
+        "issue": {
+          "number": 161,
+          "repository": {
+            "full_name": "mackowski/custodes"
+          }
+        }
+      }
+    },
+    {
+      "event": "committed",
+      "sha": "05bc49ac2b5fc0759bf7cbaad8604de276a00e68",
+      "committer": {
+        "date": "2026-12-01T14:52:38Z"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-12-01T14:56:54Z",
+      "actor": {
+        "login": "shlok0803"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    }
+  ],
+  "files": [
+    {
+      "filename": "Index.md",
+      "status": "modified",
+      "additions": 1,
+      "deletions": 1,
+      "patch": "@@ -264,7 +264,7 @@\n \n [Server Side Document and Media Rendering Cheat Sheet](cheatsheets/Server_Side_Document_and_Media_Rendering_Cheat_Sheet.md)\n \n-[Server Side Request Forgery Prevention Cheat Sheet](cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md) ![Java](assets/Index_Java.svg) ![Python](assets/Index_Python.svg) ![Ruby](assets/Index_Ruby.svg) ![Bash](assets/Index_Bash.svg)\n+[Server Side Request Forgery Prevention Cheat Sheet](cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md) ![Java](assets/Index_Java.svg) ![Ruby](assets/Index_Ruby.svg) ![Bash](assets/Index_Bash.svg)\n \n [Server Side Template Injection Prevention Cheat Sheet](cheatsheets/Server_Side_Template_Injection_Prevention_Cheat_Sheet.md)\n "
+    },
+    {
+      "filename": "cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md",
+      "status": "modified",
+      "additions": 8,
+      "deletions": 77,
+      "patch": "@@ -162,85 +162,16 @@ $ ruby test.rb\n After ensuring the validity of the incoming domain name, the second layer of validation is applied:\n \n 1. Build an allowlist with all the domain names of every identified and trusted applications.\n-2. Verify that the domain name received is part of this allowlist (string strict comparison with case sensitive).\n+2. Normalize both the received domain name and each allowlist entry to lowercase ASCII letters using a locale-independent operation, since [DNS case-insensitivity applies to ASCII](https://www.rfc-editor.org/rfc/rfc4343.html#section-3), and compare them for exact equality; do not use substring or suffix matching that could let an attacker-controlled domain match an approved domain.\n \n Domain allowlisting alone does not prevent DNS rebinding. Validate the resolved destination IP addresses against the application's permitted networks, then ensure the HTTP client connects only to validated addresses. A second, unchecked DNS lookup between validation and connection can bypass these checks; see [GitLab's URL blocker guidance](https://docs.gitlab.com/development/secure_coding_guidelines/ruby/#url-blocker--validation-libraries).\n \n-Use an HTTP client mechanism that connects to the validated IP while preserving the original hostname for the HTTP `Host` header, TLS Server Name Indication (SNI), and certificate verification, as illustrated by [curl's custom address resolution](https://everything.curl.dev/usingcurl/connections/name.html#provide-a-custom-ip-address-for-a-name). Apply the destination policy to retries and fallback connections as well. The following DNS configuration and monitoring provide additional detection, not a substitute for connection-time enforcement:\n-\n-1. Ensure that the domains that are part of your organization are resolved by your internal DNS server first in the chains of DNS resolvers.\n-2. Monitor the domains allowlist in order to detect when any of them resolves to a/an:\n-   - Local IP address (V4 + V6).\n-   - Internal IP of your organization (expected to be in private IP ranges) for the domain that are not part of your organization.\n-\n-The following Python3 script can be used, as a starting point, for the monitoring mentioned above:\n-\n-```python\n-# Dependencies: pip install ipaddress dnspython\n-import ipaddress\n-import dns.resolver\n-\n-# Configure the allowlist to check\n-DOMAINS_ALLOWLIST = [\"owasp.org\", \"labslinux\"]\n-\n-# Configure the DNS resolver to use for all DNS queries\n-DNS_RESOLVER = dns.resolver.Resolver()\n-DNS_RESOLVER.nameservers = [\"1.1.1.1\"]\n-\n-def verify_dns_records(domain, records, type):\n-    \"\"\"\n-    Verify if one of the DNS records resolve to a non public IP address.\n-    Return a boolean indicating if any error has been detected.\n-    \"\"\"\n-    error_detected = False\n-    if records is not None:\n-        for record in records:\n-            value = record.to_text().strip()\n-            try:\n-                ip = ipaddress.ip_address(value)\n-                # See https://docs.python.org/3/library/ipaddress.html#ipaddress.IPv4Address.is_global\n-                if not ip.is_global:\n-                    print(\"[!] DNS record type '%s' for domain name '%s' resolve to\n-                    a non public IP address '%s'!\" % (type, domain, value))\n-                    error_detected = True\n-            except ValueError:\n-                error_detected = True\n-                print(\"[!] '%s' is not valid IP address!\" % value)\n-    return error_detected\n-\n-def check():\n-    \"\"\"\n-    Perform the check of the allowlist of domains.\n-    Return a boolean indicating if any error has been detected.\n-    \"\"\"\n-    error_detected = False\n-    for domain in DOMAINS_ALLOWLIST:\n-        # Get the IPs of the current domain\n-        # See https://en.wikipedia.org/wiki/List_of_DNS_record_types\n-        try:\n-            # A = IPv4 address record\n-            ip_v4_records = DNS_RESOLVER.query(domain, \"A\")\n-        except Exception as e:\n-            ip_v4_records = None\n-            print(\"[i] Cannot get A record for domain '%s': %s\\n\" % (domain,e))\n-        try:\n-            # AAAA = IPv6 address record\n-            ip_v6_records = DNS_RESOLVER.query(domain, \"AAAA\")\n-        except Exception as e:\n-            ip_v6_records = None\n-            print(\"[i] Cannot get AAAA record for domain '%s': %s\\n\" % (domain,e))\n-        # Verify the IPs obtained\n-        if verify_dns_records(domain, ip_v4_records, \"A\")\n-        or verify_dns_records(domain, ip_v6_records, \"AAAA\"):\n-            error_detected = True\n-    return error_detected\n-\n-if __name__== \"__main__\":\n-    if check():\n-        exit(1)\n-    else:\n-        exit(0)\n-```\n+Use an HTTP client mechanism that connects to the validated IP while preserving the original hostname for the HTTP `Host` header, TLS Server Name Indication (SNI), and certificate verification, as illustrated by [curl's custom address resolution](https://everything.curl.dev/usingcurl/connections/name.html#provide-a-custom-ip-address-for-a-name). Apply the destination policy to retries and fallback connections as well. As a supplement to (not a substitute for) connection-time enforcement and IP pinning, configure DNS resolution and periodic allowlist monitoring as follows:\n+\n+- **Resolver configuration and `A`/`AAAA` queries:** Ensure organization-owned domains resolve through your internal DNS server first in the resolver chain, and periodically resolve both `A` and `AAAA` records for every allowlisted domain using the same DNS resolver and configuration as the application.\n+- **Special-purpose and multicast address alerts:** Alert when any allowlisted domain resolves to loopback, link-local, non-global, or other special-purpose addresses ([IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry), [IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry)), and explicitly flag multicast addresses ([IPv4 multicast](https://www.iana.org/assignments/multicast-addresses), [IPv6 multicast](https://www.iana.org/assignments/ipv6-multicast-addresses)), as some IP-classification helpers treat multicast as global.\n+- **Internal and private ranges:** Flag private or internal IP addresses returned for external domains outside your organization, while allowing only explicitly expected internal ranges for organization-owned domains.\n+- **DNS response handling:** Treat resolver failures such as timeouts and `SERVFAIL` ([RFC 9520](https://www.rfc-editor.org/rfc/rfc9520.html)), as well as `NXDOMAIN` ([RFC 9499 \u00a73](https://www.rfc-editor.org/rfc/rfc9499.html#section-3)) or cases where neither record family returns a usable address, as findings requiring investigation. A valid `NODATA` response ([RFC 9499 \u00a73](https://www.rfc-editor.org/rfc/rfc9499.html#section-3)) for only `A` or only `AAAA` is not automatically an error when the other record family resolves to permitted addresses.\n \n ###### URL\n \n@@ -301,7 +232,7 @@ The first validation on the input data presented in the case [n\u00b01](Server_Side_\n 1. The application will receive the IP address or domain name of the *TargetedApplication* and it will apply the first validation on the input data using the libraries/regex mentioned in this [section](Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md#application-layer).\n 2. The second validation will be applied against the IP address or domain name of the *TargetedApplication* using the following block-list approach:\n    - For IP address:\n-     - The application will verify that it is a public one (see the hint provided in the next paragraph with the python code sample).\n+     - The application will verify that it is a public address, rejecting loopback, link-local, private, multicast, and other special-purpose addresses ([IANA IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry), [IANA IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry)).\n    - For domain name:\n         1. The application will verify that it is a public one by trying to resolve the domain name against the DNS resolver that will only resolve internal domain name. Here, it must return a response indicating that it do not know the provided domain because the expected value received must be a public domain.\n         2. Retrieve all the IP addresses behind the domain name (records *A* + *AAAA* for IPv4 + IPv6) and apply the same public-address verification described above. Bind the connection to a validated address as described under [domain name validation](#domain-name); checking DNS answers separately does not prevent DNS rebinding."
+    }
+  ],
+  "runs": [
+    {
+      "id": 46672489505,
+      "workflow_id": 326249232,
+      "name": "Index Drift Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "05bc49ac2b5fc0759bf7cbaad8604de276a00e68",
+      "created_at": "2026-12-01T14:52:54Z"
+    },
+    {
+      "id": 46672489763,
+      "workflow_id": 23190,
+      "name": "Markdown Lint Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "05bc49ac2b5fc0759bf7cbaad8604de276a00e68",
+      "created_at": "2026-12-01T14:52:54Z"
+    },
+    {
+      "id": 46672489511,
+      "workflow_id": 390191,
+      "name": "Build website",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "05bc49ac2b5fc0759bf7cbaad8604de276a00e68",
+      "created_at": "2026-12-01T14:52:54Z"
+    },
+    {
+      "id": 46672489654,
+      "workflow_id": 275643371,
+      "name": "PR Scope Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "05bc49ac2b5fc0759bf7cbaad8604de276a00e68",
+      "created_at": "2026-12-01T14:52:54Z"
+    },
+    {
+      "id": 46672489745,
+      "workflow_id": 409880,
+      "name": "Markdown Link Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "05bc49ac2b5fc0759bf7cbaad8604de276a00e68",
+      "created_at": "2026-12-01T14:52:54Z"
+    },
+    {
+      "id": 46672489602,
+      "workflow_id": 275643370,
+      "name": "Citation Density Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "05bc49ac2b5fc0759bf7cbaad8604de276a00e68",
+      "created_at": "2026-12-01T14:52:54Z"
+    }
+  ],
+  "compares": {
+    "41b6323d2f23b2cf2b362249dcecd39e35a13b07": {
+      "status": "ahead",
+      "total_commits": 2,
+      "files": [
+        {
+          "filename": "Index.md",
+          "status": "modified",
+          "additions": 1,
+          "deletions": 1,
+          "patch": "@@ -264,7 +264,7 @@\n \n [Server Side Document and Media Rendering Cheat Sheet](cheatsheets/Server_Side_Document_and_Media_Rendering_Cheat_Sheet.md)\n \n-[Server Side Request Forgery Prevention Cheat Sheet](cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md) ![Java](assets/Index_Java.svg) ![Python](assets/Index_Python.svg) ![Ruby](assets/Index_Ruby.svg) ![Bash](assets/Index_Bash.svg)\n+[Server Side Request Forgery Prevention Cheat Sheet](cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md) ![Java](assets/Index_Java.svg) ![Ruby](assets/Index_Ruby.svg) ![Bash](assets/Index_Bash.svg)\n \n [Server Side Template Injection Prevention Cheat Sheet](cheatsheets/Server_Side_Template_Injection_Prevention_Cheat_Sheet.md)\n "
+        },
+        {
+          "filename": "cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md",
+          "status": "modified",
+          "additions": 7,
+          "deletions": 9,
+          "patch": "@@ -162,18 +162,16 @@ $ ruby test.rb\n After ensuring the validity of the incoming domain name, the second layer of validation is applied:\n \n 1. Build an allowlist with all the domain names of every identified and trusted applications.\n-2. Normalize both the received domain name and each allowlist entry to lowercase, since [DNS names are case-insensitive](https://www.rfc-editor.org/rfc/rfc4343.html), and compare them for exact equality; do not use substring or suffix matching that could let an attacker-controlled domain match an approved domain.\n+2. Normalize both the received domain name and each allowlist entry to lowercase ASCII letters using a locale-independent operation, since [DNS case-insensitivity applies to ASCII](https://www.rfc-editor.org/rfc/rfc4343.html#section-3), and compare them for exact equality; do not use substring or suffix matching that could let an attacker-controlled domain match an approved domain.\n \n Domain allowlisting alone does not prevent DNS rebinding. Validate the resolved destination IP addresses against the application's permitted networks, then ensure the HTTP client connects only to validated addresses. A second, unchecked DNS lookup between validation and connection can bypass these checks; see [GitLab's URL blocker guidance](https://docs.gitlab.com/development/secure_coding_guidelines/ruby/#url-blocker--validation-libraries).\n \n-Use an HTTP client mechanism that connects to the validated IP while preserving the original hostname for the HTTP `Host` header, TLS Server Name Indication (SNI), and certificate verification, as illustrated by [curl's custom address resolution](https://everything.curl.dev/usingcurl/connections/name.html#provide-a-custom-ip-address-for-a-name). Apply the destination policy to retries and fallback connections as well. The following DNS configuration and monitoring provide additional detection, not a substitute for connection-time enforcement:\n+Use an HTTP client mechanism that connects to the validated IP while preserving the original hostname for the HTTP `Host` header, TLS Server Name Indication (SNI), and certificate verification, as illustrated by [curl's custom address resolution](https://everything.curl.dev/usingcurl/connections/name.html#provide-a-custom-ip-address-for-a-name). Apply the destination policy to retries and fallback connections as well. As a supplement to (not a substitute for) connection-time enforcement and IP pinning, configure DNS resolution and periodic allowlist monitoring as follows:\n \n-1. Ensure that the domains that are part of your organization are resolved by your internal DNS server first in the chains of DNS resolvers.\n-2. Monitor the domains allowlist in order to detect when any of them resolves to a/an:\n-   - Local IP address (V4 + V6).\n-   - Internal IP of your organization (expected to be in private IP ranges) for the domain that are not part of your organization.\n-\n-As a supplement to connection-time validation and IP pinning, periodically resolve both A and AAAA records for each allowlisted domain using the same DNS resolver and configuration as the application. Alert on non-global, loopback, link-local, and other special-purpose addresses ([IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry), [IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry)), and explicitly flag multicast addresses ([IPv4 multicast](https://www.iana.org/assignments/multicast-addresses), [IPv6 multicast](https://www.iana.org/assignments/ipv6-multicast-addresses)), as some IP-classification helpers treat multicast as global. Flag private or internal addresses when returned for domains outside your organization, while allowing explicitly expected internal ranges for organization-owned domains. Treat resolver failures such as timeouts and `SERVFAIL` ([RFC 9520](https://www.rfc-editor.org/rfc/rfc9520.html)), as well as `NXDOMAIN` or cases where neither record family returns a usable address, as findings requiring investigation; a valid `NODATA` response for only A or only AAAA is not an error when the other record family resolves to permitted addresses ([RFC 7129](https://www.rfc-editor.org/rfc/rfc7129.html)).\n+- **Resolver configuration and `A`/`AAAA` queries:** Ensure organization-owned domains resolve through your internal DNS server first in the resolver chain, and periodically resolve both `A` and `AAAA` records for every allowlisted domain using the same DNS resolver and configuration as the application.\n+- **Special-purpose and multicast address alerts:** Alert when any allowlisted domain resolves to loopback, link-local, non-global, or other special-purpose addresses ([IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry), [IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry)), and explicitly flag multicast addresses ([IPv4 multicast](https://www.iana.org/assignments/multicast-addresses), [IPv6 multicast](https://www.iana.org/assignments/ipv6-multicast-addresses)), as some IP-classification helpers treat multicast as global.\n+- **Internal and private ranges:** Flag private or internal IP addresses returned for external domains outside your organization, while allowing only explicitly expected internal ranges for organization-owned domains.\n+- **DNS response handling:** Treat resolver failures such as timeouts and `SERVFAIL` ([RFC 9520](https://www.rfc-editor.org/rfc/rfc9520.html)), as well as `NXDOMAIN` ([RFC 9499 \u00a73](https://www.rfc-editor.org/rfc/rfc9499.html#section-3)) or cases where neither record family returns a usable address, as findings requiring investigation. A valid `NODATA` response ([RFC 9499 \u00a73](https://www.rfc-editor.org/rfc/rfc9499.html#section-3)) for only `A` or only `AAAA` is not automatically an error when the other record family resolves to permitted addresses.\n \n ###### URL\n \n@@ -234,7 +232,7 @@ The first validation on the input data presented in the case [n\u00b01](Server_Side_\n 1. The application will receive the IP address or domain name of the *TargetedApplication* and it will apply the first validation on the input data using the libraries/regex mentioned in this [section](Server_Side_Request_Forgery_Prevention_Cheat_Sheet.md#application-layer).\n 2. The second validation will be applied against the IP address or domain name of the *TargetedApplication* using the following block-list approach:\n    - For IP address:\n-     - The application will verify that it is a public one (see the hint provided in the next paragraph with the python code sample).\n+     - The application will verify that it is a public address, rejecting loopback, link-local, private, multicast, and other special-purpose addresses ([IANA IPv4](https://www.iana.org/assignments/iana-ipv4-special-registry), [IANA IPv6](https://www.iana.org/assignments/iana-ipv6-special-registry)).\n    - For domain name:\n         1. The application will verify that it is a public one by trying to resolve the domain name against the DNS resolver that will only resolve internal domain name. Here, it must return a response indicating that it do not know the provided domain because the expected value received must be a public domain.\n         2. Retrieve all the IP addresses behind the domain name (records *A* + *AAAA* for IPv4 + IPv6) and apply the same public-address verification described above. Bind the connection to a validated address as described under [domain name validation](#domain-name); checking DNS answers separately does not prevent DNS rebinding."
+        }
+      ]
+    }
+  },
+  "pulls": {},
+  "now": "2026-12-02T11:00:00Z",
+  "issues": {
+    "3050": {
+      "number": 3050,
+      "title": "Update: Server_Side_Request_Forgery_Prevention_Cheat_Sheet",
+      "body": "### What is missing or needs to be updated?\n\nThe Python DNS-monitoring example in the SSRF Prevention Cheat Sheet (lines 176\u2013243) contains several issues:\n\n- Syntax errors prevent the example from running.\n- DNS resolution failures may incorrectly allow execution to continue.\n- Multicast IP addresses are not properly rejected.\n- The example uses deprecated `Resolver.query()` instead of `Resolver.resolve()`.\n- An unnecessary dependency is introduced.\n\nThese issues can make the example unreliable as a security validation mechanism.\n\n### How should this be resolved?\n\nUpdate the Python example to:\n\n- Fix syntax and runtime errors.\n- Handle DNS resolution failures safely.\n- Reject non-global IP addresses, including multicast addresses.\n- Use the recommended DNS resolution API.\n- Remove unnecessary dependencies.\n\nEnsure the corrected example is tested and follows secure SSRF prevention practices.\n",
+      "state": "open",
+      "user": {
+        "login": "shlok0803"
+      },
+      "author_association": "NONE",
+      "labels": [
+        {
+          "name": "UPDATE_CS"
+        },
+        {
+          "name": "ACK_OBTAINED"
+        }
+      ],
+      "assignees": [
+        {
+          "login": "shlok0803"
+        }
+      ],
+      "created_at": "2026-11-26T17:23:28Z",
+      "updated_at": "2026-11-30T13:39:11Z",
+      "comments": 2
+    }
+  }
+}

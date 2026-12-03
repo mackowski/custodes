@@ -139,7 +139,8 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
    * and record each child's verdict in D1. No model call when nothing is due.
    */
   async review(triggeredBy: Trigger, now = new Date()): Promise<BacklogRunResult> {
-    if (this.busy) return { ok: true, detail: 'a run is in progress' };
+    // Not ok, so a run that hangs shows in every cron log line until it ends (review of #132 cron).
+    if (this.busy) return { ok: false, detail: 'run_in_progress' };
     this.busy = true;
     const listRunId = crypto.randomUUID();
     try {

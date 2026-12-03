@@ -44,7 +44,10 @@ describe('ciApproveProblem (#132 v2: CI approval for Markdown-only fork PRs)', (
     for (const filename of [
       '.github/workflows/ci.yml',
       'scripts/Update_CheatSheets_Index.py',
-      'Index.md',
+      'foo/Index.md',
+      'index.md',
+      'Index.md.sh',
+      'cheatsheets/Index.md/x',
       'cheatsheets/assets/x.png',
       'cheatsheets/../.github/x.md',
       'cheatsheets/a/b.md',
@@ -52,6 +55,17 @@ describe('ciApproveProblem (#132 v2: CI approval for Markdown-only fork PRs)', (
       expect(await check(github([{ filename: 'cheatsheets/ok.md' }, { filename }])), filename).toBe(
         'not a Markdown-only change',
       );
+  });
+
+  it('passes the root Index.md alone and with a cheat sheet (operator decision 2026-12-02, #132)', async () => {
+    expect(await check(github([{ filename: 'Index.md' }]))).toBeNull();
+    const files = [{ filename: 'Index.md' }, { filename: 'cheatsheets/A_Cheat_Sheet.md' }];
+    expect(await check(github(files))).toBeNull();
+  });
+
+  it('refuses a rename from a script to Index.md', async () => {
+    const files = [{ filename: 'Index.md', previous_filename: 'scripts/x.py' }];
+    expect(await check(github(files))).toBe('not a Markdown-only change');
   });
 
   it('refuses a rename from outside the sheets', async () => {
