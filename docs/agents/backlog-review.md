@@ -96,7 +96,7 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
     mentioning no listed maintainer, on an item whose `updated_at` (the broker's read) is at
     least 5 days old;
   - **HELP_WANTED removal**: `issue.label.remove` of `HELP_WANTED` alone, on an item the broker
-    read as assigned, when the verdict proposes no assignment.
+    read as assigned and carrying the label, when the verdict proposes no assignment or unassignment.
 - **Everything else** goes to the digest (`approvals: 'digest'` in the runtime). The agent never
   asks the broker for an approval link and sends no approval e-mail; the operator acts in
   `/backlog-digest` as before. `needsHuman` (model or code) still raises a HOTL action to the digest.

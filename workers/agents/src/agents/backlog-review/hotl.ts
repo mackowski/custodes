@@ -63,7 +63,7 @@ export function hotlClass(
   if (a.type === 'issue.label.remove')
     return a.labels.length === 1 &&
       a.labels[0]?.toLowerCase() === 'help_wanted' &&
-      !v.actions.some((x) => x.type === 'issue.assign') &&
+      !v.actions.some((x) => x.type === 'issue.assign' || x.type === 'issue.unassign') &&
       ctx.snapshot.assignees.length > 0 &&
       ctx.snapshot.labels.some((l) => l.toLowerCase() === 'help_wanted')
       ? 'help_wanted_removal'

@@ -90,6 +90,11 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
       actions: [{ type: 'issue.assign', repo: verdict.target.repo, issue: 7, assignees: ['v'] }],
     };
     expect(h(withAssign, remove(['HELP_WANTED']))).toBeUndefined();
+    const withUnassign: BacklogVerdict = {
+      ...verdict,
+      actions: [{ type: 'issue.unassign', repo: verdict.target.repo, issue: 7, assignees: ['v'] }],
+    };
+    expect(h(withUnassign, remove(['HELP_WANTED']))).toBeUndefined();
     expect(h(verdict, remove(['HELP_WANTED', 'WAITING_UPDATE']))).toBeUndefined();
     expect(
       h(verdict, {
