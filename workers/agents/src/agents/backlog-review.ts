@@ -25,7 +25,12 @@ import {
   unknownInstance,
 } from '../instances.js';
 import { backlogAgents, POLICY } from './backlog-review/bundle.js';
-import { HOTL_COMMENT_COOLDOWN_MS, HOTL_WRITES_PER_DAY, hotlClass } from './backlog-review/hotl.js';
+import {
+  HOTL_COMMENT_COOLDOWN_MS,
+  HOTL_LABEL_COOLDOWN_MS,
+  HOTL_WRITES_PER_DAY,
+  hotlClass,
+} from './backlog-review/hotl.js';
 import { raisesToHuman } from './backlog-review/raise.js';
 import { selectIssues, selectPulls } from './backlog-review/selector.js';
 import { hasContent, isSummaryHour, renderSummary } from './backlog-review/summary.js';
@@ -176,10 +181,14 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         ...pulls.map((p) => [p.number, p.updated_at] as const),
       ]);
 
-      // Items with a HOTL comment within the cooldown get no second one from code's side.
-      const pinged = await store.recentHotlComments(
+      // Cooldowns from code's side: no second HOTL comment within 5 days, and no second HOTL
+      // HELP_WANTED removal within the retention (a maintainer who adds it back meant it).
+      const ago = (ms: number) => new Date(now.getTime() - ms);
+      const pinged = await store.recentHotl(repo, ago(HOTL_COMMENT_COOLDOWN_MS), 'issue.comment');
+      const unlabelled = await store.recentHotl(
         repo,
-        new Date(now.getTime() - HOTL_COMMENT_COOLDOWN_MS),
+        ago(HOTL_LABEL_COOLDOWN_MS),
+        'issue.label.remove',
       );
 
       const { root, roles } = backlogAgents(repo);
@@ -245,7 +254,8 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         // The HOTL classes, from typed fields only; one HOTL comment per item per cooldown.
         hotl: (v, a) => {
           const c = hotlClass(v, a);
-          return c !== undefined && !(c === 'status_ping' && pinged.has(v.target.number));
+          const done = c === 'status_ping' ? pinged : unlabelled;
+          return c !== undefined && !done.has(v.target.number);
         },
         // Each verdict is written as its child finishes, so a run cut short keeps what it paid for.
         onResult: async (r) => {

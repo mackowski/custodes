@@ -93,7 +93,8 @@
       "requiresApprovalOn": {
         "OWASP/CheatSheetSeries": ["issue.comment", "issue.label.remove"]
       },
-      "rateLimitPerHour": 30,
+      "$comment_rateLimitPerHour": "Security review r2 of PR #188 (M2), a narrowing: the agent asks the broker for no approvals (the operator acts from the digest with gh), so this counts only its HOTL writes, per repository: a broker-side ceiling under the agent's own 5 a day.",
+      "rateLimitPerHour": 5,
       "labels": [
         "ACK_OBTAINED",
         "ACK_WAITING",

@@ -223,12 +223,15 @@ what was done.
    hiding a linked PR), for HOTL.
 4. Caps: `MAX_HOTL_WRITES_PER_TREE` (10) and 5 a rolling day per instance, so per repository
    (`RunStore.takeHotlSlot` with `perDay`, one statement in the instance's Durable Object); one
-   HOTL comment attempt per item per 5 days, whatever the broker answered
-   (`VerdictStore.recentHotlComments`); over the tree or daily cap → digest (`live = 'act'`),
+   HOTL comment attempt per item per 5 days and one HOTL `HELP_WANTED` removal per item within the
+   90-day retention (a maintainer who adds it back meant it), whatever the broker answered
+   (`VerdictStore.recentHotl`); no removal when the same verdict proposes an assignment (that waits
+   for the operator); over the tree or daily cap → digest (`live = 'act'`),
    held by the cooldown → digest (`live = 'approval'`, as for an incomplete read).
 5. The kill switch before routing, before a slot, before every write and in `act()`; the broker's
    snapshot check (the item unchanged since the read), mention, link and label rules, and its rate
-   limit (30/hour).
+   limit, narrowed to 5 an hour per repository: the agent asks for no approvals, so it counts only
+   HOTL writes (security review r2 of #188, M2).
 
 | #   | Threat                                                                                                                        | L   | I   | Control                                                                                                                                                                                                                                                                                                              | Residual                                                                                                                                                                              |
 | --- | ----------------------------------------------------------------------------------------------------------------------------- | --- | --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

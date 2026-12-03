@@ -170,18 +170,22 @@ export class VerdictStore {
   }
 
   /**
-   * Items of `repo` where a HOTL comment was attempted since `since`, whatever the broker answered
-   * (an error may follow a posted comment): no second one within the comment cooldown, whatever
-   * the model says (operator preferences, enforced in code).
+   * Items of `repo` where a HOTL action of `type` was attempted since `since`, whatever the broker
+   * answered (an error may follow a write): the cooldowns, whatever the model says (enforced in
+   * code).
    */
-  async recentHotlComments(repo: string, since: Date): Promise<Set<number>> {
+  async recentHotl(
+    repo: string,
+    since: Date,
+    type: 'issue.comment' | 'issue.label.remove',
+  ): Promise<Set<number>> {
     const { results } = await this.db
       .prepare(
         `SELECT DISTINCT v.issue AS issue FROM verdict_actions a JOIN verdicts v ON v.id = a.verdict_id
          WHERE v.repo = ? AND v.at >= ? AND a.route = 'act'
-           AND json_extract(a.action, '$.type') = 'issue.comment'`,
+           AND json_extract(a.action, '$.type') = ?`,
       )
-      .bind(repo, since.toISOString())
+      .bind(repo, since.toISOString(), type)
       .all<{ issue: number }>();
     return new Set(results.map((r) => r.issue));
   }

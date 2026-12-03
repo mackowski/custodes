@@ -103,14 +103,16 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
   OWASP switch, so live writes there need both the code switch and a reviewed policy change.
 - **Caps**: `MAX_HOTL_WRITES_PER_TREE` (10) and **5 HOTL writes a rolling day** per instance, so
   per repository (`HOTL_WRITES_PER_DAY`, counted in the instance's run store); at most one HOTL
-  comment attempt per item per 5 days, whatever the broker answered (the comment cooldown,
-  checked in D1). Over the tree or daily cap the action goes to the digest with `live = 'act'`;
+  comment attempt per item per 5 days and one `HELP_WANTED` removal per item within the 90-day
+  retention, whatever the broker answered (the cooldowns, checked in D1); no removal when the same
+  verdict proposes an assignment; the broker's rate limit for the agent is 5 an hour. Over the tree or daily cap the action goes to the digest with `live = 'act'`;
   one held by the cooldown or an incomplete read goes there with `live = 'approval'`.
 - **Incomplete reads**: a child whose read failed or was clipped (40k) never acts directly.
 - **Kill switch**: checked before routing, before taking a slot, before every write and in `act()`.
 - **Self-trigger fix**: after a direct write, the verdict row stores the time after the write as
   `issue_updated_at`, and the selector counts only a later `updated_at` as a change.
-- **Summary e-mail** at 07:00 and 16:00 Europe/Warsaw: crons at 05, 06, 14 and 15 UTC; the agent
+- **Summary e-mail** at 07:00 and 16:00 Europe/Warsaw for the non-sandbox instances (the sandbox's
+  only on demand, `step: summary`): crons at 05, 06, 14 and 15 UTC; the agent
   sends only when the Warsaw hour is 7 or 16 (`Intl`, daylight saving followed). Content, built by
   code: the HOTL actions since the last e-mail (item linked to github.com, the class, the broker's
   answer and the model's reason, marked as untrusted model text, links removed and HTML-escaped),
@@ -124,7 +126,7 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
   `bundleOnly` (ADR 0019), so an unreviewed comment is marked as an agent's.
 - **Going live on OWASP**: after the sandbox e2e (`docs/runbooks/backlog-review-cutover.md`) and
   the paid evals with the Sonnet fallback (at ready), add `OWASP_INSTANCE` to `LIVE_INSTANCES` and
-  remove the OWASP entry from the policy's `requiresApprovalOn` in one reviewed PR.
+  remove the OWASP entry from `requiresApprovalOn` (policy and boundary) in one reviewed PR, once the class limits meet ADR 0021 (runbook §3).
 
 ## How a run works
 

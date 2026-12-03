@@ -389,7 +389,7 @@ describe('backlog-review (#132 v1)', () => {
       actions: [
         { type: 'issue.comment', repo: REPO, issue: 7, body: '@jmanico could you decide?' },
         { type: 'issue.label.remove', repo: REPO, issue: 7, labels: ['HELP_WANTED'] },
-        { type: 'issue.assign', repo: REPO, issue: 7, assignees: ['volunteer'] },
+        { type: 'issue.label.add', repo: REPO, issue: 7, labels: ['WAITING_UPDATE'] },
       ],
     };
     await inAgent([issue], itemScript(mixed), async (agent, calls) => {
@@ -402,7 +402,14 @@ describe('backlog-review (#132 v1)', () => {
     expect(by('issue.label.remove')).toMatchObject({ route: 'act', detail: 'ok' });
     // Not a status ping (another state): the digest, as hitl.
     expect(by('issue.comment')).toMatchObject({ route: 'digest', live: 'approval' });
-    expect(by('issue.assign')).toMatchObject({ route: 'digest', live: 'approval' });
+    expect(by('issue.label.add')).toMatchObject({ route: 'digest', live: 'approval' });
+
+    // A maintainer adds HELP_WANTED back: the agent never removes it a second time (r2 of #188, M1).
+    await inAgent([issue], itemScript(mixed), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, new Date(NOW.getTime() + 80 * 86_400_000));
+      expect(calls.writes).toEqual([]);
+    });
+    expect((await actionRows()).at(-2)).toMatchObject({ route: 'digest', live: 'approval' });
   });
 
   it('stops before the write when the kill switch is set after the answer (#132 cutover)', async () => {

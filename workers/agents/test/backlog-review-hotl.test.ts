@@ -51,6 +51,12 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
     });
     expect(hotlClass(verdict, remove(['HELP_WANTED']))).toBe('help_wanted_removal');
     expect(hotlClass(verdict, remove(['WAITING_UPDATE']))).toBeUndefined();
+    // An assignment proposed with it waits for the operator, so the label stays (r2 of #188, L1).
+    const withAssign: BacklogVerdict = {
+      ...verdict,
+      actions: [{ type: 'issue.assign', repo: verdict.target.repo, issue: 7, assignees: ['v'] }],
+    };
+    expect(hotlClass(withAssign, remove(['HELP_WANTED']))).toBeUndefined();
     expect(hotlClass(verdict, remove(['HELP_WANTED', 'WAITING_UPDATE']))).toBeUndefined();
     expect(
       hotlClass(verdict, {

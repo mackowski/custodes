@@ -82,7 +82,9 @@
         "pr.close",
         "pr.ci.approve"
       ],
-      "requiresApprovalOn": {},
+      "requiresApprovalOn": {
+        "OWASP/CheatSheetSeries": ["issue.comment", "issue.label.remove"]
+      },
       "rateLimitPerHour": 30,
       "labels": [
         "ACK_OBTAINED",

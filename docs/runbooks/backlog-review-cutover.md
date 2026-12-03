@@ -53,12 +53,16 @@ in a PR before going on.
 ## 3. Switch OWASP
 
 Only after section 2 passed and the paid evals at ready (Sonnet 5.5 as the report-only fallback
-provider must pass the backlog-review suite; ask the operator about the balance first):
+provider must pass the backlog-review suite; ask the operator about the balance first), and once
+the class limits meet ADR 0021: either the broker enforces them (status-ping shape, `HELP_WANTED`
+only, a daily cap) or the operator accepts in writing (on #132 or as an ADR 0021 amendment) that
+they live only in the agent, with the broker's 5 an hour as the outer limit (security review r2 of
+#188, M2):
 
 1. A PR that adds `OWASP_INSTANCE` to `LIVE_INSTANCES` in
    `workers/agents/src/agents/backlog-review.ts`, removes the `OWASP/CheatSheetSeries` entry from
-   backlog-review's `requiresApprovalOn` in `workers/github-broker/policy/policy.json` (a policy
-   widening: link #132 and the e2e result), and updates the tests that pin both, the agent page
+   backlog-review's `requiresApprovalOn` in `workers/github-broker/policy/policy.json` and
+   `boundary.json` (a policy widening: link #132, the e2e result and the ADR 0021 decision), and updates the tests that pin both, the agent page
    and the threat model's status line.
 2. After its deploy, the next hourly run may send up to 5 HOTL writes a day on OWASP; the summary
    e-mail at 07:00 and 16:00 Warsaw time lists them.

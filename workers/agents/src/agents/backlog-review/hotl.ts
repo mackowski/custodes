@@ -4,7 +4,8 @@ import type { BacklogVerdict, BrokerAction } from '@custodes/schema';
  * backlog-review's HOTL classes (#132 cutover, operator decisions 2026-12-03): the only actions
  * that run directly through the broker. Everything else goes to the D1 digest. Decided by code
  * from typed fields only (the verdict's state and evidence enums, the action's type and labels),
- * never from model text. The policy lets every `issue.comment` and `issue.label.remove` act
+ * never from free text; the enums are still chosen by the model, so an injection can choose them
+ * too (threat model H1). The policy lets every `issue.comment` and `issue.label.remove` act
  * (`mode: hotl` with the rest in `requiresApproval`); this narrows both to one class each.
  */
 export type HotlClass = 'status_ping' | 'help_wanted_removal';
@@ -13,6 +14,11 @@ export type HotlClass = 'status_ping' | 'help_wanted_removal';
 export const STATUS_PING_MAX_CHARS = 600;
 /** No second HOTL comment on one item within the comment cooldown (operator preferences: 5 days). */
 export const HOTL_COMMENT_COOLDOWN_MS = 5 * 24 * 3_600_000;
+/**
+ * At most one HOTL `HELP_WANTED` removal per item within the verdict retention: a maintainer who
+ * adds the label back meant it (security review r2 of #188, M1).
+ */
+export const HOTL_LABEL_COOLDOWN_MS = 90 * 24 * 3_600_000;
 /** HOTL writes a day for a start (decisions 2026-12-03), on top of MAX_HOTL_WRITES_PER_TREE. */
 export const HOTL_WRITES_PER_DAY = 5;
 
@@ -23,11 +29,15 @@ const NOT_A_PING = new Set(['merged_pr', 'unresolved_thread', 'ci_fail', 'review
  * The HOTL class of one action of one verdict, or undefined (digest).
  * - `status_ping`: the only comment of a `waiting_author` verdict whose evidence is the
  *   `last_activity` that made it due and nothing that marks a review, a failed check or a close.
- * - `help_wanted_removal`: removing `HELP_WANTED` alone.
+ * - `help_wanted_removal`: removing `HELP_WANTED` alone, when the verdict does not also propose an
+ *   assignment (that waits for the operator; removing the label first would hide an unassigned
+ *   issue from volunteers: security review r2 of #188, L1).
  */
 export function hotlClass(v: BacklogVerdict, a: BrokerAction): HotlClass | undefined {
   if (a.type === 'issue.label.remove')
-    return a.labels.length === 1 && a.labels[0]?.toLowerCase() === 'help_wanted'
+    return a.labels.length === 1 &&
+      a.labels[0]?.toLowerCase() === 'help_wanted' &&
+      !v.actions.some((x) => x.type === 'issue.assign')
       ? 'help_wanted_removal'
       : undefined;
   if (a.type !== 'issue.comment') return undefined;
