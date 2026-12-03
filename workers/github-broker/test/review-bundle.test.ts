@@ -230,6 +230,13 @@ describe('cheatsheet-review: review then WAITING_UPDATE in one approval (#161 it
         snapshot: snap,
       }),
     ).toEqual({ ok: true });
+    // Another agent with the same shape gets the whole-snapshot check.
+    expect(
+      await checkBundle(testEnv, 'backlog-review', runId, {
+        actions: [review, waiting()],
+        snapshot: snap,
+      }),
+    ).toEqual({ ok: false, reason: 'stale: the target changed since the proposal' });
   });
 
   it('a bundle that does not start with the review still needs the whole snapshot', async () => {

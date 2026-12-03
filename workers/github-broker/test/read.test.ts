@@ -381,6 +381,16 @@ describe('broker read() for inline review comments (#132 v2, 2026-12-01)', () =>
     }
   });
 
+  it('keeps failed CI job logs away from agents that were not granted them (third security review of #184)', async () => {
+    for (const agentId of ['triage', 'pr-gate', 'triage-apply', 'backlog-review'] as const) {
+      const fetchImpl = vi.fn();
+      expect(
+        await read(testEnv, req({ agentId, resource: 'pull_failed_logs', number: 3 }), fetchImpl),
+      ).toMatchObject({ ok: false, code: 'policy_denied' });
+      expect(fetchImpl).not.toHaveBeenCalled();
+    }
+  });
+
   it('needs a pull request number', () => {
     expect(
       BrokerReadRequest.safeParse(

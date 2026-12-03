@@ -189,8 +189,9 @@ export async function checkBundle(
   // is held to the head commit and the open state only, as the review alone is today. The full
   // snapshot would go stale at the agent's own trigger-label removal or any comment before the
   // click, and refuse the review with it.
-  // Only that exact shape: the review, then label adds (security review of #184, finding 6).
+  // Only that agent and that exact shape: the review, then label adds (security reviews of #184).
   const reviewFirst =
+    agentId === 'cheatsheet-review' &&
     first.type === 'pr.review.inline' &&
     bundle.actions.slice(1).every((a) => a.type === 'issue.label.add');
   const same = reviewFirst

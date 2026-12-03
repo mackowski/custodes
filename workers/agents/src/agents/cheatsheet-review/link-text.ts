@@ -266,6 +266,8 @@ const findAll = (hay: string, needle: string, max = 50): number[] => {
  * (a section heading or a code literal outweighs a plain word), shown in document order and marked
  * with "[…]" where text was left out. Without any match it is the plain start of the text.
  */
+const FOCUS_MAX_HITS = 300;
+
 export function focusExcerpt(
   text: string,
   context: string,
@@ -287,6 +289,10 @@ export function focusExcerpt(
     if (at.length > 0 && at.length <= 20) for (const a of at) hits.push({ at: a, weight: 1 });
   }
   if (hits.length === 0) return text.slice(0, budget);
+  // The heaviest FOCUS_MAX_HITS only: scoring is quadratic, and both the citing sentence and the
+  // page are the author's (third security review of #184).
+  hits.sort((a, b) => b.weight - a.weight || a.at - b.at);
+  hits.length = Math.min(hits.length, FOCUS_MAX_HITS);
   // Score each hit's window by every hit inside it, then take the best windows that fit.
   const windows = hits.map((h) => {
     const start = Math.max(FOCUS_HEAD, h.at - FOCUS_AROUND);

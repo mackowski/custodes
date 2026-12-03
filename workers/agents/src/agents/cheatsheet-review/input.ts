@@ -44,12 +44,19 @@ export function resolutionSection(body: string | null | undefined): string {
   );
 }
 
-/** Linked issues' resolution sections, each in its own envelope. */
+/** The label OWASP maintainers put on an issue they agreed to. */
+const ACK_LABEL = 'ACK_OBTAINED';
+
+/**
+ * Linked issues' resolution sections, each in its own envelope: only from issues a maintainer
+ * acknowledged, since anyone can open an issue and the judge weighs findings against it (third
+ * security review of #184).
+ */
 function resolutions(s: Snapshot): string[] {
-  const withText = s.issues.filter((i) => i.resolution);
+  const withText = s.issues.filter((i) => i.resolution && i.labels.includes(ACK_LABEL));
   if (withText.length === 0) return [];
   return [
-    'What the linked issue asks for ("How should this be resolved?"; a finding that works against it, such as adding length where the issue asks to trim, is at most a NIT with the conflict noted):',
+    'What the linked issue asks for, acknowledged by a maintainer ("How should this be resolved?"; a finding that works against it, such as adding length where the issue asks to trim, is at most a NIT with the conflict noted, except a Security or Links & sources finding, which keeps its severity):',
     ...withText.map((i) => untrusted(`issue#${i.number}:resolution`, i.resolution ?? '')),
   ];
 }

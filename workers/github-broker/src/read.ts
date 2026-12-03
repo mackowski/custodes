@@ -99,6 +99,9 @@ interface Job {
   steps?: { name: string; conclusion: string | null }[];
 }
 
+/** Latest failed runs whose jobs `pull_failed_logs` lists at most. */
+const FAILED_LOG_RUNS = 5;
+
 /**
  * Third step of `pull_failed_logs` (#161): the failed jobs of the latest run of each workflow at the
  * head, at most `FAILED_LOG_JOBS`, each with an excerpt of its log. A log that cannot be read (the
@@ -112,7 +115,12 @@ async function failedJobs(
   const runs = (data as { workflow_runs?: unknown } | null)?.workflow_runs;
   if (!Array.isArray(runs)) return { ok: false, status: 502, rateLimited: false };
   const out: FailedJobLog[] = [];
-  for (const run of latestFailedRuns(runs as Parameters<typeof latestFailedRuns>[0])) {
+  // At most FAILED_LOG_RUNS runs visited: runs whose jobs all ended cancelled or skipped must not
+  // cost one jobs call each (third security review of #184).
+  for (const run of latestFailedRuns(runs as Parameters<typeof latestFailedRuns>[0]).slice(
+    0,
+    FAILED_LOG_RUNS,
+  )) {
     if (out.length >= FAILED_LOG_JOBS) break;
     const jobs = await client.get(jobsOf(repo, run.id));
     if (!jobs.ok) return jobs;

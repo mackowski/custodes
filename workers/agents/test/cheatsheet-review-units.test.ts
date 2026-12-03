@@ -3000,6 +3000,23 @@ describe('input.processFacts size line and judgeMessage requests (#91)', () => {
     expect(inner).not.toContain('by @m0 (maintainer) on');
   });
 
+  it("shows a linked issue's resolution only when a maintainer acknowledged the issue (third security review of #184)", () => {
+    const issue = (labels: string[]) => ({
+      number: 9,
+      state: 'open',
+      labels,
+      assignees: [],
+      authorAssigned: false,
+      resolution: 'Drop the caveats.',
+    });
+    expect(judgeMessage(base({ issues: [issue(['UPDATE_CS'])] }), [], [])).not.toContain(
+      'Drop the caveats.',
+    );
+    expect(judgeMessage(base({ issues: [issue(['ACK_OBTAINED'])] }), [], [])).toContain(
+      'Drop the caveats.',
+    );
+  });
+
   it("drops other people's newer entries before a maintainer's older one (second security review of #184)", () => {
     const flood = Array.from({ length: 12 }, (_, i) => ({
       ...req(`x${i}`, 'z'.repeat(1400), 'comment', `2026-10-${12 + i}T00:00:00Z`),
