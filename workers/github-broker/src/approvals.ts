@@ -16,6 +16,7 @@ import {
   DEFAULT_APPROVAL_TTL_HOURS,
   DEFAULT_MAX_PENDING_APPROVALS,
   isPullBundle,
+  isReviewFirstBundle,
   numberOf,
   type BrokerAction,
 } from '@custodes/schema';
@@ -185,8 +186,19 @@ export async function checkBundle(
     ? await readPullThread(env, agentId, runId, repo, number, fetchImpl)
     : await readIssueThread(env, agentId, runId, repo, number, fetchImpl);
   if (!thread.ok) return thread;
-  if (canonicalJson(thread.snapshot) !== canonicalJson(bundle.snapshot))
-    return { ok: false, reason: 'stale: the target changed since the proposal' };
+  // #161 item 3 (operator decision 2026-12-02): a bundle that starts with cheatsheet-review's review
+  // is held to the head commit and the open state only, as the review alone is today. The full
+  // snapshot would go stale at the agent's own trigger-label removal or any comment before the
+  // click, and refuse the review with it.
+  // Only that agent and that exact shape: the review, then label adds (security reviews of #184).
+  const reviewFirst = isReviewFirstBundle(agentId, bundle.actions);
+  const same = reviewFirst
+    ? 'headSha' in thread.snapshot &&
+      'headSha' in bundle.snapshot &&
+      thread.snapshot.headSha === bundle.snapshot.headSha &&
+      thread.snapshot.state === 'open'
+    : canonicalJson(thread.snapshot) === canonicalJson(bundle.snapshot);
+  if (!same) return { ok: false, reason: 'stale: the target changed since the proposal' };
   return checkPeopleAndText(bundle.actions, repo, thread.people);
 }
 
@@ -312,7 +324,7 @@ async function runBundle(
       return { result: 'ok', decision: 'approved', executed, steps };
     }
     for (const [i, action] of bundle.actions.entries()) {
-      executed = await act(env, { ...request, action, approvalId: id }, now);
+      executed = await act(env, { ...request, action, approvalId: id }, now, undefined, true);
       const step = steps[i];
       if (!step) break;
       if (!executed.ok) {

@@ -10,6 +10,8 @@ import { inOneHunk, type Hunk } from './diff.js';
 import { LINEUP, model, type Role, type RoleOutcome } from './lineup.js';
 import type { ChangeClass } from './scope.js';
 import type { Dimension, Item, ReviewDecision } from './types.js';
+import { publicLogTail, runName, type ProcessItem } from './process.js';
+import type { FailedJobLog } from '@custodes/schema';
 
 export const DOCS_URL =
   'https://github.com/mackowski/custodes/blob/main/docs/agents/cheatsheet-review.md';
@@ -124,10 +126,25 @@ function currentText(hunks: readonly Hunk[], start: number, end: number): string
   return lines.length === end - start + 1 ? lines.map((l) => l.text).join('\n') : undefined;
 }
 
+/**
+ * Backticked literals, link targets and numbers in the current text that a replacement no longer
+ * contains (#161 item 11): `169.254.0.0/16`, a URL, "3 times".
+ */
+export function droppedFacts(current: string, replacement: string): string[] {
+  const tokens = [
+    ...[...current.matchAll(/`([^`\n]+)`/g)].map((m) => m[1] ?? ''),
+    ...[...current.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1] ?? ''),
+    ...[...current.matchAll(/(?<![\w./-])\d+(?:[.,]\d+)*%?(?![\w/-]|[.,]\d)/g)].map((m) => m[0]),
+  ];
+  return [...new Set(tokens)].filter((t) => t !== '' && !replacement.includes(t));
+}
+
 export function checkSuggestions(
   suggestions: ReviewDecision['suggestions'],
   hunksByFile: ReadonlyMap<string, Hunk[]>,
   allowed: ReadonlySet<string>,
+  /** #161 item 15: sources the link audit found outdated; a suggestion must replace, not keep, them. */
+  stale: ReadonlySet<string> = new Set(),
 ): CheckedSuggestions {
   const out: CheckedSuggestions = { comments: [], rejected: [] };
   const taken = new Set<string>();
@@ -169,6 +186,24 @@ export function checkSuggestions(
     // One click commits a suggestion into the cheat sheet: it may not add links, mentions or HTML.
     if (addedRisk(s.replacement, current ?? '').length > 0) {
       reject('replacement adds a link, mention or HTML; apply it by hand if it is right');
+      continue;
+    }
+    // OWASP PR 2941: a suggestion reworded the sentence around an outdated NIST FAQ and kept it.
+    if ([...stale].some((u) => s.replacement.includes(u))) {
+      reject('keeps a source the link audit found outdated; replace the source instead');
+      continue;
+    }
+    // #161 item 11 (OWASP PR 3043): a rewording may not silently drop a literal, link or number.
+    const dropped = droppedFacts(current ?? '', s.replacement).filter(
+      (t) => !s.rationale.includes(t),
+    );
+    if (dropped.length > 0) {
+      reject(
+        `drops ${dropped
+          .slice(0, 3)
+          .map((t) => `\`${inertText(t, 60).replace(/`/g, '')}\``)
+          .join(', ')} from the line; apply it by hand if that is intended`,
+      );
       continue;
     }
     const key = `${s.file}:${start}-${s.line}`;
@@ -313,19 +348,42 @@ export interface ReviewBodyInput {
     replaced?: string;
   }[];
   allowed: ReadonlySet<string>;
+  /** #161 item 16: who each earlier request came from, by lower-case login. */
+  requesters?: ReadonlyMap<string, 'maintainer' | 'other' | 'automated'>;
+  /** #161: findings made by code, listed before the judge's at their severity. */
+  process?: readonly ProcessItem[];
+  /** #161 item 9: failed CI jobs; their log tail is shown under Scope & process. */
+  ciLogs?: readonly FailedJobLog[];
 }
 
-function items(title: string, list: readonly Item[], allowed: ReadonlySet<string>): string[] {
-  if (list.length === 0) return [];
+function items(
+  title: string,
+  list: readonly Item[],
+  allowed: ReadonlySet<string>,
+  byCode: readonly ProcessItem[] = [],
+): string[] {
+  const all = [...byCode.map((i) => ({ ...i, dimension: i.label })), ...list];
+  if (all.length === 0) return [];
   return [
     `### ${title}`,
     '',
-    ...list.map(
+    ...all.map(
       (i, n) =>
         `${n + 1}. **${i.severity}** \`${inertText(i.file, 200).replace(/`/g, '')}${i.line ? `:${i.line}` : ''}\` (${i.dimension}): ${inertMarkdown(i.text, allowed)}`,
     ),
     '',
   ];
+}
+
+/** #161 item 9: each failed job's link and the end of its log, made inert (decisions on #161). */
+function ciLogLines(logs: readonly FailedJobLog[]): string[] {
+  return logs.flatMap((l) => [
+    // Never the fork's workflow or job name under the operator's account (fourth security review of #184).
+    `Failed check \`${runName({ name: l.workflow, workflow_id: l.workflowId })}\`: ${inertMarkdown(l.url, new Set(), 200)}`,
+    ...(l.excerpt
+      ? ['', '```text', publicLogTail(l.excerpt), '```', '']
+      : [' (the log could not be read)', '']),
+  ]);
 }
 
 export function reviewBody(r: ReviewBodyInput): string {
@@ -347,6 +405,7 @@ export function reviewBody(r: ReviewBodyInput): string {
     '',
     r.facts,
     '',
+    ...ciLogLines(r.ciLogs ?? []),
   ];
   const notRun = dimensionsNotRun(r.outcomes);
   const rows = [
@@ -378,19 +437,28 @@ export function reviewBody(r: ReviewBodyInput): string {
       '',
     );
   }
-  lines.push(...items('Must-fix before merge', d.mustFix, a));
+  const code = (s: ProcessItem['severity']) => (r.process ?? []).filter((i) => i.severity === s);
+  lines.push(...items('Must-fix before merge', d.mustFix, a, code('MAJOR')));
   if (d.verdict !== 'CLOSE') {
-    lines.push(...items('Should-fix', d.shouldFix, a), ...items('Nits', d.nits, a));
+    lines.push(
+      ...items('Should-fix', d.shouldFix, a, code('MINOR')),
+      ...items('Nits', d.nits, a, code('NIT')),
+    );
   }
   if (d.earlierRequests.length > 0)
     lines.push(
-      '### Earlier maintainer requests',
+      '### Earlier requests',
       '',
-      ...d.earlierRequests.map(
-        (e) =>
-          // The login is a code span: a review must not notify maintainers by mention.
-          `- \`${inertText(e.by, 40).replace(/`/g, '')}\`: ${inertMarkdown(e.request, a, 300)} (**${e.status}**)`,
-      ),
+      ...d.earlierRequests.map((e) => {
+        const role = r.requesters?.get(e.by.toLowerCase());
+        const who =
+          role === 'automated'
+            ? 'earlier automated review'
+            : // The login is a code span: a review must not notify maintainers by mention.
+              `\`${inertText(e.by, 40).replace(/`/g, '')}\`${role === 'other' ? ' (not a maintainer)' : ''}`;
+        const evidence = e.evidence ? `; ${inertMarkdown(e.evidence, a, 200)}` : '';
+        return `- ${who}: ${inertMarkdown(e.request, a, 300)} (**${e.status}**${evidence})`;
+      }),
       '',
     );
   if (d.outOfScope.length > 0)

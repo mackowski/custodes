@@ -24,4 +24,6 @@ defaultTest:
       value: >-
         ((o) => ['MERGE','REQUEST_CHANGES','CLOSE'].includes(o.verdict) && Array.isArray(o.mustFix) && Array.isArray(o.suggestions) && o.shouldFix.length <= 5 && o.nits.length <= 3 && typeof o.lowQuality === 'boolean')(JSON.parse(output))
 
-tests: file://cases.yaml
+tests:
+  - file://cases.yaml
+  - file://cases-161.yaml

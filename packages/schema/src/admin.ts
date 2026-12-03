@@ -11,6 +11,8 @@ export const ApprovalStatus = z.enum(['pending', 'approved', 'rejected', 'expire
  * comment, then the action that closes the thread, which is always last.
  */
 export const BUNDLE_ORDER = [
+  // #161 item 3: cheatsheet-review's review first, then WAITING_UPDATE, in one approval.
+  'pr.review.inline',
   'issue.assign',
   'issue.unassign',
   'issue.label.add',
@@ -24,6 +26,22 @@ export const BUNDLE_ORDER = [
 /** The issue or pull request number an action is about. */
 export function numberOf(a: BrokerAction): number {
   return 'pull' in a ? a.pull : a.issue;
+}
+
+/**
+ * cheatsheet-review's review followed only by label adds (#161 item 3, operator decision
+ * 2026-12-02): the broker holds it to the head commit and the open state only, and the approval
+ * page says so. One rule for both (lean review of #184).
+ */
+export function isReviewFirstBundle(
+  agentId: string,
+  actions: readonly { type: string }[],
+): boolean {
+  return (
+    agentId === 'cheatsheet-review' &&
+    actions[0]?.type === 'pr.review.inline' &&
+    actions.slice(1).every((a) => a.type === 'issue.label.add')
+  );
 }
 
 /**
@@ -65,6 +83,15 @@ export const ApprovalBundle = z
       );
     },
     { message: 'the closing action must match the target kind' },
+  )
+  .refine(
+    (b) =>
+      b.actions.every(
+        (a) =>
+          a.type !== 'pr.review.inline' ||
+          ('headSha' in b.snapshot && a.commitId === b.snapshot.headSha),
+      ),
+    { message: 'a review in a bundle must be on the head commit of the snapshot' },
   );
 export type ApprovalBundle = z.infer<typeof ApprovalBundle>;
 

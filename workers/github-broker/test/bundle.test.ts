@@ -602,21 +602,29 @@ describe('act() with a bundle approval', () => {
     return c;
   }
 
-  it('accepts each action of the bundle while it is approved and not consumed', async () => {
+  it('accepts each action of the bundle from runBundle while it is approved and not consumed', async () => {
     const c = await approvedOnly();
     const run = fakeGithub(c.issue, c.n);
     const actions = c.approval.bundle!.actions;
     for (const a of [actions[1]!, actions[1]!]) {
       // twice: a bundle action is not consumed per action
-      const res = await act(testEnv, requestFor(c.n, a, c.approval.id), NOW);
+      const res = await act(testEnv, requestFor(c.n, a, c.approval.id), NOW, undefined, true);
       expect(res.ok).toBe(true);
     }
     expect(run.writes()).toHaveLength(2);
   });
 
-  it('refuses an action that is not in the bundle', async () => {
+  it('refuses an action that is not in the bundle, and a bundle step requested directly', async () => {
     const c = await approvedOnly();
     const run = fakeGithub(c.issue, c.n);
+    // As an agent would through /v1/act (sixth security review of #184): only runBundle runs steps.
+    expect(
+      await act(testEnv, requestFor(c.n, c.approval.bundle!.actions[1]!, c.approval.id), NOW),
+    ).toMatchObject({
+      ok: false,
+      code: 'approval_invalid',
+      reason: 'bundle steps run only from the approval',
+    });
     const other: BrokerAction = {
       type: 'issue.label.add',
       repo: REPO,
@@ -654,7 +662,13 @@ describe('act() with a bundle approval', () => {
     await decide(c.approval.id);
     const writes = run.writes().length;
     expect(
-      await act(testEnv, requestFor(c.n, c.approval.bundle!.actions[0]!, c.approval.id), NOW),
+      await act(
+        testEnv,
+        requestFor(c.n, c.approval.bundle!.actions[0]!, c.approval.id),
+        NOW,
+        undefined,
+        true,
+      ),
     ).toMatchObject({ ok: false, code: 'approval_invalid', reason: 'approval already used' });
     expect(run.writes()).toHaveLength(writes);
 

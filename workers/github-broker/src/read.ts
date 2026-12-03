@@ -3,10 +3,20 @@ import {
   buildReadPath,
   compareAfter,
   GitHubReadClient,
+  jobLog,
+  jobsOf,
+  latestFailedRuns,
+  logExcerpt,
   runsAt,
   PatIdentity,
+  type ReadResult,
 } from '@custodes/github';
-import type { BrokerReadRequest, BrokerReadResponse } from '@custodes/schema';
+import {
+  FAILED_LOG_JOBS,
+  type BrokerReadRequest,
+  type BrokerReadResponse,
+  type FailedJobLog,
+} from '@custodes/schema';
 import { secretBinding, type BrokerEnv } from './env.js';
 import { policy } from './policy.js';
 
@@ -46,7 +56,8 @@ export async function read(
   );
   let result = await client.get(path);
   // #132 v2: compare and runs use the head the broker read, never one the caller gave.
-  if (result.ok && (req.resource === 'pull_compare' || req.resource === 'pull_runs')) {
+  const twoStep = ['pull_compare', 'pull_runs', 'pull_failed_logs'].includes(req.resource);
+  if (result.ok && twoStep) {
     const head = (result.data as { head?: { sha?: unknown } } | null)?.head?.sha;
     if (typeof head !== 'string' || !/^[0-9a-f]{40}$/.test(head))
       return { ok: false, code: 'github_error', reason: `no head SHA on ${req.resource}` };
@@ -55,6 +66,8 @@ export async function read(
         ? compareAfter(req.repo, req.ref ?? '', head)
         : runsAt(req.repo, head),
     );
+    if (result.ok && req.resource === 'pull_failed_logs')
+      result = await failedJobs(client, req.repo, result.data);
   }
   console.log(
     JSON.stringify({
@@ -76,4 +89,57 @@ export async function read(
     status: result.status,
     rateLimited: result.rateLimited,
   };
+}
+
+interface Job {
+  id: number;
+  name: string;
+  conclusion: string | null;
+  html_url: string;
+  steps?: { name: string; conclusion: string | null }[];
+}
+
+/** Latest failed runs whose jobs `pull_failed_logs` lists at most. */
+const FAILED_LOG_RUNS = 5;
+
+/**
+ * Third step of `pull_failed_logs` (#161): the failed jobs of the latest run of each workflow at the
+ * head, at most `FAILED_LOG_JOBS`, each with an excerpt of its log. A log that cannot be read (the
+ * token lacks access, storage refuses) leaves `excerpt` null: the job name and link still count.
+ */
+async function failedJobs(
+  client: GitHubReadClient,
+  repo: string,
+  data: unknown,
+): Promise<ReadResult> {
+  const runs = (data as { workflow_runs?: unknown } | null)?.workflow_runs;
+  if (!Array.isArray(runs)) return { ok: false, status: 502, rateLimited: false };
+  const out: FailedJobLog[] = [];
+  // At most FAILED_LOG_RUNS runs visited: runs whose jobs all ended cancelled or skipped must not
+  // cost one jobs call each (third security review of #184).
+  for (const run of latestFailedRuns(runs as Parameters<typeof latestFailedRuns>[0]).slice(
+    0,
+    FAILED_LOG_RUNS,
+  )) {
+    if (out.length >= FAILED_LOG_JOBS) break;
+    const jobs = await client.get(jobsOf(repo, run.id));
+    if (!jobs.ok) return jobs;
+    const list = (jobs.data as { jobs?: Job[] } | null)?.jobs ?? [];
+    for (const job of list.filter(
+      (j) => j.conclusion === 'failure' || j.conclusion === 'timed_out',
+    )) {
+      if (out.length >= FAILED_LOG_JOBS) break;
+      const log = await client.getLog(jobLog(repo, job.id));
+      out.push({
+        runId: run.id,
+        workflowId: run.workflow_id,
+        workflow: run.name ?? '',
+        job: job.name,
+        step: job.steps?.find((s) => s.conclusion === 'failure')?.name ?? null,
+        url: job.html_url,
+        excerpt: log.ok ? logExcerpt(log.text) : null,
+      });
+    }
+  }
+  return { ok: true, data: { jobs: out } };
 }

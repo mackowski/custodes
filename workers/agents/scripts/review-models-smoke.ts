@@ -16,19 +16,9 @@
 import process from 'node:process';
 import { z } from 'zod';
 import { errorType } from '@custodes/core';
-import {
-  AnthropicChat,
-  AnthropicGateway,
-  OpenRouterGateway,
-  parseStructured,
-  REVIEW_MODELS,
-  untrusted,
-  WorkersAiChat,
-  type AiRunner,
-  type ChatModel,
-  type ReviewModel,
-} from '@custodes/llm';
+import { parseStructured, REVIEW_MODELS, untrusted, type ReviewModel } from '@custodes/llm';
 import { LINEUP } from '../src/agents/cheatsheet-review/lineup.js';
+import { gatewayClients } from './gateway-clients.js';
 
 // The generated Worker types describe process.env as the Worker's bindings; in CI it is the runner's.
 const env = process.env as unknown as Record<string, string | undefined>;
@@ -41,40 +31,7 @@ const accountId = env['AI_GATEWAY_ACCOUNT_ID'] ?? '5f62912564df344533c9563904c77
 const gatewayId = env['AI_GATEWAY_ID'] ?? 'custodes';
 const cfToken = env['CF_WORKERS_AI_EVAL_TOKEN'];
 
-/** Workers AI through the gateway's REST route: the same request the binding sends. */
-const restRunner: AiRunner = {
-  async run(model, inputs, options) {
-    const res = await fetch(
-      `https://gateway.ai.cloudflare.com/v1/${accountId}/${gatewayId}/workers-ai/${model}`,
-      {
-        method: 'POST',
-        headers: {
-          'content-type': 'application/json',
-          authorization: `Bearer ${cfToken ?? ''}`,
-          'cf-aig-authorization': `Bearer ${token}`,
-          'cf-aig-metadata': JSON.stringify(options.gateway.metadata ?? {}),
-        },
-        body: JSON.stringify(inputs),
-        ...(options.signal ? { signal: options.signal } : {}),
-      },
-    );
-    if (!res.ok)
-      throw Object.assign(new Error('workers ai'), { name: 'WorkersAiError', status: res.status });
-    const body = await res.json<{ result?: unknown }>();
-    return body.result ?? body;
-  },
-};
-
-const clients: Record<ReviewModel['transport'], ChatModel> = {
-  anthropic: new AnthropicChat(new AnthropicGateway({ accountId, gatewayId, gatewayToken: token })),
-  openrouter: new OpenRouterGateway({
-    accountId,
-    gatewayId,
-    gatewayToken: token,
-    timeoutMs: 120_000,
-  }),
-  'workers-ai': new WorkersAiChat({ ai: restRunner, gatewayId, timeoutMs: 120_000 }),
-};
+const clients = gatewayClients({ token, accountId, gatewayId, cfToken });
 
 const Answer = z.object({
   verdict: z.enum(['PASS', 'CONCERNS', 'BLOCK']),

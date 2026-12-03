@@ -48,6 +48,8 @@ export async function act(
   now = new Date(),
   /** The agent Worker's signature over `req` (per-agent entrypoints, ADR 0018); kept in every record. */
   callerSignature?: CallerSignature,
+  /** Set only by `runBundle`: a bundle's steps run from the approval, never from `/v1/act`. */
+  fromBundle = false,
 ): Promise<BrokerResponse> {
   const signed = callerSignature !== undefined ? { callerSignature } : {};
   const audit = new AuditStore(env.AUDIT);
@@ -152,6 +154,9 @@ export async function act(
       return deny('approval_invalid', `approval status is ${approval.status}`);
     if (new Date(approval.expiresAt) < now) return deny('approval_invalid', 'approval expired');
     if (approval.bundle) {
+      // Only runBundle runs a bundle's steps: an agent that knows the approval id must not post an
+      // approved review again before runBundle consumes it (sixth security review of #184).
+      if (!fromBundle) return deny('approval_invalid', 'bundle steps run only from the approval');
       // Consumed once by runBundle after its last action, not per action.
       if (approval.consumedAt !== null) return deny('approval_invalid', 'approval already used');
     } else if (!(await approvals.consume(req.approvalId, now)))

@@ -63,6 +63,13 @@ export function actionDenial(
     const other = action.labels.find((l) => !allowed.includes(l));
     if (other !== undefined) return `label ${other} not allowed`;
   }
+  // #161: an agent with `labelsToAdd` adds only those (cheatsheet-review removes its trigger label
+  // but adds only WAITING_UPDATE).
+  if (agent.labelsToAdd !== undefined && action.type === 'issue.label.add') {
+    const allowed = agent.labelsToAdd;
+    const other = action.labels.find((l) => !allowed.includes(l));
+    if (other !== undefined) return `label ${other} may not be added`;
+  }
   // Defence in depth for ADR 0024: the schema already refuses an ungranted trigger label in
   // `labels`, but adding one starts automation as the operator, so check the request too.
   if (action.type === 'issue.label.add') {

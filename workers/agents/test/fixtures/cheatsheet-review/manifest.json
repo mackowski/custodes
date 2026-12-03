@@ -1,0 +1,72 @@
+[
+  {
+    "pr": 3009,
+    "asof": "2026-11-23T23:59:59Z",
+    "note": "round 3: NIST SP 800-190 PDF citation (\u00a74.2.2 vs \u00a73.2.2), repeats across rules (#161 items 1, 4)"
+  },
+  {
+    "pr": 3011,
+    "asof": "2026-11-23T23:59:59Z",
+    "note": "round 3: Node.js logging, library depth (#161 item 5)"
+  },
+  {
+    "pr": 3016,
+    "sha": "3d3d0960",
+    "note": "round 10: second round, reopened alternative (#161 item 20)"
+  },
+  {
+    "pr": 3020,
+    "asof": "2026-11-23T23:59:59Z",
+    "note": "round 3: privacy reason dropped, dangling 'for example' (#161 item 5)"
+  },
+  {
+    "pr": 3022,
+    "sha": "21435500",
+    "note": "round 11: second voice fell back (#161 item 21)"
+  },
+  {
+    "pr": 3028,
+    "asof": "2026-11-23T23:59:59Z",
+    "note": "round 3: npm workspace .npmrc, tie"
+  },
+  {
+    "pr": 3038,
+    "sha": "7d8a810a",
+    "note": "round 4: NVD false blockers, .txt UNSUPPORTED, CI failing, scope wording, dropped literal, disclosure placeholder (#161 items 7-13)"
+  },
+  {
+    "pr": 3038,
+    "sha": "8dd7cc27",
+    "note": "round 12: reviewer states, Index.md stale, operator wording reopened (#161 items 16, 17, 20)"
+  },
+  {
+    "pr": 3043,
+    "sha": "a0164c2e",
+    "note": "round 5: contradictory verification tags (#161 item 14)"
+  },
+  {
+    "pr": 2941,
+    "sha": "287cc019",
+    "note": "round 6: outdated sources MASTG/NIST FAQ, requests in review threads (#161 items 15, 16)"
+  },
+  {
+    "pr": 2976,
+    "sha": "817c013a",
+    "note": "round 7: open CHANGES_REQUESTED, Index.md count, new sheet size (#161 items 16, 17)"
+  },
+  {
+    "pr": 2982,
+    "sha": "c74dea9c",
+    "note": "round 8: hub coverage, Index.md marked addressed (#161 items 17, 18)"
+  },
+  {
+    "pr": 3001,
+    "sha": "c69d9699",
+    "note": "round 9: nit reversing addressed request, citation severity (#161 items 19, 20)"
+  },
+  {
+    "pr": 3056,
+    "sha": "41b6323d",
+    "note": "round 13: CI not mentioned, removed code sample, RFC false blockers, repeat (#161 items 9, 22, 23, 4)"
+  }
+]
