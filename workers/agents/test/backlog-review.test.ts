@@ -53,12 +53,16 @@ interface Calls {
 let extraReads: Record<string, unknown> = {};
 /** When true, the fake broker runs `/v1/act` (the HOTL path); otherwise it refuses every write. */
 let actOk = false;
+/** When true, `/v1/act` answers with a body the agent cannot parse (a broker 5xx). */
+let actBroken = false;
 
 function fakeBroker(open: unknown[], calls: Calls) {
   return withHaltState({
     fetch: (url: string, init: RequestInit) => {
       if (url !== 'https://broker.internal/v1/read') {
         calls.writes.push(url);
+        if (actBroken && url === 'https://broker.internal/v1/act')
+          return new Response('bad gateway', { status: 502 });
         if (actOk && url === 'https://broker.internal/v1/act')
           return Response.json({ ok: true, attestationId: crypto.randomUUID() });
         return Response.json({ ok: false, code: 'policy_denied', reason: 'test' });
@@ -228,6 +232,7 @@ const actionRows = async () =>
 beforeEach(async () => {
   extraReads = {};
   actOk = false;
+  actBroken = false;
   mail.sent = [];
   mail.fail = false;
   await DB().exec('DROP TABLE IF EXISTS verdict_actions; DROP TABLE IF EXISTS verdicts;');
@@ -244,8 +249,11 @@ beforeEach(async () => {
       await DB().exec(stmt);
   // The summary's counts and the HOTL slots live in the Durable Object: start each test empty.
   await inAgent([], [], async (agent) => {
-    const i = agent as unknown as Internals & { runStore(): Promise<unknown> };
-    i.sql`CREATE TABLE IF NOT EXISTS summary_counts (key TEXT PRIMARY KEY, n INTEGER NOT NULL)`;
+    const i = agent as unknown as Internals & {
+      runStore(): Promise<unknown>;
+      countsTable(): void;
+    };
+    i.countsTable();
     i.sql`DELETE FROM summary_counts`;
     await i.runStore();
     i.sql`DELETE FROM runtime_runs`;
@@ -338,6 +346,41 @@ describe('backlog-review (#132 v1)', () => {
     });
   });
 
+  it('keeps later items due when a broker error halts the tree, and the attempted write recorded (lean review of #188)', async () => {
+    actBroken = true;
+    const eight = { ...issue, number: 8 };
+    const later: BacklogVerdict = {
+      ...verdict,
+      target: { repo: REPO, kind: 'issue', number: 8 },
+      state: 'waiting_maintainer',
+      actions: [{ type: 'issue.assign', repo: REPO, issue: 8, assignees: ['volunteer'] }],
+    };
+    const script = [
+      toolUse(0, 'delegate', {
+        role: 'item-review',
+        target: { repo: REPO, kind: 'issue', number: 7 },
+      }),
+      toolUse(1, 'issue', { repo: REPO, number: 7 }),
+      answer(2, verdict),
+      toolUse(3, 'delegate', {
+        role: 'item-review',
+        target: { repo: REPO, kind: 'issue', number: 8 },
+      }),
+      toolUse(4, 'issue', { repo: REPO, number: 8 }),
+      answer(5, later),
+      answer(6, { proposals: [] }),
+    ];
+    await inAgent([issue, eight], script, async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+    });
+    // Item 7 keeps its attempted ping (the cooldown counts it); item 8 has no row, so it stays due.
+    expect((await rows()).map((r) => r['issue'])).toEqual([7]);
+    expect(await actionRows()).toEqual([
+      expect.objectContaining({ route: 'act', detail: 'error' }),
+    ]);
+  });
+
   it('removes HELP_WANTED directly and sends every other action to the digest, never to an approval (#132 cutover)', async () => {
     actOk = true;
     const mixed: BacklogVerdict = {
@@ -382,7 +425,7 @@ describe('backlog-review (#132 v1)', () => {
     });
   });
 
-  it('sends no second HOTL comment to an item within the cooldown (#132 cutover)', async () => {
+  it('sends no second HOTL comment to an item within the cooldown, even after a failed attempt (#132 cutover)', async () => {
     actOk = true;
     const store = new (await import('../src/agents/backlog-review/store.js')).VerdictStore(DB());
     await store.record(
@@ -399,7 +442,8 @@ describe('backlog-review (#132 v1)', () => {
             action: 'issue.comment',
             brokerAction: verdict.actions[0]!,
             route: 'act',
-            detail: 'ok',
+            // An error may follow a posted comment (security review of #188, L1).
+            detail: 'github_error',
           },
         ],
       },

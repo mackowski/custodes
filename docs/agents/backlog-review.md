@@ -99,9 +99,13 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
 - **Policy**: `mode: hotl` with `issue.label.add`, `issue.assign`, `issue.unassign`, `issue.close`,
   `pr.close` and `pr.ci.approve` in `requiresApproval` (policy and boundary), so the broker refuses
   any of those without an approval. `pr.ci.approve` stays digest-only until the E4 hardening.
-- **Caps**: `MAX_HOTL_WRITES_PER_TREE` (10) and **5 HOTL writes a rolling day** per agent
-  (`HOTL_WRITES_PER_DAY`, counted in the run store); at most one HOTL comment per item per 5 days
-  (the comment cooldown, checked in D1). Over a cap the action goes to the digest with `live = 'act'`.
+  On OWASP `requiresApprovalOn` also holds `issue.comment` and `issue.label.remove` until the
+  OWASP switch, so live writes there need both the code switch and a reviewed policy change.
+- **Caps**: `MAX_HOTL_WRITES_PER_TREE` (10) and **5 HOTL writes a rolling day** per instance, so
+  per repository (`HOTL_WRITES_PER_DAY`, counted in the instance's run store); at most one HOTL
+  comment attempt per item per 5 days, whatever the broker answered (the comment cooldown,
+  checked in D1). Over the tree or daily cap the action goes to the digest with `live = 'act'`;
+  one held by the cooldown or an incomplete read goes there with `live = 'approval'`.
 - **Incomplete reads**: a child whose read failed or was clipped (40k) never acts directly.
 - **Kill switch**: checked before routing, before taking a slot, before every write and in `act()`.
 - **Self-trigger fix**: after a direct write, the verdict row stores the time after the write as
@@ -119,8 +123,8 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
 - **HOTL comments carry the broker's visible footer**: a hidden trailer needs `hitl` and
   `bundleOnly` (ADR 0019), so an unreviewed comment is marked as an agent's.
 - **Going live on OWASP**: after the sandbox e2e (`docs/runbooks/backlog-review-cutover.md`) and
-  the paid evals with the Sonnet fallback (at ready), add `OWASP_INSTANCE` to `LIVE_INSTANCES` in
-  a reviewed PR.
+  the paid evals with the Sonnet fallback (at ready), add `OWASP_INSTANCE` to `LIVE_INSTANCES` and
+  remove the OWASP entry from the policy's `requiresApprovalOn` in one reviewed PR.
 
 ## How a run works
 
@@ -197,8 +201,9 @@ with the pull request's number (`pr.comment` is retired).
 
 - `PAT_BACKLOG_REVIEW`: a classic `public_repo` token named `custodes-backlog-review`, set by the
   operator as the `prod` environment secret (decisions 2026-12-03; GitHub gives outside
-  collaborators no write access with a fine-grained token). Until it exists the broker can run
-  nothing for this agent, and a HOTL action is recorded with the broker's refusal.
+  collaborators no write access with a fine-grained token). The deploy syncs it to
+  `github-pat-backlog-review` in the Secrets Store, bound in the broker as `PAT_BACKLOG_REVIEW`;
+  create it before the cutover PR is merged (`docs/runbooks/backlog-review-cutover.md`).
 - Reads use `PAT_READONLY`.
 
 ## Budgets
@@ -221,6 +226,7 @@ with the pull request's number (`pr.comment` is retired).
 | A model call fails after it was billed           | that spend is not recorded (accepted risk, threat model of the runtime)                                                                                                                                                                                                                                                      |
 | HOTL daily cap (5) or the tree cap reached       | the action goes to the digest with `live = 'act'`                                                                                                                                                                                                                                                                            |
 | Broker refuses a HOTL write (stale, rate, PAT)   | recorded with the broker's code; the rest of that proposal's writes do not run; listed in the summary e-mail                                                                                                                                                                                                                 |
+| A broker call throws (5xx, unreadable answer)    | the tree halts; that item's attempted write is recorded (`error`), later items get no row and stay due                                                                                                                                                                                                                       |
 | Summary e-mail fails to send                     | nothing is marked reported; the actions and counts go into the next e-mail                                                                                                                                                                                                                                                   |
 | Comment spam bumps many issues                   | at most 20 issues and 10 pull requests per run, oldest verdict first                                                                                                                                                                                                                                                         |
 

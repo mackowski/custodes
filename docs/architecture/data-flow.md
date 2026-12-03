@@ -13,7 +13,8 @@ removal, capped at 5 a day, on instances in `LIVE_INSTANCES` (the sandbox; OWASP
 until the sandbox e2e); every other action still goes to its D1 digest, and it asks for no approval
 link. It gets the `EMAIL` binding (same sender and recipient as triage's digest) for a summary
 e-mail at 07:00 and 16:00 Warsaw time (second cron `0 5,6,14,15 * * *`). D1 gets a `reported_at`
-column. No new Worker or secret). Before that, 2026-12-02 (#185, #132: no new Worker, binding, edge or secret. The
+column. The broker gets the Secrets Store binding `PAT_BACKLOG_REVIEW` (`github-pat-backlog-review`,
+synced by deploy-workers from the `prod` secret). No new Worker). Before that, 2026-12-02 (#185, #132: no new Worker, binding, edge or secret. The
 `issue` and `pull` reads the model sees now carry `assignees` (logins); `pr.ci.approve` in the broker
 and in the operator's `/backlog-digest` path also allows the root `Index.md` (operator decision
 2026-12-02); the digest skill writes labels and assignees through `gh api` REST). Before that,

@@ -89,7 +89,10 @@
         "pr.close",
         "pr.ci.approve"
       ],
-      "requiresApprovalOn": {},
+      "$comment_requiresApprovalOn": "#132 cutover, security review of PR #188 (M1): OWASP stays HITL at the broker too until the sandbox e2e passed, so live writes on OWASP need both the code switch (LIVE_INSTANCES) and a reviewed policy change. The PR that switches OWASP removes this entry.",
+      "requiresApprovalOn": {
+        "OWASP/CheatSheetSeries": ["issue.comment", "issue.label.remove"]
+      },
       "rateLimitPerHour": 30,
       "labels": [
         "ACK_OBTAINED",

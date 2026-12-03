@@ -30,13 +30,13 @@ backlog-review is the first agent on the runtime (ADR 0023). It has its own Work
   through the Cloudflare MCP and the `/backlog-digest` skill, acts by hand as themselves, and
   records feedback as eval fixtures.
 
-| Asset                                          | Why it matters here                                                                                                                                                                                                                                        |
-| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| The operator's Claude Code session             | The digest is read in the same session that holds the operator's GitHub credentials and runs `gh`. This is the only place in v1 where agent output leads to a write.                                                                                       |
-| Write authority (granted but not used in v1)   | `policy.agents["backlog-review"]` grants `issue.comment`, `issue.label.add/remove`, `issue.assign`, `issue.unassign` and `issue.close` in `hitl` mode, so that dispatcher rule 2 lets proposals reach the digest. `PAT_BACKLOG_REVIEW` does not exist yet. |
-| Model spend                                    | Hourly runs; the $3/day tree budget is shared by every run of the day.                                                                                                                                                                                     |
-| Verdict history in D1                          | It decides which issues are re-reviewed (the 72-hour rule) and is the input to the agreement report that gates v2.                                                                                                                                         |
-| `operator-preferences.md` and `context:` files | Trusted instructions bundled into the prompt.                                                                                                                                                                                                              |
+| Asset                                          | Why it matters here                                                                                                                                                                                                                                                                                                                 |
+| ---------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The operator's Claude Code session             | The digest is read in the same session that holds the operator's GitHub credentials and runs `gh`. This is the only place in v1 where agent output leads to a write.                                                                                                                                                                |
+| Write authority (granted but not used in v1)   | `policy.agents["backlog-review"]` grants `issue.comment`, `issue.label.add/remove`, `issue.assign`, `issue.unassign` and `issue.close` in `hitl` mode, so that dispatcher rule 2 lets proposals reach the digest. `PAT_BACKLOG_REVIEW` does not exist yet (v1; since the cutover the broker binds it and two classes run live, §7). |
+| Model spend                                    | Hourly runs; the $3/day tree budget is shared by every run of the day.                                                                                                                                                                                                                                                              |
+| Verdict history in D1                          | It decides which issues are re-reviewed (the 72-hour rule) and is the input to the agreement report that gates v2.                                                                                                                                                                                                                  |
+| `operator-preferences.md` and `context:` files | Trusted instructions bundled into the prompt.                                                                                                                                                                                                                                                                                       |
 
 Who trusts the output in v1: only the operator. No contributor sees anything from the agent.
 
@@ -164,7 +164,7 @@ issue`.
    - reads `issues`, `issue`, `comments`, `timeline`, `pull` and `pull_reviews` (item-review reads linked PRs; the dispatcher checks `issue.close` evidence), `cheatsheet`, `cheatsheet_search`;
    - `boundary.json`;
    - the broker's shared (one key for all agents) `cheatsheet_search` rate limit;
-   - no `PAT_BACKLOG_REVIEW` secret yet.
+   - no `PAT_BACKLOG_REVIEW` secret yet (since the cutover the broker binds it, §7).
 4. The shadow switch (`SHADOW`, since the cutover `LIVE_INSTANCES`) pinned by a test.
 5. CODEOWNERS: `workers/agents/src/agents/backlog-review/context/`.
 6. `/backlog-digest` skill. It:
@@ -207,7 +207,12 @@ what was done.
 **Layers, from outside in.**
 
 1. Policy: `mode: hotl` with every other action in `requiresApproval` (and in `boundary.json`), so
-   the broker refuses any other write without an approval.
+   the broker refuses any other write without an approval. Until the OWASP switch the policy also
+   holds `issue.comment` and `issue.label.remove` in `requiresApprovalOn` for OWASP (security
+   review of #188, M1), so OWASP goes live only with a reviewed policy change, not by code alone
+   (a test over the live policy pins both). The class limits (layers 2 to 4) are in the agent, not
+   in the broker: ADR 0021 asks for broker limits before HOTL, so the OWASP switch must either
+   move them to the broker or have the operator accept them as agent-only.
 2. Code narrows the two policy-HOTL actions to one class each (`backlog-review/hotl.ts:hotlClass`),
    from typed fields only: a comment is a status ping only as the single comment of a
    `waiting_author` verdict whose evidence is `last_activity` and nothing that marks a review, a
@@ -216,9 +221,11 @@ what was done.
 3. A child whose reads failed or were clipped never acts directly (`RunState.incomplete`): this
    closes the runtime-host shortcut of the security review of #178, round 4 (a flood of events
    hiding a linked PR), for HOTL.
-4. Caps: `MAX_HOTL_WRITES_PER_TREE` (10) and 5 a rolling day per agent
-   (`RunStore.takeHotlSlot` with `perDay`, one statement in the Durable Object); one HOTL comment
-   per item per 5 days (`VerdictStore.recentHotlComments`); over a cap → digest (`live = 'act'`).
+4. Caps: `MAX_HOTL_WRITES_PER_TREE` (10) and 5 a rolling day per instance, so per repository
+   (`RunStore.takeHotlSlot` with `perDay`, one statement in the instance's Durable Object); one
+   HOTL comment attempt per item per 5 days, whatever the broker answered
+   (`VerdictStore.recentHotlComments`); over the tree or daily cap → digest (`live = 'act'`),
+   held by the cooldown → digest (`live = 'approval'`, as for an incomplete read).
 5. The kill switch before routing, before a slot, before every write and in `act()`; the broker's
    snapshot check (the item unchanged since the read), mention, link and label rules, and its rate
    limit (30/hour).
@@ -233,5 +240,8 @@ what was done.
 | H6  | A HOTL comment carries the broker's visible Custodes footer, while the operator's preferences say comments carry no signature | H   | L   | ADR 0019/0021: a hidden trailer needs `hitl` and `bundleOnly`, so a HOTL comment is always marked                                                                                                                                                                                                                    | Accepted by design: an unreviewed comment says it came from an agent (operator to confirm, #132)                                                                                      |
 
 **Accepted.** Two summary crons fire per send hour (05 and 06, 14 and 15 UTC); the agent sends only
-at 07 and 16 Warsaw time, so a delayed cron that crosses the hour sends nothing until the next send
-hour. A failed send marks nothing, so its actions go into the next e-mail.
+at 07 and 16 Warsaw time, judged by the cron's scheduled time, so the second cron of a pair is a
+no-op. A failed send marks nothing, so its actions go into the next e-mail. The CI service token
+that may `POST …/run` (sandbox e2e) now starts live writes on a live instance; it is the cron's
+code path with the same caps and an unchanged gateway rule. `inertNoLinks` removes URLs but not
+bare domains, which a mail client may turn into links; the reason is labelled as model text.

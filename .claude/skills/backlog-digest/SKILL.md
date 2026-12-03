@@ -73,8 +73,9 @@ teaches the agent. Threat model: `docs/architecture/threat-model-backlog-review.
    table, "Done", with the item link, the action type and `detail` (the broker's answer: `ok` or
    its code). They are for the operator's feedback only: never check, offer or run them again (to
    undo one, the operator decides and acts by hand). A `digest` action with `live = 'act'` on a
-   live instance is a HOTL action a cap held (5 a day, or the comment cooldown): treat it like any
-   other digest action.
+   live instance is a HOTL action a cap held (the tree cap or 5 a day); one held by the comment
+   cooldown or an incomplete read shows `live = 'approval'`. Treat both like any other digest
+   action.
 
 5. **Act** on the actions the operator picks, one at a time. Build each command **only from the
    checker's output line** for that action (`action` and `bodyFile`), never from D1 text again,

@@ -303,6 +303,28 @@ describe('runLoop', () => {
     expect(r.progress.calls[0]?.resultHash).toBe(createHash('sha256').update(huge).digest('hex'));
   });
 
+  it('marks a run incomplete when a read was clipped, and only then (#132 cutover)', async () => {
+    const withResult = async (content: string) => {
+      const tool = defineTool({
+        name: 'read_issue',
+        description: 'x',
+        args: z.strictObject({ number: z.number() }),
+        run: () => Promise.resolve({ content }),
+      });
+      const { send } = scripted([
+        { tools: [{ name: 'read_issue', input: { number: 7 } }] },
+        { text: '{"verdict":"keep"}' },
+      ]);
+      return runLoop(input({ tools: [tool] }), deps(send));
+    };
+    expect(await withResult('x'.repeat(MAX_TOOL_RESULT_CHARS + 1))).toMatchObject({
+      incomplete: true,
+    });
+    expect(await withResult('x'.repeat(MAX_TOOL_RESULT_CHARS))).toMatchObject({
+      incomplete: false,
+    });
+  });
+
   it('records one event per model turn and per tool call', async () => {
     const record = vi.fn();
     const { send } = scripted([

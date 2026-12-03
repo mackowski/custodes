@@ -28,7 +28,7 @@ export interface HotlRow {
 
 /** One child's result, as the runtime host reports it through its child hook. */
 export type ChildResult = { rootRunId: string; runId: string; target: ProposalTarget } & (
-  | { ok: true; output: BacklogVerdict; outcomes: Outcome[] }
+  | { ok: true; output: BacklogVerdict; outcomes: Outcome[]; halted?: boolean }
   | { ok: false; stop: string; rounds: number }
 );
 
@@ -170,14 +170,15 @@ export class VerdictStore {
   }
 
   /**
-   * Items of `repo` that got a HOTL comment since `since` that the broker ran: no second one within
-   * the comment cooldown, whatever the model says (operator preferences, enforced in code).
+   * Items of `repo` where a HOTL comment was attempted since `since`, whatever the broker answered
+   * (an error may follow a posted comment): no second one within the comment cooldown, whatever
+   * the model says (operator preferences, enforced in code).
    */
   async recentHotlComments(repo: string, since: Date): Promise<Set<number>> {
     const { results } = await this.db
       .prepare(
         `SELECT DISTINCT v.issue AS issue FROM verdict_actions a JOIN verdicts v ON v.id = a.verdict_id
-         WHERE v.repo = ? AND v.at >= ? AND a.route = 'act' AND a.detail = 'ok'
+         WHERE v.repo = ? AND v.at >= ? AND a.route = 'act'
            AND json_extract(a.action, '$.type') = 'issue.comment'`,
       )
       .bind(repo, since.toISOString())

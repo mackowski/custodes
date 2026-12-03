@@ -9,9 +9,11 @@ After the cutover PR is deployed, the sandbox instance (`custodes-sandbox`) is l
 
 ## 1. Before the run (operator)
 
-1. **PAT.** Create a classic token named `custodes-backlog-review` with the `public_repo` scope only,
-   as `mackowski`, and store it as the `PAT_BACKLOG_REVIEW` secret in the `prod` environment
-   (`docs/runbooks/rotate-pat.md` for the sync into the Secrets Store). Never paste it into a session.
+1. **PAT, before the cutover PR is merged.** Create a classic token named `custodes-backlog-review`
+   with the `public_repo` scope only, as `mackowski`, and store it as the `PAT_BACKLOG_REVIEW`
+   secret in the `prod` environment (`docs/runbooks/rotate-pat.md`). The deploy syncs it to
+   `github-pat-backlog-review` in the Secrets Store before it deploys the broker, which binds it;
+   without it the sync skips it and the broker's binding has no secret. Never paste it into a session.
 2. **Recipient.** The summary goes to `OPERATOR_EMAIL` in `workers/backlog-review/wrangler.jsonc`
    (the same verified address as triage's digest). Confirm it.
 3. **Items on `mackowski/custodes-sandbox`** (prepare at least 7 days ahead: the status-ping wait
@@ -54,7 +56,9 @@ Only after section 2 passed and the paid evals at ready (Sonnet 5.5 as the repor
 provider must pass the backlog-review suite; ask the operator about the balance first):
 
 1. A PR that adds `OWASP_INSTANCE` to `LIVE_INSTANCES` in
-   `workers/agents/src/agents/backlog-review.ts` and updates the test that pins it, the agent page
+   `workers/agents/src/agents/backlog-review.ts`, removes the `OWASP/CheatSheetSeries` entry from
+   backlog-review's `requiresApprovalOn` in `workers/github-broker/policy/policy.json` (a policy
+   widening: link #132 and the e2e result), and updates the tests that pin both, the agent page
    and the threat model's status line.
 2. After its deploy, the next hourly run may send up to 5 HOTL writes a day on OWASP; the summary
    e-mail at 07:00 and 16:00 Warsaw time lists them.

@@ -135,11 +135,13 @@ export interface ChildHook<T extends Proposal> {
    */
   hotl?(out: T, action: BrokerAction): boolean;
   onResult?(
-    r: { rootRunId: string; runId: string; target: ProposalTarget } & (
-      | { ok: true; output: T; outcomes: Outcome[] }
-      /** `rounds`: model calls in the child's last attempt (restarts reset it; 0 when it threw). */
-      | { ok: false; stop: string; rounds: number }
-    ),
+    r: { rootRunId: string; runId: string; target: ProposalTarget } &
+      /** `halted`: the tree was halted (kill switch, a port call threw) when this answer was routed. */
+      (
+        | { ok: true; output: T; outcomes: Outcome[]; halted?: boolean }
+        /** `rounds`: model calls in the child's last attempt (restarts reset it; 0 when it threw). */
+        | { ok: false; stop: string; rounds: number }
+      ),
   ): void | Promise<void>;
 }
 
@@ -1102,6 +1104,7 @@ export async function runAgentTree(
               ok: true,
               output: { ...output, needsHuman: proposal.needsHuman },
               outcomes: outcomes.slice(before),
+              ...(tree.halted ? { halted: true } : {}),
             });
             return { ok: true, proposal };
           },

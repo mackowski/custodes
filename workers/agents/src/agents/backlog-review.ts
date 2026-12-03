@@ -259,6 +259,14 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
             counts.unrecorded++;
             return;
           }
+          // A tree halted before this answer was routed (a broker call threw, the kill switch)
+          // dropped its actions: no row, so the item stays due. A row with an attempted write is
+          // kept, for the comment cooldown (lean review of #188).
+          if (r.ok && r.halted === true && !r.outcomes.some((o) => o.route === 'act')) {
+            this.addCounts({ 'child:halted': 1 });
+            counts.unrecorded++;
+            return;
+          }
           // Self-trigger fix (#132 cutover): after a direct write the item's `updated_at` is the
           // write's, so the row keeps the time after it, and the selector treats only a later
           // change as new. shortcut: someone else's change in the second between the write and
@@ -340,8 +348,12 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
    * Stops and fallbacks since the last summary e-mail, in this Durable Object's SQLite: enum keys
    * (`run:<stop>`, `child:<stop>`, `fallbacks`) and counts only.
    */
-  private addCounts(add: Record<string, number>): void {
+  private countsTable(): void {
     this.sql`CREATE TABLE IF NOT EXISTS summary_counts (key TEXT PRIMARY KEY, n INTEGER NOT NULL)`;
+  }
+
+  private addCounts(add: Record<string, number>): void {
+    this.countsTable();
     for (const [key, n] of Object.entries(add))
       if (n > 0)
         this.sql`INSERT INTO summary_counts (key, n) VALUES (${key.slice(0, 60)}, ${n})
@@ -349,7 +361,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
   }
 
   private pendingCounts(): Record<string, number> {
-    this.sql`CREATE TABLE IF NOT EXISTS summary_counts (key TEXT PRIMARY KEY, n INTEGER NOT NULL)`;
+    this.countsTable();
     return Object.fromEntries(
       this.sql<{ key: string; n: number }>`SELECT key, n FROM summary_counts`.map((r) => [
         r.key,

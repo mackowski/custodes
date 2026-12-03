@@ -25,7 +25,6 @@
     "TRACE_PAYLOADS": "true",
     // The summary e-mail (#132 cutover), as triage's digest: same sender and recipient.
     "EMAIL_FROM": "custodes@custodes.work",
-    "EMAIL_DOMAIN": "custodes.work",
     // Recipient of the summary. Must be a verified Email Routing destination (infra/terraform email module).
     "OPERATOR_EMAIL": "jkb.mackowski@gmail.com",
   },
