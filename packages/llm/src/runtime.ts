@@ -299,7 +299,10 @@ export async function runWithRestarts<S extends z.ZodType>(
   while (!result.ok && result.stop === 'rounds') {
     if (result.progress.restarts >= MAX_RESTARTS) return { ...result, stop: 'escalate' };
     const progress = { ...result.progress, restarts: result.progress.restarts + 1 };
-    result = await runLoop({ ...input, progress }, deps, result.usd);
+    const next = await runLoop({ ...input, progress }, deps, result.usd);
+    // A read that failed or was clipped in an earlier attempt still counts: the restart note
+    // carries counts only, so the last attempt may not have re-read it (security review r3 of #188).
+    result = { ...next, incomplete: next.incomplete || result.incomplete };
   }
   return result;
 }

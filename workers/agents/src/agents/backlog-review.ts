@@ -183,13 +183,13 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
 
       // Cooldowns from code's side: no second HOTL comment within 5 days, and no second HOTL
       // HELP_WANTED removal within the retention (a maintainer who adds it back meant it).
+      // Read from D1 and from this Durable Object's own marks, written before the D1 row, so a
+      // failed D1 write cannot reopen a cooldown (security review r3 of #188).
       const ago = (ms: number) => new Date(now.getTime() - ms);
-      const pinged = await store.recentHotl(repo, ago(HOTL_COMMENT_COOLDOWN_MS), 'issue.comment');
-      const unlabelled = await store.recentHotl(
-        repo,
-        ago(HOTL_LABEL_COOLDOWN_MS),
-        'issue.label.remove',
-      );
+      const done = async (type: 'issue.comment' | 'issue.label.remove', since: Date) =>
+        new Set([...(await store.recentHotl(repo, since, type)), ...this.hotlMarks(type, since)]);
+      const pinged = await done('issue.comment', ago(HOTL_COMMENT_COOLDOWN_MS));
+      const unlabelled = await done('issue.label.remove', ago(HOTL_LABEL_COOLDOWN_MS));
 
       const { root, roles } = backlogAgents(repo);
       const reads = POLICY.reads[this.manifest.id];
@@ -253,7 +253,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         raiseNeedsHuman: raisesToHuman,
         // The HOTL classes, from typed fields only; one HOTL comment per item per cooldown.
         hotl: (v, a) => {
-          const c = hotlClass(v, a);
+          const c = hotlClass(v, a, POLICY.maintainers[repo] ?? []);
           const done = c === 'status_ping' ? pinged : unlabelled;
           return c !== undefined && !done.has(v.target.number);
         },
@@ -265,6 +265,9 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           // hour; the tree's usdPerDay bounds it, and a non-zero `unrecorded` across consecutive
           // `backlog-review.run` logs is the signal (security review r3 of #168, L1).
           if (!r.ok) this.addCounts({ [`child:${r.stop}`]: 1 });
+          if (r.ok)
+            for (const o of r.outcomes)
+              if (o.route === 'act') this.markHotl(r.target.number, o.action, now);
           if (!r.ok && (r.rounds === 0 || r.stop === 'halted' || r.stop === 'error')) {
             counts.unrecorded++;
             return;
@@ -358,6 +361,26 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
    * Stops and fallbacks since the last summary e-mail, in this Durable Object's SQLite: enum keys
    * (`run:<stop>`, `child:<stop>`, `fallbacks`) and counts only.
    */
+  /** Every attempted HOTL write of this instance (its repository), kept for the label cooldown. */
+  private hotlMarksTable(): void {
+    this
+      .sql`CREATE TABLE IF NOT EXISTS hotl_marks (issue INTEGER NOT NULL, type TEXT NOT NULL, at TEXT NOT NULL)`;
+  }
+
+  private markHotl(issue: number, type: string, now: Date): void {
+    this.hotlMarksTable();
+    this
+      .sql`INSERT INTO hotl_marks (issue, type, at) VALUES (${issue}, ${type}, ${now.toISOString()})`;
+    const cutoff = new Date(now.getTime() - HOTL_LABEL_COOLDOWN_MS).toISOString();
+    this.sql`DELETE FROM hotl_marks WHERE at < ${cutoff}`;
+  }
+
+  private hotlMarks(type: string, since: Date): number[] {
+    this.hotlMarksTable();
+    return this.sql<{ issue: number }>`SELECT DISTINCT issue FROM hotl_marks
+      WHERE type = ${type} AND at >= ${since.toISOString()}`.map((r) => r.issue);
+  }
+
   private countsTable(): void {
     this.sql`CREATE TABLE IF NOT EXISTS summary_counts (key TEXT PRIMARY KEY, n INTEGER NOT NULL)`;
   }

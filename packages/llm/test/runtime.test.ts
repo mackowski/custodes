@@ -397,6 +397,29 @@ describe('runWithRestarts', () => {
     expect(r).toMatchObject({ ok: false, stop: 'budget' });
   });
 
+  it('keeps a run incomplete across a restart when an earlier attempt had a failed read (security review r3 of #188)', async () => {
+    const tool = defineTool({
+      name: 'read_issue',
+      description: 'x',
+      args: z.strictObject({ number: z.number() }),
+      // Issue 1 fails; every other read is fine.
+      run: (a) =>
+        Promise.resolve(a.number === 1 ? { content: 'error', failed: true } : { content: 'ok' }),
+    });
+    const { send } = scripted([
+      { tools: [{ name: 'read_issue', input: { number: 1 } }] },
+      { tools: [{ name: 'read_issue', input: { number: 2 } }] },
+      // The restart reads only a fine item, then answers.
+      { tools: [{ name: 'read_issue', input: { number: 3 } }] },
+      { text: '{"verdict":"keep"}' },
+    ]);
+    const r = await runWithRestarts(
+      input({ tools: [tool], caps: { rounds: 2, usd: 1 } }),
+      deps(send),
+    );
+    expect(r).toMatchObject({ ok: true, incomplete: true });
+  });
+
   it('does not restart after a stop other than the round cap', async () => {
     const { send } = scripted([{ tools: [{ name: 'nope', input: {} }] }]);
     const r = await runWithRestarts(input(), deps(send));

@@ -921,6 +921,8 @@ export async function runAgentTree(
 
   /** True once a guard refused: the tree stops writing and asking (ADR 0023 run-scoped kill). */
   const tree = { halted: false };
+  /** Read through a call: dispatch sets it between checks, which narrowing cannot see. */
+  const halted = () => tree.halted;
 
   const dispatch = async (
     runId: string,
@@ -1064,6 +1066,8 @@ export async function runAgentTree(
             if (!child) return { ok: false, stop: 'undeclared_tool' };
             if (opts.allowTarget && !opts.allowTarget(target))
               return { ok: false, stop: 'invalid_args' };
+            // A halted tree routes nothing more: no paid child whose answer would be dropped.
+            if (halted()) return { ok: false, stop: 'halted' };
             const childId = store.start(agentId, rootRunId);
             // The child's task is built by code from the role and the target: no parent text.
             const hook = opts.child;

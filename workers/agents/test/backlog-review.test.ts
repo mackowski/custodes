@@ -252,8 +252,11 @@ beforeEach(async () => {
     const i = agent as unknown as Internals & {
       runStore(): Promise<unknown>;
       countsTable(): void;
+      hotlMarksTable(): void;
     };
     i.countsTable();
+    i.hotlMarksTable();
+    i.sql`DELETE FROM hotl_marks`;
     i.sql`DELETE FROM summary_counts`;
     await i.runStore();
     i.sql`DELETE FROM runtime_runs`;
@@ -346,15 +349,23 @@ describe('backlog-review (#132 v1)', () => {
     });
   });
 
+  it('keeps the ping cooldown when the D1 row is lost after the write (security review r3 of #188)', async () => {
+    actOk = true;
+    await inAgent([issue], itemScript(verdict), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+    });
+    // The D1 digest loses the rows (a failed write); the item is due again three days later.
+    await DB().exec('DELETE FROM verdict_actions; DELETE FROM verdicts;');
+    await inAgent([issue], itemScript(verdict), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, new Date(NOW.getTime() + 3 * 86_400_000));
+      expect(calls.writes).toEqual([]);
+    });
+  });
+
   it('keeps later items due when a broker error halts the tree, and the attempted write recorded (lean review of #188)', async () => {
     actBroken = true;
     const eight = { ...issue, number: 8 };
-    const later: BacklogVerdict = {
-      ...verdict,
-      target: { repo: REPO, kind: 'issue', number: 8 },
-      state: 'waiting_maintainer',
-      actions: [{ type: 'issue.assign', repo: REPO, issue: 8, assignees: ['volunteer'] }],
-    };
     const script = [
       toolUse(0, 'delegate', {
         role: 'item-review',
@@ -366,13 +377,13 @@ describe('backlog-review (#132 v1)', () => {
         role: 'item-review',
         target: { repo: REPO, kind: 'issue', number: 8 },
       }),
-      toolUse(4, 'issue', { repo: REPO, number: 8 }),
-      answer(5, later),
-      answer(6, { proposals: [] }),
+      answer(4, { proposals: [] }),
     ];
-    await inAgent([issue, eight], script, async (agent, calls) => {
+    await inAgent([issue, eight], script, async (agent, calls, model) => {
       await agent.review({ kind: 'manual' }, NOW);
       expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      // The halted tree starts no paid child for item 8 (security review r3 of #188).
+      expect(model.calls).toBe(5);
     });
     // Item 7 keeps its attempted ping (the cooldown counts it); item 8 has no row, so it stays due.
     expect((await rows()).map((r) => r['issue'])).toEqual([7]);

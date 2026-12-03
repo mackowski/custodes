@@ -216,7 +216,8 @@ what was done.
 2. Code narrows the two policy-HOTL actions to one class each (`backlog-review/hotl.ts:hotlClass`),
    from typed fields only: a comment is a status ping only as the single comment of a
    `waiting_author` verdict whose evidence is `last_activity` and nothing that marks a review, a
-   failed check, a thread or a merged PR, at most 600 characters; a label removal only of
+   failed check, a thread or a merged PR, at most 600 characters, mentioning no listed maintainer
+   (`policy.maintainers`); a label removal only of
    `HELP_WANTED` alone. `needsHuman` (model or code, `raisesToHuman`) still raises.
 3. A child whose reads failed or were clipped never acts directly (`RunState.incomplete`): this
    closes the runtime-host shortcut of the security review of #178, round 4 (a flood of events
@@ -225,7 +226,8 @@ what was done.
    (`RunStore.takeHotlSlot` with `perDay`, one statement in the instance's Durable Object); one
    HOTL comment attempt per item per 5 days and one HOTL `HELP_WANTED` removal per item within the
    90-day retention (a maintainer who adds it back meant it), whatever the broker answered
-   (`VerdictStore.recentHotl`); no removal when the same verdict proposes an assignment (that waits
+   (`VerdictStore.recentHotl`, and the instance's own `hotl_marks` written before the D1 row, so a
+   failed D1 write cannot reopen a cooldown); no removal when the same verdict proposes an assignment (that waits
    for the operator); over the tree or daily cap → digest (`live = 'act'`),
    held by the cooldown → digest (`live = 'approval'`, as for an incomplete read).
 5. The kill switch before routing, before a slot, before every write and in `act()`; the broker's
@@ -247,4 +249,7 @@ at 07 and 16 Warsaw time, judged by the cron's scheduled time, so the second cro
 no-op. A failed send marks nothing, so its actions go into the next e-mail. The CI service token
 that may `POST …/run` (sandbox e2e) now starts live writes on a live instance; it is the cron's
 code path with the same caps and an unchanged gateway rule. `inertNoLinks` removes URLs but not
-bare domains, which a mail client may turn into links; the reason is labelled as model text.
+bare domains, which a mail client may turn into links; the reason is labelled as model text. A
+forced `POST …/summary` (Access and the CI service token) has no rate bound and resends the
+waiting counts each time (counts only; HOTL actions are reported once): a leaked token could fill
+the operator's inbox (security review r3 of #188, accepted).

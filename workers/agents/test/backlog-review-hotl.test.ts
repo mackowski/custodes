@@ -38,6 +38,16 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
     expect(hotlClass({ ...verdict, actions: [ping, { ...ping, body: 'two' }] }, ping)).toBe(
       undefined,
     );
+    // A ping asks the author; mentioning a listed maintainer is not one (security review r3 of #188).
+    const toAuthor = { ...ping, body: '@reporter any news on this?' };
+    const toMaintainer = { ...ping, body: '@reporter any news? cc @JManico' };
+    const maintainers = ['mackowski', 'jmanico'];
+    expect(hotlClass({ ...verdict, actions: [toAuthor] }, toAuthor, maintainers)).toBe(
+      'status_ping',
+    );
+    expect(
+      hotlClass({ ...verdict, actions: [toMaintainer] }, toMaintainer, maintainers),
+    ).toBeUndefined();
     const long = { ...ping, body: 'x'.repeat(STATUS_PING_MAX_CHARS + 1) };
     expect(hotlClass({ ...verdict, actions: [long] }, long)).toBeUndefined();
   });

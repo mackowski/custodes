@@ -186,7 +186,9 @@ export async function runItemReview(
     guard: () => Promise.resolve(),
     takeHotlSlot: () => false,
     // As the agent routes (#132 cutover): `live` is `act` only for its HOTL classes.
-    hotl: (a) => !result.incomplete && hotlClass(verdict, a) !== undefined,
+    hotl: (a) =>
+      !result.incomplete &&
+      hotlClass(verdict, a, POLICY.maintainers[verdict.target.repo] ?? []) !== undefined,
   });
   return {
     ok: true,
