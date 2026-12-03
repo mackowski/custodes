@@ -65,6 +65,21 @@ function counts(x: Authored, prAuthor: string, anyone = false): boolean {
 
 const isMaintainer = (x: Authored) => MAINTAINER_ASSOCIATIONS.has(x.author_association ?? '');
 
+/**
+ * Text this agent posted earlier: the marker, from a maintainer account (the broker posts as the
+ * operator) that is not the PR author. The marker alone is text anyone can type (security review
+ * of #184, finding 1).
+ */
+export function ownPost(x: Authored, marker: string, prAuthor: string): boolean {
+  const login = x.user?.login ?? '';
+  return (
+    (x.body ?? '').includes(marker) &&
+    isMaintainer(x) &&
+    login !== '' &&
+    login.toLowerCase() !== prAuthor.toLowerCase()
+  );
+}
+
 /** An inline review comment as `pull_review_comments` returns it (#161). */
 export interface ReviewComment extends Authored {
   id: number;
@@ -76,7 +91,7 @@ export interface ReviewComment extends Authored {
 }
 
 /** The marker on every inline suggestion this agent posts (render.ts). */
-const OWN_SUGGESTION_MARKER = 'Custodes LLM suggestion';
+export const OWN_SUGGESTION_MARKER = 'Custodes LLM suggestion';
 const THREAD_CHARS = 1_500;
 
 /**
@@ -119,7 +134,7 @@ function threads(comments: readonly ReviewComment[], prAuthor: string): Maintain
   return comments
     .filter((c) => c.in_reply_to_id === undefined)
     .flatMap((c): MaintainerRequest[] => {
-      const automated = (c.body ?? '').includes(OWN_SUGGESTION_MARKER);
+      const automated = ownPost(c, OWN_SUGGESTION_MARKER, prAuthor);
       if (!automated && !counts(c, prAuthor, true)) return [];
       const answers = (replies.get(c.id) ?? [])
         .filter((r) => (r.user?.login ?? '').toLowerCase() === author)
@@ -153,7 +168,7 @@ export function earlierSuggestions(
 ): { by: SuggestedBy; path: string; lines: string[] }[] {
   return comments.flatMap((c) => {
     const body = c.body ?? '';
-    const automated = body.includes(OWN_SUGGESTION_MARKER);
+    const automated = ownPost(c, OWN_SUGGESTION_MARKER, prAuthor);
     if (!c.path || (!automated && !counts(c, prAuthor, true))) return [];
     const by: SuggestedBy = automated ? 'automated' : isMaintainer(c) ? 'maintainer' : 'reviewer';
     return [...body.matchAll(/^(`{3,})suggestion[^\n]*\n([\s\S]*?)^\1\s*$/gm)].map((m) => ({
@@ -226,7 +241,7 @@ export function maintainerRequests(
         maintainer: isMaintainer(r),
       })),
     ...reviews
-      .filter((r) => r.state !== 'DISMISSED' && (r.body ?? '').includes(OWN_REVIEW_MARKER))
+      .filter((r) => r.state !== 'DISMISSED' && ownPost(r, OWN_REVIEW_MARKER, prAuthor))
       .flatMap(automatedItems),
     ...threads(reviewComments, prAuthor),
   ].filter((r) => r.by !== 'unknown' && r.body !== '');

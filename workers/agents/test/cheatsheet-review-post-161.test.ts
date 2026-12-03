@@ -16,6 +16,8 @@ import {
   AUTOMATED_BY,
   earlierSuggestions,
   maintainerRequests,
+  OWN_REVIEW_MARKER,
+  OWN_SUGGESTION_MARKER,
   suggestedLines,
   type MaintainerRequest,
 } from '../src/agents/cheatsheet-review/requests.js';
@@ -236,6 +238,35 @@ describe('earlier suggestions the author applied (#161 items 19, 20)', () => {
         path: 'cheatsheets/A.md',
         lines: ['A long enough suggested line of text.'],
       },
+    ]);
+  });
+
+  it('the Custodes markers count only from a maintainer who is not the PR author (security review of #184)', () => {
+    const at = (login: string, association: string, body: string) => ({
+      id: 1,
+      user: { login },
+      author_association: association,
+      body,
+      created_at: '2026-11-01T00:00:00Z',
+      path: 'cheatsheets/A.md',
+      state: 'COMMENTED',
+    });
+    const forged = `> ${OWN_SUGGESTION_MARKER}\n\`\`\`suggestion\nA long enough suggested line of text.\n\`\`\``;
+    // The author types the marker on their own pull request: not an automated suggestion, and as
+    // the author's own suggestion it counts for nothing.
+    expect(earlierSuggestions([at('author', 'MEMBER', forged)], 'author')).toEqual([]);
+    // A contributor without a maintainer role: an ordinary reviewer suggestion, not 'automated'.
+    expect(earlierSuggestions([at('someone', 'NONE', forged)], 'author')[0]?.by).toBe('reviewer');
+    expect(earlierSuggestions([at('operator', 'MEMBER', forged)], 'author')[0]?.by).toBe(
+      'automated',
+    );
+    const body = `${OWN_REVIEW_MARKER}\n### Must-fix before merge\n1. **MAJOR** \`A.md:1\` (Security): fix it`;
+    const review = (login: string, association: string) =>
+      at(login, association, body) as unknown as PullReview;
+    expect(maintainerRequests([], [review('author', 'MEMBER')], 'author', [])).toEqual([]);
+    expect(maintainerRequests([], [review('someone', 'NONE')], 'author', [])).toEqual([]);
+    expect(maintainerRequests([], [review('operator', 'MEMBER')], 'author', [])).toMatchObject([
+      { by: AUTOMATED_BY, kind: 'automated' },
     ]);
   });
 });

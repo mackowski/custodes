@@ -18,6 +18,7 @@ import process from 'node:process';
 import { latestFailedRuns, logExcerpt } from '../../../packages/github/src/read.js';
 import type { FailedJobLog } from '@custodes/schema';
 import { relatedSheets } from '../src/agents/cheatsheet-review/input.js';
+import { fetchable } from '../src/agents/cheatsheet-review/links.js';
 
 const REPO = 'OWASP/CheatSheetSeries';
 const DIR = new URL('../test/fixtures/cheatsheet-review/', import.meta.url);
@@ -170,12 +171,31 @@ function addedLinks(files: { patch?: string }[]): string[] {
   return [...urls].slice(0, MAX_PAGES);
 }
 
-async function page(url: string): Promise<Page> {
-  try {
-    const res = await fetch(url, {
+/**
+ * GET with the agent's host rule on every hop (`fetchable`: https, a public DNS name, not ours), so
+ * a link in a recorded pull request cannot pull a page from the operator's network into a public
+ * fixture (security review of #184, finding 5). Any status is kept, with its body, as recorded.
+ */
+async function get(url: string): Promise<Response> {
+  let current = url;
+  for (let hop = 0; hop <= 5; hop++) {
+    if (!fetchable(current)) throw new Error(`not fetched (host or scheme): ${current}`);
+    const res = await fetch(current, {
+      redirect: 'manual',
       headers: { 'user-agent': 'custodes-fixture-recorder' },
       signal: AbortSignal.timeout(20_000),
     });
+    const next = res.status >= 300 && res.status < 400 ? res.headers.get('location') : null;
+    if (!next) return res;
+    await res.body?.cancel();
+    current = new URL(next, current).toString();
+  }
+  throw new Error('too many redirects');
+}
+
+async function page(url: string): Promise<Page> {
+  try {
+    const res = await get(url);
     const contentType = (res.headers.get('content-type') ?? '').split(';')[0]?.trim() ?? '';
     let text: string;
     if (contentType === 'application/pdf') {

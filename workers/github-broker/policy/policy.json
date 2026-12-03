@@ -25,7 +25,7 @@
         "OWASP/CheatSheetSeries": ["pr.review.inline", "issue.label.add"]
       },
       "rateLimitPerHour": 20,
-      "$comment_labels": "#161 item 3 (decisions on #161): adds only WAITING_UPDATE (labelsToAdd), after a REQUEST_CHANGES review; removes only its own trigger label, which it can never add.",
+      "$comment_labels": "#161 item 3 (decisions on #161): adds only WAITING_UPDATE (labelsToAdd), after a REQUEST_CHANGES review; removes its own trigger label. `labels` bounds both add and remove, so it may also remove WAITING_UPDATE: accepted by the operator 2026-12-03 (security review of #184, finding 3; only code chooses label actions).",
       "labels": ["custodes_cheatsheet_review", "WAITING_UPDATE"],
       "labelsToAdd": ["WAITING_UPDATE"]
     },

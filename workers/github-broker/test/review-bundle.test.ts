@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import type { BrokerAction, BundleApprovalAsk, PullSnapshot } from '@custodes/schema';
-import { createBundleApproval, decideApproval } from '../src/approvals.js';
+import { checkBundle, createBundleApproval, decideApproval } from '../src/approvals.js';
 import { readPullThread } from '../src/thread.js';
 import type { BrokerEnv } from '../src/env.js';
 
@@ -210,6 +210,26 @@ describe('cheatsheet-review: review then WAITING_UPDATE in one approval (#161 it
         ok: false,
         status: 403,
       });
+  });
+
+  it('a review followed by anything but label adds still needs the whole snapshot', async () => {
+    const t = fresh();
+    fakeGithub(t);
+    const snap = await snapshotNow();
+    t.labels = [];
+    const comment: BrokerAction = { type: 'issue.comment', repo: REPO, issue: 7, body: 'Thanks.' };
+    expect(
+      await checkBundle(testEnv, 'cheatsheet-review', runId, {
+        actions: [review, comment],
+        snapshot: snap,
+      }),
+    ).toEqual({ ok: false, reason: 'stale: the target changed since the proposal' });
+    expect(
+      await checkBundle(testEnv, 'cheatsheet-review', runId, {
+        actions: [review, waiting()],
+        snapshot: snap,
+      }),
+    ).toEqual({ ok: true });
   });
 
   it('a bundle that does not start with the review still needs the whole snapshot', async () => {

@@ -11,7 +11,7 @@ import { MAINTAINER_ASSOCIATIONS } from '../pr-gate/rules.js';
 import { safeLogin } from '../triage/prompt.js';
 import type { PullReview } from '../triage/github.js';
 import { addedLines, type Hunk } from './diff.js';
-import { OWN_REVIEW_MARKER } from './requests.js';
+import { OWN_REVIEW_MARKER, ownPost } from './requests.js';
 
 /** A finding made by code, not by a model: shown in the review's lists under its own label. */
 export interface ProcessItem {
@@ -53,8 +53,18 @@ export interface CiReport {
   logs: FailedJobLog[];
 }
 
-const runName = (r: { name?: string | null | undefined }) =>
-  inertText(r.name ?? 'unnamed workflow', 80).replace(/`/g, "'");
+/** Every OWASP check this agent names; any other workflow is named by its id. */
+const KNOWN_CHECKS = new Set([...MUST_CHECKS, 'Markdown Link Check', 'Citation Density Check']);
+
+/**
+ * Workflow, job and step names come from a fork's workflow files, and these lines reach every
+ * reviewer as facts established by code: only a fixed name, never the fork's text (security review
+ * of #184, finding 2). Job and step names stay inside the enveloped log excerpt.
+ */
+const runName = (r: { name?: string | null | undefined; workflow_id: number }): string => {
+  const name = r.name ?? '';
+  return KNOWN_CHECKS.has(name) ? name : `workflow #${r.workflow_id}`;
+};
 
 /**
  * CI at the head (#161 item 9): only the latest run of each workflow counts (by `workflow_id`, not
@@ -86,15 +96,11 @@ export function ciReport(
   );
   const items: ProcessItem[] = failed.map((r) => {
     const name = runName(r);
-    const job = logs?.find((l) => l.runId === r.id);
-    const where = job
-      ? ` (job \`${inertText(job.job, 60).replace(/`/g, "'")}\`${job.step ? `, step \`${inertText(job.step, 80).replace(/`/g, "'")}\`` : ''})`
-      : '';
     return {
       severity: MUST_CHECKS.has(r.name ?? '') ? 'MAJOR' : 'MINOR',
       label: 'Scope & process',
       file: sheetFile,
-      text: `CI check \`${name}\` fails at the head commit${where}. Fix it before merge; the log excerpt is under Scope & process.`,
+      text: `CI check \`${name}\` fails at the head commit. Fix it before merge; the log excerpt is under Scope & process.`,
     };
   });
   const facts: string[] = [];
@@ -160,7 +166,7 @@ export function reviewerStates(reviews: readonly PullReview[], prAuthor: string)
       state: r.state as ReviewerState['state'],
       maintainer: MAINTAINER_ASSOCIATIONS.has(r.author_association ?? ''),
       commit: (typeof r['commit_id'] === 'string' ? r['commit_id'] : '').slice(0, 7),
-      custodes: (r.body ?? '').includes(OWN_REVIEW_MARKER),
+      custodes: ownPost(r, OWN_REVIEW_MARKER, prAuthor),
     }));
 }
 
