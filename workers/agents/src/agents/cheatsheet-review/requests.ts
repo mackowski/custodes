@@ -90,6 +90,8 @@ export interface ReviewComment extends Authored {
   in_reply_to_id?: number | undefined;
 }
 
+const safePath = (p: string) => p.replace(/[^A-Za-z0-9_./-]/g, '').slice(0, 120);
+
 /** The marker on every inline suggestion this agent posts (render.ts). */
 export const OWN_SUGGESTION_MARKER = 'Custodes LLM suggestion';
 const THREAD_CHARS = 1_500;
@@ -148,7 +150,9 @@ function threads(comments: readonly ReviewComment[], prAuthor: string): Maintain
           kind: automated ? 'automated' : 'thread',
           body,
           maintainer: !automated && isMaintainer(c),
-          ...(c.path ? { where: `${c.path}${line ? `:${line}` : ''}` } : {}),
+          // The path is the author's: only path characters reach the code-built header (fourth
+          // security review of #184: a newline could forge a maintainer record).
+          ...(c.path ? { where: `${safePath(c.path)}${line ? `:${line}` : ''}` } : {}),
         },
       ];
     });

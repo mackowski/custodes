@@ -10,7 +10,7 @@ import { inOneHunk, type Hunk } from './diff.js';
 import { LINEUP, model, type Role, type RoleOutcome } from './lineup.js';
 import type { ChangeClass } from './scope.js';
 import type { Dimension, Item, ReviewDecision } from './types.js';
-import { publicLogTail, type ProcessItem } from './process.js';
+import { publicLogTail, runName, type ProcessItem } from './process.js';
 import type { FailedJobLog } from '@custodes/schema';
 
 export const DOCS_URL =
@@ -378,7 +378,8 @@ function items(
 /** #161 item 9: each failed job's link and the end of its log, made inert (decisions on #161). */
 function ciLogLines(logs: readonly FailedJobLog[]): string[] {
   return logs.flatMap((l) => [
-    `Failed job \`${inertText(l.job, 60).replace(/`/g, "'")}\` in \`${inertText(l.workflow, 80).replace(/`/g, "'")}\`: ${inertMarkdown(l.url, new Set(), 200)}`,
+    // Never the fork's workflow or job name under the operator's account (fourth security review of #184).
+    `Failed check \`${runName({ name: l.workflow, workflow_id: l.workflowId })}\`: ${inertMarkdown(l.url, new Set(), 200)}`,
     ...(l.excerpt
       ? ['', '```text', publicLogTail(l.excerpt), '```', '']
       : [' (the log could not be read)', '']),

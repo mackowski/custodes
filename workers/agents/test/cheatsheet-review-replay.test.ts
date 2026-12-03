@@ -181,6 +181,9 @@ describe('replay: recorded OWASP pull requests (#161 Phase 7)', () => {
       expect(body).toMatch(
         new RegExp(`\\*\\*MAJOR\\*\\* \`[^\`]+\` \\(Scope & process\\): CI check \`${w}\` fails`),
       );
+    // The public log lines name the check, never the fork's job name (fourth security review of #184).
+    for (const w of failed) expect(body).toContain(`Failed check \`${w}\`: `);
+    expect(body).not.toContain('Failed job');
 
     if (e.openChangeRequest)
       expect(body).toContain(`Open change requests: ${e.openChangeRequest}.`);

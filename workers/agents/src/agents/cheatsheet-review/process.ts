@@ -61,7 +61,7 @@ const KNOWN_CHECKS = new Set([...MUST_CHECKS, 'Markdown Link Check', 'Citation D
  * reviewer as facts established by code: only a fixed name, never the fork's text (security review
  * of #184, finding 2). Job and step names stay inside the enveloped log excerpt.
  */
-const runName = (r: { name?: string | null | undefined; workflow_id: number }): string => {
+export const runName = (r: { name?: string | null | undefined; workflow_id: number }): string => {
   const name = r.name ?? '';
   return KNOWN_CHECKS.has(name) ? name : `workflow #${r.workflow_id}`;
 };
