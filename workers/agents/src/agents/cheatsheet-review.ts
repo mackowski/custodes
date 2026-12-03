@@ -30,6 +30,7 @@ import { claimLog, mixedClaimsNote, refutedNote } from './cheatsheet-review/clai
 import { sourcesNote } from './cheatsheet-review/sources.js';
 import { linksNote, reviewPipeline } from './cheatsheet-review/pipeline.js';
 import { limiter } from './cheatsheet-review/runner.js';
+import { OPENROUTER_TIMEOUT_MS } from './cheatsheet-review/lineup.js';
 import { WAITING_UPDATE_LABEL as WAITING_UPDATE } from './pr-gate/rules.js';
 import { buildSnapshot } from './cheatsheet-review/snapshot.js';
 import { composeReview } from './cheatsheet-review/compose.js';
@@ -165,7 +166,12 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     const gatewayToken = this.env.AI_GATEWAY_TOKEN;
     return {
       anthropic: new AnthropicChat(new AnthropicGateway({ accountId, gatewayId, gatewayToken })),
-      openrouter: new OpenRouterGateway({ accountId, gatewayId, gatewayToken }),
+      openrouter: new OpenRouterGateway({
+        accountId,
+        gatewayId,
+        gatewayToken,
+        timeoutMs: OPENROUTER_TIMEOUT_MS,
+      }),
       'workers-ai': new WorkersAiChat({
         ai: {
           run: (model, inputs, options) =>

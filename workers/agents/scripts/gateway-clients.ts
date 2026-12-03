@@ -12,6 +12,7 @@ import {
   type ChatModel,
   type ReviewModel,
 } from '@custodes/llm';
+import { OPENROUTER_TIMEOUT_MS } from '../src/agents/cheatsheet-review/lineup.js';
 
 export interface GatewayEnv {
   token: string;
@@ -50,11 +51,8 @@ export function gatewayClients(g: GatewayEnv): Record<ReviewModel['transport'], 
   const base = { accountId: g.accountId, gatewayId: g.gatewayId, gatewayToken: g.token };
   return {
     anthropic: new AnthropicChat(new AnthropicGateway(base)),
-    openrouter: new OpenRouterGateway({ ...base, timeoutMs: 120_000 }),
-    'workers-ai': new WorkersAiChat({
-      ai: restRunner,
-      gatewayId: g.gatewayId,
-      timeoutMs: 120_000,
-    }),
+    // The production timeouts (#161: 120 s here cut the second voice that production would wait for).
+    openrouter: new OpenRouterGateway({ ...base, timeoutMs: OPENROUTER_TIMEOUT_MS }),
+    'workers-ai': new WorkersAiChat({ ai: restRunner, gatewayId: g.gatewayId }),
   };
 }

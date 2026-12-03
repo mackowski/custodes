@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { AgentHaltedError } from '@custodes/core/agent';
 import {
+  ChatTimeoutError,
   GatewayError,
   ModelOutputError,
   type ChatModel,
@@ -1587,7 +1588,7 @@ describe('runner after max_tokens', () => {
   it('computes low effort and a budget half again as large, rounded up', () => {
     expect(fallbackAfterMaxTokens({ ...LINEUP['security-second-voice'] })).toEqual({
       effort: 'low',
-      max_tokens: 36_000,
+      max_tokens: 48_000,
     });
     // A role without an effort stays on the model default: only the budget grows.
     expect(fallbackAfterMaxTokens({ ...LINEUP.judge, max_tokens: 3_333 })).toEqual({
@@ -1604,13 +1605,13 @@ describe('runner after max_tokens', () => {
     const r = await second(f);
     expect(r.outcome).toMatchObject({ status: 'fallback', failed: 'deepseekFlash' });
     expect(f.calls.map((c) => [c.transport, c.req.max_tokens])).toEqual([
-      ['workers-ai', 24_000],
-      ['workers-ai', 36_000],
-      ['openrouter', 36_000],
+      ['workers-ai', 32_000],
+      ['workers-ai', 48_000],
+      ['openrouter', 48_000],
     ]);
     expect(f.calls[1]?.req).toMatchObject({ reasoning_effort: 'low' });
     const fb = f.calls.find((c) => c.transport === 'openrouter')?.req;
-    expect(fb).toMatchObject({ max_tokens: 36_000, reasoning_effort: 'low' });
+    expect(fb).toMatchObject({ max_tokens: 48_000, reasoning_effort: 'low' });
   });
 
   it('an answer on the same-model retry counts as the primary running, and the span says so', async () => {
@@ -1632,6 +1633,17 @@ describe('runner after max_tokens', () => {
     expect(f.calls.map((c) => c.transport)).toEqual(['workers-ai', 'workers-ai']);
     const span = t.named('invoke_agent security-second-voice')[0];
     expect(span?.attributes['custodes.review.retried']).toBe('larger budget, same model');
+  });
+
+  it('after a timeout, the fallback gets the larger budget and the timed-out model no retry (#161)', async () => {
+    const f = fake({ 'workers-ai': () => new ChatTimeoutError(), openrouter: () => GOOD });
+    const r = await second(f);
+    expect(r.outcome).toMatchObject({ status: 'fallback', failed: 'deepseekFlash' });
+    expect(f.calls.map((c) => [c.transport, c.req.max_tokens])).toEqual([
+      ['workers-ai', 32_000],
+      ['openrouter', 48_000],
+    ]);
+    expect(f.calls[1]?.req).toMatchObject({ reasoning_effort: 'low' });
   });
 
   it('never retries the same model after a refusal or a gateway error', async () => {
@@ -1671,7 +1683,7 @@ describe('runner after max_tokens', () => {
       const f = fake({ 'workers-ai': () => err, openrouter: () => GOOD });
       await second(f);
       const fb = f.calls.find((c) => c.transport === 'openrouter')?.req;
-      expect(fb).toMatchObject({ max_tokens: 24_000, reasoning_effort: 'low' });
+      expect(fb).toMatchObject({ max_tokens: 32_000, reasoning_effort: 'low' });
     }
     const f = fake({ openrouter: () => new GatewayError(500, 'boom'), anthropic: () => GOOD });
     await run(f);

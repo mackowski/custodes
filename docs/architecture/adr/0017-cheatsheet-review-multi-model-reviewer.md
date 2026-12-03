@@ -461,3 +461,28 @@ eval suite from recorded OWASP rounds. On it GPT-6.1 Sol and Claude Sonnet 5.5 p
 Spark 1.3 4/6 in two runs (it missed advice repeated inside the same sheet, OWASP PRs 3009 and
 3056). Sol becomes the primary and Muse Spark the fallback. Sol, not Sonnet, so the role does not
 add load on the Anthropic credit that already carries security, practicality and links.
+
+## Amendment 2026-12-03: a larger budget for the second security voice
+
+The paid replay of #161 left OWASP PRs 3022 and 3038 (first head) unpublished in two runs: the
+second security voice failed on both hosts, so the multi-model invariant held the review. The AI
+Gateway logs show the cause. On Workers AI the call ran past the replay's 120 s client timeout.
+On OpenRouter it stopped at exactly 24,000 output tokens after about 115 s (about 210 tokens/s),
+with the reasoning cut at the limit rather than looping.
+
+Decision (operator, 2026-12-03; no `/grill-plan` at the operator's request, a budget change with no
+new model, authority or data flow):
+
+- The second voice's budget goes from 24,000 to 32,000 tokens. At the about 145 tokens/s Workers AI
+  logged, 32,000 still ends inside Workers AI's limit of about 235 s for a synchronous call; that
+  limit is the platform's, so the Workers AI timeout itself cannot grow.
+- A primary that times out is treated like one that ran out of tokens: the fallback runs with low
+  effort and 1.5 times the budget (48,000 for the second voice). The model that timed out gets no
+  second try, unlike after max_tokens (#161 item 21).
+- OpenRouter waits up to 300 s for an answer (was 180 s), so a 48,000-token fallback can finish.
+- The eval replay and the model smoke use the production timeouts. Their own 120 s cut answers
+  production would have waited for.
+
+Consequences: a large PR can take about 4 minutes longer before the review is ready, and costs
+more output tokens on the second voice (DeepSeek V4.1 Flash, cents per review). The invariant is
+unchanged: if both hosts still fail, nothing is published.

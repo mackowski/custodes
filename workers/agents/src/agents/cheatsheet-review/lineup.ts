@@ -30,11 +30,12 @@ export const LINEUP: Readonly<Record<Role, Casting>> = {
   'scope-classifier': { primary: 'claudeHaiku', fallback: 'gptOss20b', max_tokens: 2_000 },
   'security-reviewer': { primary: 'claudeOpus', fallback: 'gptSol', max_tokens: 16_000 },
   // #79.6: at 'high' the reasoning used the whole budget on larger PRs (#2884); the benchmark
-  // found 'low' as good (7 hits each) and faster.
+  // found 'low' as good (7 hits each) and faster. #161 (ADR 0017 amendment 2026-12-03): 24k was cut
+  // on OWASP 3022 and 3038; 32k at ~145 tokens/s still ends inside Workers AI's ~235 s.
   'security-second-voice': {
     primary: 'deepseekFlash',
     fallback: 'deepseekFlashOpenRouter',
-    max_tokens: 24_000,
+    max_tokens: 32_000,
     effort: 'low',
   },
   'practicality-reviewer': { primary: 'claudeSonnet', fallback: 'museSpark', max_tokens: 8_000 },
@@ -60,6 +61,13 @@ export const LINEUP: Readonly<Record<Role, Casting>> = {
   'language-reviewer': { primary: 'gptLuna', fallback: 'claudeHaiku', max_tokens: 8_000 },
   judge: { primary: 'gptAstra', fallback: 'claudeSonnet', max_tokens: 8_000 },
 };
+
+/**
+ * OpenRouter's wait for one answer (#161, ADR 0017 amendment 2026-12-03): a fallback after a timeout
+ * or max_tokens runs with 1.5x the budget, 48k for the second voice, about 230 s at the ~210
+ * tokens/s AI Gateway logged. The eval replay uses the same value.
+ */
+export const OPENROUTER_TIMEOUT_MS = 300_000;
 
 export const SECURITY_ROLES: readonly Role[] = ['security-reviewer', 'security-second-voice'];
 

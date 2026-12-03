@@ -3,12 +3,13 @@
  * (ADR 0016 amendment): `invoke_agent <role>` with its model calls under it. The primary model
  * gets one retry on HTTP 429 and one chance to repair an answer that does not parse; any other
  * failure moves to the role's fallback, which is reported, never silent (ADR 0017). When the
- * primary ran out of tokens, the fallback runs with low effort and a larger budget: retrying the
- * setting that failed would fail the same way (#79.6, #2884).
+ * primary ran out of tokens or time, the fallback runs with low effort and a larger budget:
+ * retrying the setting that failed would fail the same way (#79.6, #2884, #161).
  */
 import type { z } from 'zod';
 import { AgentHaltedError, errorType, invokeSubAgent, type Turn } from '@custodes/core';
 import {
+  ChatTimeoutError,
   GatewayError,
   ModelOutputError,
   parseStructured,
@@ -169,15 +170,20 @@ export async function runRole<S extends z.ZodType>(
       span.set('custodes.review.failed_model', primary);
       span.set('custodes.review.failed_why', why);
       const outOfTokens = first instanceof ModelOutputError && first.reason === 'max_tokens';
-      const override = outOfTokens ? fallbackAfterMaxTokens(LINEUP[role]) : undefined;
+      // A timeout is long reasoning too (OWASP 3022, 3038): the fallback gets the larger budget,
+      // but the model that ran out of time gets no second try.
+      const outOfTime = first instanceof ChatTimeoutError;
+      const override = outOfTokens || outOfTime ? fallbackAfterMaxTokens(LINEUP[role]) : undefined;
       if (override) {
         span.set(
           'custodes.review.fallback_settings',
           override.effort ? 'low effort, larger budget' : 'larger budget',
         );
-        // #161 item 21 (decisions on #161): reasoning that ran out of tokens gets one more try on
-        // the same model with the larger budget before the provider changes (the AI Gateway logs
-        // showed long, sound reasoning cut at the limit, not a loop).
+      }
+      // #161 item 21 (decisions on #161): reasoning that ran out of tokens gets one more try on the
+      // same model with the larger budget before the provider changes (the AI Gateway logs showed
+      // long, sound reasoning cut at the limit, not a loop).
+      if (override && outOfTokens) {
         try {
           const answer = await ask(deps, role, primary, schema, system, user, sub, override);
           span.set('custodes.review.model', primary);

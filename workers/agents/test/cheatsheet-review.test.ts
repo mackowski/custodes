@@ -247,7 +247,7 @@ describe('cheatsheet-review: a content pull request', () => {
     expect(via('judge')).toBe('openai/gpt-6-astra');
     const second = r.models.calls.find((c) => c.role === 'security-second-voice')?.req;
     expect(second?.reasoning_effort).toBe('low');
-    expect(second?.max_tokens).toBe(24_000);
+    expect(second?.max_tokens).toBe(32_000);
     // Only the DeepSeek roles set an effort (low, #79.6); the others keep the model default.
     expect(
       r.models.calls
