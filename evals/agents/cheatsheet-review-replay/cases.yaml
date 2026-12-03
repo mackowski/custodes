@@ -9,6 +9,8 @@
   vars: { fixture: 3011-9769edb }
 - description: '3016 round 10: multi-tenant context, second round'
   vars: { fixture: 3016-3d3d096 }
+# Known gap (operator 2026-12-03): no model in the single-call lineup raises this (run 47076760100,
+# all primary). It is a target for deep mode (#161 item 6, PR B); expect it to fail until then.
 - description: '3020 round 3: the privacy reason for pinning (a hostile root CA, corporate or national PKI) was dropped'
   vars: { fixture: 3020-37fd884 }
   assert:
