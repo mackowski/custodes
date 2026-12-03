@@ -1,4 +1,4 @@
-import type { BacklogVerdict, BrokerAction } from '@custodes/schema';
+import type { BacklogVerdict, BrokerAction, IssueSnapshot, PullSnapshot } from '@custodes/schema';
 
 /**
  * backlog-review's HOTL classes (#132 cutover, operator decisions 2026-12-03): the only actions
@@ -21,6 +21,19 @@ export const HOTL_COMMENT_COOLDOWN_MS = 5 * 24 * 3_600_000;
 export const HOTL_LABEL_COOLDOWN_MS = 90 * 24 * 3_600_000;
 /** HOTL writes a day for a start (decisions 2026-12-03), on top of MAX_HOTL_WRITES_PER_TREE. */
 export const HOTL_WRITES_PER_DAY = 5;
+/**
+ * A status ping only on an item quiet this long by the broker's read (`updated_at`), not by the
+ * model's evidence (operator preferences: the author gets 5 days; security review r4 of #188).
+ */
+export const STATUS_PING_QUIET_MS = 5 * 24 * 3_600_000;
+
+/** What code knows besides the verdict: the target as the broker read it, and the clock. */
+export interface HotlContext {
+  snapshot: IssueSnapshot | PullSnapshot;
+  now: Date;
+  /** The repository's listed maintainers (`policy.maintainers`). */
+  maintainers?: readonly string[];
+}
 
 /** Evidence types that mean a comment is about something else than a status question. */
 const NOT_A_PING = new Set(['merged_pr', 'unresolved_thread', 'ci_fail', 'review']);
@@ -35,19 +48,23 @@ const mentions = (body: string): string[] =>
  *   `last_activity` that made it due and nothing that marks a review, a failed check or a close,
  *   that mentions none of the repository's listed `maintainers` (a ping asks the author; the
  *   broker would let a maintainer be mentioned: security review r3 of #188).
- * - `help_wanted_removal`: removing `HELP_WANTED` alone, when the verdict does not also propose an
+ *   The item must also be quiet for STATUS_PING_QUIET_MS by the broker's read.
+ * - `help_wanted_removal`: removing `HELP_WANTED` alone from an assigned item (the broker's read),
+ *   when the verdict does not also propose an
  *   assignment (that waits for the operator; removing the label first would hide an unassigned
  *   issue from volunteers: security review r2 of #188, L1).
  */
 export function hotlClass(
   v: BacklogVerdict,
   a: BrokerAction,
-  maintainers: readonly string[] = [],
+  ctx: HotlContext,
 ): HotlClass | undefined {
+  const maintainers = ctx.maintainers ?? [];
   if (a.type === 'issue.label.remove')
     return a.labels.length === 1 &&
       a.labels[0]?.toLowerCase() === 'help_wanted' &&
-      !v.actions.some((x) => x.type === 'issue.assign')
+      !v.actions.some((x) => x.type === 'issue.assign') &&
+      ctx.snapshot.assignees.length > 0
       ? 'help_wanted_removal'
       : undefined;
   if (a.type !== 'issue.comment') return undefined;
@@ -57,6 +74,7 @@ export function hotlClass(
     v.evidence.some((e) => e.type === 'last_activity') &&
     !v.evidence.some((e) => NOT_A_PING.has(e.type)) &&
     a.body.length <= STATUS_PING_MAX_CHARS &&
+    ctx.now.getTime() - Date.parse(ctx.snapshot.updatedAt) >= STATUS_PING_QUIET_MS &&
     !mentions(a.body).some((m) => maintainers.some((x) => x.toLowerCase() === m));
   return ping ? 'status_ping' : undefined;
 }

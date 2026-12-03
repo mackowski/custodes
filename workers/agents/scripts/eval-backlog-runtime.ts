@@ -186,9 +186,13 @@ export async function runItemReview(
     guard: () => Promise.resolve(),
     takeHotlSlot: () => false,
     // As the agent routes (#132 cutover): `live` is `act` only for its HOTL classes.
-    hotl: (a) =>
+    hotl: (a, snapshot) =>
       !result.incomplete &&
-      hotlClass(verdict, a, POLICY.maintainers[verdict.target.repo] ?? []) !== undefined,
+      hotlClass(verdict, a, {
+        snapshot,
+        now: new Date(fixture.now ?? Date.now()),
+        maintainers: POLICY.maintainers[verdict.target.repo] ?? [],
+      }) !== undefined,
   });
   return {
     ok: true,

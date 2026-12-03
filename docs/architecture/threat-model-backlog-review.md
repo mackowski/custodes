@@ -217,8 +217,12 @@ what was done.
    from typed fields only: a comment is a status ping only as the single comment of a
    `waiting_author` verdict whose evidence is `last_activity` and nothing that marks a review, a
    failed check, a thread or a merged PR, at most 600 characters, mentioning no listed maintainer
-   (`policy.maintainers`); a label removal only of
-   `HELP_WANTED` alone. `needsHuman` (model or code, `raisesToHuman`) still raises.
+   (`policy.maintainers`), on an item quiet for 5 days by the broker's read (`updated_at` of the
+   snapshot, not the model's evidence); a label removal only of
+   `HELP_WANTED` alone, from an item the broker read as assigned. The class enums are chosen by the
+   model, so an injection can choose them (H1); the checks on the broker's read cannot be. On the
+   sandbox, the operator accepted these limits living only in the agent (`$comment_mode`).
+   `needsHuman` (model or code, `raisesToHuman`) still raises.
 3. A child whose reads failed or were clipped never acts directly (`RunState.incomplete`): this
    closes the runtime-host shortcut of the security review of #178, round 4 (a flood of events
    hiding a linked PR), for HOTL.

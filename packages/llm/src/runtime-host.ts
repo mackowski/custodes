@@ -133,7 +133,7 @@ export interface ChildHook<T extends Proposal> {
    * directly. Absent: every action the policy lets act may. When set, the orchestrator's own
    * proposals (which have no such answer) never act directly.
    */
-  hotl?(out: T, action: BrokerAction): boolean;
+  hotl?(out: T, action: BrokerAction, snapshot: IssueSnapshot | PullSnapshot): boolean;
   onResult?(
     r: { rootRunId: string; runId: string; target: ProposalTarget } &
       /** `halted`: the tree was halted (kill switch, a port call threw) when this answer was routed. */
@@ -928,7 +928,7 @@ export async function runAgentTree(
     runId: string,
     proposal: Proposal,
     reads: readonly TargetRead[],
-    hotl: (a: BrokerAction) => boolean,
+    hotl: (a: BrokerAction, s: IssueSnapshot | PullSnapshot) => boolean,
   ) => {
     const guard = runGuard(store, runId, () => port.brokerGuard());
     const record = (r: Route, detail: string) =>
@@ -1100,7 +1100,7 @@ export async function runAgentTree(
               childId,
               proposal,
               r.reads,
-              (a) => !r.incomplete && (childHotl?.(output, a) ?? true),
+              (a, s) => !r.incomplete && (childHotl?.(output, a, s) ?? true),
             );
             // The hook sees needsHuman as routed (raised by code), so no caller applies it again.
             await hook?.onResult?.({

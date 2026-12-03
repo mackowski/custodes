@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import type { BacklogVerdict } from '@custodes/schema';
-import { hotlClass, STATUS_PING_MAX_CHARS } from '../src/agents/backlog-review/hotl.js';
+import type { BacklogVerdict, BrokerAction, IssueSnapshot } from '@custodes/schema';
+import {
+  hotlClass,
+  STATUS_PING_MAX_CHARS,
+  type HotlContext,
+} from '../src/agents/backlog-review/hotl.js';
 import { changedSince } from '../src/agents/backlog-review/selector.js';
 import {
   hasContent,
@@ -22,34 +26,47 @@ const verdict: BacklogVerdict = {
   uncertainBecause: [],
 };
 
+const snapshot: IssueSnapshot = {
+  state: 'open',
+  labels: ['ACK_OBTAINED', 'HELP_WANTED'],
+  assignees: ['volunteer'],
+  comments: 1,
+  updatedAt: '2026-11-20T10:00:00Z',
+  commentsDigest: '0'.repeat(64),
+};
+/** Quiet for 13 days and assigned, as the broker read it. */
+const ctx: HotlContext = { snapshot, now: new Date('2026-12-03T10:00:00Z') };
+const h = (v: BacklogVerdict, a: BrokerAction, c: HotlContext = ctx) => hotlClass(v, a, c);
+
 describe('HOTL classes (#132 cutover, decided by code from typed fields)', () => {
   it('takes the only comment of a waiting_author verdict due by last_activity as a status ping', () => {
-    expect(hotlClass(verdict, ping)).toBe('status_ping');
+    expect(h(verdict, ping)).toBe('status_ping');
   });
 
   it('refuses any other comment', () => {
-    expect(hotlClass({ ...verdict, state: 'waiting_maintainer' }, ping)).toBeUndefined();
-    expect(hotlClass({ ...verdict, evidence: [] }, ping)).toBeUndefined();
+    expect(h({ ...verdict, state: 'waiting_maintainer' }, ping)).toBeUndefined();
+    expect(h({ ...verdict, evidence: [] }, ping)).toBeUndefined();
     // A light re-review's open points or a failed check: waiting_author, but not a ping.
     for (const type of ['review', 'ci_fail', 'unresolved_thread', 'merged_pr'] as const)
       expect(
-        hotlClass({ ...verdict, evidence: [...verdict.evidence, { type, ref: '#9' }] }, ping),
+        h({ ...verdict, evidence: [...verdict.evidence, { type, ref: '#9' }] }, ping),
       ).toBeUndefined();
-    expect(hotlClass({ ...verdict, actions: [ping, { ...ping, body: 'two' }] }, ping)).toBe(
-      undefined,
-    );
+    expect(h({ ...verdict, actions: [ping, { ...ping, body: 'two' }] }, ping)).toBe(undefined);
     // A ping asks the author; mentioning a listed maintainer is not one (security review r3 of #188).
     const toAuthor = { ...ping, body: '@reporter any news on this?' };
     const toMaintainer = { ...ping, body: '@reporter any news? cc @JManico' };
     const maintainers = ['mackowski', 'jmanico'];
-    expect(hotlClass({ ...verdict, actions: [toAuthor] }, toAuthor, maintainers)).toBe(
+    expect(h({ ...verdict, actions: [toAuthor] }, toAuthor, { ...ctx, maintainers })).toBe(
       'status_ping',
     );
     expect(
-      hotlClass({ ...verdict, actions: [toMaintainer] }, toMaintainer, maintainers),
+      h({ ...verdict, actions: [toMaintainer] }, toMaintainer, { ...ctx, maintainers }),
     ).toBeUndefined();
+    // Quiet by the broker's read, not by the model's evidence (security review r4 of #188).
+    const busy = { ...ctx, snapshot: { ...snapshot, updatedAt: '2026-11-30T10:00:00Z' } };
+    expect(h(verdict, ping, busy)).toBeUndefined();
     const long = { ...ping, body: 'x'.repeat(STATUS_PING_MAX_CHARS + 1) };
-    expect(hotlClass({ ...verdict, actions: [long] }, long)).toBeUndefined();
+    expect(h({ ...verdict, actions: [long] }, long)).toBeUndefined();
   });
 
   it('takes HELP_WANTED removal alone, and nothing else', () => {
@@ -59,17 +76,20 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
       issue: 7,
       labels,
     });
-    expect(hotlClass(verdict, remove(['HELP_WANTED']))).toBe('help_wanted_removal');
-    expect(hotlClass(verdict, remove(['WAITING_UPDATE']))).toBeUndefined();
+    expect(h(verdict, remove(['HELP_WANTED']))).toBe('help_wanted_removal');
+    expect(h(verdict, remove(['WAITING_UPDATE']))).toBeUndefined();
+    // Only from an assigned item, by the broker's read (security review r4 of #188).
+    const unassigned = { ...ctx, snapshot: { ...snapshot, assignees: [] } };
+    expect(h(verdict, remove(['HELP_WANTED']), unassigned)).toBeUndefined();
     // An assignment proposed with it waits for the operator, so the label stays (r2 of #188, L1).
     const withAssign: BacklogVerdict = {
       ...verdict,
       actions: [{ type: 'issue.assign', repo: verdict.target.repo, issue: 7, assignees: ['v'] }],
     };
-    expect(hotlClass(withAssign, remove(['HELP_WANTED']))).toBeUndefined();
-    expect(hotlClass(verdict, remove(['HELP_WANTED', 'WAITING_UPDATE']))).toBeUndefined();
+    expect(h(withAssign, remove(['HELP_WANTED']))).toBeUndefined();
+    expect(h(verdict, remove(['HELP_WANTED', 'WAITING_UPDATE']))).toBeUndefined();
     expect(
-      hotlClass(verdict, {
+      h(verdict, {
         type: 'issue.label.add',
         repo: REPO,
         issue: 7,
@@ -77,7 +97,7 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
       }),
     ).toBeUndefined();
     expect(
-      hotlClass(verdict, {
+      h(verdict, {
         type: 'issue.close',
         repo: REPO,
         issue: 7,

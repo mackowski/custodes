@@ -252,8 +252,12 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         // Code raises: anything short of certain, or a state no rule covers, goes to a human.
         raiseNeedsHuman: raisesToHuman,
         // The HOTL classes, from typed fields only; one HOTL comment per item per cooldown.
-        hotl: (v, a) => {
-          const c = hotlClass(v, a, POLICY.maintainers[repo] ?? []);
+        hotl: (v, a, snapshot) => {
+          const c = hotlClass(v, a, {
+            snapshot,
+            now,
+            maintainers: POLICY.maintainers[repo] ?? [],
+          });
           const done = c === 'status_ping' ? pinged : unlabelled;
           return c !== undefined && !done.has(v.target.number);
         },

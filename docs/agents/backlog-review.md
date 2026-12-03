@@ -88,11 +88,15 @@ through the broker; everything else still goes only to the digest.
 
 Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/issues/132#issuecomment-7383325037).
 
-- **HOTL classes** (`backlog-review/hotl.ts:hotlClass`, code from typed fields, never model text):
+- **HOTL classes** (`backlog-review/hotl.ts:hotlClass`, code from typed fields and the broker's
+  read, never free text; the enums are model-chosen):
   - **status ping**: the single `issue.comment` of a `waiting_author` verdict whose evidence holds
     `last_activity` and no `review`, `ci_fail`, `unresolved_thread` or `merged_pr` (so a light
-    re-review's open points or a failed-check comment are not pings), at most 600 characters;
-  - **HELP_WANTED removal**: `issue.label.remove` of `HELP_WANTED` alone.
+    re-review's open points or a failed-check comment are not pings), at most 600 characters,
+    mentioning no listed maintainer, on an item whose `updated_at` (the broker's read) is at
+    least 5 days old;
+  - **HELP_WANTED removal**: `issue.label.remove` of `HELP_WANTED` alone, on an item the broker
+    read as assigned, when the verdict proposes no assignment.
 - **Everything else** goes to the digest (`approvals: 'digest'` in the runtime). The agent never
   asks the broker for an approval link and sends no approval e-mail; the operator acts in
   `/backlog-digest` as before. `needsHuman` (model or code) still raises a HOTL action to the digest.

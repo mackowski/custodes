@@ -62,8 +62,9 @@ export interface DispatchInput {
   /**
    * The agent's own HOTL classes, decided by code from typed fields (never model text): an action
    * the policy lets act directly but this refuses needs a human. It can only raise, never lower.
+   * Gets the snapshot code built from this run's read of the target (its age, its assignees).
    */
-  hotl?: (action: BrokerAction) => boolean;
+  hotl?: (action: BrokerAction, snapshot: IssueSnapshot | PullSnapshot) => boolean;
 }
 
 function numberOf(a: BrokerAction): number {
@@ -151,7 +152,7 @@ export async function routeProposal(input: DispatchInput): Promise<Route[]> {
       live &&
       !proposal.needsHuman &&
       !needsApproval(agent, action.repo, action.type) &&
-      (input.hotl?.(action) ?? true)
+      (input.hotl?.(action, snapshot) ?? true)
         ? 'act'
         : 'approval';
     if (input.shadow || !live) {
