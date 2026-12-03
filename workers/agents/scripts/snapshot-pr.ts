@@ -12,9 +12,7 @@
  * Writes workers/agents/test/fixtures/cheatsheet-review/<pr>-<sha7>.json.
  */
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { readFileSync, writeFileSync } from 'node:fs';
 import process from 'node:process';
 // A dev script: the broker's own selection and excerpt, without making the agents depend on the adapter.
 import { latestFailedRuns, logExcerpt } from '../../../packages/github/src/read.js';
@@ -181,14 +179,12 @@ async function page(url: string): Promise<Page> {
     const contentType = (res.headers.get('content-type') ?? '').split(';')[0]?.trim() ?? '';
     let text: string;
     if (contentType === 'application/pdf') {
-      const dir = mkdtempSync(join(tmpdir(), 'pdf-'));
-      try {
-        writeFileSync(join(dir, 'a.pdf'), Buffer.from(await res.arrayBuffer()));
-        execFileSync('pdftotext', [join(dir, 'a.pdf'), join(dir, 'a.txt')]);
-        text = readFileSync(join(dir, 'a.txt'), 'utf8');
-      } finally {
-        rmSync(dir, { recursive: true, force: true });
-      }
+      // stdin to stdout: the downloaded bytes never touch the disk.
+      text = execFileSync('pdftotext', ['-', '-'], {
+        input: Buffer.from(await res.arrayBuffer()),
+        encoding: 'utf8',
+        maxBuffer: 64 << 20,
+      });
     } else {
       // Script and style bodies never reach the auditor (`stripMarkup`); the tags stay, so a
       // JavaScript shell still looks like one.
@@ -221,9 +217,18 @@ async function page(url: string): Promise<Page> {
  * and style bodies, SVG, comments and every other attribute go; the script tags themselves stay so
  * a JavaScript shell still looks like one.
  */
+/** Repeats until nothing changes, so a comment split around another one cannot reassemble. */
+function withoutComments(html: string): string {
+  let out = html;
+  for (let before = ''; before !== out;) {
+    before = out;
+    out = out.replace(/<!--[\s\S]*?(?:-->|$)/g, '');
+  }
+  return out;
+}
+
 function slimHtml(html: string): string {
-  return html
-    .replace(/<!--[\s\S]*?-->/g, '')
+  return withoutComments(html)
     .replace(/(<(script|style)\b)[^>]*>[\s\S]*?(<\/\2>)/gi, '$1>$3')
     .replace(/<svg\b[\s\S]*?<\/svg>/gi, '')
     .replace(/<([a-zA-Z][\w-]*)\b([^>]*)>/g, (_m, tag: string, attrs: string) => {

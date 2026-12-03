@@ -2298,7 +2298,9 @@ describe('cheatsheet-review: link audit on recorded OWASP pull requests (#161)',
       scenario: fromFixture(f, SSDMR),
       fetchImpl: fixtureFetch(f, fetched),
       // The round-4 answer: every NVD link WRONG-PAGE, everything else OK.
-      script: auditAll((url) => (url.includes('nvd.nist.gov') ? 'WRONG-PAGE' : 'OK')),
+      script: auditAll((url) =>
+        /(^|\.)nvd\.nist\.gov$/.test(new URL(url).hostname) ? 'WRONG-PAGE' : 'OK',
+      ),
     });
     expect(fetched).toContain(
       'https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2022-35583',
@@ -2393,7 +2395,9 @@ describe('cheatsheet-review: link audit on recorded OWASP pull requests (#161)',
     const path = f.files[0]?.filename ?? '';
     const sc = fromFixture(f, path);
     const lines = sc.headText.split('\n');
-    const at = lines.findIndex((l) => l.includes(MASTG));
+    const at = lines.findIndex((l) =>
+      [...l.matchAll(/\]\(([^)\s]+)\)/g)].some((m) => m[1] === MASTG),
+    );
     const line = at + 1;
     // The round-6 shape: the sentence reworded for style, the outdated source kept as it was.
     const reworded = (lines[at] ?? '').replace('For mobile', 'For mobile apps');

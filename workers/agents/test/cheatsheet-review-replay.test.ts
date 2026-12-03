@@ -208,7 +208,7 @@ describe('replay: the round answers that blocked before #161', () => {
   it('3056 round 13: RFC links are read as .txt sections, and "the page does not say it" for both does not block', async () => {
     const { r, fetched, body } = await run(
       '3056-41b6323',
-      neutral((url) => (url.includes('rfc-editor.org') ? 'UNSUPPORTED' : 'OK')),
+      neutral((url) => (new URL(url).hostname === 'www.rfc-editor.org' ? 'UNSUPPORTED' : 'OK')),
     );
     expect(fetched).toContain('https://www.rfc-editor.org/rfc/rfc9520.txt');
     expect(fetched).not.toContain('https://www.rfc-editor.org/rfc/rfc9520.html');
