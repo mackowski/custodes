@@ -1597,21 +1597,35 @@ describe('runner after max_tokens', () => {
     expect(fallbackAfterMaxTokens(LINEUP['security-reviewer'])).toEqual({ max_tokens: 24_000 });
   });
 
+  // claim-verifier: primary deepseekFlash (workers-ai, 8k), fallback gptLuna (openrouter).
+  const verifier = (f: Fake) => runRole(f.deps, 'claim-verifier', Answer, 'sys', 'user');
+
   it('retries the same model once with 1.5x tokens, then the fallback with the same settings (#161 item 21)', async () => {
     const f = fake({
       'workers-ai': () => new ModelOutputError('max_tokens'),
       openrouter: () => GOOD,
     });
-    const r = await second(f);
+    const r = await verifier(f);
     expect(r.outcome).toMatchObject({ status: 'fallback', failed: 'deepseekFlash' });
     expect(f.calls.map((c) => [c.transport, c.req.max_tokens])).toEqual([
+      ['workers-ai', 8_000],
+      ['workers-ai', 12_000],
+      ['openrouter', 12_000],
+    ]);
+    expect(f.calls[1]?.req).toMatchObject({ reasoning_effort: 'low' });
+  });
+
+  it('skips the same-model retry when the larger budget cannot finish on Workers AI (lean review of #184)', async () => {
+    const f = fake({
+      'workers-ai': () => new ModelOutputError('max_tokens'),
+      openrouter: () => GOOD,
+    });
+    await second(f);
+    expect(f.calls.map((c) => [c.transport, c.req.max_tokens])).toEqual([
       ['workers-ai', 32_000],
-      ['workers-ai', 48_000],
       ['openrouter', 48_000],
     ]);
     expect(f.calls[1]?.req).toMatchObject({ reasoning_effort: 'low' });
-    const fb = f.calls.find((c) => c.transport === 'openrouter')?.req;
-    expect(fb).toMatchObject({ max_tokens: 48_000, reasoning_effort: 'low' });
   });
 
   it('an answer on the same-model retry counts as the primary running, and the span says so', async () => {
@@ -1624,14 +1638,14 @@ describe('runner after max_tokens', () => {
       },
       { turn: turnOf(t, false) },
     );
-    const r = await second(f);
+    const r = await verifier(f);
     expect(r.outcome).toEqual({
-      role: 'security-second-voice',
+      role: 'claim-verifier',
       status: 'ran',
       model: 'deepseekFlash',
     });
     expect(f.calls.map((c) => c.transport)).toEqual(['workers-ai', 'workers-ai']);
-    const span = t.named('invoke_agent security-second-voice')[0];
+    const span = t.named('invoke_agent claim-verifier')[0];
     expect(span?.attributes['custodes.review.retried']).toBe('larger budget, same model');
   });
 
@@ -3063,7 +3077,7 @@ describe('render earlier maintainer requests (#91)', () => {
   });
 
   it('leaves the section out when there are none', () => {
-    expect(body([])).not.toContain('Earlier maintainer requests');
+    expect(body([])).not.toContain('### Earlier requests');
   });
 });
 

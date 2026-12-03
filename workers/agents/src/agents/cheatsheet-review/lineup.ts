@@ -69,6 +69,13 @@ export const LINEUP: Readonly<Record<Role, Casting>> = {
  */
 export const OPENROUTER_TIMEOUT_MS = 300_000;
 
+/**
+ * The largest budget a Workers AI call can use up before the platform ends it (~235 s at the ~145
+ * tokens/s AI Gateway logged for DeepSeek V4.1 Flash; ADR 0017 amendment 2026-12-03). A same-model
+ * retry above it would only time out (lean review of #184).
+ */
+export const WORKERS_AI_MAX_TOKENS = 32_000;
+
 export const SECURITY_ROLES: readonly Role[] = ['security-reviewer', 'security-second-voice'];
 
 export function model(name: ReviewModelName): ReviewModel {

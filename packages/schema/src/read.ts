@@ -94,13 +94,33 @@ export const FailedJobLog = z.object({
 });
 export type FailedJobLog = z.infer<typeof FailedJobLog>;
 
-/** The root index files `repo_index` may read (#161: hub sheets and Index.md edits). */
+/**
+ * The latest run of each workflow at a head (#161, operator decision 2026-12-02): by `workflow_id`,
+ * the newest `created_at`, then the higher id. One rule for the broker's log read and the agent's
+ * CI facts (lean review of #184).
+ */
+export function latestRunPerWorkflow<
+  R extends { id: number; workflow_id: number; created_at?: string | null | undefined },
+>(runs: readonly R[]): R[] {
+  const latest = new Map<number, R>();
+  for (const r of runs) {
+    const seen = latest.get(r.workflow_id);
+    const at = r.created_at ?? '';
+    const was = seen?.created_at ?? '';
+    if (!seen || (at !== was ? at > was : r.id > seen.id)) latest.set(r.workflow_id, r);
+  }
+  return [...latest.values()];
+}
+
+/**
+ * The root index files `repo_index` may read (#161): the ones cheatsheet-review reads for hub
+ * sheets. Index.md is counted from the diff and master's sheet names, never read (lean review of
+ * #184).
+ */
 export const RepoIndexFile = z.enum([
-  'Index.md',
   'IndexTopTen.md',
   'IndexProactiveControls.md',
   'IndexASVS.md',
-  'IndexMASVS.md',
 ]);
 export type RepoIndexFile = z.infer<typeof RepoIndexFile>;
 

@@ -16,8 +16,8 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import process from 'node:process';
 // A dev script: the broker's own selection and excerpt, without making the agents depend on the adapter.
 import { latestFailedRuns, logExcerpt } from '../../../packages/github/src/read.js';
-import type { FailedJobLog } from '@custodes/schema';
-import { relatedSheets } from '../src/agents/cheatsheet-review/input.js';
+import { RepoIndexFile, type FailedJobLog } from '@custodes/schema';
+import { HUB_LINKS, relatedSheets, sheetLinks } from '../src/agents/cheatsheet-review/input.js';
 import {
   fetchable,
   MAX_BYTES,
@@ -27,13 +27,6 @@ import {
 
 const REPO = 'OWASP/CheatSheetSeries';
 const DIR = new URL('../test/fixtures/cheatsheet-review/', import.meta.url);
-const INDEX_FILES = [
-  'Index.md',
-  'IndexTopTen.md',
-  'IndexProactiveControls.md',
-  'IndexASVS.md',
-  'IndexMASVS.md',
-];
 /** Plain text and PDFs: enough for section selection in long RFCs and `.txt` docs. */
 const PAGE_CHARS = 120_000;
 /** HTML: the audit reads at most 40 000 characters of text a page, so more markup is dead weight. */
@@ -43,8 +36,6 @@ const BANNER_HTML_CHARS = 600_000;
 /** PDFs as text: NIST SP 800-190 is ~160 000 characters and its cited sections sit past 120 000. */
 const PDF_CHARS = 200_000;
 const MAX_LINKED_SHEETS = 2;
-/** A sheet with this many distinct links to other sheets is a hub (#161 item 18): keep the indexes. */
-const HUB_LINKS = 15;
 const MAX_PAGES = 15;
 
 interface Entry {
@@ -461,11 +452,12 @@ async function record(entry: Entry): Promise<void> {
   );
   for (const name of [...new Set([...linked.slice(0, MAX_LINKED_SHEETS), ...byName])])
     related[name] = decode(fileAt(`cheatsheets/${name}`, master));
-  // Index files are large; keep them only where a test needs them (a hub sheet, an Index.md edit).
-  const needsIndexes =
-    linked.length >= HUB_LINKS || fileList.some((f) => f.filename === 'Index.md');
+  // Index files are large; keep them only for a hub sheet, by the agent's own rule and file list
+  // (lean review of #184: the recorder had its own copies).
+  const needsIndexes = Object.values(atRef).some((t) => sheetLinks(decode(t)).size >= HUB_LINKS);
   const indexes: Record<string, string> = {};
-  if (needsIndexes) for (const name of INDEX_FILES) indexes[name] = decode(fileAt(name, master));
+  if (needsIndexes)
+    for (const name of RepoIndexFile.options) indexes[name] = decode(fileAt(name, master));
   const issueNumbers = [
     ...new Set(
       [...((pull['body'] as string | null) ?? '').matchAll(/(?:#|issues\/)(\d{3,5})\b/g)].map((m) =>

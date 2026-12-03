@@ -48,8 +48,6 @@ export const AROUND_CHARS = 3_000;
 /** Characters from the start of the source when the locator is not in it. */
 export const HEAD_CHARS = 6_000;
 
-export { locate };
-
 export type ClaimedFinding = Finding & { claim: Claim };
 
 export interface ClaimResult {

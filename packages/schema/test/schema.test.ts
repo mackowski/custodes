@@ -503,7 +503,14 @@ describe('pull_failed_logs and repo_index requests (#161)', () => {
       BrokerReadRequest.safeParse({ ...base, resource: 'repo_index', index: 'IndexASVS.md' })
         .success,
     ).toBe(true);
-    for (const index of ['README.md', '../Index.md', 'cheatsheets/Index.md', 'index.md'])
+    for (const index of [
+      'Index.md',
+      'IndexMASVS.md',
+      'README.md',
+      '../Index.md',
+      'cheatsheets/Index.md',
+      'index.md',
+    ])
       expect(BrokerReadRequest.safeParse({ ...base, resource: 'repo_index', index }).success).toBe(
         false,
       );

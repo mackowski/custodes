@@ -96,7 +96,9 @@ signed calls only for the ids it hosts, and its unsigned default entrypoint refu
    reports intent; code picks the assignee from the author and commenters. Logins come from
    placeholders filled from GitHub. HTML character references are stripped and refused by the
    broker. The broker re-checks people and an issue snapshot (including edits) when the approval
-   is asked and when the operator clicks. Every bundle needs that click.
+   is asked and when the operator clicks. Every bundle needs that click. The one exception to the
+   full snapshot is cheatsheet-review's review followed by label adds (#161): it is held to the
+   head commit and the open state, so a comment after the proposal does not stop it.
 
 ## Accepted risks
 

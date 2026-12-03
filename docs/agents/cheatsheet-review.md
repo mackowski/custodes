@@ -79,12 +79,16 @@ links (#155; before: `https[:]//www[.]`). Sentences in the judge's rationale and
 the review's machinery (reviewers, the link audit or auditor, the verifier, recollections, the
 second voice, the judge) are removed in code (`withoutMachinery`, #155).
 
-**Earlier maintainer requests** (#91): the judge also sees the PR conversation comments and review
-summaries by maintainers (OWNER, MEMBER, COLLABORATOR; not bots, not the PR author, nothing an agent
-posted, quoted lines removed),
-the newest 10, enveloped and quoted, and reports each request to change the content as addressed,
-open or unclear; process requests (mark it ready, ask someone to review) are left out. The
-review lists them with logins as code spans. Process facts include each modified sheet's size
+**Earlier requests** (#91, #161): the judge also sees the PR conversation comments, review
+summaries and inline review threads with the author's replies (not bots, not the PR author, quoted
+lines removed), and the must-fix, should-fix and inline suggestions of this agent's own earlier
+reviews (shown as `earlier-automated-review`, never as a maintainer; an earlier review counts as
+this agent's only with its marker, a maintainer author and not the PR author). At most 20 are
+shown: the newest of the maintainers' (OWNER, MEMBER, COLLABORATOR) first, then the newest of
+everyone else's in the room left, so a flood of comments cannot push a maintainer's request
+out. All are enveloped and quoted; the judge reports each request to change the content as
+addressed, open or unclear, and only a maintainer's open request keeps the review from MERGE.
+Process requests (mark it ready, ask someone to review) are left out. The review lists them with logins as code spans. Process facts include each modified sheet's size
 before and after (words, every line as the diff counts it, code blocks). "Before" is computed from
 the head and the diff (head minus added plus removed lines), not read from the default branch,
 which drifts once it moves on (#155); the line is left out when GitHub sent no full patch. ADR 0017

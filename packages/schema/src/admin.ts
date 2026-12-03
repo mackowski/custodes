@@ -29,6 +29,22 @@ export function numberOf(a: BrokerAction): number {
 }
 
 /**
+ * cheatsheet-review's review followed only by label adds (#161 item 3, operator decision
+ * 2026-12-02): the broker holds it to the head commit and the open state only, and the approval
+ * page says so. One rule for both (lean review of #184).
+ */
+export function isReviewFirstBundle(
+  agentId: string,
+  actions: readonly { type: string }[],
+): boolean {
+  return (
+    agentId === 'cheatsheet-review' &&
+    actions[0]?.type === 'pr.review.inline' &&
+    actions.slice(1).every((a) => a.type === 'issue.label.add')
+  );
+}
+
+/**
  * Several actions on one issue or pull request under one approval (ADR 0019, generalised by
  * ADR 0024): approved or rejected together, run in BUNDLE_ORDER (each type at most once), and only
  * if the target still matches `snapshot`. A `PullSnapshot` makes the target a pull request.

@@ -665,7 +665,7 @@ async function open(url: string, fetchImpl: typeof fetch, signal: AbortSignal): 
   return { kind: 'unreachable', why: 'too many redirects' };
 }
 
-const outdatedField = (url: string, text: string, title = ''): { outdated?: string } => {
+export const outdatedField = (url: string, text: string, title = ''): { outdated?: string } => {
   const note = outdatedNote(url, text, title);
   return note !== undefined ? { outdated: note } : {};
 };

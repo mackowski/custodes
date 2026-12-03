@@ -1,4 +1,9 @@
-import { CHEATSHEET_SEARCH_PAGE, FAILED_LOG_CHARS, type BrokerReadRequest } from '@custodes/schema';
+import {
+  CHEATSHEET_SEARCH_PAGE,
+  FAILED_LOG_CHARS,
+  latestRunPerWorkflow,
+  type BrokerReadRequest,
+} from '@custodes/schema';
 import { GITHUB_API, githubHeaders, unboundFetch } from './http.js';
 import type { GitHubIdentity } from './identity.js';
 
@@ -234,20 +239,10 @@ interface RunLike {
  * workflow, grouped by `workflow_id` (a run's name is contributor text), when it failed or timed out.
  */
 export function latestFailedRuns(runs: readonly RunLike[]): RunLike[] {
-  const latest = new Map<number, RunLike>();
-  for (const r of runs) {
-    const seen = latest.get(r.workflow_id);
-    if (!seen || newer(r, seen)) latest.set(r.workflow_id, r);
-  }
-  return [...latest.values()].filter(
+  return latestRunPerWorkflow(runs).filter(
     (r) => r.conclusion === 'failure' || r.conclusion === 'timed_out',
   );
 }
-
-const newer = (a: RunLike, b: RunLike): boolean =>
-  (a.created_at ?? '') !== (b.created_at ?? '')
-    ? (a.created_at ?? '') > (b.created_at ?? '')
-    : a.id > b.id;
 
 // eslint-disable-next-line no-control-regex -- colour codes are what this removes
 const ANSI = /\u001b\[[0-9;]*[A-Za-z]/g;

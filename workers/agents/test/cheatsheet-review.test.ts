@@ -2389,6 +2389,38 @@ describe('cheatsheet-review: link audit on recorded OWASP pull requests (#161)',
     expect(reviewActs(r)[0]?.body).toMatch(/NIST\.SP\.800-190\.pdf` \| new \| verify manually/);
   });
 
+  it('a superseded NIST SP 800-63-3 PDF is STALE though it is read as a PDF (lean review of #184)', async () => {
+    const PDF = 'https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63b.pdf';
+    const LINE = `Use a password manager ([NIST SP 800-63B](${PDF})).`;
+    const r = await drive({
+      scenario: scenario({
+        files: [
+          {
+            filename: SHEET,
+            status: 'modified',
+            additions: 1,
+            deletions: 0,
+            patch: `@@ -1,3 +1,4 @@\n # Foo\n \n+${LINE}\n Intro text.`,
+          },
+        ],
+        headText: `# Foo\n\n${LINE}\nIntro text.\n`,
+      }),
+      fetchImpl: () =>
+        Promise.resolve(
+          new Response(new Uint8Array([37, 80, 68, 70]), {
+            headers: { 'content-type': 'application/pdf' },
+          }),
+        ),
+      toMarkdown: () =>
+        Promise.resolve({
+          format: 'markdown',
+          data: '# Digital Identity Guidelines\nPassword managers.',
+        }),
+      script: auditAll(() => 'OK'),
+    });
+    expect(reviewActs(r)[0]?.body ?? '').toContain(`| \`${PDF}\` | new | STALE |`);
+  });
+
   it('2941 round 6: the deprecated MASTG test is STALE though the auditor said OK, and a suggestion that keeps it is refused', async () => {
     const f = fixture('2941-287cc01');
     const MASTG = 'https://mas.owasp.org/MASTG/tests/android/MASVS-STORAGE/MASTG-TEST-0011';

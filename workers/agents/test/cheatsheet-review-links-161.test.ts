@@ -195,6 +195,20 @@ describe('link-text.focusExcerpt (#161 items 8, 23)', () => {
     expect(out).toContain('Request for Comments: 9520');
   });
 
+  it('stays inside its budget when keys match near the start of the text (lean review of #184)', () => {
+    // Early hits (before character 300) gave windows with end < start: each was "chosen" and
+    // added a "[…]" marker beyond the budget once later windows had filled it.
+    const early = Array.from({ length: 20 }, () => '`zzkey` ').join('');
+    const later = Array.from(
+      { length: 8 },
+      () => `${'filler text\n'.repeat(400)}\`zzkey\` here\n`,
+    ).join('');
+    const doc = early + later;
+    const budget = 1_500 + 2 * 2_405;
+    const out = focusExcerpt(doc, 'Set `zzkey` first.', budget);
+    expect(out.length).toBeLessThanOrEqual(budget);
+  });
+
   it('prefers the section the URL names over its table-of-contents entry', () => {
     const toc = '1. Intro ........ 2\n6.3. Message Body Length ........ 30\n';
     const body = `${'filler line\n'.repeat(3000)}6.3.  Message Body Length\n\n   The length is determined by the first rule that applies.\n${'more\n'.repeat(3000)}`;

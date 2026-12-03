@@ -1,12 +1,14 @@
 /**
- * Earlier maintainer requests on a pull request, and the size of each changed cheat sheet before
- * and after (#91, ADR 0017 amendment). Who counts as a maintainer comes from GitHub's
- * `author_association` (OWNER, MEMBER, COLLABORATOR), the filter of ADR 0013; bots and this
- * agent's own posted reviews are left out. The bodies stay untrusted. Pure.
+ * Earlier requests on a pull request, and the size of each changed cheat sheet before and after
+ * (#91, #161, ADR 0017 amendment): comments, review summaries and inline threads by anyone but bots
+ * and the PR author, plus the findings of this agent's own earlier reviews (`ownPost`) shown as
+ * AUTOMATED_BY. Who counts as a maintainer comes from GitHub's `author_association` (OWNER, MEMBER,
+ * COLLABORATOR), the filter of ADR 0013; only a maintainer's open request keeps a review from
+ * MERGE. The bodies stay untrusted. Pure.
  */
 import { AGENT_TRAILER, MAINTAINER_ASSOCIATIONS } from '../pr-gate/rules.js';
 import { safeLogin } from '../triage/prompt.js';
-import type { IssueComment, PullReview } from '../triage/github.js';
+import type { IssueComment, PullReview, ReviewComment } from '../triage/github.js';
 
 /** The marker every review this agent posts starts with (render.ts). */
 export const OWN_REVIEW_MARKER = 'Automated LLM review (multi-model)';
@@ -78,16 +80,6 @@ export function ownPost(x: Authored, marker: string, prAuthor: string): boolean 
     login !== '' &&
     login.toLowerCase() !== prAuthor.toLowerCase()
   );
-}
-
-/** An inline review comment as `pull_review_comments` returns it (#161). */
-export interface ReviewComment extends Authored {
-  id: number;
-  created_at: string;
-  path?: string | undefined;
-  line?: number | null | undefined;
-  original_line?: number | null | undefined;
-  in_reply_to_id?: number | undefined;
 }
 
 const safePath = (p: string) => p.replace(/[^A-Za-z0-9_./-]/g, '').slice(0, 120);

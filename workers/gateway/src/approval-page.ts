@@ -5,6 +5,7 @@
  * linked or rendered as Markdown, and the page has no script. It cannot be framed (clickjacking).
  */
 import {
+  isReviewFirstBundle,
   numberOf,
   type ApprovalRequest,
   type BundleStep,
@@ -135,7 +136,7 @@ function bundleDetails(approval: ApprovalRequest): string {
   const head = pull ? `, head commit <code>${escapeHtml(snap.headSha)}</code>` : '';
   // #161 item 3: a bundle that starts with a review is checked like the review alone.
   const checked =
-    a.type === 'pr.review.inline' && pull
+    isReviewFirstBundle(approval.agentId, b.actions) && pull
       ? `<p class="note">The broker runs nothing if a commit was pushed since <code>${escapeHtml(snap.headSha)}</code> or the pull request was closed; new comments or labels do not stop it. It stops at the first step that fails: if the review fails, no label is added.</p>`
       : `<p class="note">Proposed for the ${what} as it was: ${escapeHtml(snap.state)}, ${snap.comments} comment(s), labels ${escapeHtml(snap.labels.join(', ') || '(none)')}, assignees ${escapeHtml(snap.assignees.join(', ') || '(none)')}${head}. If any of that changed (or the ${what}, a comment${pull ? ' or a review' : ''} was edited${pull ? ', or a commit was pushed' : ''}), the broker runs nothing. It stops at the first step that fails; steps already done stay done, and the result page says which ran. Each comment carries the agent's attestation trailer, hidden or visible as its policy says.</p>`;
   return `<dl><dt>Repository</dt><dd>${escapeHtml(a.repo)}</dd>

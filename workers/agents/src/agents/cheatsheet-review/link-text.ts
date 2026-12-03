@@ -294,15 +294,19 @@ export function focusExcerpt(
   hits.sort((a, b) => b.weight - a.weight || a.at - b.at);
   hits.length = Math.min(hits.length, FOCUS_MAX_HITS);
   // Score each hit's window by every hit inside it, then take the best windows that fit.
-  const windows = hits.map((h) => {
+  // A hit whose window ends inside the head is already shown (lean review of #184: such windows
+  // had end < start and a negative size).
+  const windows = hits.flatMap((h) => {
     const start = Math.max(FOCUS_HEAD, h.at - FOCUS_AROUND);
     const end = Math.min(text.length, h.at + FOCUS_AROUND);
+    if (end <= start) return [];
     const score = hits.filter((o) => o.at >= start && o.at < end).reduce((s, o) => s + o.weight, 0);
-    return { start, end, score };
+    return [{ start, end, score }];
   });
   windows.sort((a, b) => b.score - a.score || a.start - b.start);
   const chosen: { start: number; end: number }[] = [];
-  let used = Math.min(FOCUS_HEAD, text.length);
+  // The head plus the closing "\n[…]" (4 characters).
+  let used = Math.min(FOCUS_HEAD, text.length) + 4;
   for (const w of windows) {
     if (chosen.some((c) => w.start < c.end && w.end > c.start)) continue;
     const size = w.end - w.start + 5;

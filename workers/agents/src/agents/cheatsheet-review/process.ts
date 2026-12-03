@@ -6,7 +6,7 @@
  * Pure.
  */
 import { inertText } from '@custodes/llm';
-import type { FailedJobLog } from '@custodes/schema';
+import { latestRunPerWorkflow, type FailedJobLog } from '@custodes/schema';
 import { MAINTAINER_ASSOCIATIONS } from '../pr-gate/rules.js';
 import { safeLogin } from '../triage/prompt.js';
 import type { PullReview } from '../triage/github.js';
@@ -76,17 +76,7 @@ export function ciReport(
   logs: readonly FailedJobLog[] | null,
   sheetFile: string,
 ): CiReport {
-  const latest = new Map<number, WorkflowRunFields>();
-  for (const r of runs) {
-    const seen = latest.get(r.workflow_id);
-    if (
-      !seen ||
-      (r.created_at ?? '') > (seen.created_at ?? '') ||
-      ((r.created_at ?? '') === (seen.created_at ?? '') && r.id > seen.id)
-    )
-      latest.set(r.workflow_id, r);
-  }
-  const runsNow = [...latest.values()];
+  const runsNow = latestRunPerWorkflow(runs);
   const failed = runsNow.filter((r) => r.conclusion === 'failure' || r.conclusion === 'timed_out');
   const held = runsNow.filter(
     (r) => r.status === 'action_required' || r.conclusion === 'action_required',
@@ -317,8 +307,13 @@ export function brokenAnchorItems(
     for (const [path, text] of heads) {
       const lines = text.split('\n');
       for (const h of r.headings) {
-        const target = path === r.file ? `](#${h.anchor})` : `${base}#${h.anchor})`;
-        const at = lines.findIndex((l) => l.includes(target));
+        // Another file: the sheet name must start the link target (`(` or `/` before it), so
+        // Multi_X_Cheat_Sheet.md is not X_Cheat_Sheet.md (lean review of #184).
+        const at = lines.findIndex((l) =>
+          path === r.file
+            ? l.includes(`](#${h.anchor})`)
+            : l.includes(`(${base}#${h.anchor})`) || l.includes(`/${base}#${h.anchor})`),
+        );
         if (at < 0) continue;
         out.push({
           severity: 'MAJOR',
@@ -339,7 +334,9 @@ export function removedFacts(removed: readonly Removed[]): string[] {
     .filter((r) => r.headings.length > 0 || r.codeBlocks.length > 0)
     .map((r) => {
       const parts = [
-        ...r.headings.map((h) => `heading "${inertText(h.text, 80)}"`),
+        // A code span, as file names: heading text is shown in the public review (sixth security
+        // review of #184).
+        ...r.headings.map((h) => `heading \`${inertText(h.text, 80).replace(/`/g, "'")}\``),
         ...r.codeBlocks.map((c) => (c ? `a \`${inertText(c, 20)}\` code block` : 'a code block')),
       ];
       return `- Removed by this pull request from ${r.file}: ${parts.join(', ')}. If unchanged text still refers to them, this pull request broke that reference.`;

@@ -82,6 +82,36 @@ describe('broker read()', () => {
     expect(noHead).toHaveBeenCalledTimes(1);
   });
 
+  it('pull_failed_logs visits at most 5 failed runs when their jobs were all cancelled (lean review of #184)', async () => {
+    const runs = {
+      workflow_runs: Array.from({ length: 8 }, (_, i) => ({
+        id: i + 1,
+        workflow_id: 100 + i,
+        name: `W${i}`,
+        conclusion: 'failure',
+        created_at: '2026-11-25T09:00:00Z',
+      })),
+    };
+    const jobCalls: string[] = [];
+    const fetchImpl = vi.fn((u: string, _i?: RequestInit) => {
+      if (/runs\/\d+\/jobs/.test(u)) {
+        jobCalls.push(u);
+        return Promise.resolve(
+          Response.json({ jobs: [{ id: 1, name: 'j', conclusion: 'cancelled', html_url: 'u' }] }),
+        );
+      }
+      if (u.includes('/actions/runs')) return Promise.resolve(Response.json(runs));
+      return Promise.resolve(Response.json({ head: { sha: 'd'.repeat(40) } }));
+    });
+    const res = await read(
+      testEnv,
+      req({ agentId: 'cheatsheet-review', resource: 'pull_failed_logs', number: 7 }),
+      fetchImpl as unknown as typeof fetch,
+    );
+    expect(res).toEqual({ ok: true, data: { jobs: [] } });
+    expect(jobCalls).toHaveLength(5);
+  });
+
   it('pull_failed_logs: head, runs, then at most two failed jobs of the latest runs, with log excerpts (#161)', async () => {
     const head = 'd'.repeat(40);
     const storage = 'https://productionresultssa3.blob.core.windows.net/logs/x?sig=y';
@@ -195,7 +225,7 @@ describe('broker read()', () => {
     expect(
       await read(
         testEnv,
-        req({ resource: 'repo_index', index: 'Index.md' }),
+        req({ resource: 'repo_index', index: 'IndexASVS.md' }),
         fetchImpl as unknown as typeof fetch,
       ),
     ).toMatchObject({ ok: false, code: 'policy_denied' });

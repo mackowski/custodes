@@ -216,6 +216,8 @@ describe('process.removedContent (#161 item 22)', () => {
       new Map([
         [SHEET, '# Title\ntext\nSee [above](#old-section-v2).'],
         ['cheatsheets/Other.md', 'x\n[there](X_Cheat_Sheet.md#old-section-v2)'],
+        // Another sheet whose name ends the same is not this one (lean review of #184).
+        ['cheatsheets/Mfa.md', '[mfa](Multi_X_Cheat_Sheet.md#old-section-v2)'],
       ]),
     );
     expect(items.map((i) => `${i.severity} ${i.file}:${i.line}`)).toEqual([

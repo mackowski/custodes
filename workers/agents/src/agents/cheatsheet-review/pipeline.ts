@@ -29,6 +29,7 @@ import {
   EXCERPT_CHARS,
   LINK_AUDIT_CHARS,
   DOC_CHARS,
+  outdatedField,
   type FetchedLink,
   type SourceDoc,
 } from './links.js';
@@ -338,6 +339,9 @@ async function linkStage(snap: Snapshot, deps: PipelineDeps): Promise<LinkStage>
           finalUrl: link.url,
           title: '',
           excerpt: cutWhole(doc.text, DOC_CHARS),
+          // fetchLink adds this for pages; a PDF is a source too (lean review of #184: NIST SP
+          // 800-63-3 as a PDF was never STALE).
+          ...outdatedField(link.url, doc.text),
         };
       }
     }

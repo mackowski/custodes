@@ -16,6 +16,7 @@ import {
   DEFAULT_APPROVAL_TTL_HOURS,
   DEFAULT_MAX_PENDING_APPROVALS,
   isPullBundle,
+  isReviewFirstBundle,
   numberOf,
   type BrokerAction,
 } from '@custodes/schema';
@@ -190,10 +191,7 @@ export async function checkBundle(
   // snapshot would go stale at the agent's own trigger-label removal or any comment before the
   // click, and refuse the review with it.
   // Only that agent and that exact shape: the review, then label adds (security reviews of #184).
-  const reviewFirst =
-    agentId === 'cheatsheet-review' &&
-    first.type === 'pr.review.inline' &&
-    bundle.actions.slice(1).every((a) => a.type === 'issue.label.add');
+  const reviewFirst = isReviewFirstBundle(agentId, bundle.actions);
   const same = reviewFirst
     ? 'headSha' in thread.snapshot &&
       'headSha' in bundle.snapshot &&
@@ -326,7 +324,7 @@ async function runBundle(
       return { result: 'ok', decision: 'approved', executed, steps };
     }
     for (const [i, action] of bundle.actions.entries()) {
-      executed = await act(env, { ...request, action, approvalId: id }, now);
+      executed = await act(env, { ...request, action, approvalId: id }, now, undefined, true);
       const step = steps[i];
       if (!step) break;
       if (!executed.ok) {

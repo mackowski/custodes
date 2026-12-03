@@ -18,7 +18,14 @@ import {
   type ReviewModel,
   type ReviewModelName,
 } from '@custodes/llm';
-import { LINEUP, model, type Casting, type Role, type RoleOutcome } from './lineup.js';
+import {
+  LINEUP,
+  model,
+  WORKERS_AI_MAX_TOKENS,
+  type Casting,
+  type Role,
+  type RoleOutcome,
+} from './lineup.js';
 
 /** #79.9: the role whose answer saw an injection is visible on its own span, not only the root. */
 function markInjection(span: { set(key: string, value: boolean): void }, answer: unknown): void {
@@ -183,7 +190,10 @@ export async function runRole<S extends z.ZodType>(
       // #161 item 21 (decisions on #161): reasoning that ran out of tokens gets one more try on the
       // same model with the larger budget before the provider changes (the AI Gateway logs showed
       // long, sound reasoning cut at the limit, not a loop).
-      if (override && outOfTokens) {
+      const retryFits =
+        model(primary).transport !== 'workers-ai' ||
+        (override?.max_tokens ?? 0) <= WORKERS_AI_MAX_TOKENS;
+      if (override && outOfTokens && retryFits) {
         try {
           const answer = await ask(deps, role, primary, schema, system, user, sub, override);
           span.set('custodes.review.model', primary);

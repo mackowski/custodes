@@ -17,7 +17,6 @@ import {
   excerptFor,
   HEAD_CHARS,
   judgeClaims,
-  locate,
   MAX_CLAIMS,
   mentions,
   refutedNote,
@@ -30,6 +29,7 @@ import {
   type ClaimedFinding,
   type ClaimResult,
 } from '../src/agents/cheatsheet-review/claims.js';
+import { locate } from '../src/agents/cheatsheet-review/locate.js';
 import { parsePatch } from '../src/agents/cheatsheet-review/diff.js';
 import {
   claimMessage,

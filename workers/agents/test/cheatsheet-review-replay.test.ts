@@ -115,7 +115,7 @@ interface Expected {
 const EXPECTED: Record<string, Expected> = {
   '2941-287cc01': {
     nonMaintainerApproval: 'loudmumble',
-    removed: ['heading "2.7.2 Rotation"', 'a `yaml` code block'],
+    removed: ['heading `2.7.2 Rotation`', 'a `yaml` code block'],
     stale: [
       'https://mas.owasp.org/MASTG/tests/android/MASVS-STORAGE/MASTG-TEST-0011',
       'https://pages.nist.gov/800-63-FAQ/#q-b05',
