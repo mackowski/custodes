@@ -1,6 +1,6 @@
 {
   "$schema": "../agents/node_modules/wrangler/config-schema.json",
-  // triage and its two read-only specialists in their own Worker (ADR 0018). Source lives in
+  // triage and its read-only specialist proposal-review in their own Worker (ADR 0018). Source lives in
   // workers/agents; this Worker bundles only what src/triage-worker.ts imports and has only the
   // bindings and secrets below. Deployed from workers/agents with `-c ../triage/wrangler.jsonc`.
   //
@@ -36,7 +36,6 @@
   "durable_objects": {
     "bindings": [
       { "name": "TriageAgent", "class_name": "TriageAgent" },
-      { "name": "ImplementationCheckAgent", "class_name": "ImplementationCheckAgent" },
       { "name": "ProposalReviewAgent", "class_name": "ProposalReviewAgent" },
       { "name": "KEYHOLDER", "class_name": "Keyholder" },
     ],
@@ -44,13 +43,16 @@
   "exports": {
     // Moved here from custodes-agents with their stored data (transfer, ADR 0018).
     "TriageAgent": { "type": "durable-object", "storage": "sqlite" },
-    "ImplementationCheckAgent": { "type": "durable-object", "storage": "sqlite" },
+    // Retired with its stored data (#132, 2026-12-03): only a 30-day result cache from before
+    // 2026-11-18, when triage stopped calling it. Drop this tombstone once a deploy reports it
+    // stale_tombstone (as for custodes-agents, docs/runbooks/agent-cutover.md).
+    "ImplementationCheckAgent": { "type": "durable-object", "state": "deleted" },
     "ProposalReviewAgent": { "type": "durable-object", "storage": "sqlite" },
     "Keyholder": { "type": "durable-object", "storage": "sqlite" },
   },
   // Same schedule as before the move (see src/crons.ts): poll, prepare, digest.
   "triggers": { "crons": ["17 */4 * * *", "30 5 * * *", "0 7 * * *"] },
-  // Its own broker entrypoint: requests must be signed by KEYHOLDER, for these three agents only.
+  // Its own broker entrypoint: requests must be signed by KEYHOLDER, for these two agents only.
   "services": [
     { "binding": "BROKER", "service": "custodes-github-broker", "entrypoint": "TriageBroker" },
     // triage-apply's RPC (ADR 0019): proposal in, approval link token out. Only this Worker binds it.

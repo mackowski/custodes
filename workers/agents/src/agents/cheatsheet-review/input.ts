@@ -4,7 +4,7 @@
  * author or fetched from the web goes in an `untrusted()` envelope. Pure.
  */
 import { clip, untrusted } from '@custodes/llm';
-import { quoteBody } from '../specialists/implementation.js';
+import { quoteBody } from '../specialists/thread.js';
 import type { Disclosure } from '../pr-gate/rules.js';
 import { numberedDiff } from './diff.js';
 import type { ScopedFile } from './scope.js';

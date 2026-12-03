@@ -71,3 +71,5 @@ Recurring things worth checking in Custodes diffs:
 **Why:** found in the ADR 0016 tracing review (2026-10-29) and the lineup review (2026-10-30); the same shapes recur in pr-gate and the llm clients.
 
 **How to apply:** check these first in any diff that touches the llm clients, error reporting, renderers or the pr-gate poll loop. See also [[adr0016-trace-payloads]].
+
+- Agent removal (#132, implementation-check, 2026-12-03): check the id is gone from `reads`/`agents` in both `policy.json` and `boundary.json`, `CALLER_AGENTS`, the gateway's per-Worker class set, `AGENT_CLASSES`, the Worker's own `CLASSES`, `scripts/agent-moves.json`, and the eval path filters (`evals.yml`, `select-suites.ts`); its Durable Object class becomes a `"state": "deleted"` export (Workers on `exports` cannot use `migrations`). Runbooks and ADR tier tables are the usually missed places. Shared thread helpers then live in `specialists/thread.ts`, tested through `buildProposalMessage`.

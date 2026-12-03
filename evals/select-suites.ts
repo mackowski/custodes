@@ -38,13 +38,10 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
     'evals/fixtures/backlog-review/',
   ],
   triage: [`${AGENTS}triage/prompt.ts`, `${AGENTS}triage/model.ts`, `${AGENTS}triage/assess.ts`],
-  'implementation-check': [
-    `${AGENTS}specialists/implementation.ts`,
-    `${AGENTS}specialists/select.ts`,
-    `${AGENTS}specialists/model.ts`,
-  ],
   'proposal-review': [
     `${AGENTS}specialists/proposal.ts`,
+    // Builds the thread part of proposal-review's message.
+    `${AGENTS}specialists/thread.ts`,
     `${AGENTS}specialists/select.ts`,
     `${AGENTS}specialists/model.ts`,
   ],

@@ -59,6 +59,12 @@ Amendment 2026-11-18: triage 0.3 works on new issues only and no longer dates `A
 for implementation-check, which it stopped calling (#132). Its `timeline` grant is removed; a broker
 test denies it. A narrowing, so no new decision is needed.
 
+Amendment 2026-12-03: implementation-check is removed (#132, operator decision): backlog-review
+covers accepted issues. Its code, evals, registry entry and `reads.implementation-check` policy
+entry are gone (a narrowing), and `custodes-triage` declares `ImplementationCheckAgent` deleted,
+which deletes its stored results. proposal-review stays as decided here; the thread helpers both
+specialists shared live in `specialists/thread.ts`.
+
 ## Alternatives considered
 
 - **One bigger triage prompt.** Mixes a cheap classification with an expensive, long-context

@@ -81,7 +81,5 @@ and feed new eval cases.
 ## Not covered (yet)
 
 - **dependabot exemption:** GitHub cannot be asked to author as dependabot here. Unit-tested.
-- **implementation-check:** needs `ACK_OBTAINED` applied more than a week ago, which cannot be
-  backdated. Label a sandbox issue and run the scenarios again after a week.
 - **Reopen after close:** reopen a closed scenario PR by hand, then `trigger` and `check` the
   pr-gate status for `reopened_after_close`.

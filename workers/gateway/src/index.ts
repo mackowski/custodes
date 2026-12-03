@@ -418,11 +418,7 @@ export const AGENT_STRIPPED_HEADERS = [
 ] as const;
 
 /** Agent classes that moved to `custodes-triage` (ADR 0018). */
-const TRIAGE_CLASSES = new Set([
-  'triage-agent',
-  'implementation-check-agent',
-  'proposal-review-agent',
-]);
+const TRIAGE_CLASSES = new Set(['triage-agent', 'proposal-review-agent']);
 
 /** The Worker that runs the class in `/agents/<class>/...`, or null for a class that has none. */
 export function agentWorker(

@@ -6,7 +6,10 @@ of this diagram it touches, before and after, and updates this file when the flo
 (`docs/sdlc.md`, `.github/workflows/pr-architecture.yml`). Derived from the Workers' `wrangler.jsonc` files, the broker policy and the
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
-Last checked against the code: 2026-12-02 (#185, #132: no new Worker, binding, edge or secret. The
+Last checked against the code: 2026-12-03 (#132: implementation-check removed; `custodes-triage`
+hosts triage and proposal-review only and deletes the `ImplementationCheckAgent` namespace with its
+data; `reads.implementation-check` is gone from the broker policy; no new Worker, binding, edge or
+secret). Before that, 2026-12-02 (#185, #132: no new Worker, binding, edge or secret. The
 `issue` and `pull` reads the model sees now carry `assignees` (logins); `pr.ci.approve` in the broker
 and in the operator's `/backlog-digest` path also allows the root `Index.md` (operator decision
 2026-12-02); the digest skill writes labels and assignees through `gh api` REST). Before that,
@@ -81,7 +84,7 @@ flowchart LR
   end
 
   subgraph AGENTS["Agent Workers: one per agent, own Keyholder key (ADR 0018)"]
-    TRI["custodes-triage<br/>triage (new issues only), proposal-review,<br/>implementation-check (paused)<br/>crons; secret: AI_GATEWAY_TOKEN"]:::secret
+    TRI["custodes-triage<br/>triage (new issues only), proposal-review<br/>crons; secret: AI_GATEWAY_TOKEN"]:::secret
     TAP["custodes-triage-apply<br/>no model, no secret"]
     PRG["custodes-pr-gate<br/>crons and queue<br/>secrets: AI_GATEWAY_TOKEN, OPENROUTER_API_KEY"]:::secret
     CSR["custodes-cheatsheet-review<br/>queue; secret: AI_GATEWAY_TOKEN<br/>Workers AI toMarkdown for PDF sources"]:::secret

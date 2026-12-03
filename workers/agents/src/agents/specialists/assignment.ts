@@ -5,7 +5,7 @@
  */
 import { safeLogin } from '../triage/prompt.js';
 import type { IssueComment, PublicIssue } from '../triage/github.js';
-import { isMaintainer } from './implementation.js';
+import { isMaintainer } from './thread.js';
 
 /** How long the author has to answer our question before someone else who offered is proposed. */
 export const AUTHOR_SILENCE_MS = 48 * 3_600_000;

@@ -32,8 +32,8 @@ and the gateway bind the namespace (issue #103, threat T1; ADR 0018).
 Since ADR 0018 every agent runs in its own Worker and signs its broker calls with its own key: a
 compromised agent can no longer request actions _as_ another agent id. The broker admits a Worker's
 signed calls only for the ids it hosts, and its unsigned default entrypoint refuses every agent
-(threat model: `threat-model-agent-isolation.md`). Triage and its two specialists still share
-`custodes-triage`, and so one trust domain; all three are read-only.
+(threat model: `threat-model-agent-isolation.md`). Triage and its specialist proposal-review still
+share `custodes-triage`, and so one trust domain; both are read-only.
 
 ## STRIDE summary
 

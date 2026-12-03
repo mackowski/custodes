@@ -111,19 +111,6 @@
       "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox"],
       "resources": ["issues", "labels", "cheatsheets"]
     },
-    "implementation-check": {
-      "tokenBinding": "PAT_READONLY",
-      "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox"],
-      "resources": [
-        "issue",
-        "comments",
-        "timeline",
-        "pull",
-        "pull_files",
-        "cheatsheets",
-        "cheatsheet"
-      ]
-    },
     "proposal-review": {
       "tokenBinding": "PAT_READONLY",
       "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox"],

@@ -6,16 +6,15 @@ import { allowedAgentPath, unknownInstance } from './instances.js';
 
 /**
  * Entry point of the `custodes-triage` Worker (ADR 0018, workers/triage/wrangler.jsonc): triage and
- * its two read-only specialists, with their own Keyholder and broker entrypoint (`TriageBroker`).
+ * its read-only specialist proposal-review, with their own Keyholder and broker entrypoint (`TriageBroker`).
  * Triage runs on its crons only; it has no queue.
  */
 export { TriageAgent } from './agents/triage.js';
-export { ImplementationCheckAgent } from './agents/implementation-check.js';
 export { ProposalReviewAgent } from './agents/proposal-review.js';
 export { KeyAdmin, Keyholder } from '@custodes/core/keyholder';
 
 /** The agent classes this Worker routes to (kebab-case, as the Agents SDK names them). */
-const CLASSES = new Set(['triage-agent', 'implementation-check-agent', 'proposal-review-agent']);
+const CLASSES = new Set(['triage-agent', 'proposal-review-agent']);
 
 export default {
   async fetch(request: Request, env: AgentsEnv): Promise<Response> {
