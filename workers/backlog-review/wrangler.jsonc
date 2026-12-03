@@ -1,5 +1,6 @@
 // custodes-backlog-review (#132 v1, ADR 0023): backlog-review alone, in its own Worker from the
-// start (ADR 0018). Shadow: its proposals go to the D1 digest only (SHADOW in the agent code).
+// start (ADR 0018). Shadow per instance (LIVE_INSTANCES in the agent code): in shadow its proposals
+// go to the D1 digest only; live, its HOTL classes go through the broker and the rest to the digest.
 // Deployed by deploy-workers.yml; the broker refuses it until its key is pinned (agent-key-pin.yml).
 {
   "$schema": "../agents/node_modules/wrangler/config-schema.json",
@@ -22,6 +23,11 @@
     "AI_GATEWAY_ACCOUNT_ID": "5f62912564df344533c9563904c77662",
     "AI_GATEWAY_ID": "custodes",
     "TRACE_PAYLOADS": "true",
+    // The summary e-mail (#132 cutover), as triage's digest: same sender and recipient.
+    "EMAIL_FROM": "custodes@custodes.work",
+    "EMAIL_DOMAIN": "custodes.work",
+    // Recipient of the summary. Must be a verified Email Routing destination (infra/terraform email module).
+    "OPERATOR_EMAIL": "jkb.mackowski@gmail.com",
   },
   // Secrets (set by deploy-workers with `wrangler secret put -c`): AI_GATEWAY_TOKEN
   "durable_objects": {
@@ -37,9 +43,11 @@
   },
   // Hourly (#132 v1 grill 2026-11-26, switched on by operator decision 2026-12-01): must equal
   // CRON_BACKLOG_REVIEW in ../agents/src/crons.ts (bindings.test). Each run is code only until an
-  // item is due; it covers the real instances only (sandbox runs on demand), stays in shadow, and
-  // is bounded by the kill switch and the $3/day tree budget (agent.md usdPerDay).
-  "triggers": { "crons": ["41 * * * *"] },
+  // item is due; it covers the real instances only (sandbox runs on demand), runs in shadow until
+  // the instance is in LIVE_INSTANCES, and is bounded by the kill switch, the HOTL caps and the
+  // $3/day tree budget (agent.md usdPerDay). The second is the summary e-mail, CRON_BACKLOG_SUMMARY:
+  // both UTC hours of 07:00 and 16:00 in Warsaw; the agent sends only at the Warsaw hour (#132 cutover).
+  "triggers": { "crons": ["41 * * * *", "0 5,6,14,15 * * *"] },
   // The digest: created by Terraform (infra/terraform/modules/data-stores), written only by this
   // Worker, read by the operator through the Cloudflare API (threat model backlog-review).
   "d1_databases": [
@@ -55,6 +63,13 @@
       "binding": "BROKER",
       "service": "custodes-github-broker",
       "entrypoint": "BacklogReviewBroker",
+    },
+  ],
+  // The summary e-mail (#132 cutover), to the operator only, as triage's digest.
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "allowed_destination_addresses": ["jkb.mackowski@gmail.com"],
     },
   ],
 }

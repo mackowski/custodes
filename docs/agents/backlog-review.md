@@ -1,7 +1,9 @@
 # backlog-review
 
-- Tier: **T1** (ADR 0021) · Version: 0.3.0 · Mode: **hitl** in the policy, **shadow** in code (`SHADOW`)
-- Repositories: OWASP/CheatSheetSeries (hourly cron `41 * * * *` and on demand) and mackowski/custodes-sandbox (on demand only)
+- Tier: **T1** (ADR 0021) · Version: 0.4.0 · Mode: **hotl** for two action classes, every other
+  action in `requiresApproval` (digest); **shadow per instance** in code (`LIVE_INSTANCES`: the
+  sandbox is live, OWASP stays in shadow until the sandbox e2e, see [HOTL cutover](#hotl-cutover-132-decisions-2026-12-03))
+- Repositories: OWASP/CheatSheetSeries (hourly cron `41 * * * *`, summary cron `0 5,6,14,15 * * *` and on demand) and mackowski/custodes-sandbox (on demand only)
 - Worker: `custodes-backlog-review` (`workers/backlog-review/wrangler.jsonc`, entry `workers/agents/src/backlog-review-worker.ts`)
 - Class: `workers/agents/src/agents/backlog-review.ts` · Policy: `workers/github-broker/policy/policy.json#agents.backlog-review`
 - Runtime (ADR 0023): `agent.md` for the orchestrator and the `item-review` role in
@@ -77,13 +79,52 @@ held. When runs are held and the PR changes any other file (for example a script
 wants it automatic later, after evals and a shadow period (ADR 0021: per action class, with
 broker-enforced limits).
 
-It runs in **shadow** (v1 and v2). Every proposed action goes only to the D1 digest `custodes-backlog`. The
-operator reads the digest in Claude Code with `/backlog-digest` and acts by hand. Nothing reaches
-GitHub from the agent.
+On OWASP it still runs in **shadow** (v1 and v2): every proposed action goes only to the D1 digest
+`custodes-backlog`. The operator reads the digest in Claude Code with `/backlog-digest` and acts by
+hand. On an instance in `LIVE_INSTANCES` (the sandbox since the cutover) the two HOTL classes go
+through the broker; everything else still goes only to the digest.
+
+## HOTL cutover (#132, decisions 2026-12-03)
+
+Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/issues/132#issuecomment-7383325037).
+
+- **HOTL classes** (`backlog-review/hotl.ts:hotlClass`, code from typed fields, never model text):
+  - **status ping**: the single `issue.comment` of a `waiting_author` verdict whose evidence holds
+    `last_activity` and no `review`, `ci_fail`, `unresolved_thread` or `merged_pr` (so a light
+    re-review's open points or a failed-check comment are not pings), at most 600 characters;
+  - **HELP_WANTED removal**: `issue.label.remove` of `HELP_WANTED` alone.
+- **Everything else** goes to the digest (`approvals: 'digest'` in the runtime). The agent never
+  asks the broker for an approval link and sends no approval e-mail; the operator acts in
+  `/backlog-digest` as before. `needsHuman` (model or code) still raises a HOTL action to the digest.
+- **Policy**: `mode: hotl` with `issue.label.add`, `issue.assign`, `issue.unassign`, `issue.close`,
+  `pr.close` and `pr.ci.approve` in `requiresApproval` (policy and boundary), so the broker refuses
+  any of those without an approval. `pr.ci.approve` stays digest-only until the E4 hardening.
+- **Caps**: `MAX_HOTL_WRITES_PER_TREE` (10) and **5 HOTL writes a rolling day** per agent
+  (`HOTL_WRITES_PER_DAY`, counted in the run store); at most one HOTL comment per item per 5 days
+  (the comment cooldown, checked in D1). Over a cap the action goes to the digest with `live = 'act'`.
+- **Incomplete reads**: a child whose read failed or was clipped (40k) never acts directly.
+- **Kill switch**: checked before routing, before taking a slot, before every write and in `act()`.
+- **Self-trigger fix**: after a direct write, the verdict row stores the time after the write as
+  `issue_updated_at`, and the selector counts only a later `updated_at` as a change.
+- **Summary e-mail** at 07:00 and 16:00 Europe/Warsaw: crons at 05, 06, 14 and 15 UTC; the agent
+  sends only when the Warsaw hour is 7 or 16 (`Intl`, daylight saving followed). Content, built by
+  code: the HOTL actions since the last e-mail (item linked to github.com, the class, the broker's
+  answer and the model's reason, marked as untrusted model text, links removed and HTML-escaped),
+  proposals waiting in the digest counted by state (numbers only; the newest verdict per item in
+  the last 73 hours with a digest action), and run and child stops and model fallbacks (enum
+  counts). No e-mail when nothing happened and nothing waits, and none while halted. Each HOTL
+  action has `reported_at` in D1 (migration `0002_reported.sql`), set only after a sent e-mail, so
+  a failed send carries it into the next one. Sender and recipient as triage's digest
+  (`EMAIL_FROM`, `OPERATOR_EMAIL`, `send_email` to the operator only).
+- **HOTL comments carry the broker's visible footer**: a hidden trailer needs `hitl` and
+  `bundleOnly` (ADR 0019), so an unreviewed comment is marked as an agent's.
+- **Going live on OWASP**: after the sandbox e2e (`docs/runbooks/backlog-review-cutover.md`) and
+  the paid evals with the Sonnet fallback (at ready), add `OWASP_INSTANCE` to `LIVE_INSTANCES` in
+  a reviewed PR.
 
 ## How a run works
 
-1. **Selector** (code only, no model). It runs hourly from the cron `41 * * * *` (`CRON_BACKLOG_REVIEW`, switched on by operator decision on #132, 2026-12-01) for every real instance in `instances.ts` (today `owasp-cheatsheetseries`; the sandbox runs on demand only), and on demand through the gateway. An unattended run is still shadow and `hitl`, stops at `guard()` while the agent is halted, and shares the $3/day tree budget (`usdPerDay` in `agent.md`). It lists open issues and drops
+1. **Selector** (code only, no model). It runs hourly from the cron `41 * * * *` (`CRON_BACKLOG_REVIEW`, switched on by operator decision on #132, 2026-12-01) for every real instance in `instances.ts` (today `owasp-cheatsheetseries`; the sandbox runs on demand only), and on demand through the gateway. An unattended run on OWASP is still shadow, stops at `guard()` while the agent is halted, and shares the $3/day tree budget (`usdPerDay` in `agent.md`). It lists open issues and drops
    pull requests and triage's new issues (`isNewIssue`). It keeps an issue if it changed since its
    last verdict, or if that verdict is at least 72 hours old. Never-reviewed issues come first, then
    the oldest verdict, at most 20 per run. Pull requests (v2) are listed with the `pulls` read and
@@ -119,7 +160,9 @@ GitHub from the agent.
    - the trigger label `custodes_cheatsheet_review` only as an add on a pull request, once per head
      (dropped when the timeline shows it added after the last non-merge commit or force-push, or cannot be read).
 
-   Each action goes to the digest with the route it would take live.
+   In shadow each action goes to the digest with the route it would take live. Live, a HOTL class
+   takes a slot (tree cap and 5 a day) and goes to `act()`; everything else, and a HOTL action over
+   a cap, goes to the digest.
 
 6. Each verdict and its routes are written to D1 as its child finishes, in one batch. A child that answers about another issue than the one it was given is stopped (`invalid_output`), and the orchestrator can delegate only the selected issues. Rows older than 90 days are deleted at the start
    of every run.
@@ -147,12 +190,15 @@ with the pull request's number (`pr.comment` is retired).
 - In shadow, all of them are digest-only.
 - They are granted so that shadow shows what live would do: dispatcher rule 2 drops an action the
   policy does not grant.
-- `mode: hitl`: if shadow were turned off, each action would still wait for an approval link.
+- Live: only the two HOTL classes run, through the broker; the rest goes to the digest, never to an
+  approval link (see HOTL cutover).
 
 ## PAT scopes
 
-- `PAT_BACKLOG_REVIEW` has **no secret yet** (#132 v2), so the broker cannot run anything for this
-  agent.
+- `PAT_BACKLOG_REVIEW`: a classic `public_repo` token named `custodes-backlog-review`, set by the
+  operator as the `prod` environment secret (decisions 2026-12-03; GitHub gives outside
+  collaborators no write access with a fine-grained token). Until it exists the broker can run
+  nothing for this agent, and a HOTL action is recorded with the broker's refusal.
 - Reads use `PAT_READONLY`.
 
 ## Budgets
@@ -173,6 +219,9 @@ with the pull request's number (`pr.comment` is retired).
 | Daily budget reached                             | runs stop before the model call; the issues wait for the next day                                                                                                                                                                                                                                                            |
 | OpenRouter outage (timeout, 429, 5xx)            | the same request goes to Sonnet 5.5; logged as `backlog-review.model_fallback`, counted as `fallbacks` in `backlog-review.run`; a 4xx for the request itself never falls back                                                                                                                                                |
 | A model call fails after it was billed           | that spend is not recorded (accepted risk, threat model of the runtime)                                                                                                                                                                                                                                                      |
+| HOTL daily cap (5) or the tree cap reached       | the action goes to the digest with `live = 'act'`                                                                                                                                                                                                                                                                            |
+| Broker refuses a HOTL write (stale, rate, PAT)   | recorded with the broker's code; the rest of that proposal's writes do not run; listed in the summary e-mail                                                                                                                                                                                                                 |
+| Summary e-mail fails to send                     | nothing is marked reported; the actions and counts go into the next e-mail                                                                                                                                                                                                                                                   |
 | Comment spam bumps many issues                   | at most 20 issues and 10 pull requests per run, oldest verdict first                                                                                                                                                                                                                                                         |
 
 ## How to run it
@@ -182,6 +231,7 @@ This uses the **Backlog review run** workflow, which calls `/agents/backlog-revi
 through the gateway with the `sandbox-e2e` Access service token. A service token may only trigger
 `run`, `digest` or `summary`. The run's ids and counts go to the job summary. From a machine with
 working Access login, `custodes agents run backlog-review --instance <instance>` does the same.
+`-f step=summary` (or `--step summary`) sends the summary e-mail now, whatever the hour.
 
 ## How to halt
 

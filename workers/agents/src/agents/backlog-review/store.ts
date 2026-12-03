@@ -10,6 +10,22 @@ const REASON_CAP = 2_000;
 /** A comment body or label list in an action, as stored: bounded like the broker's own limits. */
 const ACTION_CAP = 70_000;
 
+/** Verdicts newer than this count as waiting in the digest: the 72-hour re-review plus a run. */
+export const WAITING_WINDOW_MS = 73 * 3_600_000;
+
+/** One HOTL action as the summary e-mail reads it (D1 text: untrusted, rendered inert). */
+export interface HotlRow {
+  verdict_id: number;
+  position: number;
+  issue: number;
+  at: string;
+  reason: string;
+  /** The BrokerAction as JSON. */
+  action: string;
+  /** The broker's answer: `ok` or its denial code, `halted`, `not run`, `error`. */
+  detail: string;
+}
+
 /** One child's result, as the runtime host reports it through its child hook. */
 export type ChildResult = { rootRunId: string; runId: string; target: ProposalTarget } & (
   | { ok: true; output: BacklogVerdict; outcomes: Outcome[] }
@@ -98,6 +114,75 @@ export class VerdictStore {
           ),
       ),
     ]);
+  }
+
+  /**
+   * HOTL actions (route `act`) of `repo` not yet in a sent summary e-mail, oldest first, with what
+   * the e-mail shows: the item, the action, the broker's answer and the model's reason.
+   */
+  async unreportedHotl(repo: string, limit = 100): Promise<HotlRow[]> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT a.verdict_id, a.position, v.issue, v.at, v.reason, a.action, a.detail
+         FROM verdict_actions a JOIN verdicts v ON v.id = a.verdict_id
+         WHERE v.repo = ? AND a.route = 'act' AND a.reported_at IS NULL
+         ORDER BY v.at, a.verdict_id, a.position LIMIT ?`,
+      )
+      .bind(repo, limit)
+      .all<HotlRow>();
+    return results;
+  }
+
+  /** Marks these actions as reported (after the e-mail that listed them was sent). */
+  async markReported(rows: readonly HotlRow[], stamp: string): Promise<void> {
+    if (rows.length === 0) return;
+    await this.db.batch(
+      rows.map((r) =>
+        this.db
+          .prepare(
+            'UPDATE verdict_actions SET reported_at = ? WHERE verdict_id = ? AND position = ?',
+          )
+          .bind(stamp, r.verdict_id, r.position),
+      ),
+    );
+  }
+
+  /**
+   * Proposals waiting in the digest, counted by state: items whose newest verdict has a digest
+   * action. Only verdicts from the last WAITING_WINDOW_MS: an open item is reviewed again within
+   * 72 hours, so an older newest verdict belongs to an item that was closed since.
+   * shortcut: an item stays counted until it is reviewed again, even when the operator already
+   * acted on it; its next review (the change makes it due within the hour) replaces the verdict.
+   */
+  async waitingByState(repo: string, now: Date): Promise<Record<string, number>> {
+    const since = new Date(now.getTime() - WAITING_WINDOW_MS).toISOString();
+    const { results } = await this.db
+      .prepare(
+        `SELECT v.state AS state, COUNT(*) AS n FROM verdicts v
+         WHERE v.repo = ? AND v.status = 'ok' AND v.at >= ?
+           AND v.at = (SELECT MAX(w.at) FROM verdicts w WHERE w.repo = v.repo AND w.issue = v.issue)
+           AND EXISTS (SELECT 1 FROM verdict_actions a WHERE a.verdict_id = v.id AND a.route = 'digest')
+         GROUP BY v.state`,
+      )
+      .bind(repo, since)
+      .all<{ state: string | null; n: number }>();
+    return Object.fromEntries(results.map((r) => [r.state ?? 'unknown', r.n]));
+  }
+
+  /**
+   * Items of `repo` that got a HOTL comment since `since` that the broker ran: no second one within
+   * the comment cooldown, whatever the model says (operator preferences, enforced in code).
+   */
+  async recentHotlComments(repo: string, since: Date): Promise<Set<number>> {
+    const { results } = await this.db
+      .prepare(
+        `SELECT DISTINCT v.issue AS issue FROM verdict_actions a JOIN verdicts v ON v.id = a.verdict_id
+         WHERE v.repo = ? AND v.at >= ? AND a.route = 'act' AND a.detail = 'ok'
+           AND json_extract(a.action, '$.type') = 'issue.comment'`,
+      )
+      .bind(repo, since.toISOString())
+      .all<{ issue: number }>();
+    return new Set(results.map((r) => r.issue));
   }
 
   /** Deletes verdicts older than 90 days and their actions. */

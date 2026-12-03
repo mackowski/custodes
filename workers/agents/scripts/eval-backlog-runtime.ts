@@ -16,6 +16,7 @@ import {
   type ReadFn,
 } from '@custodes/llm';
 import { BacklogVerdict, type BrokerReadRequest } from '@custodes/schema';
+import { hotlClass } from '../src/agents/backlog-review/hotl.js';
 import { raisesToHuman } from '../src/agents/backlog-review/raise.js';
 import { backlogAgents, POLICY } from '../src/agents/backlog-review/bundle.js';
 
@@ -184,6 +185,8 @@ export async function runItemReview(
     checkEvidence: brokerEvidence((req) => read(runId, req)),
     guard: () => Promise.resolve(),
     takeHotlSlot: () => false,
+    // As the agent routes (#132 cutover): `live` is `act` only for its HOTL classes.
+    hotl: (a) => !result.incomplete && hotlClass(verdict, a) !== undefined,
   });
   return {
     ok: true,

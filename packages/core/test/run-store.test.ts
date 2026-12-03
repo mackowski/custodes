@@ -214,6 +214,24 @@ describe('RunStore HOTL slots per run tree (ADR 0023)', () => {
   it('gives an unknown run no slot', () => {
     expect(store().takeHotlSlot('made-up', 10)).toBe(false);
   });
+
+  it("caps the agent's slots per rolling day across trees (#132 cutover: perDay)", () => {
+    let now = T0;
+    const s = store(() => now);
+    const first = s.start('a');
+    for (let i = 0; i < 3; i++) expect(s.takeHotlSlot(first, 10, 5)).toBe(true);
+    const second = s.start('a');
+    expect(s.takeHotlSlot(second, 10, 5)).toBe(true);
+    expect(s.takeHotlSlot(second, 10, 5)).toBe(true);
+    expect(s.takeHotlSlot(second, 10, 5)).toBe(false);
+    // Another agent has its own day.
+    expect(s.takeHotlSlot(s.start('b'), 10, 5)).toBe(true);
+    // Without perDay only the tree's cap applies.
+    expect(s.takeHotlSlot(second, 10)).toBe(true);
+    // 24 hours after both trees started, their slots no longer count.
+    now = new Date(T0.getTime() + 24 * 3_600_000 + 1);
+    expect(s.takeHotlSlot(s.start('a'), 10, 5)).toBe(true);
+  });
 });
 
 describe('runGuard', () => {

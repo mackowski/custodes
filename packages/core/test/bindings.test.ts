@@ -113,8 +113,11 @@ describe('bindings that carry approval authority', () => {
     const src = readFileSync(new URL('agents/src/crons.ts', WORKERS), 'utf8');
     const cron = /CRON_BACKLOG_REVIEW = '([^']+)'/.exec(src)?.[1];
     expect(cron).toBe('41 * * * *');
+    // The summary e-mail (#132 cutover): both UTC hours of 07:00 and 16:00 in Warsaw, never :41.
+    const summary = /CRON_BACKLOG_SUMMARY = '([^']+)'/.exec(src)?.[1];
+    expect(summary).toBe('0 5,6,14,15 * * *');
     const w = readWrangler('backlog-review') as Bindings & { triggers?: { crons?: string[] } };
-    expect(w.triggers?.crons).toEqual([cron]);
+    expect(w.triggers?.crons).toEqual([cron, summary]);
   });
 
   it('let only the broker bind the kill switch (a KV binding can also write; #104)', () => {

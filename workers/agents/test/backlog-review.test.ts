@@ -3,17 +3,20 @@ import { runInDurableObject } from 'cloudflare:test';
 import { getAgentByName } from 'agents';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { BacklogVerdict } from '@custodes/schema';
+import type { RunStore } from '@custodes/core';
+import { HOTL_WRITES_PER_DAY } from '../src/agents/backlog-review/hotl.js';
 import { MAX_CALLS_PER_ROUND } from '@custodes/llm';
 import {
   DELEGATE_BATCH,
   LIST_FROM,
+  inShadow,
+  LIVE_INSTANCES,
   raisesToHuman,
-  SHADOW,
   type BacklogReviewAgent,
 } from '../src/agents/backlog-review.js';
 import { backlogAgents, bundle, POLICY } from '../src/agents/backlog-review/bundle.js';
 import type { AgentsEnv } from '../src/env.js';
-import { SANDBOX_INSTANCE } from '../src/instances.js';
+import { OWASP_INSTANCE, SANDBOX_INSTANCE } from '../src/instances.js';
 import { testKillSwitch, withHaltState } from './helpers/halt-state.js';
 
 const testEnv = env as AgentsEnv;
@@ -48,12 +51,16 @@ interface Calls {
 /** A broker that lists `open`, reads issue 7 and refuses everything else; records every call. */
 /** Reads a test adds on top of the defaults (reset before each test). */
 let extraReads: Record<string, unknown> = {};
+/** When true, the fake broker runs `/v1/act` (the HOTL path); otherwise it refuses every write. */
+let actOk = false;
 
 function fakeBroker(open: unknown[], calls: Calls) {
   return withHaltState({
     fetch: (url: string, init: RequestInit) => {
       if (url !== 'https://broker.internal/v1/read') {
         calls.writes.push(url);
+        if (actOk && url === 'https://broker.internal/v1/act')
+          return Response.json({ ok: true, attestationId: crypto.randomUUID() });
         return Response.json({ ok: false, code: 'policy_denied', reason: 'test' });
       }
       const req = JSON.parse(init.body as string) as { resource: string; number?: number };
@@ -153,31 +160,63 @@ const verdict: BacklogVerdict = {
   uncertainBecause: [],
 };
 
+/** The orchestrator delegates issue 7, the child reads it and answers `v`. */
+const itemScript = (v: unknown) => [
+  toolUse(0, 'delegate', {
+    role: 'item-review',
+    target: { repo: REPO, kind: 'issue', number: 7 },
+  }),
+  toolUse(1, 'issue', { repo: REPO, number: 7 }),
+  answer(2, v),
+  answer(3, { proposals: [] }),
+];
+
 interface Internals {
   env: AgentsEnv;
   modelFetch: typeof fetch | undefined;
+  clock: () => Date;
+  sql: (s: TemplateStringsArray, ...v: unknown[]) => unknown[];
 }
+
+/** E-mails the agent sent in a test; `fail` makes the next sends throw. */
+const mail = { sent: [] as { subject: string; text: string; html: string }[], fail: false };
 
 async function inAgent<T>(
   open: unknown[],
   script: unknown[],
   fn: (agent: BacklogReviewAgent, calls: Calls, model: { calls: number }) => Promise<T>,
+  opts: { instance?: string; clock?: Date } = {},
 ): Promise<T> {
-  const stub = await getAgentByName(testEnv.BacklogReviewAgent!, SANDBOX_INSTANCE);
+  const stub = await getAgentByName(testEnv.BacklogReviewAgent!, opts.instance ?? SANDBOX_INSTANCE);
   return runInDurableObject(stub, async (agent: BacklogReviewAgent) => {
     const i = agent as unknown as Internals;
     const calls: Calls = { reads: [], writes: [] };
     const model = fakeModel(script);
     const original = i.env;
+    const originalClock = i.clock;
     i.env = Object.create(original, {
       BROKER: { value: fakeBroker(open, calls) },
+      EMAIL: {
+        value: {
+          send: (m: { subject: string; text: string; html: string }) => {
+            if (mail.fail) return Promise.reject(new Error('send failed'));
+            mail.sent.push(m);
+            return Promise.resolve();
+          },
+        },
+      },
     }) as AgentsEnv;
     i.modelFetch = model.fetchImpl;
+    if (opts.clock) {
+      const at = opts.clock;
+      i.clock = () => at;
+    }
     try {
       return await fn(agent, calls, model.state);
     } finally {
       i.env = original;
       i.modelFetch = undefined;
+      i.clock = originalClock;
     }
   });
 }
@@ -188,14 +227,29 @@ const actionRows = async () =>
 
 beforeEach(async () => {
   extraReads = {};
-  const sql = await import('../../backlog-review/migrations/0001_verdicts.sql?raw');
+  actOk = false;
+  mail.sent = [];
+  mail.fail = false;
   await DB().exec('DROP TABLE IF EXISTS verdict_actions; DROP TABLE IF EXISTS verdicts;');
-  for (const stmt of sql.default
-    .replace(/--.*$/gm, '')
-    .split(';')
-    .map((s) => s.replace(/\s+/g, ' ').trim())
-    .filter(Boolean))
-    await DB().exec(stmt);
+  // Every migration, in order, as wrangler applies them.
+  for (const sql of [
+    await import('../../backlog-review/migrations/0001_verdicts.sql?raw'),
+    await import('../../backlog-review/migrations/0002_reported.sql?raw'),
+  ])
+    for (const stmt of sql.default
+      .replace(/--.*$/gm, '')
+      .split(';')
+      .map((s) => s.replace(/\s+/g, ' ').trim())
+      .filter(Boolean))
+      await DB().exec(stmt);
+  // The summary's counts and the HOTL slots live in the Durable Object: start each test empty.
+  await inAgent([], [], async (agent) => {
+    const i = agent as unknown as Internals & { runStore(): Promise<unknown> };
+    i.sql`CREATE TABLE IF NOT EXISTS summary_counts (key TEXT PRIMARY KEY, n INTEGER NOT NULL)`;
+    i.sql`DELETE FROM summary_counts`;
+    await i.runStore();
+    i.sql`DELETE FROM runtime_runs`;
+  });
 });
 
 afterEach(async () => {
@@ -203,8 +257,11 @@ afterEach(async () => {
 });
 
 describe('backlog-review (#132 v1)', () => {
-  it('is in shadow', () => {
-    expect(SHADOW).toBe(true);
+  it('goes live on the sandbox only; OWASP and any other instance stay in shadow (#132 cutover)', () => {
+    expect([...LIVE_INSTANCES]).toEqual([SANDBOX_INSTANCE]);
+    expect(inShadow(SANDBOX_INSTANCE)).toBe(false);
+    expect(inShadow(OWASP_INSTANCE)).toBe(true);
+    expect(inShadow('anything-else')).toBe(true);
   });
 
   it('bundles the context files and the policy maintainers into the role prompt only', () => {
@@ -243,36 +300,155 @@ describe('backlog-review (#132 v1)', () => {
     expect(await rows()).toEqual([]);
   });
 
-  it('records a verdict and its digest route in D1, and writes nothing to GitHub', async () => {
+  it('sends a status ping through the broker (hotl → act) and is not due again for its own write (#132 cutover)', async () => {
+    actOk = true;
+    const wroteAt = new Date(NOW.getTime() + 30_000);
+    await inAgent(
+      [issue],
+      itemScript(verdict),
+      async (agent, calls, model) => {
+        const r = await agent.review({ kind: 'manual' }, NOW);
+        expect(r).toMatchObject({ ok: true, selected: 1 });
+        expect(model.calls).toBe(4);
+        // One direct write, and no approval request.
+        expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      },
+      { clock: wroteAt },
+    );
+    const [v] = await rows();
+    expect(v).toMatchObject({
+      repo: REPO,
+      issue: 7,
+      // Self-trigger fix: the time after the write, not the issue's earlier updated_at.
+      issue_updated_at: wroteAt.toISOString(),
+      status: 'ok',
+      state: 'waiting_author',
+      needs_human: 0,
+    });
+    const [a] = await actionRows();
+    expect(a).toMatchObject({ route: 'act', detail: 'ok', reported_at: null });
+    expect(JSON.parse(a?.['action'] as string)).toMatchObject({ type: 'issue.comment', issue: 7 });
+    // Next hour GitHub shows the issue updated by that comment (seconds, before wroteAt): not due.
+    const bumped = { ...issue, updated_at: '2026-11-26T12:00:10Z' };
+    await inAgent([bumped], [], async (agent, _calls, model) => {
+      expect(
+        await agent.review({ kind: 'manual' }, new Date(NOW.getTime() + 3_600_000)),
+      ).toMatchObject({ selected: 0 });
+      expect(model.calls).toBe(0);
+    });
+  });
+
+  it('removes HELP_WANTED directly and sends every other action to the digest, never to an approval (#132 cutover)', async () => {
+    actOk = true;
+    const mixed: BacklogVerdict = {
+      ...verdict,
+      state: 'waiting_maintainer',
+      actions: [
+        { type: 'issue.comment', repo: REPO, issue: 7, body: '@jmanico could you decide?' },
+        { type: 'issue.label.remove', repo: REPO, issue: 7, labels: ['HELP_WANTED'] },
+        { type: 'issue.assign', repo: REPO, issue: 7, assignees: ['volunteer'] },
+      ],
+    };
+    await inAgent([issue], itemScript(mixed), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+    });
+    const acts = await actionRows();
+    const by = (t: string) =>
+      acts.find((a) => (JSON.parse(a['action'] as string) as { type: string }).type === t);
+    expect(by('issue.label.remove')).toMatchObject({ route: 'act', detail: 'ok' });
+    // Not a status ping (another state): the digest, as hitl.
+    expect(by('issue.comment')).toMatchObject({ route: 'digest', live: 'approval' });
+    expect(by('issue.assign')).toMatchObject({ route: 'digest', live: 'approval' });
+  });
+
+  it('stops before the write when the kill switch is set after the answer (#132 cutover)', async () => {
+    actOk = true;
     const script = [
       toolUse(0, 'delegate', {
         role: 'item-review',
         target: { repo: REPO, kind: 'issue', number: 7 },
       }),
       toolUse(1, 'issue', { repo: REPO, number: 7 }),
-      answer(2, verdict),
+      async () => {
+        await testKillSwitch().halt('backlog-review', 'test', 'tester');
+        return answer(2, verdict);
+      },
       answer(3, { proposals: [] }),
     ];
-    await inAgent([issue], script, async (agent, calls, model) => {
-      const r = await agent.review({ kind: 'manual' }, NOW);
-      expect(r).toMatchObject({ ok: true, selected: 1 });
-      expect(model.calls).toBe(4);
+    await inAgent([issue], script, async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
       expect(calls.writes).toEqual([]);
     });
-    const [v] = await rows();
-    expect(v).toMatchObject({
-      repo: REPO,
-      issue: 7,
-      issue_updated_at: issue.updated_at,
-      status: 'ok',
-      state: 'waiting_author',
-      confidence: 'high',
-      needs_human: 0,
+  });
+
+  it('sends no second HOTL comment to an item within the cooldown (#132 cutover)', async () => {
+    actOk = true;
+    const store = new (await import('../src/agents/backlog-review/store.js')).VerdictStore(DB());
+    await store.record(
+      {
+        rootRunId: 'root',
+        runId: 'earlier',
+        target: verdict.target,
+        ok: true,
+        output: verdict,
+        outcomes: [
+          {
+            runId: 'earlier',
+            target: verdict.target,
+            action: 'issue.comment',
+            brokerAction: verdict.actions[0]!,
+            route: 'act',
+            detail: 'ok',
+          },
+        ],
+      },
+      {
+        issueUpdatedAt: '2026-10-01T00:00:00Z',
+        agentVersion: '0.4.0',
+        now: new Date(NOW.getTime() - 2 * 86_400_000),
+      },
+    );
+    await inAgent([issue], itemScript(verdict), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual([]);
     });
-    const [a] = await actionRows();
-    // Shadow: the digest, with where it would go live (hitl policy: an approval).
-    expect(a).toMatchObject({ route: 'digest', live: 'approval', detail: 'digest' });
-    expect(JSON.parse(a?.['action'] as string)).toMatchObject({ type: 'issue.comment', issue: 7 });
+    const latest = (await actionRows()).at(-1);
+    expect(latest).toMatchObject({ route: 'digest', live: 'approval' });
+  });
+
+  it('holds HOTL writes over the daily cap in the digest (#132 cutover: 5 a day)', async () => {
+    actOk = true;
+    await inAgent([issue], itemScript(verdict), async (agent, calls) => {
+      const s = await (agent as unknown as { runStore(): Promise<RunStore> }).runStore();
+      const earlier = s.start('backlog-review');
+      for (let n = 0; n < HOTL_WRITES_PER_DAY; n++)
+        expect(s.takeHotlSlot(earlier, 10, HOTL_WRITES_PER_DAY)).toBe(true);
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual([]);
+    });
+    // live 'act': a HOTL class the cap held.
+    expect((await actionRows())[0]).toMatchObject({ route: 'digest', live: 'act' });
+  });
+
+  it('never acts on a verdict whose reads failed or were clipped (security review of #178, r4)', async () => {
+    actOk = true;
+    const script = [
+      toolUse(0, 'delegate', {
+        role: 'item-review',
+        target: { repo: REPO, kind: 'issue', number: 7 },
+      }),
+      toolUse(1, 'issue', { repo: REPO, number: 7 }),
+      // Not in the fake broker's data: "read failed".
+      toolUse(2, 'pull', { repo: REPO, number: 99 }),
+      answer(3, verdict),
+      answer(4, { proposals: [] }),
+    ];
+    await inAgent([issue], script, async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual([]);
+    });
+    expect((await actionRows())[0]).toMatchObject({ route: 'digest', live: 'approval' });
   });
 
   it('raises a verdict short of high confidence to a human in code', async () => {
@@ -714,5 +890,85 @@ describe('VerdictStore (D1)', () => {
     );
     expect(JSON.stringify(await rows())).not.toContain(token);
     expect(JSON.stringify(await actionRows())).not.toContain(token);
+  });
+});
+
+describe('summary e-mail (#132 cutover)', () => {
+  const store = async () =>
+    new (await import('../src/agents/backlog-review/store.js')).VerdictStore(DB());
+  const actRow = (runId: string, route: 'act' | 'digest' = 'act') => ({
+    rootRunId: 'root',
+    runId,
+    target: verdict.target,
+    ok: true as const,
+    output: {
+      ...verdict,
+      reason: 'See <script>alert(1)</script> at https://evil.example/x and ping @someone.',
+    },
+    outcomes: [
+      {
+        runId,
+        target: verdict.target,
+        action: 'issue.comment' as const,
+        brokerAction: verdict.actions[0]!,
+        route,
+        detail: route === 'act' ? 'ok' : 'digest',
+      },
+    ],
+  });
+  const ctx = { issueUpdatedAt: issue.updated_at, agentVersion: '0.4.0', now: NOW };
+  const reported = async () =>
+    (await DB().prepare("SELECT reported_at FROM verdict_actions WHERE route = 'act'").all())
+      .results;
+
+  it('carries a HOTL action over a failed send, then reports it once', async () => {
+    await (await store()).record(actRow('a'), ctx);
+    await inAgent([], [], async (agent) => {
+      mail.fail = true;
+      expect(await agent.summary(NOW, true)).toMatchObject({ ok: false });
+      expect(await reported()).toEqual([{ reported_at: null }]);
+      mail.fail = false;
+      expect(await agent.summary(NOW, true)).toMatchObject({
+        ok: true,
+        detail: 'sent 1 action(s)',
+      });
+      expect(await reported()).toEqual([{ reported_at: NOW.toISOString() }]);
+      // Reported once: the next summary has nothing new and nothing waiting.
+      expect(await agent.summary(NOW, true)).toMatchObject({ detail: 'nothing to report' });
+    });
+    expect(mail.sent).toHaveLength(1);
+    const [m] = mail.sent;
+    expect(m?.subject).toBe(`[custodes] backlog-review ${REPO}: 1 done, 0 waiting in the digest`);
+    expect(m?.html).toContain(`href="https://github.com/${REPO}/issues/7"`);
+    // Model text: escaped, links removed, a mention stays plain text.
+    expect(m?.html).toContain('&lt;script&gt;');
+    expect(m?.html).not.toContain('<script>');
+    expect(m?.html).not.toContain('evil.example');
+    expect(m?.html.match(/href="/g)).toHaveLength(1);
+  });
+
+  it('counts proposals waiting in the digest by state, numbers only', async () => {
+    await (await store()).record(actRow('d', 'digest'), ctx);
+    await inAgent([], [], async (agent) => {
+      expect(await agent.summary(NOW, true)).toMatchObject({ ok: true });
+    });
+    expect(mail.sent[0]?.text).toContain('Waiting in /backlog-digest: waiting_author 1');
+    // A waiting proposal's reason is not in the e-mail.
+    expect(mail.sent[0]?.text).not.toContain('script');
+  });
+
+  it('sends nothing when nothing happened and nothing waits, outside the hours, or while halted', async () => {
+    await inAgent([], [], async (agent) => {
+      expect(await agent.summary(NOW, true)).toMatchObject({ detail: 'nothing to report' });
+      // 12:00 UTC in November is 13:00 in Warsaw.
+      expect(await agent.summary(NOW)).toMatchObject({ detail: 'not the hour' });
+    });
+    await (await store()).record(actRow('h'), ctx);
+    await testKillSwitch().halt('backlog-review', 'test', 'tester');
+    await inAgent([], [], async (agent) => {
+      expect(await agent.summary(NOW, true)).toMatchObject({ ok: false });
+    });
+    expect(mail.sent).toEqual([]);
+    expect(await reported()).toEqual([{ reported_at: null }]);
   });
 });

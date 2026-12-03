@@ -18,12 +18,22 @@ import {
 import { parseStructured, StructuredOutputError } from './structured.js';
 import { clip, UNTRUSTED_DATA_RULES, untrusted } from './untrusted.js';
 
+/**
+ * What a tool returns: its content, the target it read (if any), and `failed` when the read did
+ * not return the data (the content then says why).
+ */
+export interface ToolResult {
+  content: string;
+  read?: TargetRead;
+  failed?: boolean;
+}
+
 /** A read tool. `run` gets validated arguments; `read` names the target it read, if any. */
 export interface RuntimeTool {
   name: string;
   description: string;
   args: z.ZodType;
-  run(args: unknown): Promise<{ content: string; read?: TargetRead }>;
+  run(args: unknown): Promise<ToolResult>;
 }
 
 /** Typed helper: `run` sees the parsed arguments of its own schema. */
@@ -31,7 +41,7 @@ export function defineTool<A extends z.ZodType>(t: {
   name: string;
   description: string;
   args: A;
-  run(args: z.infer<A>): Promise<{ content: string; read?: TargetRead }>;
+  run(args: z.infer<A>): Promise<ToolResult>;
 }): RuntimeTool {
   return t;
 }
@@ -88,6 +98,12 @@ interface RunState {
   reads: TargetRead[];
   usd: number;
   rounds: number;
+  /**
+   * A read of this run failed or its result was clipped, so the model may not have seen the whole
+   * item (a linked PR hidden by a flood of events): its actions never run directly (#132 cutover;
+   * security review of #178, round 4).
+   */
+  incomplete: boolean;
 }
 export type LoopResult<T> =
   ({ ok: true; output: T } & RunState) | ({ ok: false; stop: StopReason } & RunState);
@@ -130,6 +146,7 @@ export async function runLoop<S extends z.ZodType>(
     reads: [],
     usd: spentUsd,
     rounds: 0,
+    incomplete: false,
   };
   const stop = (reason: StopReason): LoopResult<z.infer<S>> => ({
     ok: false,
@@ -243,6 +260,8 @@ export async function runLoop<S extends z.ZodType>(
       }
       const out = await c.tool.run(c.args);
       if (out.read) state.reads.push(out.read);
+      if (out.failed === true || out.content.length > MAX_TOOL_RESULT_CHARS)
+        state.incomplete = true;
       await deps.record({
         round: state.rounds,
         tool: c.tool.name,

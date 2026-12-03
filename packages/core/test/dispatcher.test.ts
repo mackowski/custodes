@@ -82,6 +82,63 @@ describe('routeProposal', () => {
     expect(await run()).toEqual([{ action: comment, route: 'act', snapshot: SNAP }]);
   });
 
+  describe("approvals: 'digest' and the agent's HOTL classes (#132 cutover)", () => {
+    const pol = policyWith(agent({ requiresApproval: ['issue.label.add'] }));
+    const both = proposal({ actions: [comment, label] });
+
+    it('sends hitl actions to the digest and hotl ones to act', async () => {
+      expect(await run({ policy: pol, proposal: both, approvals: 'digest' })).toEqual([
+        { action: comment, route: 'act', snapshot: SNAP },
+        { action: label, route: 'digest', snapshot: SNAP, live: 'approval' },
+      ]);
+    });
+
+    it('raises an action outside the HOTL classes, and never lowers one', async () => {
+      const r = await run({
+        policy: pol,
+        proposal: both,
+        approvals: 'digest',
+        hotl: () => false,
+      });
+      expect(r.map((x) => [x.route, 'live' in x ? x.live : undefined])).toEqual([
+        ['digest', 'approval'],
+        ['digest', 'approval'],
+      ]);
+      // A class that says yes cannot lift the policy's approval of label.add.
+      const up = await run({ policy: pol, proposal: both, approvals: 'digest', hotl: () => true });
+      expect(up[1]).toMatchObject({ route: 'digest', live: 'approval' });
+      // Nor needsHuman.
+      const raised = await run({
+        policy: pol,
+        proposal: { ...both, needsHuman: true },
+        approvals: 'digest',
+        hotl: () => true,
+      });
+      expect(raised.map((x) => x.route)).toEqual(['digest', 'digest']);
+    });
+
+    it('holds a HOTL action in the digest when no slot is left (live: act)', async () => {
+      expect(await run({ policy: pol, approvals: 'digest', takeHotlSlot: () => false })).toEqual([
+        { action: comment, route: 'digest', snapshot: SNAP, live: 'act' },
+      ]);
+    });
+
+    it('checks the kill switch before taking a slot: a halt routes nothing', async () => {
+      const take = vi.fn(() => true);
+      let calls = 0;
+      const guard = () => (++calls > 1 ? Promise.reject(new Error('halted')) : Promise.resolve());
+      await expect(
+        run({ policy: pol, approvals: 'digest', guard, takeHotlSlot: take }),
+      ).rejects.toThrow('halted');
+      expect(take).not.toHaveBeenCalled();
+    });
+
+    it('shows the HOTL class as the live route in shadow', async () => {
+      const r = await run({ policy: pol, proposal: both, shadow: true, hotl: () => false });
+      expect(r.map((x) => ('live' in x ? x.live : undefined))).toEqual(['approval', 'approval']);
+    });
+  });
+
   it('drops an action on an item not read in this run (cross-item injection)', async () => {
     const other = { ...target, number: 8 };
     const r = await run({

@@ -104,7 +104,7 @@ export interface Outcome {
   route: Route['route'];
   /** Drop reason, or the broker's answer for act and approval. */
   detail: string;
-  /** Shadow digest only: where the action would go live (`Route.live`). */
+  /** Digest only: the action's mode (`Route.live`). */
   live?: 'approval' | 'act';
 }
 
@@ -128,6 +128,12 @@ const MAX_OUTPUT_TOKENS = 8_000;
 export interface ChildHook<T extends Proposal> {
   schema: z.ZodType<T>;
   raiseNeedsHuman?(out: T): boolean;
+  /**
+   * The agent's HOTL classes (#132 cutover): whether code lets this action of this answer act
+   * directly. Absent: every action the policy lets act may. When set, the orchestrator's own
+   * proposals (which have no such answer) never act directly.
+   */
+  hotl?(out: T, action: BrokerAction): boolean;
   onResult?(
     r: { rootRunId: string; runId: string; target: ProposalTarget } & (
       | { ok: true; output: T; outcomes: Outcome[] }
@@ -354,7 +360,7 @@ export function readTools(
         : {}),
     };
   };
-  const failed = (reason: string) => ({ content: `read failed: ${reason}` });
+  const failed = (reason: string) => ({ content: `read failed: ${reason}`, failed: true });
   const numbered = z.strictObject({
     repo,
     number: z.number().int().positive(),
@@ -605,11 +611,11 @@ export function readTools(
     async run({ repo: r, number }) {
       const got = await pages(r, number, 'timeline');
       if (!got.ok) return failed(got.reason);
-      // shortcut: a flood of cross-references (1,000 from anywhere to hit the page cap, or ~160
-      // same-repository ones to fill the clip) can still hide a linked PR; only the prompt then
-      // escalates. Accepted while backlog-review is hitl and in shadow (security review of #178,
-      // round 4); resolve before any of its actions goes hotl (code-raised needsHuman on a
-      // failed or clipped read).
+      // A flood of cross-references (1,000 from anywhere to hit the page cap, or ~160
+      // same-repository ones to fill the clip) can still hide a linked PR from the model. Either
+      // case marks the run incomplete (the page cap fails the read, the clip is seen by the loop),
+      // and an incomplete child never acts directly: its actions go to a human (security review
+      // of #178, round 4; resolved for the #132 cutover).
       // Cross-references from other repositories decide nothing (the rules count only this
       // repository's PRs) and anyone can create them: dropped, so they cannot flood the clip.
       // Newest first: if a thread is still over the 40k clip, the oldest events go, not the
@@ -834,6 +840,10 @@ export async function runAgentTree(
      * item of the agent's repositories. A refused target starts no child (security review of #168, L1).
      */
     allowTarget?: (t: ProposalTarget) => boolean;
+    /** Where actions that need a human go (`DispatchInput.approvals`); default the broker. */
+    approvals?: 'broker' | 'digest';
+    /** HOTL writes of the agent per rolling day, on top of MAX_HOTL_WRITES_PER_TREE (#132: 5). */
+    hotlPerDay?: number;
   },
 ): Promise<TreeResult> {
   // A model without a price is refused before the first paid call, not after it.
@@ -867,6 +877,7 @@ export async function runAgentTree(
       reads: [],
       usd: 0,
       rounds: 0,
+      incomplete: true,
     });
     let result: Awaited<ReturnType<typeof runWithRestarts>>;
     try {
@@ -909,7 +920,12 @@ export async function runAgentTree(
   /** True once a guard refused: the tree stops writing and asking (ADR 0023 run-scoped kill). */
   const tree = { halted: false };
 
-  const dispatch = async (runId: string, proposal: Proposal, reads: readonly TargetRead[]) => {
+  const dispatch = async (
+    runId: string,
+    proposal: Proposal,
+    reads: readonly TargetRead[],
+    hotl: (a: BrokerAction) => boolean,
+  ) => {
     const guard = runGuard(store, runId, () => port.brokerGuard());
     const record = (r: Route, detail: string) =>
       outcomes.push({
@@ -943,7 +959,9 @@ export async function runAgentTree(
         shadow: opts.shadow,
         checkEvidence: brokerEvidence((req) => port.read(runId, req)),
         guard,
-        takeHotlSlot: () => store.takeHotlSlot(runId, MAX_HOTL_WRITES_PER_TREE),
+        takeHotlSlot: () => store.takeHotlSlot(runId, MAX_HOTL_WRITES_PER_TREE, opts.hotlPerDay),
+        ...(opts.approvals !== undefined ? { approvals: opts.approvals } : {}),
+        hotl,
       });
     } catch {
       // The dispatcher's own guard refused (or an evidence read threw): nothing is routed.
@@ -1069,7 +1087,15 @@ export async function runAgentTree(
             const output = (r as { output: Proposal }).output;
             const proposal = proposalOf(output, hook?.raiseNeedsHuman?.(output) ?? false);
             const before = outcomes.length;
-            await dispatch(childId, proposal, r.reads);
+            // A child that did not see the whole item (a failed or clipped read) never acts
+            // directly; otherwise the agent's HOTL classes decide (#132 cutover).
+            const childHotl = hook?.hotl?.bind(hook);
+            await dispatch(
+              childId,
+              proposal,
+              r.reads,
+              (a) => !r.incomplete && (childHotl?.(output, a) ?? true),
+            );
             // The hook sees needsHuman as routed (raised by code), so no caller applies it again.
             await hook?.onResult?.({
               ...ids,
@@ -1086,7 +1112,12 @@ export async function runAgentTree(
   const result = await run(rootRunId, root, task, tools, ProposalList);
   if (result.ok)
     for (const p of (result.output as z.infer<typeof ProposalList>).proposals)
-      await dispatch(rootRunId, p, result.reads);
+      await dispatch(
+        rootRunId,
+        p,
+        result.reads,
+        () => !result.incomplete && opts.child?.hotl === undefined,
+      );
   return {
     rootRunId,
     status: tree.halted

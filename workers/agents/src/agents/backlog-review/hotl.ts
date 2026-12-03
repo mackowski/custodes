@@ -1,0 +1,46 @@
+import type { BacklogVerdict, BrokerAction } from '@custodes/schema';
+
+/**
+ * backlog-review's HOTL classes (#132 cutover, operator decisions 2026-12-03): the only actions
+ * that run directly through the broker. Everything else goes to the D1 digest. Decided by code
+ * from typed fields only (the verdict's state and evidence enums, the action's type and labels),
+ * never from model text. The policy lets every `issue.comment` and `issue.label.remove` act
+ * (`mode: hotl` with the rest in `requiresApproval`); this narrows both to one class each.
+ */
+export type HotlClass = 'status_ping' | 'help_wanted_removal';
+
+/** A status question is short (backlog rules: "one short status question"). */
+export const STATUS_PING_MAX_CHARS = 600;
+/** No second HOTL comment on one item within the comment cooldown (operator preferences: 5 days). */
+export const HOTL_COMMENT_COOLDOWN_MS = 5 * 24 * 3_600_000;
+/** HOTL writes a day for a start (decisions 2026-12-03), on top of MAX_HOTL_WRITES_PER_TREE. */
+export const HOTL_WRITES_PER_DAY = 5;
+
+/** Evidence types that mean a comment is about something else than a status question. */
+const NOT_A_PING = new Set(['merged_pr', 'unresolved_thread', 'ci_fail', 'review']);
+
+/**
+ * The HOTL class of one action of one verdict, or undefined (digest).
+ * - `status_ping`: the only comment of a `waiting_author` verdict whose evidence is the
+ *   `last_activity` that made it due and nothing that marks a review, a failed check or a close.
+ * - `help_wanted_removal`: removing `HELP_WANTED` alone.
+ */
+export function hotlClass(v: BacklogVerdict, a: BrokerAction): HotlClass | undefined {
+  if (a.type === 'issue.label.remove')
+    return a.labels.length === 1 && a.labels[0]?.toLowerCase() === 'help_wanted'
+      ? 'help_wanted_removal'
+      : undefined;
+  if (a.type !== 'issue.comment') return undefined;
+  const ping =
+    v.state === 'waiting_author' &&
+    v.actions.filter((x) => x.type === 'issue.comment').length === 1 &&
+    v.evidence.some((e) => e.type === 'last_activity') &&
+    !v.evidence.some((e) => NOT_A_PING.has(e.type)) &&
+    a.body.length <= STATUS_PING_MAX_CHARS;
+  return ping ? 'status_ping' : undefined;
+}
+
+/** The class shown for a HOTL action in the summary e-mail and the digest (by its type). */
+export function hotlLabel(type: string): string {
+  return type === 'issue.comment' ? 'status ping' : 'HELP_WANTED removed';
+}
