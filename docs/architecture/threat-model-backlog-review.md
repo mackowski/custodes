@@ -252,8 +252,11 @@ what was done.
 at 07 and 16 Warsaw time, judged by the cron's scheduled time, so the second cron of a pair is a
 no-op. A failed send marks nothing, so its actions go into the next e-mail. The CI service token
 that may `POST …/run` (sandbox e2e) now starts live writes on a live instance; it is the cron's
-code path with the same caps and an unchanged gateway rule. `inertNoLinks` removes URLs but not
-bare domains, which a mail client may turn into links; the reason is labelled as model text. A
+code path with the same caps and an unchanged gateway rule. `inertNoLinks` removes URLs and domains
+followed by a path, but not a bare domain, which a mail client may turn into a link; the reason is labelled as model text. A
 forced `POST …/summary` (Access and the CI service token) has no rate bound and resends the
 waiting counts each time (counts only; HOTL actions are reported once): a leaked token could fill
-the operator's inbox (security review r3 of #188, accepted).
+the operator's inbox (security review r3 of #188, accepted). Only a failed read or a tool result
+over 40k marks a run incomplete; the 4,000-character cut of one body or comment does not, so an
+answer hidden past it can lead to one needless status ping (the 5-day quiet check on the broker's
+`updated_at` still holds; security review r5 of #188, accepted).

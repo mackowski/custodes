@@ -394,6 +394,11 @@ describe('backlog-review (#132 v1)', () => {
 
   it('removes HELP_WANTED directly and sends every other action to the digest, never to an approval (#132 cutover)', async () => {
     actOk = true;
+    const helpWanted = {
+      ...issue,
+      labels: [{ name: 'ACK_OBTAINED' }, { name: 'HELP_WANTED' }],
+    };
+    extraReads = { issue: helpWanted };
     const mixed: BacklogVerdict = {
       ...verdict,
       state: 'waiting_maintainer',
@@ -403,7 +408,7 @@ describe('backlog-review (#132 v1)', () => {
         { type: 'issue.label.add', repo: REPO, issue: 7, labels: ['WAITING_UPDATE'] },
       ],
     };
-    await inAgent([issue], itemScript(mixed), async (agent, calls) => {
+    await inAgent([helpWanted], itemScript(mixed), async (agent, calls) => {
       await agent.review({ kind: 'manual' }, NOW);
       expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
     });
@@ -416,7 +421,7 @@ describe('backlog-review (#132 v1)', () => {
     expect(by('issue.label.add')).toMatchObject({ route: 'digest', live: 'approval' });
 
     // A maintainer adds HELP_WANTED back: the agent never removes it a second time (r2 of #188, M1).
-    await inAgent([issue], itemScript(mixed), async (agent, calls) => {
+    await inAgent([helpWanted], itemScript(mixed), async (agent, calls) => {
       await agent.review({ kind: 'manual' }, new Date(NOW.getTime() + 80 * 86_400_000));
       expect(calls.writes).toEqual([]);
     });

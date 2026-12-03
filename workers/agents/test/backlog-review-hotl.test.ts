@@ -81,6 +81,9 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
     // Only from an assigned item, by the broker's read (security review r4 of #188).
     const unassigned = { ...ctx, snapshot: { ...snapshot, assignees: [] } };
     expect(h(verdict, remove(['HELP_WANTED']), unassigned)).toBeUndefined();
+    // Only when the broker read the label on the item (security review r5 of #188).
+    const unlabelled = { ...ctx, snapshot: { ...snapshot, labels: ['ACK_OBTAINED'] } };
+    expect(h(verdict, remove(['HELP_WANTED']), unlabelled)).toBeUndefined();
     // An assignment proposed with it waits for the operator, so the label stays (r2 of #188, L1).
     const withAssign: BacklogVerdict = {
       ...verdict,

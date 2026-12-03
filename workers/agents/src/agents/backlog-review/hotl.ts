@@ -64,7 +64,8 @@ export function hotlClass(
     return a.labels.length === 1 &&
       a.labels[0]?.toLowerCase() === 'help_wanted' &&
       !v.actions.some((x) => x.type === 'issue.assign') &&
-      ctx.snapshot.assignees.length > 0
+      ctx.snapshot.assignees.length > 0 &&
+      ctx.snapshot.labels.some((l) => l.toLowerCase() === 'help_wanted')
       ? 'help_wanted_removal'
       : undefined;
   if (a.type !== 'issue.comment') return undefined;

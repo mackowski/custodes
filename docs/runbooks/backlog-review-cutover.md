@@ -22,7 +22,9 @@ After the cutover PR is deployed, the sandbox instance (`custodes-sandbox`) is l
      where `mackowski` asked the reporter a question that is unanswered for more than 7 days, with
      no linked PR, and nothing else changed on it for at least 5 days (code checks the issue's
      `updated_at`). The expected verdict is `waiting_author` with one status question to the
-     reporter. (The agent never pings the operator's own account.)
+     reporter. (The rule that a ping mentions no listed maintainer applies where `policy.maintainers`
+     lists the repository, OWASP; the sandbox has no list, so this run does not exercise it:
+     `backlog-review-hotl.test.ts` does.)
    - **HELP_WANTED item:** an issue labelled `ACK_OBTAINED` and `HELP_WANTED`, assigned for its whole
      scope (for example issue 184, assigned to `mackowski`, with `HELP_WANTED` added). The expected
      action is `issue.label.remove` of `HELP_WANTED` alone.
