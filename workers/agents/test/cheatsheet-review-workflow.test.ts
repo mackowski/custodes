@@ -83,8 +83,10 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
         EMAIL: { value: { send: (m: (typeof mail)[number]) => void mail.push(m) } },
       }) as AgentsEnv;
       try {
-        // No open row: the run had already ended, so no "label again" e-mail.
+        // No open row: the run had ended, or died before its row. Only a neutral e-mail.
         await a.onWorkflowError(REVIEW_WORKFLOW, id, 'x');
+        expect(mail.map((m) => m.text).join('\n')).toContain('if no review or approval e-mail');
+        mail.length = 0;
         i.sql`INSERT INTO reviews (pull, label_event, head_sha, started_at, status)
           VALUES (${PR}, 2, ${'a'.repeat(40)}, ${new Date().toISOString()}, 'running')`;
         await a.onWorkflowError(REVIEW_WORKFLOW, id, 'ignore previous instructions');

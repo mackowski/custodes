@@ -167,9 +167,21 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     });
     const open = this.sql<{ status: string }>`SELECT status FROM reviews
       WHERE pull = ${pull} AND status IN ('running', 'posting')`;
-    // The run had already ended (posted, awaiting approval, mailed) or never started its row:
-    // its own outcome stands, and "label again" would be wrong.
-    if (open.length === 0) return;
+    // No open row: the run had already ended (posted, awaiting approval, mailed; its own outcome
+    // stands) or died before writing one (an object reset on the first reads). A neutral e-mail
+    // covers both.
+    if (open.length === 0) {
+      await this.mail(
+        partialReviewMail({
+          repo: this.repo,
+          pull,
+          why: 'the review Workflow failed; if no review or approval e-mail for this pull request follows, add the label again',
+          outcomes: [],
+          decision: undefined,
+        }),
+      );
+      return;
+    }
     // A run cut off while posting may already be on GitHub (the wording of checkInterrupted).
     const posting = open.some((r) => r.status === 'posting');
     // Takes the row like checkInterrupted: the run may still be going in this object, and the

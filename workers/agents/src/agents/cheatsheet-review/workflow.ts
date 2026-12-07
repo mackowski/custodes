@@ -35,6 +35,8 @@ export class CheatsheetReviewWorkflow extends AgentWorkflow<CheatsheetReviewAgen
     step: AgentWorkflowStep,
   ): Promise<{ ok: boolean; status: string }> {
     const { pull } = event.payload;
+    // Instances can also be created outside the Worker (dashboard, API): check the one input.
+    if (!Number.isSafeInteger(pull) || pull <= 0) throw new NonRetryableError('bad_pull');
     return step.do(
       'review',
       { retries: { limit: 0, delay: 1_000 }, timeout: STEP_TIMEOUT_MS },

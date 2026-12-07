@@ -25,6 +25,10 @@ on #161 (issuecomment-7483949286):
 3. When an alarm in the same Durable Object was reset, the Workflow's in-flight RPC to that
    object died with it.
 
+The same test on production (a throwaway Worker, 2026-12-07, each run in its own Durable
+Object, 1080 s each) confirmed results 1 and 3: the Workflow step ran 1080 s and finished; the
+alarm was killed after 900 s and the runtime started it again from the beginning.
+
 ## Decision
 
 We will run each review as a Cloudflare Workflow instance (`AgentWorkflow` from
@@ -88,6 +92,9 @@ in this object stay short, and a test checks that `review` is no longer an alarm
 ## Consequences
 
 - Reviews can run up to 30 minutes (the step up to 35), enough for deep mode (ADR 0027, PR B2).
+- After the step times out, a run keeps calling models until its check before posting. Today a
+  fixed number of calls, each with its own timeout, bounds that spend. The deep-mode loop (B2) must
+  check the cap in the `guard` it calls between rounds.
 - New moving parts: a `workflows` binding and a Workflow export in the cheatsheet-review Worker,
   plus `onWorkflowError`. The Workflow instance list in the dashboard becomes a second place to
   see runs. The `reviews` table stays the record.
@@ -101,14 +108,16 @@ in this object stay short, and a test checks that `review` is no longer an alarm
 - Two labelled pull requests in one repository now share one Durable Object's memory and its 4
   model calls at once. An out-of-memory kill (large PDFs) ends both runs, and both are reported.
 - Local tests need the `cloudflare:test` Workflow helpers (`introspectWorkflowInstance`).
-- `wrangler dev` only approximates production limits. A throwaway Worker deployed by the operator
-  repeats the proof of concept on production before this ADR is accepted.
 
 ## Security considerations
 
 - **Trust boundaries are unchanged.** The Workflow runs in the same Worker as the agent and talks
-  to it only by RPC through the Durable Object binding. It receives the pull request number and
-  nothing else: no untrusted text, no model output, no credential.
+  to it only by RPC through the Durable Object binding. Its parameters are the pull request number
+  (checked to be a positive integer) and what the SDK adds to find the agent (instance name,
+  binding and Workflow name; the SDK sets them after the caller's parameters, so a parameter
+  cannot redirect the call): no untrusted text, no model output, no credential. An instance
+  created from outside the Worker (by someone with account access) can only start a review the
+  label and actor check on GitHub still has to allow.
 - **Authority is unchanged.** Every GitHub read and write still goes through the broker from the
   Durable Object, after `guard()`. No policy or tier changes.
 - **The kill switch works as before.** `runReview` calls `guard()` first, and every broker
