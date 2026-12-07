@@ -41,12 +41,15 @@ We will run each review as a Cloudflare Workflow instance (`AgentWorkflow` from
   `reviews` table all stay there. The Workflow holds no credential and makes no decision.
 - **Idempotency.** It is unchanged. The `reviews` row (`running`, primary key pull plus label
   event) is the lock, and a second run for the same label event answers `already_reviewed`.
-- **Errors.** `onWorkflowError` e-mails the operator with the pull request number only. If a
-  row of that pull request is `posting`, the e-mail says to check the pull request for a review
-  first, as `checkInterrupted` does.
+- **Errors.** `onWorkflowError` marks the pull request's `running` rows `interrupted`, as
+  `checkInterrupted` does, and e-mails the operator with the pull request number only. The run may
+  still be going in the Durable Object, but the check before posting refuses a row that is no
+  longer `running`: the guarantee rests on the stored row, not on timers. If a row is `posting`,
+  the e-mail says to check the pull request for a review first.
 - **Concurrency.** Reviews in one repository can now run side by side in one Durable Object
   (an alarm ran them one after another). The limit of 4 concurrent model calls is therefore kept
-  per Durable Object, not per run.
+  per Durable Object, not per run. If the label is added again while a review runs, only the
+  review of the newest label event posts; the older one ends `superseded`.
 
 The Durable Object enforces its own deadline, because the step timeout does not stop the work
 in the object (result 2):
@@ -88,8 +91,11 @@ in this object stay short, and a test checks that `review` is no longer an alarm
   see runs. The `reviews` table stays the record.
 - A run cut by the step timeout may keep working in the Durable Object until its deadline check
   stops it. The worst case is wasted model spend for the rest of that run, never a late post.
-- The operator can get two e-mails for one failed run: `onWorkflowError` at 35 minutes, and
-  `checkInterrupted` at 60 minutes if the row is still `running`.
+- One e-mail per failed run: `onWorkflowError` takes the row, so `checkInterrupted` at 60 minutes
+  stays silent unless the Workflow never reported (its call back failed).
+- A Workflow failure stops every running review of that pull request, since the Workflow does not
+  know the label event. That only matters when the label was added again during a review, and
+  the e-mail says to add it again.
 - Two labelled pull requests in one repository now share one Durable Object's memory and its 4
   model calls at once. An out-of-memory kill (large PDFs) ends both runs, and both are reported.
 - Local tests need the `cloudflare:test` Workflow helpers (`introspectWorkflowInstance`).
@@ -105,9 +111,11 @@ in this object stay short, and a test checks that `review` is no longer an alarm
   Durable Object, after `guard()`. No policy or tier changes.
 - **The kill switch works as before.** `runReview` calls `guard()` first, and every broker
   request calls it again. A halted agent ends the step quickly with `halted`.
-- **No late side effects.** The Durable Object deadline ends before the step timeout, so a run
-  cannot post after the operator was told it failed. A run cut off while posting is reported with
-  "check the pull request for a review first".
+- **No late side effects.** A run cannot post after the operator was told it failed: the failure
+  takes its row, and the check before posting refuses any row that is not `running`. The
+  Durable Object deadline also ends before the step timeout. A run cut off while posting is
+  reported with "check the pull request for a review first". Labelling again while a review runs
+  posts one review, for the newest label event.
 - **Auditability.** The `reviews` row and the structured logs (ids only) are unchanged. Workflow
   instance ids add a correlation id; they carry the pull request number only.
 

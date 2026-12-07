@@ -117,9 +117,10 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     // Ids and outcomes only, never content; 180 days.
     const cutoff = new Date(Date.now() - 180 * 86_400_000).toISOString();
     this.sql`DELETE FROM reviews WHERE started_at < ${cutoff}`;
-    // The SDK's Workflow tracking rows (pull request number only), kept as long.
+    // The SDK's Workflow tracking rows (pull request number only), kept as long. A run that ends
+    // without reporting completion stays `queued` in agents 0.34, so every status is pruned.
     this.deleteWorkflows({
-      status: ['complete', 'errored', 'terminated'],
+      status: ['queued', 'running', 'waiting', 'complete', 'errored', 'terminated'],
       createdBefore: new Date(cutoff),
     });
   }
@@ -130,7 +131,11 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
    * object. Two starts for one label event are harmless: the second run answers `already_reviewed`.
    */
   async notify(pull: number): Promise<{ id: string; at: string }> {
-    const id = await this.runWorkflow(REVIEW_WORKFLOW, { pull }, { metadata: { pull } });
+    const id = await this.runWorkflow(
+      REVIEW_WORKFLOW,
+      { pull },
+      { metadata: { pull }, agentBinding: 'CheatsheetReviewAgent' },
+    );
     return { id, at: new Date().toISOString() };
   }
 
@@ -158,6 +163,12 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     // A run cut off while posting may already be on GitHub (the wording of checkInterrupted).
     const posting = this.sql<{ n: number }>`SELECT COUNT(*) AS n FROM reviews
       WHERE pull = ${pull} AND status = 'posting'`[0]?.n;
+    // Takes the row like checkInterrupted: the run may still be going in this object, and the
+    // check before posting refuses any row that is no longer `running`. The Workflow does not know
+    // the label event, so every running review of this pull request stops (rare: the operator
+    // labelled it again while one ran; the e-mail says to add the label again).
+    this.sql`UPDATE reviews SET status = 'interrupted', finished_at = ${new Date().toISOString()}
+      WHERE pull = ${pull} AND status = 'running'`;
     this.setState({
       ...this.state,
       lastErrors: [`#${pull}: workflow failed`, ...this.state.lastErrors].slice(0, 20),
@@ -445,10 +456,17 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     // who may have asked for a new review: this one must not post as well. The claim (`posting`)
     // does not stop that check: a run that dies while posting is reported with "check the pull
     // request for a review first", since the review may already be there.
-    const row = this.sql<{ status: string; started_at: string }>`SELECT status, started_at
+    const row = this.sql<{ status: string; started_at: string; newest: number }>`SELECT status,
+      started_at, (SELECT MAX(label_event) FROM reviews WHERE pull = ${pull}) AS newest
       FROM reviews WHERE pull = ${pull} AND label_event = ${labelEvent}`[0];
     if (row?.status !== 'running')
       return { ok: false, status: 'interrupted', detail: 'reported as interrupted; not posted' };
+    // Reviews run side by side (ADR 0026): if the label was added again meanwhile, only the review
+    // of the newest label event posts.
+    if (row.newest !== labelEvent) {
+      finish('superseded', { change_class: result.changeClass, verdict: d.verdict, models });
+      return { ok: false, status: 'superseded', detail: 'a newer label event is being reviewed' };
+    }
     // The review cap (ADR 0026), checked here and before the Workflow's own step timeout, so a
     // run never posts after the operator was told it failed.
     if (Date.now() - Date.parse(row.started_at) > REVIEW_TIMEOUT_MS) {

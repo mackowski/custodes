@@ -2,11 +2,7 @@ import { env } from 'cloudflare:workers';
 import { introspectWorkflow, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type { CheatsheetReviewAgent } from '../src/agents/cheatsheet-review.js';
-import {
-  REVIEW_TIMEOUT_MS,
-  REVIEW_WORKFLOW,
-  STEP_TIMEOUT_MS,
-} from '../src/agents/cheatsheet-review/workflow.js';
+import { REVIEW_WORKFLOW } from '../src/agents/cheatsheet-review/workflow.js';
 import type { AgentsEnv } from '../src/env.js';
 import {
   PR,
@@ -135,8 +131,37 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
     }
   });
 
-  it('the agent stops before the step does, so the step never reports a run that then posts', () => {
-    expect(STEP_TIMEOUT_MS).toBeGreaterThanOrEqual(REVIEW_TIMEOUT_MS + 5 * 60_000);
+  it('a run the Workflow reported as failed never posts later', async () => {
+    const r = await drive({
+      midRun: async (agent) => {
+        // The step failed while the run goes on in the object (ADR 0026, result 2). The tracking
+        // row is faked: a real Workflow here would start a second review.
+        Object.assign(agent, { getWorkflow: () => ({ metadata: { pull: PR } }) });
+        await agent.onWorkflowError(REVIEW_WORKFLOW, 'wf-1', 'x');
+      },
+    });
+    // Back to the class's own getWorkflow for the next tests (same object).
+    await runInDurableObject(await stub(), (agent: CheatsheetReviewAgent) => {
+      delete (agent as { getWorkflow?: unknown }).getWorkflow;
+      return Promise.resolve();
+    });
+    expect(r.out).toMatchObject({ ok: false, status: 'interrupted' });
+    expect(r.broker.acts).toEqual([]);
+    expect(r.rows).toMatchObject([{ status: 'interrupted' }]);
+  });
+
+  it('posts only the review of the newest label event when the label was added again', async () => {
+    const r = await drive({
+      midRun: (agent) => {
+        const i = agent as unknown as Internals;
+        // A second review started for a newer label event while this one ran.
+        i.sql`INSERT INTO reviews (pull, label_event, head_sha, started_at, status)
+          VALUES (${PR}, 999999, ${'b'.repeat(40)}, ${new Date().toISOString()}, 'running')`;
+        return Promise.resolve();
+      },
+    });
+    expect(r.out).toMatchObject({ ok: false, status: 'superseded' });
+    expect(r.broker.acts).toEqual([]);
   });
 
   it('posts nothing once the review is over its time limit, and tells the operator', async () => {
