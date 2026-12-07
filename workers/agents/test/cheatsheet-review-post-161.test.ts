@@ -73,6 +73,11 @@ describe('render.checkSuggestions: no silent loss of content (#161 item 11)', ()
     );
   });
 
+  it('droppedFacts reads the first 8 KB of the head lines (fourteenth security review of #184)', () => {
+    expect(droppedFacts(`${'](a'.repeat(3_000)}[x](https://late.example)`, '')).toEqual([]);
+    expect(droppedFacts('see [x](https://early.example)', '')).toEqual(['https://early.example']);
+  });
+
   it('droppedFacts sees code spans, link targets and numbers, not words', () => {
     expect(
       droppedFacts(

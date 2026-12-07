@@ -130,7 +130,10 @@ function currentText(hunks: readonly Hunk[], start: number, end: number): string
  * Backticked literals, link targets and numbers in the current text that a replacement no longer
  * contains (#161 item 11): `169.254.0.0/16`, a URL, "3 times".
  */
-export function droppedFacts(current: string, replacement: string): string[] {
+export function droppedFacts(head: string, replacement: string): string[] {
+  // The author writes these lines: `](` repeated makes the link regex quadratic (1.3 s on 65 KB),
+  // so only the first 8 KB is read (fourteenth security review of #184).
+  const current = head.slice(0, 8_000);
   const tokens = [
     ...[...current.matchAll(/`([^`\n]+)`/g)].map((m) => m[1] ?? ''),
     ...[...current.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1] ?? ''),
