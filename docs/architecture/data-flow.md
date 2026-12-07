@@ -8,7 +8,7 @@ gateway routes, not from memory; when they disagree, the code is right and this 
 
 Last checked against the code: 2026-12-07 (#161 B1, ADR 0026: custodes-cheatsheet-review gets a
 `workflows` binding to its own `CheatsheetReviewWorkflow`; each review runs as one Workflow step
-that calls the agent's Durable Object by RPC with the pull request number and the agent instance name only. No new secret,
+that calls the agent's Durable Object by RPC with the pull request number, the agent instance name and the Workflow's creation time only. No new secret,
 broker grant or edge outside the Worker. Earlier the same day, #184: no new Worker, binding or secret.
 cheatsheet-review gets four broker reads with `PAT_READONLY` (`pull_review_comments`, `pull_runs`,
 `pull_failed_logs`, `repo_index`) and one action, `issue.label.add` of `WAITING_UPDATE` only

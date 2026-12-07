@@ -56,7 +56,7 @@ We will run each review as a Cloudflare Workflow instance (`AgentWorkflow` from
 - **Concurrency.** Reviews in one repository can now run side by side in one Durable Object
   (an alarm ran them one after another). The limit of 4 concurrent model calls is therefore kept
   per Durable Object, not per run. If the label is added again while a review runs, only the
-  review of the newest label event posts; the older one ends `superseded`.
+  review of the newest label event still running posts; the older one ends `superseded`.
 
 The Durable Object enforces its own deadline, because the step timeout does not stop the work
 in the object (result 2):
@@ -126,7 +126,7 @@ in this object stay short, and a test checks that `review` is no longer an alarm
   request calls it again. A halted agent ends the step quickly with `halted`.
 - **No late side effects.** A run cannot post after the operator was told it failed: the failure
   takes its row, and the check before posting refuses any row that is not `running`. The
-  Durable Object deadline counts from the step's start, so it ends before the step timeout, and
+  Durable Object deadline counts from the Workflow's creation, at or before the step's start, so it ends before the step timeout, and
   a run past it never writes a row (a slow first read). A run cut off while posting is
   reported with "check the pull request for a review first". Labelling again while a review runs
   normally posts one review, for the newest label event (the older run removes the label after it

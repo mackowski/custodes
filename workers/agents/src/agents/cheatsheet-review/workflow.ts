@@ -26,7 +26,7 @@ export interface ReviewParams {
 /**
  * One review, run outside the Durable Object's alarm and its 15-minute limit (ADR 0026). One step,
  * no retries: a retried review calls paid models again. Keys, broker, kill switch and the `reviews`
- * table stay in the agent; this only calls it, with the pull request number and nothing else.
+ * table stay in the agent; this only calls it, with the pull request number and its own creation time.
  * A failure reaches the agent's `onWorkflowError`.
  */
 export class CheatsheetReviewWorkflow extends AgentWorkflow<CheatsheetReviewAgent, ReviewParams> {

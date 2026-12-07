@@ -201,6 +201,18 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
     });
   });
 
+  it('a newer review that already ended does not silence this one', async () => {
+    const r = await drive({
+      midRun: (agent) => {
+        const i = agent as unknown as Internals;
+        i.sql`INSERT INTO reviews (pull, label_event, head_sha, started_at, status)
+          VALUES (${PR}, 999999, ${'b'.repeat(40)}, ${new Date().toISOString()}, 'error')`;
+        return Promise.resolve();
+      },
+    });
+    expect(r.out).toMatchObject({ ok: true, status: 'posted' });
+  });
+
   it('posts nothing once the review is over its time limit, and tells the operator', async () => {
     const r = await drive({
       midRun: (agent) => {

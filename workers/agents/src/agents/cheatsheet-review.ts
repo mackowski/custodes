@@ -130,13 +130,13 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
    * an alarm has a 15-minute limit, and its reset would also kill the Workflow's call into this
    * object. Two starts for one label event are harmless: the second run answers `already_reviewed`.
    */
-  async notify(pull: number): Promise<{ id: string; at: string }> {
+  async notify(pull: number): Promise<{ id: string }> {
     const id = await this.runWorkflow(
       REVIEW_WORKFLOW,
       { pull },
       { metadata: { pull }, agentBinding: 'CheatsheetReviewAgent' },
     );
-    return { id, at: new Date().toISOString() };
+    return { id };
   }
 
   /**
@@ -498,12 +498,14 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     // does not stop that check: a run that dies while posting is reported with "check the pull
     // request for a review first", since the review may already be there.
     const row = this.sql<{ status: string; started_at: string; newest: number }>`SELECT status,
-      started_at, (SELECT MAX(label_event) FROM reviews WHERE pull = ${pull}) AS newest
+      started_at, (SELECT MAX(label_event) FROM reviews
+        WHERE pull = ${pull} AND status IN ('running', 'posting')) AS newest
       FROM reviews WHERE pull = ${pull} AND label_event = ${labelEvent}`[0];
     if (row?.status !== 'running')
       return { ok: false, status: 'interrupted', detail: 'reported as interrupted; not posted' };
     // Reviews run side by side (ADR 0026): if the label was added again meanwhile, only the review
-    // of the newest label event posts.
+    // of the newest label event still in flight posts (a newer one that ended in error must not
+    // silence this one).
     if (row.newest !== labelEvent) {
       finish('superseded', { change_class: result.changeClass, verdict: d.verdict, models });
       return { ok: false, status: 'superseded', detail: 'a newer label event is being reviewed' };
