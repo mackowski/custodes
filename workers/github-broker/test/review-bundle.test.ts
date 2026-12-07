@@ -203,13 +203,16 @@ describe('cheatsheet-review: review then WAITING_UPDATE in one approval (#161 it
   it('refuses its own trigger label or any other label in the bundle', async () => {
     fakeGithub(fresh());
     const snap = await snapshotNow();
-    for (const labels of [['custodes_cheatsheet_review'], ['ACK_OBTAINED']])
-      expect(
-        await createBundleApproval(testEnv, ask([review, waiting(labels)], snap), nextNow()),
-      ).toMatchObject({
-        ok: false,
-        status: 403,
-      });
+    for (const labels of [['custodes_cheatsheet_review'], ['ACK_OBTAINED']]) {
+      const res = await createBundleApproval(
+        testEnv,
+        ask([review, waiting(labels)], snap),
+        nextNow(),
+      );
+      expect(res).toMatchObject({ ok: false, status: 403 });
+      // The policy's refusal, not "needs no approval" (eleventh security review of #184).
+      expect((res as { error?: string }).error).toMatch(/may not be added|not allowed/);
+    }
   });
 
   it('a review followed by anything but label adds still needs the whole snapshot', async () => {

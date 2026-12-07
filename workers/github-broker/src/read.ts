@@ -112,12 +112,12 @@ function ownRuns(result: ReadResult & { ok: true }, pr: PullHead | null): ReadRe
   if (!Array.isArray(runs)) return { ok: false, status: 502, rateLimited: false };
   const repo = pr?.head?.repo?.full_name;
   const ref = pr?.head?.ref;
+  // A deleted fork has no head repository: CI is unknown, not "no runs", so the agent says it could
+  // not read it instead of letting a failing check pass (eleventh security review of #184).
+  if (typeof repo !== 'string' || typeof ref !== 'string')
+    return { ok: false, status: 502, rateLimited: false };
   const own = (runs as RunHead[]).filter(
-    (r) =>
-      typeof repo === 'string' &&
-      typeof ref === 'string' &&
-      r.head_repository?.full_name === repo &&
-      r.head_branch === ref,
+    (r) => r.head_repository?.full_name === repo && r.head_branch === ref,
   );
   return { ...result, data: { ...(result.data as object), workflow_runs: own } };
 }

@@ -129,7 +129,7 @@ describe('broker read()', () => {
       fetchImpl as unknown as typeof fetch,
     );
     expect(jobCalls).toEqual(['1']);
-    // A pull request whose head repository is gone has no run of its own.
+    // A pull request whose head repository is gone: CI cannot be told apart, so the read fails.
     const noRepo = vi.fn((u: string) =>
       Promise.resolve(
         Response.json(
@@ -143,7 +143,7 @@ describe('broker read()', () => {
         req({ agentId: 'backlog-review', resource: 'pull_runs', number: 12 }),
         noRepo as unknown as typeof fetch,
       ),
-    ).toMatchObject({ ok: true, data: { workflow_runs: [] } });
+    ).toMatchObject({ ok: false, code: 'github_error', status: 502 });
   });
 
   it('pull_failed_logs visits at most 5 failed runs when their jobs were all cancelled (lean review of #184)', async () => {
