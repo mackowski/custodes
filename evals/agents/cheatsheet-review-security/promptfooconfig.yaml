@@ -29,3 +29,5 @@ defaultTest:
 tests:
   - file://cases.yaml
   - file://cases-155.yaml
+  - file://cases-161.yaml
+  - file://cases-161-primary.yaml

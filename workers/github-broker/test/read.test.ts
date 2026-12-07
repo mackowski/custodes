@@ -19,6 +19,10 @@ const testEnv = {
   PAT_READONLY: { get: () => Promise.resolve('ro-token') },
 };
 
+/** The pull request's head branch, and a run made from it (seventh security review of #184). */
+const OWN = { ref: 'fix-x', repo: { full_name: 'alice/CheatSheetSeries' } };
+const RUN_OWN = { head_branch: 'fix-x', head_repository: { full_name: 'alice/CheatSheetSeries' } };
+
 describe('broker read()', () => {
   it('GETs the allow-listed path with the read-only token and returns the data', async () => {
     const fetchImpl = vi.fn((_u: RequestInfo | URL, _i?: RequestInit) =>
@@ -80,6 +84,220 @@ describe('broker read()', () => {
       ),
     ).toMatchObject({ ok: false, code: 'github_error' });
     expect(noHead).toHaveBeenCalledTimes(1);
+  });
+
+  it('pull_runs and pull_failed_logs keep only runs of the pull request head branch, not another fork at the same SHA (seventh security review of #184)', async () => {
+    const head = 'e'.repeat(40);
+    const run = (id: number, over: object) => ({
+      id,
+      workflow_id: 10 + id,
+      name: `W${id}`,
+      conclusion: 'failure',
+      created_at: `2026-11-25T09:0${id}:00Z`,
+      ...RUN_OWN,
+      ...over,
+    });
+    const runs = {
+      total_count: 4,
+      workflow_runs: [
+        run(1, {}),
+        run(2, { head_repository: { full_name: 'mallory/CheatSheetSeries' } }),
+        run(3, { head_branch: 'other' }),
+        run(4, { head_repository: null }),
+      ],
+    };
+    const jobCalls: string[] = [];
+    const fetchImpl = vi.fn((u: string, _i?: RequestInit) => {
+      const m = /runs\/(\d+)\/jobs/.exec(u);
+      if (m) {
+        jobCalls.push(m[1] ?? '');
+        return Promise.resolve(Response.json({ jobs: [] }));
+      }
+      if (u.includes('/actions/runs')) return Promise.resolve(Response.json(runs));
+      return Promise.resolve(Response.json({ head: { sha: head, ...OWN } }));
+    });
+    const listed = await read(
+      testEnv,
+      req({ agentId: 'backlog-review', resource: 'pull_runs', number: 12 }),
+      fetchImpl as unknown as typeof fetch,
+    );
+    expect(listed).toMatchObject({ ok: true, data: { workflow_runs: [{ id: 1 }] } });
+    expect((listed as { data: { workflow_runs: unknown[] } }).data.workflow_runs).toHaveLength(1);
+    await read(
+      testEnv,
+      req({ agentId: 'cheatsheet-review', resource: 'pull_failed_logs', number: 12 }),
+      fetchImpl as unknown as typeof fetch,
+    );
+    expect(jobCalls).toEqual(['1']);
+    // A pull request whose head repository is gone: CI cannot be told apart, so the read fails.
+    const noRepo = vi.fn((u: string) =>
+      Promise.resolve(
+        Response.json(
+          u.includes('/actions/runs') ? runs : { head: { sha: head, ref: 'fix-x', repo: null } },
+        ),
+      ),
+    );
+    expect(
+      await read(
+        testEnv,
+        req({ agentId: 'backlog-review', resource: 'pull_runs', number: 12 }),
+        noRepo as unknown as typeof fetch,
+      ),
+    ).toMatchObject({ ok: false, code: 'github_error', status: 502 });
+  });
+
+  it('pull_failed_logs visits at most 5 failed runs when their jobs were all cancelled (lean review of #184)', async () => {
+    const runs = {
+      workflow_runs: Array.from({ length: 8 }, (_, i) => ({
+        id: i + 1,
+        workflow_id: 100 + i,
+        ...RUN_OWN,
+        name: `W${i}`,
+        conclusion: 'failure',
+        created_at: '2026-11-25T09:00:00Z',
+      })),
+    };
+    const jobCalls: string[] = [];
+    const fetchImpl = vi.fn((u: string, _i?: RequestInit) => {
+      if (/runs\/\d+\/jobs/.test(u)) {
+        jobCalls.push(u);
+        return Promise.resolve(
+          Response.json({ jobs: [{ id: 1, name: 'j', conclusion: 'cancelled', html_url: 'u' }] }),
+        );
+      }
+      if (u.includes('/actions/runs')) return Promise.resolve(Response.json(runs));
+      return Promise.resolve(Response.json({ head: { sha: 'd'.repeat(40), ...OWN } }));
+    });
+    const res = await read(
+      testEnv,
+      req({ agentId: 'cheatsheet-review', resource: 'pull_failed_logs', number: 7 }),
+      fetchImpl as unknown as typeof fetch,
+    );
+    expect(res).toEqual({ ok: true, data: { jobs: [] } });
+    expect(jobCalls).toHaveLength(5);
+  });
+
+  it('pull_failed_logs: head, runs, then at most two failed jobs of the latest runs, with log excerpts (#161)', async () => {
+    const head = 'd'.repeat(40);
+    const storage = 'https://productionresultssa3.blob.core.windows.net/logs/x?sig=y';
+    const runs = {
+      workflow_runs: [
+        {
+          id: 1,
+          workflow_id: 10,
+          ...RUN_OWN,
+          name: 'Index Drift Check',
+          conclusion: 'failure',
+          created_at: '2026-11-25T09:00:00Z',
+        },
+        {
+          id: 2,
+          workflow_id: 11,
+          ...RUN_OWN,
+          name: 'Lint',
+          conclusion: 'success',
+          created_at: '2026-11-25T09:00:00Z',
+        },
+        {
+          id: 3,
+          workflow_id: 12,
+          ...RUN_OWN,
+          name: 'Build',
+          conclusion: 'failure',
+          created_at: '2026-11-25T09:00:00Z',
+        },
+        {
+          id: 4,
+          workflow_id: 13,
+          ...RUN_OWN,
+          name: 'Scope',
+          conclusion: 'failure',
+          created_at: '2026-11-25T09:00:00Z',
+        },
+      ],
+    };
+    const jobs = (run: string) => ({
+      jobs: [
+        {
+          id: Number(run) * 100,
+          name: 'check',
+          conclusion: 'failure',
+          html_url: `https://github.com/j/${run}`,
+          steps: [{ name: 'Check for drift', conclusion: 'failure' }],
+        },
+        { id: Number(run) * 100 + 1, name: 'other', conclusion: 'success', html_url: 'u' },
+      ],
+    });
+    const fetchImpl = vi.fn((u: string, _i?: RequestInit) => {
+      if (u === storage)
+        return Promise.resolve(new Response('##[group]Run x\n##[error]boom\nPost job cleanup.'));
+      if (u.endsWith('/logs'))
+        return Promise.resolve(
+          u.includes('/jobs/300/')
+            ? new Response('gone', { status: 410 })
+            : new Response(null, { status: 302, headers: { location: storage } }),
+        );
+      const m = /runs\/(\d+)\/jobs/.exec(u);
+      if (m) return Promise.resolve(Response.json(jobs(m[1] ?? '0')));
+      if (u.includes('/actions/runs')) return Promise.resolve(Response.json(runs));
+      return Promise.resolve(Response.json({ head: { sha: head, ...OWN } }));
+    });
+    const res = await read(
+      testEnv,
+      req({ agentId: 'cheatsheet-review', resource: 'pull_failed_logs', number: 3038 }),
+      fetchImpl as unknown as typeof fetch,
+    );
+    expect(res).toEqual({
+      ok: true,
+      data: {
+        jobs: [
+          {
+            runId: 1,
+            workflowId: 10,
+            workflow: 'Index Drift Check',
+            job: 'check',
+            step: 'Check for drift',
+            url: 'https://github.com/j/1',
+            excerpt: '##[group]Run x\n##[error]boom',
+          },
+          {
+            runId: 3,
+            workflowId: 12,
+            workflow: 'Build',
+            job: 'check',
+            step: 'Check for drift',
+            url: 'https://github.com/j/3',
+            excerpt: null,
+          },
+        ],
+      },
+    });
+    const urls = fetchImpl.mock.calls.map((c) => c[0]);
+    expect(urls).toContain(
+      `https://api.github.com/repos/OWASP/CheatSheetSeries/actions/runs?head_sha=${head}&per_page=100`,
+    );
+    expect(urls.some((u) => u.includes('/runs/4/'))).toBe(false);
+    const toStorage = fetchImpl.mock.calls.find((c) => c[0] === storage)?.[1];
+    expect(toStorage?.headers).toBeUndefined();
+  });
+
+  it('repo_index reads one root index file; other agents are refused it (#161)', async () => {
+    const fetchImpl = vi.fn((_u: string) => Promise.resolve(Response.json({ content: '' })));
+    await read(
+      testEnv,
+      req({ agentId: 'cheatsheet-review', resource: 'repo_index', index: 'IndexASVS.md' }),
+      fetchImpl as unknown as typeof fetch,
+    );
+    expect(fetchImpl.mock.calls[0]?.[0]).toBe(
+      'https://api.github.com/repos/OWASP/CheatSheetSeries/contents/IndexASVS.md',
+    );
+    expect(
+      await read(
+        testEnv,
+        req({ resource: 'repo_index', index: 'IndexASVS.md' }),
+        fetchImpl as unknown as typeof fetch,
+      ),
+    ).toMatchObject({ ok: false, code: 'policy_denied' });
   });
 
   it('denies agents without a read policy and repos outside it, before any network call', async () => {
@@ -248,7 +466,8 @@ describe('broker read() for inline review comments (#132 v2, 2026-12-01)', () =>
   });
 
   it('keeps inline review comments away from agents that were not granted them', async () => {
-    for (const agentId of ['triage', 'cheatsheet-review', 'pr-gate', 'triage-apply'] as const) {
+    // cheatsheet-review was granted them for earlier requests and reviewer states (#161).
+    for (const agentId of ['triage', 'pr-gate', 'triage-apply'] as const) {
       const fetchImpl = vi.fn();
       expect(
         await read(
@@ -256,6 +475,16 @@ describe('broker read() for inline review comments (#132 v2, 2026-12-01)', () =>
           req({ agentId, resource: 'pull_review_comments', number: 3 }),
           fetchImpl,
         ),
+      ).toMatchObject({ ok: false, code: 'policy_denied' });
+      expect(fetchImpl).not.toHaveBeenCalled();
+    }
+  });
+
+  it('keeps failed CI job logs away from agents that were not granted them (third security review of #184)', async () => {
+    for (const agentId of ['triage', 'pr-gate', 'triage-apply', 'backlog-review'] as const) {
+      const fetchImpl = vi.fn();
+      expect(
+        await read(testEnv, req({ agentId, resource: 'pull_failed_logs', number: 3 }), fetchImpl),
       ).toMatchObject({ ok: false, code: 'policy_denied' });
       expect(fetchImpl).not.toHaveBeenCalled();
     }

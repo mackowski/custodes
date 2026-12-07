@@ -116,7 +116,9 @@ the agent Worker (ADR 0025).
 **Approvals** (ADR 0024, generalising ADR 0019). One approval link carries a **bundle** of actions on
 one issue or pull request, run in a fixed order with the closing action (`issue.close`, `pr.close`)
 last, bound to a snapshot of the target; the broker re-reads the target on approval and runs
-nothing if it changed. An agent comment may @-mention only the thread's people and the repository's
+nothing if it changed. One exception (#161): cheatsheet-review's bundle of its review followed by
+label adds is bound to the head commit and the open state only, as a review alone is, and its
+steps run only from the approval, never as direct calls. An agent comment may @-mention only the thread's people and the repository's
 `maintainers` from the policy. ADR 0024 also lets backlog-review hand a pull request to
 cheatsheet-review by adding its trigger label (at most 3 per repository per day, every OWASP review
 still waits for the operator); the grant is in code (`TRIGGER_LABEL_GRANTS`) and the label must

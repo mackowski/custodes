@@ -23,6 +23,9 @@ const files: Record<string, string> = {
   'cheatsheet-review-judge/system.txt': JUDGE_PROMPT,
   'cheatsheet-review-verifier/system.txt': VERIFIER_PROMPT,
   'cheatsheet-review-sources/system.txt': SOURCES_PROMPT,
+  // #161: duplication and placement, and practicality (each on its shipped model).
+  'cheatsheet-review-duplication/system.txt': reviewerPrompt('duplication-checker'),
+  'cheatsheet-review-practicality/system.txt': reviewerPrompt('practicality-reviewer'),
 };
 for (const [path, text] of Object.entries(files)) writeFileSync(new URL(path, root), text);
 console.log(`wrote ${Object.keys(files).length} prompts`);

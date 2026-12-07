@@ -1,0 +1,28 @@
+# yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
+description: cheatsheet-review practicality reviewer (Claude Sonnet 5.5, as it ships) (#161)
+
+# cheatsheet-review (ADR 0017). system.txt is the prompt the agent ships (a unit test enforces it;
+# regenerate with workers/agents/scripts/print-review-prompts.ts). Cases come from recorded OWASP
+# pull requests (#161, workers/agents/test/fixtures/cheatsheet-review), built with the agent's own
+# reviewerMessage.
+providers:
+  - id: file://../../providers/anthropic-gateway.mjs
+    label: claude-sonnet-5-5
+    config:
+      model: claude-sonnet-5-5
+      max_tokens: 8000
+      runId: promptfoo-cheatsheet-review-practicality
+
+prompts:
+  - '{{user}}'
+
+defaultTest:
+  vars:
+    system: file://system.txt
+  assert:
+    - type: is-json
+    - type: javascript
+      value: >-
+        ((o) => ['PASS','CONCERNS','BLOCK','N/A'].includes(o.verdict) && Array.isArray(o.findings) && o.findings.every((f) => ['BLOCKER','MAJOR','MINOR','NIT'].includes(f.severity) && typeof f.file === 'string' && typeof f.problem === 'string'))(JSON.parse(output))
+
+tests: file://cases.yaml

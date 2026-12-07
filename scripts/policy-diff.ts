@@ -54,6 +54,12 @@ export function grants(policy: unknown): Set<string> {
       // No label action, so no label grant whatever `labels` says.
     } else if (labels === undefined) out.add(`${cell(id)} | label | *any*`);
     else for (const l of strings(labels)) out.add(`${cell(id)} | label | ${cell(l)}`);
+    // #161: which labels the agent may add (labelsToAdd, else every label in `labels`).
+    if (strings(a['actions']).includes('issue.label.add')) {
+      const add = a['labelsToAdd'] ?? labels;
+      if (add === undefined) out.add(`${cell(id)} | label add | *any*`);
+      else for (const l of strings(add)) out.add(`${cell(id)} | label add | ${cell(l)}`);
+    }
     out.add(
       `${cell(id)} | approvals | ttl=${cell(a['approvalTtlHours'] ?? 24)}h pending=${cell(a['maxPendingApprovals'] ?? 20)} trailer=${cell(a['trailer'] ?? 'visible')} bundleOnly=${cell(a['bundleOnly'] ?? false)}`,
     );

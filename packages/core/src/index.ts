@@ -2,6 +2,7 @@ export * from './canonical.js';
 export * from './attestation.js';
 export * from './audit.js';
 export * from './killswitch.js';
+export * from './halted.js';
 export * from './approval-token.js';
 export * from './policy-eval.js';
 export * from './ladder.js';

@@ -372,9 +372,11 @@ describe('evaluatePolicy for cheatsheet-review (real broker policy)', () => {
       // triage-apply (ADR 0019) and backlog-review (#132). Only a TRIGGER_LABEL_GRANTS entry lets
       // an agent add a trigger label: backlog-review's custodes_cheatsheet_review handoff (ADR 0024,
       // used from #132 v2); never jules, never triage-apply.
-      expect(['triage-apply', 'backlog-review']).toContain(id);
+      // cheatsheet-review (#161 item 3) adds WAITING_UPDATE only (labelsToAdd); its own trigger
+      // label is in `labels` for removal and can never be added.
+      expect(['triage-apply', 'backlog-review', 'cheatsheet-review']).toContain(id);
       // GitHub label names are case-insensitive.
-      const allowed = (a.labels ?? []).map((l) => l.toLowerCase());
+      const allowed = (a.labelsToAdd ?? a.labels ?? []).map((l) => l.toLowerCase());
       for (const trigger of AUTOMATION_TRIGGER_LABELS) {
         if (mayAddTriggerLabel(id, trigger)) {
           expect([id, trigger]).toEqual(['backlog-review', 'custodes_cheatsheet_review']);
@@ -457,5 +459,60 @@ describe('evaluatePolicy for cheatsheet-review (real broker policy)', () => {
     expect(add('backlog-review', ['custodes_cheatsheet_review'])).toMatchObject({ allow: true });
     expect(add('backlog-review', ['CUSTODES_CHEATSHEET_REVIEW'])).toMatchObject({ allow: true });
     expect(add('backlog-review', ['jules'])).toMatchObject({ allow: false });
+  });
+});
+
+describe('labelsToAdd (#161 item 3)', () => {
+  const real = PolicySchema.parse(
+    JSON.parse(
+      readFileSync(
+        new URL('../../../workers/github-broker/policy/policy.json', import.meta.url),
+        'utf8',
+      ),
+    ),
+  );
+  const cr = real.agents['cheatsheet-review'];
+  const ask = (type: 'issue.label.add' | 'issue.label.remove', label: string, repo: string) =>
+    evaluatePolicy(real, {
+      ...base,
+      agentId: 'cheatsheet-review',
+      action: { type, repo, issue: 1, labels: [label] },
+    });
+
+  it('cheatsheet-review adds only WAITING_UPDATE, and only with an approval on OWASP', () => {
+    expect(cr?.labelsToAdd).toEqual(['WAITING_UPDATE']);
+    expect(ask('issue.label.add', 'WAITING_UPDATE', 'OWASP/CheatSheetSeries')).toMatchObject({
+      allow: true,
+      needsApproval: true,
+    });
+    expect(ask('issue.label.add', 'WAITING_UPDATE', 'mackowski/custodes-sandbox')).toMatchObject({
+      allow: true,
+      needsApproval: false,
+    });
+    expect(
+      ask('issue.label.add', 'custodes_cheatsheet_review', 'OWASP/CheatSheetSeries'),
+    ).toMatchObject({
+      allow: false,
+    });
+    expect(ask('issue.label.add', 'ACK_OBTAINED', 'OWASP/CheatSheetSeries').allow).toBe(false);
+  });
+
+  it('still removes its own trigger label, but never WAITING_UPDATE beyond the allow-list', () => {
+    expect(
+      ask('issue.label.remove', 'custodes_cheatsheet_review', 'OWASP/CheatSheetSeries').allow,
+    ).toBe(true);
+    expect(ask('issue.label.remove', 'ACK_OBTAINED', 'OWASP/CheatSheetSeries').allow).toBe(false);
+  });
+
+  it('the schema refuses labelsToAdd outside labels, and a trigger label in labelsToAdd', () => {
+    const withAgent = (over: Record<string, unknown>) =>
+      PolicySchema.safeParse({
+        ...real,
+        agents: { ...real.agents, 'cheatsheet-review': { ...cr, ...over } },
+      }).success;
+    expect(withAgent({})).toBe(true);
+    expect(withAgent({ labelsToAdd: ['NEW_LABEL'] })).toBe(false);
+    expect(withAgent({ labelsToAdd: ['custodes_cheatsheet_review'] })).toBe(false);
+    expect(withAgent({ labelsToAdd: undefined })).toBe(false);
   });
 });
