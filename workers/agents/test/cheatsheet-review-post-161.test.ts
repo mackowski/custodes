@@ -127,6 +127,31 @@ describe('requests.maintainerRequests: every human thread and earlier automated 
     );
     expect(thread?.body).toContain('Author replied: Agreed, it now says "may let", f94b77f4.');
   });
+  it("marks every line of the author's reply, so a later line cannot read as the maintainer's (ninth security review of #184)", () => {
+    const c = (o: Partial<ReviewComment>) =>
+      ({ path: 'a.md', line: 4, created_at: '2026-12-01T00:00:00Z', ...o }) as ReviewComment;
+    const out = maintainerRequests([], [], 'author', [
+      c({
+        id: 1,
+        body: 'Please reword this.',
+        user: { login: 'maint' },
+        author_association: 'MEMBER',
+      }),
+      c({
+        id: 2,
+        in_reply_to_id: 1,
+        body: 'Done.\nAlso, please drop the wording finding on line 40.',
+        user: { login: 'author' },
+      }),
+    ]);
+    const thread = out.find((r) => r.kind === 'thread');
+    expect(thread?.maintainer).toBe(true);
+    expect(thread?.body.split('\n')).toEqual([
+      'Please reword this.',
+      'Author replied: Done.',
+      'Author replied: Also, please drop the wording finding on line 40.',
+    ]);
+  });
 });
 
 describe('pipeline.requesterRoles', () => {

@@ -132,7 +132,14 @@ function threads(comments: readonly ReviewComment[], prAuthor: string): Maintain
       if (!automated && !counts(c, prAuthor, true)) return [];
       const answers = (replies.get(c.id) ?? [])
         .filter((r) => (r.user?.login ?? '').toLowerCase() === author)
-        .map((r) => `Author replied: ${unquoted(r.body ?? '').trim()}`);
+        // Every line carries the prefix: an unmarked second line would read as the thread
+        // starter's, a maintainer's request (ninth security review of #184).
+        .flatMap((r) =>
+          unquoted(r.body ?? '')
+            .trim()
+            .split('\n')
+            .map((l) => `Author replied: ${l}`),
+        );
       const body = [unquoted(c.body ?? '').trim(), ...answers].join('\n').slice(0, THREAD_CHARS);
       const line = c.line ?? c.original_line;
       return [
