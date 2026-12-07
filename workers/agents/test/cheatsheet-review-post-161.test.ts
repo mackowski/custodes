@@ -195,6 +195,16 @@ describe('earlier suggestions the author applied (#161 items 19, 20)', () => {
     expect(fromSuggestions(decision([item({})]), suggested).mustFix[0]?.severity).toBe('MAJOR');
   });
 
+  it('reads suggestions only in the first 8 KB of a comment, so unclosed openers cannot burn the run (eighth security review of #184)', () => {
+    const block = '```suggestion\nA suggested line that is long enough to count.\n```\n';
+    const comment = (body: string) =>
+      ({ id: 1, path: 'a.md', body, user: { login: 'mallory' } }) as ReviewComment;
+    expect(earlierSuggestions([comment(block)], 'author')).toHaveLength(1);
+    expect(earlierSuggestions([comment(`${' '.repeat(8_000)}\n${block}`)], 'author')).toEqual([]);
+    const hostile = '```suggestion\n'.repeat(4_700);
+    expect(earlierSuggestions([comment(hostile)], 'author')).toEqual([]);
+  });
+
   it("3038 round 12: upublish-simple's applied suggestions are annotated but not capped", () => {
     const f = fixture('3038-8dd7cc2');
     const suggested = suggestedLines(

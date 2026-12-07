@@ -163,7 +163,9 @@ export function earlierSuggestions(
   prAuthor: string,
 ): { by: SuggestedBy; path: string; lines: string[] }[] {
   return comments.flatMap((c) => {
-    const body = c.body ?? '';
+    // Cut before the regex: on 65 KB of unclosed openers it takes ~115 ms a comment, 100 comments
+    // a run (eighth security review of #184); a real suggestion fits in 8 KB.
+    const body = (c.body ?? '').slice(0, 8_000);
     const automated = ownPost(c, OWN_SUGGESTION_MARKER, prAuthor);
     if (!c.path || (!automated && !counts(c, prAuthor, true))) return [];
     const by: SuggestedBy = automated ? 'automated' : isMaintainer(c) ? 'maintainer' : 'reviewer';
