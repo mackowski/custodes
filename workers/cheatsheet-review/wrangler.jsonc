@@ -41,7 +41,16 @@
     // Moved here from custodes-agents with its stored data (transfer, ADR 0018).
     "CheatsheetReviewAgent": { "type": "durable-object", "storage": "sqlite" },
     "Keyholder": { "type": "durable-object", "storage": "sqlite" },
+    // One review per instance (ADR 0026): outside the 15-minute alarm limit, calls the agent by RPC.
+    "CheatsheetReviewWorkflow": { "type": "workflow", "name": "custodes-cheatsheet-review" },
   },
+  "workflows": [
+    {
+      "binding": "CHEATSHEET_REVIEW_WORKFLOW",
+      "name": "custodes-cheatsheet-review",
+      "class_name": "CheatsheetReviewWorkflow",
+    },
+  ],
   // Workers AI for the DeepSeek reviewers (ADR 0017); every call names the "custodes" AI Gateway.
   "ai": { "binding": "AI", "remote": true },
   // Its own broker entrypoint: requests must be signed by KEYHOLDER, for cheatsheet-review only.

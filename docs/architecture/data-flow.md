@@ -6,7 +6,10 @@ of this diagram it touches, before and after, and updates this file when the flo
 (`docs/sdlc.md`, `.github/workflows/pr-architecture.yml`). Derived from the Workers' `wrangler.jsonc` files, the broker policy and the
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
-Last checked against the code: 2026-12-07 (#184, #161: no new Worker, binding or secret.
+Last checked against the code: 2026-12-07 (#161 B1, ADR 0026: custodes-cheatsheet-review gets a
+`workflows` binding to its own `CheatsheetReviewWorkflow`; each review runs as one Workflow step
+that calls the agent's Durable Object by RPC with the pull request number only. No new secret,
+broker grant or edge outside the Worker. Earlier the same day, #184: no new Worker, binding or secret.
 cheatsheet-review gets four broker reads with `PAT_READONLY` (`pull_review_comments`, `pull_runs`,
 `pull_failed_logs`, `repo_index`) and one action, `issue.label.add` of `WAITING_UPDATE` only
 (`labelsToAdd`), on OWASP inside the approved review bundle. New edge: the broker reads failed job
@@ -92,7 +95,7 @@ flowchart LR
     TRI["custodes-triage<br/>triage (new issues only), proposal-review,<br/>implementation-check (paused)<br/>crons; secret: AI_GATEWAY_TOKEN"]:::secret
     TAP["custodes-triage-apply<br/>no model, no secret"]
     PRG["custodes-pr-gate<br/>crons and queue<br/>secrets: AI_GATEWAY_TOKEN, OPENROUTER_API_KEY"]:::secret
-    CSR["custodes-cheatsheet-review<br/>queue; secret: AI_GATEWAY_TOKEN<br/>Workers AI toMarkdown for PDF sources"]:::secret
+    CSR["custodes-cheatsheet-review<br/>queue; secret: AI_GATEWAY_TOKEN<br/>Workers AI toMarkdown for PDF sources<br/>review runs in its own Workflow (ADR 0026)"]:::secret
     BLR["custodes-backlog-review<br/>runtime agent (ADR 0023), shadow<br/>hourly cron (OWASP) and on demand; secret: AI_GATEWAY_TOKEN"]:::secret
   end
 

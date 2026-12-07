@@ -9,6 +9,7 @@ export { ImplementationCheckAgent } from '../src/agents/implementation-check.js'
 export { ProposalReviewAgent } from '../src/agents/proposal-review.js';
 export { PrGateAgent } from '../src/agents/pr-gate.js';
 export { CheatsheetReviewAgent } from '../src/agents/cheatsheet-review.js';
+export { CheatsheetReviewWorkflow } from '../src/agents/cheatsheet-review/workflow.js';
 export { TriageApplyAgent } from '../src/agents/triage-apply.js';
 export { BacklogReviewAgent } from '../src/agents/backlog-review.js';
 export { KeyAdmin, Keyholder } from '@custodes/core/keyholder';

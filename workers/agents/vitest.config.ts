@@ -51,6 +51,13 @@ export default defineConfig({
           // As in every agent Worker: broker calls are signed by the Worker's Keyholder (ADR 0018).
           KEYHOLDER: { className: 'Keyholder', useSQLite: true },
         },
+        // As in custodes-cheatsheet-review (ADR 0026).
+        workflows: {
+          CHEATSHEET_REVIEW_WORKFLOW: {
+            name: 'custodes-cheatsheet-review',
+            className: 'CheatsheetReviewWorkflow',
+          },
+        },
         serviceBindings: { BROKER: 'custodes-github-broker' },
         // The vars every agent Worker sets in its own wrangler file, with the same values.
         bindings: {

@@ -36,14 +36,18 @@ import { buildSnapshot } from './cheatsheet-review/snapshot.js';
 import { composeReview } from './cheatsheet-review/compose.js';
 import { describeError } from './triage/errors.js';
 import { BrokerGitHubReader, type PublicPull } from './triage/github.js';
+import { REVIEW_TIMEOUT_MS, REVIEW_WORKFLOW } from './cheatsheet-review/workflow.js';
 
 export { CHEATSHEET_REVIEW_MANIFEST } from '../manifests.js';
 import { CHEATSHEET_REVIEW_MANIFEST } from '../manifests.js';
 
 /** At most this many model calls at once: AI Gateway's rate limit is shared by every agent. */
 const MAX_CONCURRENT_CALLS = 4;
-/** After this long a review still marked `running` was interrupted (operator decision, #127). */
-const STALE_RUN_SECONDS = 30 * 60;
+/**
+ * After this long a review still marked `running` was interrupted (operator decision, #127): twice
+ * the review cap (ADR 0026), so it fires only when the run died without the Workflow noticing.
+ */
+const STALE_RUN_SECONDS = 60 * 60;
 
 interface CheatsheetReviewState {
   lastRunAt: string | null;
@@ -108,12 +112,57 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     // Ids and outcomes only, never content; 180 days.
     const cutoff = new Date(Date.now() - 180 * 86_400_000).toISOString();
     this.sql`DELETE FROM reviews WHERE started_at < ${cutoff}`;
+    // The SDK's Workflow tracking rows (pull request number only), kept as long.
+    this.deleteWorkflows({
+      status: ['complete', 'errored', 'terminated'],
+      createdBefore: new Date(cutoff),
+    });
   }
 
-  /** The label was added (webhook). Schedules a run; one pending run per pull request. */
+  /**
+   * The label was added (webhook). Starts the review as a Workflow (ADR 0026), never as an alarm:
+   * an alarm has a 15-minute limit, and its reset would also kill the Workflow's call into this
+   * object. Two starts for one label event are harmless: the second run answers `already_reviewed`.
+   */
   async notify(pull: number): Promise<{ id: string; at: string }> {
-    const s = await this.schedule(1, 'review', { pull }, { idempotent: true });
-    return { id: s.id, at: new Date(Date.now() + 1_000).toISOString() };
+    const id = await this.runWorkflow(REVIEW_WORKFLOW, { pull }, { metadata: { pull } });
+    return { id, at: new Date().toISOString() };
+  }
+
+  /**
+   * The review Workflow failed: its step timed out (ADR 0026) or the call into this object broke.
+   * The run itself may still be going; its own deadline keeps it from posting. `error` is not
+   * logged or mailed: it may quote untrusted input.
+   */
+  override async onWorkflowError(
+    workflowName: string,
+    workflowId: string,
+    _error: string,
+  ): Promise<void> {
+    const pull = this.getWorkflow(workflowId)?.metadata?.['pull'];
+    console.warn(
+      JSON.stringify({
+        event: 'cheatsheet-review.workflow-error',
+        instance: this.name,
+        workflow: workflowName,
+        workflowId,
+        pull: typeof pull === 'number' ? pull : null,
+      }),
+    );
+    if (typeof pull !== 'number') return;
+    this.setState({
+      ...this.state,
+      lastErrors: [`#${pull}: workflow failed`, ...this.state.lastErrors].slice(0, 20),
+    });
+    await this.mail(
+      partialReviewMail({
+        repo: this.repo,
+        pull,
+        why: 'the review stopped before it finished (time limit or a broken run) and posts nothing; remove and add the label again to review it',
+        outcomes: [],
+        decision: undefined,
+      }),
+    );
   }
 
   /**
@@ -147,8 +196,8 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     );
   }
 
-  /** Alarm callback. */
-  async review(payload: { pull: number }): Promise<void> {
+  /** One review, called by the review Workflow (ADR 0026). */
+  async review(payload: { pull: number }): Promise<ReviewOutcome> {
     const r = await this.runReview(payload.pull);
     console.log(
       JSON.stringify({
@@ -158,6 +207,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
         ...r,
       }),
     );
+    return r;
   }
 
   private clients(): Record<ReviewModel['transport'], ChatModel> {
@@ -385,10 +435,16 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     // who may have asked for a new review: this one must not post as well. The claim (`posting`)
     // does not stop that check: a run that dies while posting is reported with "check the pull
     // request for a review first", since the review may already be there.
-    const row = this.sql<{ status: string }>`SELECT status FROM reviews
-      WHERE pull = ${pull} AND label_event = ${labelEvent}`[0];
+    const row = this.sql<{ status: string; started_at: string }>`SELECT status, started_at
+      FROM reviews WHERE pull = ${pull} AND label_event = ${labelEvent}`[0];
     if (row?.status !== 'running')
       return { ok: false, status: 'interrupted', detail: 'reported as interrupted; not posted' };
+    // The Workflow's step timeout does not stop this run (ADR 0026): past the cap the operator was
+    // told the review failed, so a late review must not appear.
+    if (Date.now() - Date.parse(row.started_at) > REVIEW_TIMEOUT_MS) {
+      finish('timed_out', { change_class: result.changeClass, verdict: d.verdict, models });
+      return { ok: false, status: 'timed_out', detail: 'over the review time limit; not posted' };
+    }
     this.sql`UPDATE reviews SET status = 'posting'
       WHERE pull = ${pull} AND label_event = ${labelEvent} AND status = 'running'`;
     const review: Extract<BrokerAction, { type: 'pr.review.inline' }> = {

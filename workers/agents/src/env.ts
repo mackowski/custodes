@@ -54,6 +54,8 @@ export interface AgentsEnv extends CustodesEnv {
   PrGateAgent: DurableObjectNamespace<PrGateAgent>;
   CheatsheetReviewAgent: DurableObjectNamespace<CheatsheetReviewAgent>;
   TriageApplyAgent?: DurableObjectNamespace<TriageApplyAgent>;
+  /** cheatsheet-review's review Workflow (ADR 0026); bound in custodes-cheatsheet-review only. */
+  CHEATSHEET_REVIEW_WORKFLOW?: Workflow;
   /** backlog-review (#132 v1), bound in custodes-backlog-review only. */
   BacklogReviewAgent?: DurableObjectNamespace<BacklogReviewAgent>;
   /** backlog-review's digest (D1 `custodes-backlog`); bound in custodes-backlog-review only. */
