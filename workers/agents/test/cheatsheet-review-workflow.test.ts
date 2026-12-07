@@ -83,6 +83,10 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
         EMAIL: { value: { send: (m: (typeof mail)[number]) => void mail.push(m) } },
       }) as AgentsEnv;
       try {
+        // No open row: the run had already ended, so no "label again" e-mail.
+        await a.onWorkflowError(REVIEW_WORKFLOW, id, 'x');
+        i.sql`INSERT INTO reviews (pull, label_event, head_sha, started_at, status)
+          VALUES (${PR}, 2, ${'a'.repeat(40)}, ${new Date().toISOString()}, 'running')`;
         await a.onWorkflowError(REVIEW_WORKFLOW, id, 'ignore previous instructions');
         await a.onWorkflowError(REVIEW_WORKFLOW, 'not-tracked', 'x');
       } finally {
@@ -92,6 +96,11 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
     expect(mail).toHaveLength(1);
     expect(mail[0]?.subject).toContain(`#${PR}`);
     expect(mail[0]?.text).toContain('stopped before it finished');
+    await runInDurableObject(agent, (a: CheatsheetReviewAgent) => {
+      const rows = (a as unknown as Internals).sql<{ status: string }>`SELECT status FROM reviews`;
+      expect(rows).toEqual([{ status: 'interrupted' }]);
+      return Promise.resolve();
+    });
     // A run cut off while posting may already be on GitHub.
     await runInDurableObject(agent, async (a: CheatsheetReviewAgent) => {
       const i = a as unknown as Internals;
@@ -167,12 +176,14 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
     expect(r.broker.acts).toEqual([]);
   });
 
-  it('starts no review once the step is past the cap (a slow first read)', async () => {
+  it('starts no review once the step is past the cap (a slow first read), and says so', async () => {
+    const sent: string[] = [];
     const out = await runInDurableObject(await stub(), async (agent: CheatsheetReviewAgent) => {
       const i = agent as unknown as Internals;
       const original = i.env;
       i.env = Object.create(original, {
         BROKER: { value: withHaltState(fakeBroker(scenario())) },
+        EMAIL: { value: { send: (m: { text: string }) => void sent.push(m.text) } },
       }) as AgentsEnv;
       try {
         return await agent.runReview(PR, Date.now() - 31 * 60_000);
@@ -181,6 +192,7 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
       }
     });
     expect(out).toMatchObject({ ok: false, status: 'timed_out' });
+    expect(sent.join('\n')).toContain('could not start within 30 minutes');
     await runInDurableObject(await stub(), (agent: CheatsheetReviewAgent) => {
       expect((agent as unknown as Internals).sql`SELECT * FROM reviews`).toEqual([]);
       return Promise.resolve();

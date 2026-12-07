@@ -160,19 +160,24 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       }),
     );
     if (typeof pull !== 'number') return;
+    this.ensureSchema();
+    this.setState({
+      ...this.state,
+      lastErrors: [`#${pull}: workflow failed`, ...this.state.lastErrors].slice(0, 20),
+    });
+    const open = this.sql<{ status: string }>`SELECT status FROM reviews
+      WHERE pull = ${pull} AND status IN ('running', 'posting')`;
+    // The run had already ended (posted, awaiting approval, mailed) or never started its row:
+    // its own outcome stands, and "label again" would be wrong.
+    if (open.length === 0) return;
     // A run cut off while posting may already be on GitHub (the wording of checkInterrupted).
-    const posting = this.sql<{ n: number }>`SELECT COUNT(*) AS n FROM reviews
-      WHERE pull = ${pull} AND status = 'posting'`[0]?.n;
+    const posting = open.some((r) => r.status === 'posting');
     // Takes the row like checkInterrupted: the run may still be going in this object, and the
     // check before posting refuses any row that is no longer `running`. The Workflow does not know
     // the label event, so every running review of this pull request stops (rare: the operator
     // labelled it again while one ran; the e-mail says to add the label again).
     this.sql`UPDATE reviews SET status = 'interrupted', finished_at = ${new Date().toISOString()}
       WHERE pull = ${pull} AND status IN ('running', 'posting')`;
-    this.setState({
-      ...this.state,
-      lastErrors: [`#${pull}: workflow failed`, ...this.state.lastErrors].slice(0, 20),
-    });
     await this.mail(
       partialReviewMail({
         repo: this.repo,
@@ -325,12 +330,23 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     const headSha = pr.head.sha;
     // Past the cap already (a slow read): the step may have reported the run failed, so it must
     // not start one now (ADR 0026).
-    if (since !== undefined && Date.now() - since > REVIEW_TIMEOUT_MS)
+    if (since !== undefined && Date.now() - since > REVIEW_TIMEOUT_MS) {
+      // No row, so no backstop: this run reports itself.
+      await this.mail(
+        partialReviewMail({
+          repo,
+          pull,
+          why: 'the review could not start within 30 minutes and was not run; remove and add the label again to review it',
+          outcomes: [],
+          decision: undefined,
+        }),
+      );
       return {
         ok: false,
         status: 'timed_out',
         detail: 'over the review time limit before it started',
       };
+    }
     const started = new Date(since ?? Date.now()).toISOString();
     this.sql`INSERT INTO reviews (pull, label_event, head_sha, started_at, status)
       VALUES (${pull}, ${labelled.id}, ${headSha}, ${started}, 'running')`;

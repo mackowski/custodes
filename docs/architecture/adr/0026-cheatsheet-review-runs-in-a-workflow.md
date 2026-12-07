@@ -45,7 +45,10 @@ We will run each review as a Cloudflare Workflow instance (`AgentWorkflow` from
   `checkInterrupted` does, and e-mails the operator with the pull request number only. The run may
   still be going in the Durable Object, but the check before posting refuses a row that is no
   longer `running`: the guarantee rests on the stored row, not on timers. If a row is `posting`,
-  the e-mail says to check the pull request for a review first.
+  the e-mail says to check the pull request for a review first. If no row was open (the run had
+  already ended, or never wrote one), the handler only logs: that run's own outcome stands. A run
+  that finds itself past the cap before it writes its row e-mails the operator itself, since no
+  backstop covers a run without a row.
 - **Concurrency.** Reviews in one repository can now run side by side in one Durable Object
   (an alarm ran them one after another). The limit of 4 concurrent model calls is therefore kept
   per Durable Object, not per run. If the label is added again while a review runs, only the
