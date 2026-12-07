@@ -412,18 +412,23 @@ async function record(entry: Entry): Promise<void> {
   const comments = (ghPaged(`repos/${REPO}/issues/${pr}/comments?per_page=100`) as never[]).filter(
     before(asof),
   );
+  // PENDING: the operator's own unsubmitted draft and its inline comments, visible only to their
+  // token; never into a public fixture (eleventh and twelfth security reviews of #184).
+  const allReviews = ghPaged(`repos/${REPO}/pulls/${pr}/reviews?per_page=100`) as Record<
+    string,
+    unknown
+  >[];
+  const pending = new Set(allReviews.filter((r) => r['state'] === 'PENDING').map((r) => r['id']));
   const reviews = asOfState(
     pr,
     asof,
-    // PENDING: the operator's own unsubmitted draft, visible only to their token; never into a
-    // public fixture (eleventh security review of #184).
-    (ghPaged(`repos/${REPO}/pulls/${pr}/reviews?per_page=100`) as Record<string, unknown>[])
-      .filter((r) => r['state'] !== 'PENDING')
-      .filter(before(asof)),
+    allReviews.filter((r) => r['state'] !== 'PENDING').filter(before(asof)),
   );
   const reviewComments = (
-    ghPaged(`repos/${REPO}/pulls/${pr}/comments?per_page=100`) as never[]
-  ).filter(before(asof));
+    ghPaged(`repos/${REPO}/pulls/${pr}/comments?per_page=100`) as Record<string, unknown>[]
+  )
+    .filter((c) => !pending.has(c['pull_request_review_id']))
+    .filter(before(asof)) as never[];
   const runs = (
     gh(`repos/${REPO}/actions/runs?head_sha=${sha}&per_page=100`) as {
       workflow_runs: Record<string, unknown>[];

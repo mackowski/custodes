@@ -409,7 +409,7 @@ async function linkStage(snap: Snapshot, deps: PipelineDeps): Promise<LinkStage>
     const answered: { page: LinkInput; status: string; reason: string }[] = [];
     for (const v of r.answer?.links ?? []) {
       const page = pages.find((p) => p.url === v.url);
-      if (!page || answered.some((a) => a.page === page)) continue;
+      if (!page) continue;
       // Injection taints the auditor's own call, as it does the verifier's: every link it answered
       // blocks, whatever status it gave (security review of #156: STALE kept a steered link live).
       let status = injectionSeen
@@ -425,7 +425,12 @@ async function linkStage(snap: Snapshot, deps: PipelineDeps): Promise<LinkStage>
         status = 'STALE';
         reason = `outdated source: ${page.outdated}`;
       }
-      answered.push({ page, status, reason });
+      // One answer a link: a second one for the same URL replaces the first only when it blocks and
+      // the first did not, so an OK cannot hide a later UNSUPPORTED (twelfth security review of #184).
+      const earlier = answered.find((a) => a.page === page);
+      if (!earlier) answered.push({ page, status, reason });
+      else if (BLOCKING.has(status) && !BLOCKING.has(earlier.status))
+        Object.assign(earlier, { status, reason });
     }
     // #161 item 7: when every audited link on one host fails the same way, the fetch failed, not the
     // sources (OWASP PR 3038: four NVD pages, one generic shell). One note instead of N blockers.

@@ -1835,6 +1835,34 @@ describe('cheatsheet-review: link auditor statuses (#155)', () => {
     },
   );
 
+  it.each([
+    ['OK', 'UNSUPPORTED'],
+    ['UNSUPPORTED', 'OK'],
+  ])(
+    'a link answered %s then %s keeps the blocking answer (twelfth security review of #184)',
+    async (first, second) => {
+      const r = await drive({
+        scenario: sc(),
+        fetchImpl: html,
+        script: (role, req) =>
+          role.startsWith('security')
+            ? REPORT
+            : role === 'link-auditor'
+              ? JSON.stringify({
+                  links: [first, second].map((status) => ({
+                    url: URL_,
+                    status,
+                    reason: 'because',
+                  })),
+                })
+              : defaultScript(decisionJson({ mustFix: [], suggestions: [] }))(role, req),
+      });
+      expect(r.out).toMatchObject({ ok: true });
+      expect(linkReport(r)).toMatch(/"severity":"BLOCKER"[^}]*UNSUPPORTED/);
+      expect(r.rows[0]).toMatchObject({ verdict: 'REQUEST_CHANGES' });
+    },
+  );
+
   it('an auditor that saw injection and left a link out cannot keep it live: UNSUPPORTED, a BLOCKER', async () => {
     const r = await drive({
       scenario: sc(),
