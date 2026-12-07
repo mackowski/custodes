@@ -1,0 +1,102 @@
+# 0026. cheatsheet-review runs its review in a Cloudflare Workflow
+
+- Status: proposed
+- Date: 2026-12-07
+- Deciders: Jakub Maćkowski (decisions on #161, 2026-12-07)
+
+## Context
+
+cheatsheet-review (ADR 0017) runs a review from a Durable Object alarm: `notify` schedules
+`review`, and `review` calls `runReview`. A Durable Object alarm handler has a 15-minute
+wall-time limit. When the handler goes over it, the runtime kills it and retries the alarm.
+
+Deep mode (#161 item 6, PR B2) adds a tool loop with a cap of 20 minutes. The A/B data
+(`~/custodes-ab/ab2`) show the OWASP review command took 22 minutes of wall time on PR 3022.
+Shallow reviews take about 1.5 minutes. So the alarm cannot carry deep mode.
+
+A local proof of concept (agents 0.34.0, wrangler 4.166.0) checked three things. Its results are
+on #161 (issuecomment-7483949286):
+
+1. A Workflow step that calls the agent's Durable Object by RPC ran 1000 s and finished. The
+   same task run from an alarm was killed at 900 s ("Alarm exceeded its allowed execution time")
+   and retried.
+2. The step timeout is enforced (`WorkflowTimeoutError`) and `onWorkflowError` fires. The
+   timeout does **not** stop the work running in the Durable Object.
+3. When an alarm in the same Durable Object was reset, the Workflow's in-flight RPC to that
+   object died with it.
+
+## Decision
+
+We will run each review as a Cloudflare Workflow instance (`AgentWorkflow` from
+`agents/workflows`):
+
+- **Start.** `notify` starts the Workflow with `this.runWorkflow(...)` instead of scheduling an
+  alarm.
+- **One step.** The Workflow has a single step:
+  `step.do('review', { retries: { limit: 0 }, timeout: '30 minutes' }, () => this.agent.runReview(pull))`.
+  Every error is wrapped in `NonRetryableError`, so the Workflow never retries a review on its
+  own.
+- **What stays in the Durable Object.** Keys, the broker binding, `guard()`, state and the
+  `reviews` table all stay there. The Workflow holds no credential and makes no decision.
+- **Idempotency.** It is unchanged. The `reviews` row (`running`, primary key pull plus label
+  event) is the lock, and a second run for the same label event answers `already_reviewed`.
+- **Errors.** `onWorkflowError` e-mails the operator.
+
+The Durable Object enforces its own deadline, because the step timeout does not stop the work
+in the object (result 2):
+
+- **No post after the deadline.** Just before the run claims its row for posting, it checks
+  whether 30 minutes have passed since `started_at`. If they have, it records `timed_out` and
+  does not post.
+- **Pre-post check stays.** The existing check that the row is still `running` stays too.
+- **Backstop.** The `checkInterrupted` backstop alarm moves from 30 to 60 minutes. It stays
+  short: it reads a row and sends at most one e-mail.
+
+Rule: **no alarm in the review Durable Object may run long**. An alarm handler that outlives its
+limit resets the object and kills the Workflow's in-flight RPC (result 3). Scheduled callbacks
+in this object stay short, and a test checks that `review` is no longer an alarm callback.
+
+## Alternatives considered
+
+- **Keep the alarm and split the review into several alarms of under 15 minutes.** Rejected:
+  one deep loop of 20 minutes cannot be split without storing the loop mid-way.
+- **A Workflow of five stages with stored stage results and a 45-minute cap** (first plan on
+  #161, issuecomment-7482792395). Rejected for now as more than we need: one step covers the time
+  limit, and resuming mid-review is not needed for a review of a few minutes. It can be added
+  when a stage becomes expensive enough to keep.
+- **Run the review in the Workflow itself, with the agent as a thin store.** Rejected: keys,
+  broker calls and the kill switch would leave the Durable Object. The `guard()` and keyholder
+  model (ADR 0018) assumes they are there.
+- **Queue consumer.** Rejected: it has the same 15-minute wall limit.
+- **Retries on the step.** Rejected: a retried review calls paid models again and may post twice.
+  A failed review is reported, and the maintainer adds the label again.
+
+## Consequences
+
+- Reviews can run up to 30 minutes, enough for deep mode (ADR 0027, PR B2).
+- New moving parts: a `workflows` binding and a Workflow export in the cheatsheet-review Worker,
+  plus `onWorkflowError`. The Workflow instance list in the dashboard becomes a second place to
+  see runs. The `reviews` table stays the record.
+- A run cut by the step timeout may keep working in the Durable Object until its deadline check
+  stops it. The worst case is wasted model spend for the rest of that run, never a late post.
+- The operator can get two e-mails for one failed run: `onWorkflowError` at 30 minutes, and
+  `checkInterrupted` at 60 minutes if the row is still `running`.
+- Local tests need the `cloudflare:test` Workflow helpers (`introspectWorkflowInstance`).
+- `wrangler dev` only approximates production limits. A throwaway Worker deployed by the operator
+  repeats the proof of concept on production before this ADR is accepted.
+
+## Security considerations
+
+- **Trust boundaries are unchanged.** The Workflow runs in the same Worker as the agent and talks
+  to it only by RPC through the Durable Object binding. It receives the pull request number and
+  nothing else: no untrusted text, no model output, no credential.
+- **Authority is unchanged.** Every GitHub read and write still goes through the broker from the
+  Durable Object, after `guard()`. No policy or tier changes.
+- **The kill switch works as before.** `runReview` calls `guard()` first, and every broker
+  request calls it again. A halted agent ends the step quickly with `halted`.
+- **No late side effects.** The Durable Object deadline means a run cut off by the Workflow
+  timeout cannot post a review the operator was already told failed.
+- **Auditability.** The `reviews` row and the structured logs (ids only) are unchanged. Workflow
+  instance ids add a correlation id; they carry the pull request number only.
+
+Links: #161, ADR 0017, ADR 0018, ADR 0023, ADR 0027 (deep mode, to be written).
