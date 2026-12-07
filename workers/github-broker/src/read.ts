@@ -58,7 +58,8 @@ export async function read(
   // #132 v2: compare and runs use the head the broker read, never one the caller gave.
   const twoStep = ['pull_compare', 'pull_runs', 'pull_failed_logs'].includes(req.resource);
   if (result.ok && twoStep) {
-    const head = (result.data as { head?: { sha?: unknown } } | null)?.head?.sha;
+    const pr = result.data as PullHead | null;
+    const head = pr?.head?.sha;
     if (typeof head !== 'string' || !/^[0-9a-f]{40}$/.test(head))
       return { ok: false, code: 'github_error', reason: `no head SHA on ${req.resource}` };
     result = await client.get(
@@ -66,6 +67,7 @@ export async function read(
         ? compareAfter(req.repo, req.ref ?? '', head)
         : runsAt(req.repo, head),
     );
+    if (result.ok && req.resource !== 'pull_compare') result = ownRuns(result, pr);
     if (result.ok && req.resource === 'pull_failed_logs')
       result = await failedJobs(client, req.repo, result.data);
   }
@@ -89,6 +91,35 @@ export async function read(
     status: result.status,
     rateLimited: result.rateLimited,
   };
+}
+
+interface PullHead {
+  head?: { sha?: unknown; ref?: unknown; repo?: { full_name?: unknown } | null };
+}
+
+interface RunHead {
+  head_branch?: unknown;
+  head_repository?: { full_name?: unknown } | null;
+}
+
+/**
+ * Only the runs of this pull request's head branch: `head_sha` alone also matches a run of another
+ * pull request (a fork pushing the same commit), whose failure and log would then be reviewed as this
+ * one's, or whose newer run would hide a real failure (seventh security review of #184).
+ */
+function ownRuns(result: ReadResult & { ok: true }, pr: PullHead | null): ReadResult {
+  const runs = (result.data as { workflow_runs?: unknown } | null)?.workflow_runs;
+  if (!Array.isArray(runs)) return { ok: false, status: 502, rateLimited: false };
+  const repo = pr?.head?.repo?.full_name;
+  const ref = pr?.head?.ref;
+  const own = (runs as RunHead[]).filter(
+    (r) =>
+      typeof repo === 'string' &&
+      typeof ref === 'string' &&
+      r.head_repository?.full_name === repo &&
+      r.head_branch === ref,
+  );
+  return { ...result, data: { ...(result.data as object), workflow_runs: own } };
 }
 
 interface Job {
