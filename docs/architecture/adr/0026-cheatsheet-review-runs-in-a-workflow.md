@@ -42,7 +42,8 @@ We will run each review as a Cloudflare Workflow instance (`AgentWorkflow` from
   only, so the Workflow never retries a review on its own and stores no error text. The step's
   output is `ok` and `status` only.
 - **What stays in the Durable Object.** Keys, the broker binding, `guard()`, state and the
-  `reviews` table all stay there. The Workflow holds no credential and makes no decision.
+  `reviews` table all stay there. The Workflow shares the Worker's `env`, but its code uses no binding
+  except the agent's Durable Object: it reads no credential and makes no decision.
 - **Idempotency.** It is unchanged. The `reviews` row (`running`, primary key pull plus label
   event) is the lock, and a second run for the same label event answers `already_reviewed`.
 - **Errors.** `onWorkflowError` marks the pull request's `running` and `posting` rows `interrupted`, as
