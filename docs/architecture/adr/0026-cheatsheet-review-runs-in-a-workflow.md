@@ -61,7 +61,7 @@ We will run each review as a Cloudflare Workflow instance (`AgentWorkflow` from
 The Durable Object enforces its own deadline, because the step timeout does not stop the work
 in the object (result 2):
 
-- **No post after the deadline.** The Workflow passes the time its step started (`since`), and
+- **No post after the deadline.** The Workflow passes the time it was created, at or before its step's start (`since`), and
   the 30-minute cap counts from it, so it always ends before the step's 35-minute timeout. A run
   already past the cap when it would write its row does not start. Just before the run claims its
   row for posting, it checks the cap again: past it, it records `timed_out`, does not post and
@@ -92,9 +92,11 @@ in this object stay short, and a test checks that `review` is no longer an alarm
 ## Consequences
 
 - Reviews can run up to 30 minutes (the step up to 35), enough for deep mode (ADR 0027, PR B2).
-- After the step times out, a run keeps calling models until its check before posting. Today a
-  fixed number of calls, each with its own timeout, bounds that spend. The deep-mode loop (B2) must
-  check the cap in the `guard` it calls between rounds.
+- After the step times out, a run keeps calling models until its check before posting (accepted,
+  model spend only, never a post). Today a fixed number of calls, each with its own timeout,
+  bounds that spend. The deep-mode loop (B2) must stop on a taken row or the cap between rounds;
+  a plain throw from the pipeline's `guard` is not enough, since the pipeline turns it into a
+  failed role and a partial review e-mail.
 - New moving parts: a `workflows` binding and a Workflow export in the cheatsheet-review Worker,
   plus `onWorkflowError`. The Workflow instance list in the dashboard becomes a second place to
   see runs. The `reviews` table stays the record.
@@ -127,7 +129,8 @@ in this object stay short, and a test checks that `review` is no longer an alarm
   Durable Object deadline counts from the step's start, so it ends before the step timeout, and
   a run past it never writes a row (a slow first read). A run cut off while posting is
   reported with "check the pull request for a review first". Labelling again while a review runs
-  posts one review, for the newest label event.
+  normally posts one review, for the newest label event (the older run removes the label after it
+  posts, so the newer one ends `cancelled`).
 - **Auditability.** The `reviews` row and the structured logs (ids only) are unchanged. Workflow
   instance ids add a correlation id; they carry the pull request number only.
 

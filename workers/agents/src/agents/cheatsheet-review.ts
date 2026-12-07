@@ -271,7 +271,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
   }
 
   /**
-   * `since`: when the Workflow step started (ms). The 30-minute cap counts from it, so it always
+   * `since`: when the Workflow instance was created (ms), at or before its step's start. The 30-minute cap counts from it, so it always
    * ends before the step's own timeout, even if the first reads were slow (ADR 0026).
    */
   async runReview(pull: number, since?: number): Promise<ReviewOutcome> {
