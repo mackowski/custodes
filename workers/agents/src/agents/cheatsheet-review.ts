@@ -168,7 +168,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     // the label event, so every running review of this pull request stops (rare: the operator
     // labelled it again while one ran; the e-mail says to add the label again).
     this.sql`UPDATE reviews SET status = 'interrupted', finished_at = ${new Date().toISOString()}
-      WHERE pull = ${pull} AND status = 'running'`;
+      WHERE pull = ${pull} AND status IN ('running', 'posting')`;
     this.setState({
       ...this.state,
       lastErrors: [`#${pull}: workflow failed`, ...this.state.lastErrors].slice(0, 20),
@@ -218,8 +218,8 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
   }
 
   /** One review, called by the review Workflow (ADR 0026). */
-  async review(payload: { pull: number }): Promise<ReviewOutcome> {
-    const r = await this.runReview(payload.pull);
+  async review(payload: { pull: number; since?: number }): Promise<ReviewOutcome> {
+    const r = await this.runReview(payload.pull, payload.since);
     console.log(
       JSON.stringify({
         event: 'cheatsheet-review.run',
@@ -253,7 +253,11 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     };
   }
 
-  async runReview(pull: number): Promise<ReviewOutcome> {
+  /**
+   * `since`: when the Workflow step started (ms). The 30-minute cap counts from it, so it always
+   * ends before the step's own timeout, even if the first reads were slow (ADR 0026).
+   */
+  async runReview(pull: number, since?: number): Promise<ReviewOutcome> {
     const trigger = this.trigger;
     if (!trigger)
       return { ok: false, status: 'no_trigger', detail: 'instance has no review trigger' };
@@ -269,7 +273,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     this.setState({ ...this.state, lastRunAt: new Date().toISOString() });
     try {
       return await invokeAgent(turn, (span) =>
-        this.reviewTurn(repo, pull, trigger, runId, turn, span),
+        this.reviewTurn(repo, pull, trigger, runId, turn, span, since),
       );
     } catch (err) {
       const detail = describeError(err);
@@ -288,6 +292,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     runId: string,
     turn: Turn,
     span: { set: (k: string, v: string | number | boolean | undefined) => void },
+    since: number | undefined,
   ): Promise<ReviewOutcome> {
     const reader = new BrokerGitHubReader(this.broker, this.manifest.id, runId).inTurn(turn);
 
@@ -318,7 +323,15 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     if (done)
       return { ok: false, status: 'already_reviewed', detail: `label event ${labelled.id}` };
     const headSha = pr.head.sha;
-    const started = new Date().toISOString();
+    // Past the cap already (a slow read): the step may have reported the run failed, so it must
+    // not start one now (ADR 0026).
+    if (since !== undefined && Date.now() - since > REVIEW_TIMEOUT_MS)
+      return {
+        ok: false,
+        status: 'timed_out',
+        detail: 'over the review time limit before it started',
+      };
+    const started = new Date(since ?? Date.now()).toISOString();
     this.sql`INSERT INTO reviews (pull, label_event, head_sha, started_at, status)
       VALUES (${pull}, ${labelled.id}, ${headSha}, ${started}, 'running')`;
     // Longer than any real review (model calls are bounded by their timeouts): see checkInterrupted.

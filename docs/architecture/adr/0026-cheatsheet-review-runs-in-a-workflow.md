@@ -41,7 +41,7 @@ We will run each review as a Cloudflare Workflow instance (`AgentWorkflow` from
   `reviews` table all stay there. The Workflow holds no credential and makes no decision.
 - **Idempotency.** It is unchanged. The `reviews` row (`running`, primary key pull plus label
   event) is the lock, and a second run for the same label event answers `already_reviewed`.
-- **Errors.** `onWorkflowError` marks the pull request's `running` rows `interrupted`, as
+- **Errors.** `onWorkflowError` marks the pull request's `running` and `posting` rows `interrupted`, as
   `checkInterrupted` does, and e-mails the operator with the pull request number only. The run may
   still be going in the Durable Object, but the check before posting refuses a row that is no
   longer `running`: the guarantee rests on the stored row, not on timers. If a row is `posting`,
@@ -54,12 +54,11 @@ We will run each review as a Cloudflare Workflow instance (`AgentWorkflow` from
 The Durable Object enforces its own deadline, because the step timeout does not stop the work
 in the object (result 2):
 
-- **No post after the deadline.** Just before the run claims its row for posting, it checks
-  whether 30 minutes have passed since `started_at`. If they have, it records `timed_out`, does
-  not post and e-mails the operator. The step timeout (35 minutes) is later on purpose: the step
-  starts a few seconds before `started_at`, and with one timeout for both a run could pass the
-  check just as the step reported it failed. So the agent always stops first, and the step's
-  timeout only reports a run that never reached the check.
+- **No post after the deadline.** The Workflow passes the time its step started (`since`), and
+  the 30-minute cap counts from it, so it always ends before the step's 35-minute timeout. A run
+  already past the cap when it would write its row does not start. Just before the run claims its
+  row for posting, it checks the cap again: past it, it records `timed_out`, does not post and
+  e-mails the operator. The step timeout only reports a run that never reached a check.
 - **Pre-post check stays.** The existing check that the row is still `running` stays too.
 - **Backstop.** The `checkInterrupted` backstop alarm moves from 30 to 60 minutes. It stays
   short: it reads a row and sends at most one e-mail.
@@ -113,7 +112,8 @@ in this object stay short, and a test checks that `review` is no longer an alarm
   request calls it again. A halted agent ends the step quickly with `halted`.
 - **No late side effects.** A run cannot post after the operator was told it failed: the failure
   takes its row, and the check before posting refuses any row that is not `running`. The
-  Durable Object deadline also ends before the step timeout. A run cut off while posting is
+  Durable Object deadline counts from the step's start, so it ends before the step timeout, and
+  a run past it never writes a row (a slow first read). A run cut off while posting is
   reported with "check the pull request for a review first". Labelling again while a review runs
   posts one review, for the newest label event.
 - **Auditability.** The `reviews` row and the structured logs (ids only) are unchanged. Workflow

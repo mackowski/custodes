@@ -208,6 +208,11 @@ describe('bindings that carry approval authority', () => {
       const b = readWrangler(w);
       if (b.name === 'custodes-cheatsheet-review') continue;
       expect(b.workflows ?? [], `${w} workflows`).toEqual([]);
+      // Workflow names are account-wide: no other Worker may declare one either.
+      const declared = Object.entries(
+        (b as { exports?: Record<string, { type?: string }> }).exports ?? {},
+      ).filter(([, e]) => e.type === 'workflow');
+      expect(declared, `${w} declares a Workflow`).toEqual([]);
     }
     // No script_name: the Workflow is this Worker's own class, which only calls its own agent.
     expect(readWrangler('cheatsheet-review').workflows).toEqual([

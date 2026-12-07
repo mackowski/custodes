@@ -4,8 +4,11 @@ import { describe, expect, it } from 'vitest';
 import type { CheatsheetReviewAgent } from '../src/agents/cheatsheet-review.js';
 import { REVIEW_WORKFLOW } from '../src/agents/cheatsheet-review/workflow.js';
 import type { AgentsEnv } from '../src/env.js';
+import { withHaltState } from './helpers/halt-state.js';
 import {
   PR,
+  fakeBroker,
+  scenario,
   drive,
   stub,
   resetEachTest,
@@ -162,6 +165,26 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
     });
     expect(r.out).toMatchObject({ ok: false, status: 'superseded' });
     expect(r.broker.acts).toEqual([]);
+  });
+
+  it('starts no review once the step is past the cap (a slow first read)', async () => {
+    const out = await runInDurableObject(await stub(), async (agent: CheatsheetReviewAgent) => {
+      const i = agent as unknown as Internals;
+      const original = i.env;
+      i.env = Object.create(original, {
+        BROKER: { value: withHaltState(fakeBroker(scenario())) },
+      }) as AgentsEnv;
+      try {
+        return await agent.runReview(PR, Date.now() - 31 * 60_000);
+      } finally {
+        i.env = original;
+      }
+    });
+    expect(out).toMatchObject({ ok: false, status: 'timed_out' });
+    await runInDurableObject(await stub(), (agent: CheatsheetReviewAgent) => {
+      expect((agent as unknown as Internals).sql`SELECT * FROM reviews`).toEqual([]);
+      return Promise.resolve();
+    });
   });
 
   it('posts nothing once the review is over its time limit, and tells the operator', async () => {
