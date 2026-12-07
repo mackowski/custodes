@@ -497,3 +497,10 @@ broker checks that bundle against the head commit and the open state only, for c
 and that exact shape (operator decision 2026-12-02). Accepted by the operator on 2026-12-03 (security
 reviews of #184): the agent may also remove `WAITING_UPDATE`; only code chooses label actions.
 The label makes pr-gate skip the pull request, the safe direction.
+
+The same change (#161, decisions on #161 2026-12-02) grants four reads, all through the broker with
+`PAT_READONLY`: `pull_review_comments` (earlier inline requests), `pull_runs` and `pull_failed_logs`
+(CI at the head: the latest run per workflow of the pull request's own head repository and branch,
+at most two failed jobs with an 8 KB log excerpt each, untrusted text the contributor controls, seen
+by the judge only inside an envelope) and `repo_index` (a fixed list of three index files). The broker
+follows a job log's redirect only to GitHub's log storage hosts, without the token.
