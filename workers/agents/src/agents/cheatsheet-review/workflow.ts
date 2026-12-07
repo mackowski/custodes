@@ -8,10 +8,16 @@ import type { CheatsheetReviewAgent } from '../cheatsheet-review.js';
 export const REVIEW_WORKFLOW = 'CHEATSHEET_REVIEW_WORKFLOW';
 
 /**
- * Cap of one review (ADR 0026). The step timeout does not stop the work in the Durable Object, so
- * the agent checks the same cap itself before it posts.
+ * Cap of one review (ADR 0026), checked by the agent before it posts: past it the run records
+ * `timed_out`, posts nothing and e-mails the operator.
  */
 export const REVIEW_TIMEOUT_MS = 30 * 60_000;
+/**
+ * The step's own timeout, later than the agent's cap so the agent always stops first and its
+ * e-mail is the right one. The step timeout does not stop the work in the Durable Object; it only
+ * reports a run that never reached the check (stuck, or its object was reset).
+ */
+export const STEP_TIMEOUT_MS = REVIEW_TIMEOUT_MS + 5 * 60_000;
 
 export interface ReviewParams {
   pull: number;
@@ -31,7 +37,7 @@ export class CheatsheetReviewWorkflow extends AgentWorkflow<CheatsheetReviewAgen
     const { pull } = event.payload;
     return step.do(
       'review',
-      { retries: { limit: 0, delay: 1_000 }, timeout: REVIEW_TIMEOUT_MS },
+      { retries: { limit: 0, delay: 1_000 }, timeout: STEP_TIMEOUT_MS },
       async () => {
         try {
           // Kept by the Workflow as its output: the outcome only, never `detail` (error text).

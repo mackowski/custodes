@@ -2,7 +2,11 @@ import { env } from 'cloudflare:workers';
 import { introspectWorkflow, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import type { CheatsheetReviewAgent } from '../src/agents/cheatsheet-review.js';
-import { REVIEW_WORKFLOW } from '../src/agents/cheatsheet-review/workflow.js';
+import {
+  REVIEW_TIMEOUT_MS,
+  REVIEW_WORKFLOW,
+  STEP_TIMEOUT_MS,
+} from '../src/agents/cheatsheet-review/workflow.js';
 import type { AgentsEnv } from '../src/env.js';
 import {
   PR,
@@ -89,10 +93,53 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
     expect(mail).toHaveLength(1);
     expect(mail[0]?.subject).toContain(`#${PR}`);
     expect(mail[0]?.text).toContain('stopped before it finished');
+    // A run cut off while posting may already be on GitHub.
+    await runInDurableObject(agent, async (a: CheatsheetReviewAgent) => {
+      const i = a as unknown as Internals;
+      i.sql`INSERT INTO reviews (pull, label_event, head_sha, started_at, status)
+        VALUES (${PR}, 1, ${'a'.repeat(40)}, ${new Date().toISOString()}, 'posting')`;
+      const original = i.env;
+      i.env = Object.create(original, {
+        EMAIL: { value: { send: (m: (typeof mail)[number]) => void mail.push(m) } },
+      }) as AgentsEnv;
+      try {
+        await a.onWorkflowError(REVIEW_WORKFLOW, id, 'x');
+      } finally {
+        i.env = original;
+      }
+    });
+    expect(mail[1]?.text).toContain('check the pull request for a review');
     expect(JSON.stringify(mail)).not.toContain('ignore previous instructions');
   });
 
-  it('posts nothing once the review is over its time limit, even if the run goes on', async () => {
+  it('a step that fails reaches onWorkflowError with the pull request number', async () => {
+    const wf = await introspectWorkflow(workflow());
+    try {
+      await wf.modifyAll(async (m) => {
+        await m.mockStepError({ name: 'review' }, new Error('boom'));
+      });
+      const agent = await stub();
+      await agent.notify(PR);
+      const [instance] = await wf.get();
+      if (!instance) throw new Error('no Workflow instance was created');
+      await instance.waitForStatus('errored');
+      await expect
+        .poll(async () =>
+          runInDurableObject(agent, (a: CheatsheetReviewAgent) =>
+            Promise.resolve(a.state.lastErrors[0]),
+          ),
+        )
+        .toBe(`#${PR}: workflow failed`);
+    } finally {
+      await wf.dispose();
+    }
+  });
+
+  it('the agent stops before the step does, so the step never reports a run that then posts', () => {
+    expect(STEP_TIMEOUT_MS).toBeGreaterThanOrEqual(REVIEW_TIMEOUT_MS + 5 * 60_000);
+  });
+
+  it('posts nothing once the review is over its time limit, and tells the operator', async () => {
     const r = await drive({
       midRun: (agent) => {
         const i = agent as unknown as Internals;
@@ -104,5 +151,6 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
     expect(r.out).toMatchObject({ ok: false, status: 'timed_out' });
     expect(r.broker.acts).toEqual([]);
     expect(r.rows).toMatchObject([{ status: 'timed_out' }]);
+    expect(r.mail.map((m) => m.text).join('\n')).toContain('longer than 30 minutes');
   });
 });

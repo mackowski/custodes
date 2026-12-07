@@ -33,21 +33,30 @@ We will run each review as a Cloudflare Workflow instance (`AgentWorkflow` from
 - **Start.** `notify` starts the Workflow with `this.runWorkflow(...)` instead of scheduling an
   alarm.
 - **One step.** The Workflow has a single step:
-  `step.do('review', { retries: { limit: 0 }, timeout: '30 minutes' }, () => this.agent.runReview(pull))`.
-  Every error is wrapped in `NonRetryableError`, so the Workflow never retries a review on its
-  own.
+  `step.do('review', { retries: { limit: 0 }, timeout: STEP_TIMEOUT_MS }, () => this.agent.review({ pull }))`,
+  with a step timeout of 35 minutes. Every error is wrapped in `NonRetryableError` with its name
+  only, so the Workflow never retries a review on its own and stores no error text. The step's
+  output is `ok` and `status` only.
 - **What stays in the Durable Object.** Keys, the broker binding, `guard()`, state and the
   `reviews` table all stay there. The Workflow holds no credential and makes no decision.
 - **Idempotency.** It is unchanged. The `reviews` row (`running`, primary key pull plus label
   event) is the lock, and a second run for the same label event answers `already_reviewed`.
-- **Errors.** `onWorkflowError` e-mails the operator.
+- **Errors.** `onWorkflowError` e-mails the operator with the pull request number only. If a
+  row of that pull request is `posting`, the e-mail says to check the pull request for a review
+  first, as `checkInterrupted` does.
+- **Concurrency.** Reviews in one repository can now run side by side in one Durable Object
+  (an alarm ran them one after another). The limit of 4 concurrent model calls is therefore kept
+  per Durable Object, not per run.
 
 The Durable Object enforces its own deadline, because the step timeout does not stop the work
 in the object (result 2):
 
 - **No post after the deadline.** Just before the run claims its row for posting, it checks
-  whether 30 minutes have passed since `started_at`. If they have, it records `timed_out` and
-  does not post.
+  whether 30 minutes have passed since `started_at`. If they have, it records `timed_out`, does
+  not post and e-mails the operator. The step timeout (35 minutes) is later on purpose: the step
+  starts a few seconds before `started_at`, and with one timeout for both a run could pass the
+  check just as the step reported it failed. So the agent always stops first, and the step's
+  timeout only reports a run that never reached the check.
 - **Pre-post check stays.** The existing check that the row is still `running` stays too.
 - **Backstop.** The `checkInterrupted` backstop alarm moves from 30 to 60 minutes. It stays
   short: it reads a row and sends at most one e-mail.
@@ -73,14 +82,16 @@ in this object stay short, and a test checks that `review` is no longer an alarm
 
 ## Consequences
 
-- Reviews can run up to 30 minutes, enough for deep mode (ADR 0027, PR B2).
+- Reviews can run up to 30 minutes (the step up to 35), enough for deep mode (ADR 0027, PR B2).
 - New moving parts: a `workflows` binding and a Workflow export in the cheatsheet-review Worker,
   plus `onWorkflowError`. The Workflow instance list in the dashboard becomes a second place to
   see runs. The `reviews` table stays the record.
 - A run cut by the step timeout may keep working in the Durable Object until its deadline check
   stops it. The worst case is wasted model spend for the rest of that run, never a late post.
-- The operator can get two e-mails for one failed run: `onWorkflowError` at 30 minutes, and
+- The operator can get two e-mails for one failed run: `onWorkflowError` at 35 minutes, and
   `checkInterrupted` at 60 minutes if the row is still `running`.
+- Two labelled pull requests in one repository now share one Durable Object's memory and its 4
+  model calls at once. An out-of-memory kill (large PDFs) ends both runs, and both are reported.
 - Local tests need the `cloudflare:test` Workflow helpers (`introspectWorkflowInstance`).
 - `wrangler dev` only approximates production limits. A throwaway Worker deployed by the operator
   repeats the proof of concept on production before this ADR is accepted.
@@ -94,8 +105,9 @@ in this object stay short, and a test checks that `review` is no longer an alarm
   Durable Object, after `guard()`. No policy or tier changes.
 - **The kill switch works as before.** `runReview` calls `guard()` first, and every broker
   request calls it again. A halted agent ends the step quickly with `halted`.
-- **No late side effects.** The Durable Object deadline means a run cut off by the Workflow
-  timeout cannot post a review the operator was already told failed.
+- **No late side effects.** The Durable Object deadline ends before the step timeout, so a run
+  cannot post after the operator was told it failed. A run cut off while posting is reported with
+  "check the pull request for a review first".
 - **Auditability.** The `reviews` row and the structured logs (ids only) are unchanged. Workflow
   instance ids add a correlation id; they carry the pull request number only.
 

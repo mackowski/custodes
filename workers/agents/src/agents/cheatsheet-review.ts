@@ -41,7 +41,10 @@ import { REVIEW_TIMEOUT_MS, REVIEW_WORKFLOW } from './cheatsheet-review/workflow
 export { CHEATSHEET_REVIEW_MANIFEST } from '../manifests.js';
 import { CHEATSHEET_REVIEW_MANIFEST } from '../manifests.js';
 
-/** At most this many model calls at once: AI Gateway's rate limit is shared by every agent. */
+/**
+ * At most this many model calls at once: AI Gateway's rate limit is shared by every agent. One
+ * limiter per Durable Object, since reviews in one repository may now run side by side (ADR 0026).
+ */
 const MAX_CONCURRENT_CALLS = 4;
 /**
  * After this long a review still marked `running` was interrupted (operator decision, #127): twice
@@ -85,6 +88,8 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
   protected toMarkdown: ToMarkdown = (name, blob) =>
     this.env.AI.toMarkdown({ name, blob }, { gateway: { id: this.env.AI_GATEWAY_ID } });
   protected sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  /** Shared by every review running in this object (ADR 0026). */
+  private readonly modelCalls = limiter(MAX_CONCURRENT_CALLS);
 
   private get repo(): string {
     return instanceOf(this.name).repo;
@@ -150,6 +155,9 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       }),
     );
     if (typeof pull !== 'number') return;
+    // A run cut off while posting may already be on GitHub (the wording of checkInterrupted).
+    const posting = this.sql<{ n: number }>`SELECT COUNT(*) AS n FROM reviews
+      WHERE pull = ${pull} AND status = 'posting'`[0]?.n;
     this.setState({
       ...this.state,
       lastErrors: [`#${pull}: workflow failed`, ...this.state.lastErrors].slice(0, 20),
@@ -158,7 +166,9 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       partialReviewMail({
         repo: this.repo,
         pull,
-        why: 'the review stopped before it finished (time limit or a broken run) and posts nothing; remove and add the label again to review it',
+        why: posting
+          ? 'the review stopped while posting: check the pull request for a review before adding the label again'
+          : 'the review stopped before it finished (stuck or a broken run) and posts nothing; remove and add the label again to review it',
         outcomes: [],
         decision: undefined,
       }),
@@ -352,7 +362,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     const result = await reviewPipeline(snap, {
       clients: this.clients(),
       guard: () => this.guard(),
-      limit: limiter(MAX_CONCURRENT_CALLS),
+      limit: this.modelCalls,
       sleep: this.sleep,
       agentId: this.manifest.id,
       runId,
@@ -439,10 +449,19 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       FROM reviews WHERE pull = ${pull} AND label_event = ${labelEvent}`[0];
     if (row?.status !== 'running')
       return { ok: false, status: 'interrupted', detail: 'reported as interrupted; not posted' };
-    // The Workflow's step timeout does not stop this run (ADR 0026): past the cap the operator was
-    // told the review failed, so a late review must not appear.
+    // The review cap (ADR 0026), checked here and before the Workflow's own step timeout, so a
+    // run never posts after the operator was told it failed.
     if (Date.now() - Date.parse(row.started_at) > REVIEW_TIMEOUT_MS) {
       finish('timed_out', { change_class: result.changeClass, verdict: d.verdict, models });
+      await this.mail(
+        partialReviewMail({
+          repo,
+          pull,
+          why: 'the review took longer than 30 minutes and was not posted; remove and add the label again to review it',
+          outcomes: [],
+          decision: undefined,
+        }),
+      );
       return { ok: false, status: 'timed_out', detail: 'over the review time limit; not posted' };
     }
     this.sql`UPDATE reviews SET status = 'posting'
