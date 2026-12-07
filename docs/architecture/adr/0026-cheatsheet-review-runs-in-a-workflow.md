@@ -108,6 +108,9 @@ in this object stay short, and a test checks that `review` is no longer an alarm
 - A Workflow failure stops every running review of that pull request, since the Workflow does not
   know the label event. That only matters when the label was added again during a review, and
   the e-mail says to add it again.
+- `runWorkflow` does not merge duplicate starts the way `schedule(..., { idempotent: true })` did:
+  a redelivered webhook starts a second Workflow, which answers `already_reviewed`. Only if that
+  duplicate's call breaks does its failure stop the real review too (reported by e-mail).
 - Two labelled pull requests in one repository now share one Durable Object's memory and its 4
   model calls at once. An out-of-memory kill (large PDFs) ends both runs, and both are reported.
 - Local tests need the `cloudflare:test` Workflow helpers (`introspectWorkflowInstance`).
@@ -125,7 +128,7 @@ in this object stay short, and a test checks that `review` is no longer an alarm
   Durable Object, after `guard()`. No policy or tier changes.
 - **The kill switch works as before.** `runReview` calls `guard()` first, and every broker
   request calls it again. A halted agent ends the step quickly with `halted`.
-- **No late side effects.** A run cannot post after the operator was told it failed: the failure
+- **No late side effects.** A run cannot post, or ask for approval, after the operator was told it failed: the failure
   takes its row, and the check before posting refuses any row that is not `running`. The
   Durable Object deadline counts from the Workflow's creation, at or before the step's start, so it ends before the step timeout, and
   a run past it never writes a row (a slow first read). A run cut off while posting is

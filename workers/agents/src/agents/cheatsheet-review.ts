@@ -240,9 +240,14 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     const { pull, since } = payload;
     if (!Number.isSafeInteger(pull) || pull <= 0)
       return { ok: false, status: 'bad_request', detail: 'pull' };
-    if (since !== undefined && (!Number.isSafeInteger(since) || since > Date.now()))
+    if (since !== undefined && !Number.isSafeInteger(since))
       return { ok: false, status: 'bad_request', detail: 'since' };
-    const r = await this.runReview(pull, since);
+    // Clamped, not refused: the Workflow engine's clock may run slightly ahead of this one, and a
+    // refusal here would end the review with no e-mail. A future value cannot lift the cap.
+    const r = await this.runReview(
+      pull,
+      since === undefined ? undefined : Math.min(since, Date.now()),
+    );
     console.log(
       JSON.stringify({
         event: 'cheatsheet-review.run',
@@ -554,6 +559,12 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     // Where the policy asks for the operator's approval (OWASP), the review waits for a click on
     // the e-mailed link; the broker posts exactly this review then (ADR 0017 amendment).
     if (!posted.ok && posted.code === 'approval_required') {
+      // The Workflow may have failed during act() and told the operator (ADR 0026): no approval
+      // link for a row it took.
+      const still = this.sql<{ status: string }>`SELECT status FROM reviews
+        WHERE pull = ${pull} AND label_event = ${labelEvent}`[0]?.status;
+      if (still !== 'posting')
+        return { ok: false, status: 'interrupted', detail: 'reported as interrupted; no approval' };
       // #90: on OWASP the operator sees the refuted claims on the approval page.
       const note = `${d.verdict}, ${event}, ${checked.comments.length} inline suggestion(s); run ${runId}${refutedNote(result.claims)}${mixedClaimsNote(result.claimsMixed)}${linksNote(result.linkChecks)}${sourcesNote(result.sources?.fetched)}`;
       // #161 item 3 (decisions on #161): a REQUEST_CHANGES review and WAITING_UPDATE in one click,

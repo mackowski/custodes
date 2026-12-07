@@ -7,6 +7,7 @@ import type { AgentsEnv } from '../src/env.js';
 import { withHaltState } from './helpers/halt-state.js';
 import {
   PR,
+  needsApproval,
   fakeBroker,
   scenario,
   drive,
@@ -229,12 +230,30 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
     },
   );
 
-  it('review() refuses a bad pull number or a future start time', async () => {
+  it('review() refuses a bad pull number or start time', async () => {
     const agent = await stub();
     expect(await agent.review({ pull: 0 })).toMatchObject({ status: 'bad_request' });
-    expect(await agent.review({ pull: PR, since: Date.now() + 60_000 })).toMatchObject({
-      status: 'bad_request',
+    expect(await agent.review({ pull: PR, since: 1.5 })).toMatchObject({ status: 'bad_request' });
+  });
+
+  it('asks for no approval when the Workflow failed while the review was being posted', async () => {
+    let held: Internals | undefined;
+    const r = await drive({
+      scenario: scenario({
+        actFor: (req) => {
+          // The step failed during act(): onWorkflowError took the row.
+          if (held) held.sql`UPDATE reviews SET status = 'interrupted'`;
+          return needsApproval(req);
+        },
+      }),
+      midRun: (agent) => {
+        held = agent as unknown as Internals;
+        return Promise.resolve();
+      },
     });
+    expect(r.out).toMatchObject({ ok: false, status: 'interrupted' });
+    expect(r.broker.approvals).toEqual([]);
+    expect(r.mail).toEqual([]);
   });
 
   it('posts nothing once the review is over its time limit, and tells the operator', async () => {
