@@ -236,7 +236,13 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
 
   /** One review, called by the review Workflow (ADR 0026). */
   async review(payload: { pull: number; since?: number }): Promise<ReviewOutcome> {
-    const r = await this.runReview(payload.pull, payload.since);
+    // An RPC boundary: check the arguments (a future `since` would turn the cap off).
+    const { pull, since } = payload;
+    if (!Number.isSafeInteger(pull) || pull <= 0)
+      return { ok: false, status: 'bad_request', detail: 'pull' };
+    if (since !== undefined && (!Number.isSafeInteger(since) || since > Date.now()))
+      return { ok: false, status: 'bad_request', detail: 'since' };
+    const r = await this.runReview(pull, since);
     console.log(
       JSON.stringify({
         event: 'cheatsheet-review.run',
@@ -499,13 +505,15 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     // request for a review first", since the review may already be there.
     const row = this.sql<{ status: string; started_at: string; newest: number }>`SELECT status,
       started_at, (SELECT MAX(label_event) FROM reviews
-        WHERE pull = ${pull} AND status IN ('running', 'posting')) AS newest
+        WHERE pull = ${pull}
+          AND status IN ('running', 'posting', 'posted', 'awaiting_approval')) AS newest
       FROM reviews WHERE pull = ${pull} AND label_event = ${labelEvent}`[0];
     if (row?.status !== 'running')
       return { ok: false, status: 'interrupted', detail: 'reported as interrupted; not posted' };
     // Reviews run side by side (ADR 0026): if the label was added again meanwhile, only the review
-    // of the newest label event still in flight posts (a newer one that ended in error must not
-    // silence this one).
+    // of the newest label event posts: a newer one still in flight, or one that posted or asked
+    // for approval (its label removal may not have landed yet). A newer one that failed does not
+    // count, so it cannot silence this one.
     if (row.newest !== labelEvent) {
       finish('superseded', { change_class: result.changeClass, verdict: d.verdict, models });
       return { ok: false, status: 'superseded', detail: 'a newer label event is being reviewed' };

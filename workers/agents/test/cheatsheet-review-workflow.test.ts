@@ -213,6 +213,30 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
     expect(r.out).toMatchObject({ ok: true, status: 'posted' });
   });
 
+  it.each(['posted', 'awaiting_approval'])(
+    'a newer review that %s supersedes this one (its label removal may lag)',
+    async (status) => {
+      const r = await drive({
+        midRun: (agent) => {
+          const i = agent as unknown as Internals;
+          i.sql`INSERT INTO reviews (pull, label_event, head_sha, started_at, status)
+            VALUES (${PR}, 999999, ${'b'.repeat(40)}, ${new Date().toISOString()}, ${status})`;
+          return Promise.resolve();
+        },
+      });
+      expect(r.out).toMatchObject({ ok: false, status: 'superseded' });
+      expect(r.broker.acts).toEqual([]);
+    },
+  );
+
+  it('review() refuses a bad pull number or a future start time', async () => {
+    const agent = await stub();
+    expect(await agent.review({ pull: 0 })).toMatchObject({ status: 'bad_request' });
+    expect(await agent.review({ pull: PR, since: Date.now() + 60_000 })).toMatchObject({
+      status: 'bad_request',
+    });
+  });
+
   it('posts nothing once the review is over its time limit, and tells the operator', async () => {
     const r = await drive({
       midRun: (agent) => {

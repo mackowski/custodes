@@ -56,7 +56,8 @@ We will run each review as a Cloudflare Workflow instance (`AgentWorkflow` from
 - **Concurrency.** Reviews in one repository can now run side by side in one Durable Object
   (an alarm ran them one after another). The limit of 4 concurrent model calls is therefore kept
   per Durable Object, not per run. If the label is added again while a review runs, only the
-  review of the newest label event still running posts; the older one ends `superseded`.
+  review of the newest label event posts (a newer one still running, posted or awaiting
+  approval wins; a newer one that failed does not); the older one ends `superseded`.
 
 The Durable Object enforces its own deadline, because the step timeout does not stop the work
 in the object (result 2):
