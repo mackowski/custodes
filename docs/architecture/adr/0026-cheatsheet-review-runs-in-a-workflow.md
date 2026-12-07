@@ -46,12 +46,17 @@ We will run each review as a Cloudflare Workflow instance (`AgentWorkflow` from
   except the agent's Durable Object: it reads no credential and makes no decision.
 - **Idempotency.** It is unchanged. The `reviews` row (`running`, primary key pull plus label
   event) is the lock, and a second run for the same label event answers `already_reviewed`.
-- **Errors.** `onWorkflowError` marks the pull request's `running` and `posting` rows `interrupted`, as
-  `checkInterrupted` does, and e-mails the operator with the pull request number only. The run may
+- **Errors.** The `reviews` row stores the id of the Workflow instance that runs it.
+  `onWorkflowError` marks that Workflow's own row `interrupted` if it is `running` or `posting`, as
+  `checkInterrupted` does, and e-mails the operator with the pull request number only. A review
+  of another label event, or the real review next to a failed duplicate start, goes on. The run may
   still be going in the Durable Object, but the check before posting refuses a row that is no
   longer `running`: the guarantee rests on the stored row, not on timers. If a row is `posting`,
   the e-mail says to check the pull request for a review first. If no row was open (the run had
-  already ended, or never wrote one), the handler only logs: that run's own outcome stands. A run
+  already ended, or never wrote one), the e-mail is neutral: "if no review or approval e-mail
+  follows, add the label again". A run that ends with an error, or whose row was taken before it
+  could e-mail a partial review, does not e-mail twice; a run that ends with an error e-mails
+  itself, since its step completes normally. A run
   that finds itself past the cap before it writes its row e-mails the operator itself, since no
   backstop covers a run without a row.
 - **Concurrency.** Reviews in one repository can now run side by side in one Durable Object
@@ -106,15 +111,17 @@ in this object stay short, and a test checks that `review` is no longer an alarm
   stops it. The worst case is wasted model spend for the rest of that run, never a late post.
 - One e-mail per failed run: `onWorkflowError` takes the row, so `checkInterrupted` at 60 minutes
   stays silent unless the Workflow never reported (its call back failed).
-- A Workflow failure stops every running review of that pull request, since the Workflow does not
-  know the label event. That only matters when the label was added again during a review, and
-  the e-mail says to add it again.
 - `runWorkflow` does not merge duplicate starts the way `schedule(..., { idempotent: true })` did:
-  a redelivered webhook starts a second Workflow, which answers `already_reviewed`. Only if that
-  duplicate's call breaks does its failure stop the real review too (reported by e-mail).
+  a redelivered webhook starts a second Workflow, which answers `already_reviewed`. Its failure
+  takes no row, since the row belongs to the first Workflow.
+- Reviews running side by side share the 4 model-call slots, and waiting for a slot counts against
+  each review's 30-minute cap. Harmless for today's reviews of a few minutes; deep mode (B2) must
+  size the cap and the limiter for this, or run one deep review at a time per Durable Object.
+- The kill switch is checked after a model call gets its slot, so calls queued behind another
+  review stop once the agent is halted.
 - Two labelled pull requests in one repository now share one Durable Object's memory and its 4
   model calls at once. An out-of-memory kill (large PDFs) ends both runs, and both are reported.
-- Local tests need the `cloudflare:test` Workflow helpers (`introspectWorkflowInstance`).
+- Local tests need the `cloudflare:test` Workflow helpers (`introspectWorkflow`).
 
 ## Security considerations
 
@@ -136,8 +143,8 @@ in this object stay short, and a test checks that `review` is no longer an alarm
   reported with "check the pull request for a review first". An approval request already in flight at that
   moment can still complete and e-mail its link (accepted: nothing posts without the operator's
   click, and that e-mail says to wait for a possible approval e-mail before labelling again). Labelling again while a review runs
-  normally posts one review, for the newest label event (the older run removes the label after it
-  posts, so the newer one ends `cancelled`).
+  normally posts one review, for the newest label event: the older run ends `superseded` at its
+  check before posting.
 - **Auditability.** The `reviews` row and the structured logs (ids only) are unchanged. Workflow
   instance ids add a correlation id; they carry the pull request number only.
 

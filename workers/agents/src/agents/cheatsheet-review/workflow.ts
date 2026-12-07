@@ -43,7 +43,11 @@ export class CheatsheetReviewWorkflow extends AgentWorkflow<CheatsheetReviewAgen
       async () => {
         try {
           // Kept by the Workflow as its output: the outcome only, never `detail` (error text).
-          const r = await this.agent.review({ pull, since: event.timestamp.getTime() });
+          const r = await this.agent.review({
+            pull,
+            since: event.timestamp.getTime(),
+            workflowId: event.instanceId,
+          });
           return { ok: r.ok, status: r.status };
         } catch (err) {
           // Name only: error text may quote untrusted input (CLAUDE.md, style).

@@ -88,8 +88,11 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
         await a.onWorkflowError(REVIEW_WORKFLOW, id, 'x');
         expect(mail.map((m) => m.text).join('\n')).toContain('if no review or approval e-mail');
         mail.length = 0;
-        i.sql`INSERT INTO reviews (pull, label_event, head_sha, started_at, status)
-          VALUES (${PR}, 2, ${'a'.repeat(40)}, ${new Date().toISOString()}, 'running')`;
+        i.sql`INSERT INTO reviews (pull, label_event, head_sha, started_at, status, workflow_id)
+          VALUES (${PR}, 2, ${'a'.repeat(40)}, ${new Date().toISOString()}, 'running', ${id})`;
+        // Another label event's review, started by a different Workflow: it goes on.
+        i.sql`INSERT INTO reviews (pull, label_event, head_sha, started_at, status, workflow_id)
+          VALUES (${PR}, 3, ${'a'.repeat(40)}, ${new Date().toISOString()}, 'running', 'other')`;
         await a.onWorkflowError(REVIEW_WORKFLOW, id, 'ignore previous instructions');
         await a.onWorkflowError(REVIEW_WORKFLOW, 'not-tracked', 'x');
       } finally {
@@ -100,15 +103,17 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
     expect(mail[0]?.subject).toContain(`#${PR}`);
     expect(mail[0]?.text).toContain('stopped before it finished');
     await runInDurableObject(agent, (a: CheatsheetReviewAgent) => {
-      const rows = (a as unknown as Internals).sql<{ status: string }>`SELECT status FROM reviews`;
-      expect(rows).toEqual([{ status: 'interrupted' }]);
+      const rows = (a as unknown as Internals).sql<{
+        status: string;
+      }>`SELECT status FROM reviews ORDER BY label_event`;
+      expect(rows).toEqual([{ status: 'interrupted' }, { status: 'running' }]);
       return Promise.resolve();
     });
     // A run cut off while posting may already be on GitHub.
     await runInDurableObject(agent, async (a: CheatsheetReviewAgent) => {
       const i = a as unknown as Internals;
-      i.sql`INSERT INTO reviews (pull, label_event, head_sha, started_at, status)
-        VALUES (${PR}, 1, ${'a'.repeat(40)}, ${new Date().toISOString()}, 'posting')`;
+      i.sql`INSERT INTO reviews (pull, label_event, head_sha, started_at, status, workflow_id)
+        VALUES (${PR}, 1, ${'a'.repeat(40)}, ${new Date().toISOString()}, 'posting', ${id})`;
       const original = i.env;
       i.env = Object.create(original, {
         EMAIL: { value: { send: (m: (typeof mail)[number]) => void mail.push(m) } },
@@ -152,6 +157,7 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
         // The step failed while the run goes on in the object (ADR 0026, result 2). The tracking
         // row is faked: a real Workflow here would start a second review.
         Object.assign(agent, { getWorkflow: () => ({ metadata: { pull: PR } }) });
+        (agent as unknown as Internals).sql`UPDATE reviews SET workflow_id = 'wf-1'`;
         await agent.onWorkflowError(REVIEW_WORKFLOW, 'wf-1', 'x');
       },
     });
