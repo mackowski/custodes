@@ -195,7 +195,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
         repo: this.repo,
         pull,
         why: posting
-          ? 'the review stopped while posting: check the pull request for a review before adding the label again'
+          ? 'the review stopped while posting: check the pull request for a review, and wait for a possible approval e-mail, before adding the label again'
           : 'the review stopped before it finished (stuck or a broken run) and posts nothing; remove and add the label again to review it',
         outcomes: [],
         decision: undefined,

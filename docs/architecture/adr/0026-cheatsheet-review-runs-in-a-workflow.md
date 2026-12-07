@@ -128,11 +128,13 @@ in this object stay short, and a test checks that `review` is no longer an alarm
   Durable Object, after `guard()`. No policy or tier changes.
 - **The kill switch works as before.** `runReview` calls `guard()` first, and every broker
   request calls it again. A halted agent ends the step quickly with `halted`.
-- **No late side effects.** A run cannot post, or ask for approval, after the operator was told it failed: the failure
+- **No late side effects.** A run cannot post after the operator was told it failed: the failure
   takes its row, and the check before posting refuses any row that is not `running`. The
   Durable Object deadline counts from the Workflow's creation, at or before the step's start, so it ends before the step timeout, and
   a run past it never writes a row (a slow first read). A run cut off while posting is
-  reported with "check the pull request for a review first". Labelling again while a review runs
+  reported with "check the pull request for a review first". An approval request already in flight at that
+  moment can still complete and e-mail its link (accepted: nothing posts without the operator's
+  click, and that e-mail says to wait for a possible approval e-mail before labelling again). Labelling again while a review runs
   normally posts one review, for the newest label event (the older run removes the label after it
   posts, so the newer one ends `cancelled`).
 - **Auditability.** The `reviews` row and the structured logs (ids only) are unchanged. Workflow
