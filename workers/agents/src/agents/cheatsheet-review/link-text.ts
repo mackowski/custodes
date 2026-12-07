@@ -36,6 +36,10 @@ export function adapterFor(cited: string): Adapter | undefined {
   } catch {
     return undefined;
   }
+  // Only a plain https link: http, a port or credentials stay "not fetched (host or scheme)", as
+  // without an adapter (thirteenth security review of #184).
+  if (u.protocol !== 'https:' || u.port !== '' || u.username !== '' || u.password !== '')
+    return undefined;
   const host = u.hostname.toLowerCase();
   if (host === 'nvd.nist.gov') {
     const id = /^\/vuln\/detail\/([^/]+)\/?$/i.exec(u.pathname)?.[1]?.toUpperCase();

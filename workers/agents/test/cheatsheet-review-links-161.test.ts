@@ -46,6 +46,15 @@ describe('link-text.adapterFor (#161 items 7, 23)', () => {
     );
   });
 
+  it('has no adapter for http, a port or credentials: those links stay unfetched (thirteenth security review of #184)', () => {
+    for (const url of [
+      'http://nvd.nist.gov/vuln/detail/CVE-2022-35583',
+      'https://nvd.nist.gov:8443/vuln/detail/CVE-2022-35583',
+      'https://u@www.rfc-editor.org/rfc/rfc9520.html',
+    ])
+      expect(adapterFor(url)).toBeUndefined();
+  });
+
   it('reads RFCs as plain text and keeps the cited section as a focus key', () => {
     expect(adapterFor('https://www.rfc-editor.org/rfc/rfc9520.html')).toMatchObject({
       url: 'https://www.rfc-editor.org/rfc/rfc9520.txt',
