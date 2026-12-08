@@ -310,6 +310,35 @@ describe('runLoop', () => {
     expect(asked).toBe(2);
   });
 
+  it('stops before a tool runs as superseded when the host says so mid-round', async () => {
+    const { send } = scripted([
+      {
+        tools: [
+          { name: 'read_issue', input: { number: 7 } },
+          { name: 'read_issue', input: { number: 8 } },
+        ],
+      },
+    ]);
+    const ran: number[] = [];
+    const tool = defineTool({
+      name: 'read_issue',
+      description: 'Read one issue',
+      args: z.strictObject({ number: z.number().int().positive() }),
+      run: (a) => {
+        ran.push(a.number);
+        return Promise.resolve({ content: `issue ${a.number} body` });
+      },
+    });
+    let asked = 0;
+    // Asked before the round, then before each tool: the second tool never runs.
+    const r = await runLoop(
+      input({ tools: [tool] }),
+      deps(send, { shouldStop: () => Promise.resolve(++asked === 3) }),
+    );
+    expect(r).toMatchObject({ ok: false, stop: 'superseded', rounds: 1 });
+    expect(ran).toEqual([7]);
+  });
+
   it('reports an answer that does not match the output schema', async () => {
     const { send } = scripted([{ text: '{"verdict":"merge"}' }]);
     expect(await runLoop(input(), deps(send))).toMatchObject({ ok: false, stop: 'invalid_output' });

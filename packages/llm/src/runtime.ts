@@ -73,8 +73,9 @@ export interface LoopDeps {
   /** Milliseconds since the epoch, for the wall-time cap (injected, so tests control time). */
   now(): number;
   /**
-   * Asked before every round: true stops the run cleanly as `superseded` (a throw from `guard`
-   * would be a halt). For a host whose stored state can take the work away (ADR 0026).
+   * Asked before every round and every tool call: true stops the run cleanly as `superseded` (a
+   * throw from `guard` would be a halt). For a host whose stored state can take the work away
+   * (ADR 0026).
    */
   shouldStop?(): Promise<boolean>;
   /** USD for one response's usage. */
@@ -259,6 +260,7 @@ export async function runLoop<S extends z.ZodType>(
       } catch {
         return stop('halted');
       }
+      if (await deps.shouldStop?.()) return stop('superseded');
       const out = await c.tool.run(c.args);
       if (out.read) state.reads.push(out.read);
       await deps.record({
