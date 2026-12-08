@@ -49,11 +49,8 @@ export async function runDeepReview(
     opts.model === DEEP_PRIMARY
       ? (req) => new AnthropicGateway(cfg).messages(req)
       : (req) => new OpenRouterMessages(cfg).messages(req);
-  // The loop asks for the primary; name the model that answers so it is priced as itself.
-  const send = async (req: MessagesRequest) => ({
-    ...(await call({ ...req, model: opts.model })),
-    model: opts.model,
-  });
+  // usd is at the Opus price, as in the agent.
+  const send = (req: MessagesRequest) => call({ ...req, model: opts.model });
   const rec = JSON.parse(
     await readFile(`${recordings}/${fixture.recording}.json`, 'utf8'),
   ) as PrFixture;
