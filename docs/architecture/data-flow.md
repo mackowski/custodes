@@ -111,7 +111,7 @@ flowchart LR
   LOGS["GitHub Actions log storage<br/>*.actions.githubusercontent.com,<br/>productionresultssa*.blob.core.windows.net"]:::untrusted
 
   subgraph MODELS["Model providers"]
-    AIG["AI Gateway<br/>BYOK keys stored there"]:::secret
+    AIG["AI Gateway<br/>BYOK keys stored there<br/>Guardrails: FLAG only, ADR 0028"]:::secret
     ANT["Anthropic"]
     ORT["OpenRouter"]
     WAI["Workers AI"]

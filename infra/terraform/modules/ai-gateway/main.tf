@@ -4,8 +4,9 @@ terraform {
   }
 }
 
-# Authenticated gateway: Workers must present cf-aig-authorization. Provider keys (BYOK) and
-# guardrails/DLP policies are configured in the dashboard or API until the provider exposes them.
+# Authenticated gateway: Workers must present cf-aig-authorization. Provider keys (BYOK) live in
+# the Secrets Store (store_id). Guardrails are owned here (ADR 0028): a gateway update that omits
+# them deletes them, so never change them in the dashboard. DLP and spend limits are not configured.
 resource "cloudflare_ai_gateway" "this" {
   account_id                 = var.account_id
   id                         = var.gateway_id
@@ -25,4 +26,11 @@ resource "cloudflare_ai_gateway" "this" {
   zdr = false
   # Secrets Store holding the BYOK provider keys; unsetting it breaks stored-key authentication.
   store_id = var.store_id
+  # Llama Guard 3 (s1..s13) and Prompt Guard 2 (p1, prompts only) on every request through the
+  # gateway. FLAG marks the request in the gateway logs and fails open; BLOCK fails closed with
+  # error 2016 (prompt) or 2017 (response).
+  guardrails = {
+    prompt   = var.guardrails_prompt
+    response = var.guardrails_response
+  }
 }

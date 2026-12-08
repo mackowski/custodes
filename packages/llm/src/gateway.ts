@@ -3,8 +3,10 @@
  *
  * - BYOK: the Anthropic key lives in AI Gateway, not in the Worker. We only send the gateway
  *   token (`cf-aig-authorization`).
- * - Every request carries `cf-aig-metadata` (agentId, runId) for attribution and spend limits.
- * - Guardrails / DLP are configured on the gateway itself (see infra/terraform/modules/ai-gateway).
+ * - Every request carries `cf-aig-metadata` (agentId, runId) for attribution in the gateway logs.
+ * - The gateway evaluates prompts and responses with Guardrails in FLAG mode only: flags appear in
+ *   its logs, nothing is blocked (ADR 0028, infra/terraform/envs/prod/main.tf). No DLP and no
+ *   spend limits are configured; the gateway's rate limit is the only cap there.
  * - The stored key is found, not configured: the first call names alias `default` explicitly, and
  *   when the gateway answers that there is none but exactly one other alias exists, that alias is
  *   used (and remembered per isolate). With several aliases the call fails rather than guess

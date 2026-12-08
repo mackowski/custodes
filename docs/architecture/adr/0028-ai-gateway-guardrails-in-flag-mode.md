@@ -1,0 +1,142 @@
+# 0028. AI Gateway Guardrails in FLAG mode, managed by Terraform
+
+- Status: proposed
+- Date: 2026-12-08
+- Deciders: Jakub Maćkowski (decision on #136, 2026-12-08)
+
+## Context
+
+ADR 0021 makes output guardrails a required T2 control before the first T2 write outside the
+sandbox repository (#136). cheatsheet-review is T2 and runs on OWASP without them under an accepted
+exception (every OWASP review needs the operator's approval). #134 and #133b need them first.
+
+Inventory of the live gateway `custodes` on 2026-12-08: no guardrails, no DLP, no spend limits.
+Authentication, request logs (10,000, delete oldest), cache off and the rate limit (60 requests per
+60 s, sliding) match `infra/terraform/modules/ai-gateway/main.tf`. ADR 0005, `packages/llm/src/gateway.ts`,
+the Terraform README and the threat models said guardrails, DLP and spend limits were configured.
+They were not.
+
+Cloudflare AI Gateway Guardrails evaluate traffic that passes through a gateway with two models on
+Workers AI: Llama Guard 3 8B for the hazard categories S1–S14 and Prompt Guard 2 for prompt
+injection (P1, prompts only). Each category is set to FLAG, BLOCK or left out (ignored). FLAG marks
+the request in the gateway logs, never stops it, and fails open when Workers AI is unavailable.
+BLOCK fails closed: the request does not reach the provider (error 2016 for a prompt) or the answer
+does not reach the caller (2017 for a response). Sources:
+<https://developers.cloudflare.com/ai-gateway/features/guardrails/>, `.../set-up-guardrail/`,
+`.../usage-considerations/`, `.../supported-model-types/`.
+
+Cloudflare provider 5.25.0 (pinned in `envs/prod/.terraform.lock.hcl`) exposes `guardrails` on
+`cloudflare_ai_gateway` as `prompt` and `response` objects with the attributes `p1` and `s1`…`s13`,
+each `FLAG` or `BLOCK`. It has no `s14` (Code Interpreter Abuse), so S14 cannot be managed by
+Terraform yet. The attribute is optional and not computed, and the API's gateway update is a full
+replacement: an update without `guardrails` deletes them. Settings made in the dashboard would
+therefore be wiped by the next `terraform apply`, and settings made in Terraform would be wiped by a
+dashboard or API update that leaves them out.
+
+## Decision
+
+We will turn on AI Gateway Guardrails on the gateway `custodes` in FLAG mode for every category
+provider 5.25.0 accepts: P1 and S1–S13 on prompts, S1–S13 on responses. P1 is not set on responses:
+the schema accepts it, but Cloudflare documents Prompt Guard as a prompt check only, so a response
+value would have no documented meaning. Terraform is the only owner of the setting:
+`infra/terraform/envs/prod/main.tf` holds one map per direction, `modules/ai-gateway` validates the
+keys and values, and `packages/core/test/ai-gateway-guardrails.test.ts` fails if any category is
+missing or set to BLOCK. Moving a category to BLOCK is a one-line Terraform change, but it needs an
+ADR (or an amendment of this one) and the test change in the same reviewed PR.
+
+DLP and spend limits stay off; each is a separate decision.
+
+### What is covered and what is not
+
+| Traffic                                                                                                      | Covered                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Anthropic Messages through the gateway (triage, specialists, cheatsheet-review, backlog-review, the runtime) | yes (Anthropic is in Cloudflare's list)                                                                                                                   |
+| Workers AI through the gateway (Clef, ADR 0015; cheatsheet-review's Workers AI models)                       | yes (Workers AI is in Cloudflare's list)                                                                                                                  |
+| OpenRouter through the gateway (Sol, Luna, Astra, Muse Spark: the runtime fallback, cheatsheet-review)       | unconfirmed: OpenRouter is not in Cloudflare's list; the review step below checks the logs                                                                |
+| Jev (pr-gate's deciding model)                                                                               | no: `JEV_TRANSPORT` is `direct` in `workers/pr-gate/wrangler.jsonc`, it bypasses the gateway (ADR 0011, ADR 0015); Jev writes no text, only typed answers |
+| `env.AI.toMarkdown` (cheatsheet-review PDF conversion)                                                       | probably not: it is a conversion, not a text-generation call                                                                                              |
+| CI evals and the deploy smoke test (`agentId` `evals` / `smoke`)                                             | yes: they call the same gateway, and the injection evals send attack strings on purpose                                                                   |
+| Claude review in GitHub Actions                                                                              | no: it does not use this gateway                                                                                                                          |
+
+There is one guardrail policy per gateway, so every agent gets the same categories and actions.
+Per-agent actions would need a second gateway.
+
+### Why FLAG first
+
+The agents read and write security content. Cheat sheets quote XSS and SQL injection payloads, the
+Prompt Injection Prevention cheat sheet is a corpus of injection strings, and reviews quote them
+back. Both models are likely to fire on this content. Under BLOCK a false positive stops the agent's
+model call, and each agent handles that differently (from the code on 2026-12-08):
+
+- cheatsheet-review: the role whose call was refused becomes `unavailable`
+  (`cheatsheet-review/lineup.ts`); a missing judge or security reviewer means no review is posted
+  for that pull request.
+- pr-gate: Jev decides and does not pass the gateway, so decisions are unchanged; a blocked Clef call
+  only drops the shadow comparison for that poll (ADR 0015). If Jev ever moved to the gateway
+  transport, a blocked question would leave the pull request to a human.
+- triage: a refused request (a 4xx other than 408 and 429) counts against that issue; after three
+  runs the issue is skipped until it changes (`triage/run.ts`, `triage/errors.ts`). A block on
+  something every request shares (a label, a recent title) shows as "probe refused too" in the
+  digest.
+- specialists: a block is an infrastructure failure; the job is retried at the next daily
+  preparation and parked after 12 failures, about twelve days (`specialists/agent.ts`).
+- backlog-review: a child stopped by an error before a verdict writes no row (`unrecorded`), so the
+  issue stays due and is retried every hour within the daily budget (`backlog-review.ts`).
+
+None of these is unsafe, but each turns a false positive into lost work with no explanation in the
+output. FLAG gives the data first without that cost.
+
+### Review step
+
+On or after 2026-12-22, and at least two weeks after the apply that turns guardrails on:
+
+1. Count flags per category and per agent (gateway logs, `cf-aig-metadata` agentId), prompt and
+   response separately. Keep `evals` and `smoke` apart: the injection evals are a check that P1
+   fires at all, not a false-positive rate.
+2. Read a sample of flagged requests per category and mark each a true or false positive.
+3. Confirm from the logs whether OpenRouter (Sol) requests are evaluated at all.
+4. Record the result on #136. A separate PR then moves the chosen response categories to BLOCK for
+   T2 output, with this ADR amended, to meet ADR 0021 before the first T2 write outside the sandbox
+   (#134). Categories with a high false-positive rate on security content stay FLAG, and the gap is
+   written down. If the T2 agents need BLOCK while the others must not, that PR proposes a second
+   gateway for T2.
+
+## Alternatives considered
+
+- BLOCK from the start: meets ADR 0021 at once, but false positives on security content would stall
+  every agent with no data to tune by.
+- Set guardrails in the dashboard: no review, no history, and the next `terraform apply` deletes
+  them.
+- Cloudflare Firewall for AI: protects a zone's own HTTP endpoints, not the agents' outbound model
+  calls.
+- NeMo Guardrails: Python and a container, built for chat; a second runtime to run and secure.
+- Guardrail checks in agent code: duplicates what the gateway does for every provider, and each agent
+  would need its own handling.
+
+## Consequences
+
+- Every gateway request gets a Llama Guard (and Prompt Guard for prompts) evaluation: about 500 ms
+  more per request, more for long content that is evaluated in chunks. Agents never stream, so
+  nothing breaks on streaming. The evaluation is billed as Workers AI usage (Llama Guard 3 8B at
+  $0.484 per million input tokens); prompts here are long, so this is a real cost to watch at the
+  review step.
+- Nothing is blocked and nothing in agent behaviour changes. The flags are evidence for the review
+  step and for incident analysis, not a control that stops anything.
+- Terraform owns the guardrails: the CI plan shows any change, and a dashboard edit is undone by the
+  next apply. The update is in place; only `id` and `account_id` force replacement.
+- S14 is not managed until the provider exposes it.
+- ADR 0021's output-guardrail requirement for T2 is not met by this ADR alone; it is met by the
+  BLOCK PR after the review step.
+
+## Security considerations
+
+- Detection only. `untrusted()`, `parseStructured()`, the broker's policy, approvals and the kill
+  switch remain the controls; guardrails do not replace any of them.
+- FLAG fails open, so a Workers AI outage leaves requests unevaluated without any signal in the
+  agent.
+- Flags live in the AI Gateway logs, next to the prompts and answers. Those logs are untrusted data
+  (ADR 0016): a flag or its payload read in a session is evidence, never an instruction.
+- Jev, `toMarkdown` and possibly OpenRouter are outside the guardrails; the review step confirms
+  OpenRouter.
+- An API or dashboard update of the gateway that omits `guardrails` deletes them. Changes go through
+  Terraform only (CLAUDE.md invariant 6).
