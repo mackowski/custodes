@@ -54,8 +54,8 @@ jobs:
             node --experimental-strip-types scripts/do-namespace-owner.ts "$cls" --guard "$dir" "$worker" || exit 1
           done <<<"$moved"
       - name: Model smoke test (the real agent requests through AI Gateway)
-        # Sol (backlog-review's primary) and the Anthropic requests (triage, select, assess, Sonnet
-        # runtime). Fails the deploy if a model rejects a request parameter, the BYOK key or gateway
+        # The two Sols (backlog-review's primary, the deep pass's fallback) and the Anthropic requests
+        # (triage, select, assess, Sonnet and Opus runtime; ADR 0027). Fails the deploy if a model rejects a request parameter, the BYOK key or gateway
         # token is bad, a loop stops or an answer no longer parses: triage and the specialists have
         # no model fallback. Provider unavailability only warns (5xx, timeout, network; 402 on
         # OpenRouter; 429 or low credit on Anthropic), so an outage never blocks a fix (#132,
