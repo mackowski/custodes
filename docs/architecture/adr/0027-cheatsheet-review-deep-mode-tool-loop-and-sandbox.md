@@ -189,8 +189,10 @@ the first user of **ADR 0025**. On acceptance their status lines say so.
 - **Exfiltration.** Only public data is in the loop: the public PR, public sheets and pages, and
   the draft review. A steered query string can leak a draft the operator later rejects (accepted
   in ADR 0020). DNS out of the sandbox is closed per Cloudflare's docs; we keep ADR 0025's rule
-  anyway (nothing non-public enters the sandbox) and check no-egress in a CI e2e probe, since the
-  docs describe a beta and the guest is undocumented.
+  anyway (nothing non-public enters the sandbox). Since the docs describe a beta and the guest is
+  undocumented, no-egress is checked on a real container before ready (local `wrangler dev` with
+  Docker: `curl` and a DNS lookup must fail) and in the first production review's traces, not in a
+  CI probe, which would need a deployed test route (operator decision, 2026-12-08).
 - **Sandbox output is untrusted data.** It is capped in the Durable Object (not only in the
   command: a process the script leaves behind can outlive it and write to the pipe), enveloped, never rendered
   raw, and reaches the review only as findings that pass the merge, the verifier and the judge.
