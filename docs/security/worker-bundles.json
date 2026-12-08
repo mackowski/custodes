@@ -1,7 +1,7 @@
 {
   "custodes-github-broker": {
     "thirdParty": [
-      "hono@4.13.21",
+      "hono@4.13.23",
       "zod@4.6.7"
     ],
     "workspace": [
@@ -12,7 +12,7 @@
   },
   "custodes-gateway": {
     "thirdParty": [
-      "hono@4.13.21",
+      "hono@4.13.23",
       "zod@4.6.7"
     ],
     "workspace": [
@@ -30,7 +30,7 @@
       "@babel/runtime-corejs3@7.29.15",
       "@modelcontextprotocol/client@2.4.0",
       "@modelcontextprotocol/core@2.4.0",
-      "agents@0.34.0",
+      "agents@0.34.1",
       "capnweb@0.12.0",
       "core-js-pure@3.51.0",
       "cron-schedule@6.0.0",
@@ -55,7 +55,7 @@
       "@babel/runtime-corejs3@7.29.15",
       "@modelcontextprotocol/client@2.4.0",
       "@modelcontextprotocol/core@2.4.0",
-      "agents@0.34.0",
+      "agents@0.34.1",
       "capnweb@0.12.0",
       "core-js-pure@3.51.0",
       "cron-schedule@6.0.0",
@@ -79,7 +79,7 @@
       "@babel/runtime-corejs3@7.29.15",
       "@modelcontextprotocol/client@2.4.0",
       "@modelcontextprotocol/core@2.4.0",
-      "agents@0.34.0",
+      "agents@0.34.1",
       "capnweb@0.12.0",
       "core-js-pure@3.51.0",
       "cron-schedule@6.0.0",
@@ -105,7 +105,7 @@
       "@cloudflare/sandbox@1.0.3",
       "@modelcontextprotocol/client@2.4.0",
       "@modelcontextprotocol/core@2.4.0",
-      "agents@0.34.0",
+      "agents@0.34.1",
       "aws4fetch@1.0.20",
       "capnweb@0.12.0",
       "core-js-pure@3.51.0",
@@ -131,7 +131,7 @@
       "@babel/runtime-corejs3@7.29.15",
       "@modelcontextprotocol/client@2.4.0",
       "@modelcontextprotocol/core@2.4.0",
-      "agents@0.34.0",
+      "agents@0.34.1",
       "capnweb@0.12.0",
       "core-js-pure@3.51.0",
       "cron-schedule@6.0.0",
