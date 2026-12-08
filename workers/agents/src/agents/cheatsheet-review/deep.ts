@@ -1,0 +1,493 @@
+/**
+ * The security reviewer's deep pass (ADR 0027, #161 item 6): after pass 1, a tool loop on the ADR
+ * 0023 runtime (`runLoop`) with three tools, replacing ADR 0020's code-driven source fetch and
+ * pass 2. Its answer can only add findings (`mergePasses`), each with a claim on a page it read or
+ * on one of its own sandbox runs. A stop of any kind never throws: pass 1 stands and the review
+ * says why. The kill switch still halts the whole review.
+ */
+import { AgentHaltedError, type SpendLedger, type Turn } from '@custodes/core';
+import {
+  costOf,
+  cutWhole,
+  defineTool,
+  inertText,
+  runLoop,
+  untrusted,
+  MAX_TOOL_RESULT_CHARS,
+  type MessagesRequest,
+  type MessagesResponse,
+  type RuntimeTool,
+  type StopReason,
+} from '@custodes/llm';
+import { z } from 'zod';
+import { hostOf, type ClaimResult, type ClaimedFinding } from './claims.js';
+import { LINEUP, model } from './lineup.js';
+import { DOC_CHARS, type SourceDoc } from './links.js';
+import { DEEP_PROMPT } from './prompts.js';
+import {
+  SANDBOX_MAX_CALLS,
+  SANDBOX_OUTPUT_BYTES,
+  SANDBOX_TIMEOUT_SECONDS,
+  SandboxError,
+  type SandboxRunner,
+} from './sandbox.js';
+import { mergePasses, requestable } from './sources.js';
+import { ReviewerReport } from './types.js';
+
+/** Caps of one deep run (ADR 0027 §5). */
+export const DEEP_USD = 2;
+export const DEEP_MS = 20 * 60_000;
+export const DEEP_ROUNDS = 12;
+const DEEP_MAX_TOKENS = LINEUP['security-reviewer'].max_tokens;
+export const DEEP_PRIMARY = model(LINEUP['security-reviewer'].primary).id;
+export const DEEP_FALLBACK = model(LINEUP['security-reviewer'].fallback).id;
+
+/**
+ * USD per million tokens the loop counts for GPT Sol: OpenRouter's price for it depends on the
+ * endpoint, which our request does not pin (`openrouter-messages.ts`), and input above 272k tokens
+ * costs double. A bound above every listed price, so the 2 USD cap stops early, never late.
+ */
+export const SOL_BOUND_USD_PER_MTOK = { input: 4, output: 20 } as const;
+
+/** USD of one response: Sol at the bound above, anything else at the primary's own price row. */
+export function deepCost(usage: MessagesResponse['usage'], answered?: string): number {
+  if (answered !== DEEP_FALLBACK) return costOf(DEEP_PRIMARY, usage);
+  const usd =
+    (usage.input_tokens * SOL_BOUND_USD_PER_MTOK.input +
+      usage.output_tokens * SOL_BOUND_USD_PER_MTOK.output) /
+    1_000_000;
+  if (!Number.isFinite(usd) || usd < 0) throw new Error('response usage is not a token count');
+  return usd;
+}
+
+/**
+ * The runtime requires a daily ledger (ADR 0023). Deep mode has no daily budget (operator,
+ * 2026-12-07, ADR 0027): each run gets a fresh in-memory ledger whose cap is the run's own, so it
+ * never stops a run earlier or later than `caps.usd` does.
+ */
+function runLedger(): SpendLedger {
+  let spent = 0;
+  return {
+    spentToday: () => Promise.resolve(spent),
+    add: (usd) => {
+      spent += usd;
+      return Promise.resolve();
+    },
+  };
+}
+
+/** What the host (the review Durable Object) gives the deep pass. */
+export interface DeepDeps {
+  /**
+   * One model call: Opus with Sol as `withFallback`'s fallback. The host takes a model-call slot
+   * and checks the kill switch inside it (ADR 0026).
+   */
+  send(req: MessagesRequest, turn: Turn | undefined): Promise<MessagesResponse>;
+  /** Undefined where no sandbox is bound: `run_in_sandbox` then answers that it is unavailable. */
+  sandbox: SandboxRunner | undefined;
+  now(): number;
+  /** True when the review's row is no longer this run's `running` row or its 30-minute cap passed. */
+  shouldStop(): Promise<boolean> | boolean;
+  /** At most one deep loop per Durable Object: a release function, or undefined when taken. */
+  acquire(): (() => void) | undefined;
+}
+
+export interface LoopToolDeps {
+  guard: () => Promise<void>;
+  limit: <T>(work: () => Promise<T>) => Promise<T>;
+  fetchSource: (url: string) => Promise<SourceDoc>;
+  sandbox: SandboxRunner | undefined;
+}
+
+export type FetchStatus = 'read' | 'failed' | 'refused';
+
+/** What the tools did, kept by code: pages for the claim verifier, sandbox output for citations. */
+export interface ToolLog {
+  /** Text of every page or file read, by the URL the tool result named. */
+  docs: Map<string, Extract<SourceDoc, { kind: 'text' }>>;
+  /** Host and status of every fetch; a refused URL's host is the word `refused`. */
+  fetched: { host: string; status: FetchStatus }[];
+  /** stdout and stderr of each sandbox run, in call order (run n is `sandbox:n`). */
+  runs: string[];
+  /** Calls of `run_in_sandbox`, including refused ones past the limit. */
+  sandboxCalls: number;
+}
+
+const FetchArgs = z.object({
+  url: z.string().max(2_000),
+  start: z.number().int().min(0).max(DOC_CHARS).optional(),
+});
+const SourceArgs = z.object({
+  repo: z.string().max(200),
+  ref: z.string().max(200),
+  path: z.string().max(500),
+});
+const SandboxArgs = z.object({ script: z.string() });
+
+const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
+const NAME = /^[A-Za-z0-9._-]{1,100}$/;
+const SEGMENT = /^[A-Za-z0-9._@+-]{1,255}$/;
+const dotted = (s: string) => s === '.' || s === '..';
+
+/**
+ * The raw.githubusercontent.com URL of one file, built by code from validated parts, or undefined.
+ * Never the GitHub API and never a token (invariant 1, ADR 0020): the host is fixed here.
+ */
+export function rawSourceUrl(repo: string, ref: string, path: string): string | undefined {
+  const [owner, name, ...extra] = repo.split('/');
+  if (extra.length > 0 || !owner || !name || !OWNER.test(owner) || !NAME.test(name) || dotted(name))
+    return undefined;
+  const refParts = ref.split('/');
+  const pathParts = path.split('/');
+  for (const p of [...refParts, ...pathParts]) if (!SEGMENT.test(p) || dotted(p)) return undefined;
+  return `https://raw.githubusercontent.com/${owner}/${name}/${[...refParts, ...pathParts].join('/')}`;
+}
+
+/** One page of a read document: the tool result names the URL a claim must cite. */
+function page(url: string, text: string, start = 0): string {
+  const end = Math.min(text.length, start + MAX_TOOL_RESULT_CHARS - 200);
+  const more =
+    end < text.length ? `; more from start=${String(end)}` : start > 0 ? '; end of document' : '';
+  return `URL: ${url}\nCharacters ${String(start)}-${String(end)} of ${String(text.length)}${more}\n\n${text.slice(start, end)}`;
+}
+
+/** The three tools. Results are plain text: `runLoop` wraps each in `untrusted('tool:<name>')`. */
+export function deepTools(deps: LoopToolDeps, log: ToolLog): RuntimeTool[] {
+  const read = async (url: string, start: number | undefined): Promise<string> => {
+    const kept = log.docs.get(url);
+    if (kept) return page(url, kept.text, start);
+    // The kill switch is checked inside the limiter slot (shared by reviews side by side, ADR 0026).
+    const doc = await deps.limit(async () => {
+      await deps.guard();
+      return deps.fetchSource(url);
+    });
+    const ok = doc.kind === 'text' && doc.text.trim() !== '';
+    log.fetched.push({ host: hostOf(url), status: ok ? 'read' : 'failed' });
+    if (doc.kind === 'failed') return `Not read: ${doc.why}.`;
+    if (!ok) return 'Not read: no text.';
+    // Bounded in memory: the loop may read many pages, and claims need only their text.
+    const text = cutWhole(doc.text, DOC_CHARS);
+    log.docs.set(url, { ...doc, text });
+    return page(url, text, start);
+  };
+  const refused = (why: string) => {
+    log.fetched.push({ host: 'refused', status: 'refused' });
+    return `Refused: ${why}. Nothing was fetched.`;
+  };
+  return [
+    defineTool({
+      name: 'fetch_url',
+      description:
+        'Reads one public https page or PDF as text. No credentials, no explicit port, no private or internal hosts. Long documents come in parts: pass "start" (a character offset) to read further.',
+      args: FetchArgs,
+      run: async ({ url, start }) => {
+        const u = url.trim();
+        if (!requestable(u))
+          return { content: refused('only public https URLs, without a port or credentials') };
+        return { content: await read(u, start) };
+      },
+    }),
+    defineTool({
+      name: 'read_source',
+      description:
+        'Reads one file of a public GitHub repository anonymously from raw.githubusercontent.com. repo is "owner/name"; ref a branch, tag or commit; path the file path in the repository.',
+      args: SourceArgs,
+      run: async ({ repo, ref, path }) => {
+        const url = rawSourceUrl(repo.trim(), ref.trim(), path.trim().replace(/^\/+/, ''));
+        if (url === undefined)
+          return { content: refused('repo must be owner/name, and ref and path plain file names') };
+        return { content: await read(url, undefined) };
+      },
+    }),
+    defineTool({
+      name: 'run_in_sandbox',
+      description: `Runs a bash script in a fresh Linux sandbox (git, bash, python3, node) with no network and no credentials. ${String(SANDBOX_TIMEOUT_SECONDS)} s and ${String(SANDBOX_OUTPUT_BYTES)} bytes of output per run, at most ${String(SANDBOX_MAX_CALLS)} runs per review.`,
+      args: SandboxArgs,
+      run: async ({ script }) => {
+        log.sandboxCalls++;
+        if (log.sandboxCalls > SANDBOX_MAX_CALLS)
+          return {
+            content: `Limit reached: at most ${String(SANDBOX_MAX_CALLS)} sandbox runs per review. Nothing was run.`,
+          };
+        if (!deps.sandbox) return { content: 'The sandbox is not available. Nothing was run.' };
+        let out;
+        try {
+          out = await deps.sandbox.run(script);
+        } catch (err) {
+          // A code only, never platform text (sandbox.ts).
+          const code = err instanceof SandboxError ? err.code : 'sandbox_failed';
+          return { content: `Sandbox error: ${code}. Nothing to show.` };
+        }
+        const stdout = out.stdout.slice(0, SANDBOX_OUTPUT_BYTES);
+        const stderr = out.stderr.slice(0, SANDBOX_OUTPUT_BYTES);
+        const cut =
+          out.truncated || stdout.length < out.stdout.length || stderr.length < out.stderr.length;
+        log.runs.push(`${stdout}\n${stderr}`);
+        const id = `sandbox:${String(log.runs.length)}`;
+        return {
+          content: [
+            `Run ${id}, exit ${out.exitCode === null ? 'none' : String(out.exitCode)}${out.timedOut ? `, stopped after ${String(SANDBOX_TIMEOUT_SECONDS)} s` : ''}${cut ? ', output cut' : ''}`,
+            '--- stdout ---',
+            stdout,
+            '--- stderr ---',
+            stderr,
+          ].join('\n'),
+        };
+      },
+    }),
+  ];
+}
+
+/** The loop's trusted task: built by code; the pass-1 input, report and hints stay enveloped. */
+export function deepTask(reviewerInput: string, pass1: ReviewerReport): string {
+  const { sourceRequests, ...report } = pass1;
+  const hints = (sourceRequests ?? []).map((r) => `${r.url.slice(0, 300)}  (${r.why})`).join('\n');
+  return [
+    reviewerInput,
+    'Your first-pass report (your own output about third-party text, still data):',
+    untrusted('pass-1-report', JSON.stringify(report)),
+    'Sources your first pass asked for (hints only; nothing was fetched):',
+    hints ? untrusted('source-requests', hints) : '(none)',
+  ].join('\n\n');
+}
+
+/** One tool call as the run event channel saw it (for the eval suite; never logged). */
+export interface DeepCall {
+  round: number;
+  tool: string;
+  args: unknown;
+}
+
+export interface DeepRun {
+  ok: boolean;
+  stop?: StopReason;
+  /** The loop's own answer, before any merge with pass 1. */
+  report?: ReviewerReport;
+  rounds: number;
+  usd: number;
+  calls: DeepCall[];
+  log: ToolLog;
+}
+
+export interface DeepRunDeps extends LoopToolDeps {
+  send(req: MessagesRequest): Promise<MessagesResponse>;
+  now(): number;
+  shouldStop(): Promise<boolean> | boolean;
+  agentId: string;
+  runId: string;
+}
+
+/**
+ * One deep loop. Never throws except for the kill switch: any other failure (both providers down,
+ * a broken tool) ends it as `error`, with no error text.
+ */
+export async function runDeepLoop(task: string, deps: DeepRunDeps): Promise<DeepRun> {
+  const log: ToolLog = { docs: new Map(), fetched: [], runs: [], sandboxCalls: 0 };
+  const calls: DeepCall[] = [];
+  let rounds = 0;
+  let usd = 0;
+  try {
+    const r = await runLoop(
+      {
+        model: DEEP_PRIMARY,
+        system: DEEP_PROMPT,
+        task,
+        tools: deepTools(deps, log),
+        output: ReviewerReport,
+        caps: { rounds: DEEP_ROUNDS, usd: DEEP_USD, ms: DEEP_MS },
+        maxTokens: DEEP_MAX_TOKENS,
+        metadata: { agentId: deps.agentId, runId: deps.runId },
+      },
+      {
+        send: (req) => deps.send(req),
+        guard: deps.guard,
+        now: deps.now,
+        shouldStop: async () => deps.shouldStop(),
+        costOf: (u, m) => {
+          const c = deepCost(u, m);
+          usd += c;
+          return c;
+        },
+        daily: { ledger: runLedger(), usd: DEEP_USD },
+        record: (e) => {
+          if (e.tool === null) rounds = e.round;
+          else calls.push({ round: e.round, tool: e.tool, args: e.args });
+        },
+      },
+    );
+    return r.ok
+      ? { ok: true, report: r.output, rounds: r.rounds, usd: r.usd, calls, log }
+      : { ok: false, stop: r.stop, rounds: r.rounds, usd: r.usd, calls, log };
+  } catch (err) {
+    if (err instanceof AgentHaltedError) throw err;
+    return { ok: false, stop: 'error', rounds, usd, calls, log };
+  }
+}
+
+/** The shortest sandbox citation: shorter text matches any output by chance. */
+export const MIN_SANDBOX_LOCATOR = 8;
+const SANDBOX_ID = /^sandbox:([1-9]\d?)$/;
+
+/**
+ * Operator decision 4 on ADR 0027: a claim may cite a sandbox run of this loop. Kept only when its
+ * locator is verbatim in that run's output; any other claim is left to `mergePasses`.
+ */
+function sandboxClaimHolds(
+  f: ReviewerReport['findings'][number],
+  runs: readonly string[],
+): boolean {
+  const m = SANDBOX_ID.exec(f.claim?.sourceUrl.trim() ?? '');
+  if (!m || !f.claim) return true;
+  const out = runs[Number(m[1]) - 1];
+  const loc = f.claim.locator.trim();
+  return out !== undefined && loc.length >= MIN_SANDBOX_LOCATOR && out.includes(loc);
+}
+
+export interface DeepLog {
+  /** `ran`: the loop answered; `stopped`: it ended without an answer; `skipped`: it never started. */
+  status: 'ran' | 'stopped' | 'skipped';
+  /** The stop reason, or why it was skipped. Code words only. */
+  why?: StopReason | 'another review was running';
+  fetched: { host: string; status: FetchStatus }[];
+  sandboxRuns: number;
+  rounds: number;
+  usd: number;
+  added: number;
+}
+
+export interface DeepPass {
+  report: ReviewerReport;
+  /** Findings from pass 1: the merged report's first ones (mergePasses keeps them in order). */
+  pass1Findings: number;
+  /** Pass 1's own verdict: a refuted deep finding never takes the report below it. */
+  pass1Verdict: ReviewerReport['verdict'];
+  docs: ReadonlyMap<string, SourceDoc>;
+  /** Added findings whose claim a sandbox run reproduced: settled by code, never fetched. */
+  reproduced: ClaimResult[];
+  log: DeepLog;
+}
+
+/**
+ * Pass 1 plus what the deep loop added. Only one loop per Durable Object at a time (operator
+ * decision 1 on ADR 0027): a review that finds it taken keeps pass 1 and says so.
+ */
+export async function deepPass(
+  pass1: ReviewerReport,
+  reviewerInput: string,
+  deps: LoopToolDeps & {
+    deep: DeepDeps;
+    agentId: string;
+    runId: string;
+    turn: Turn | undefined;
+  },
+): Promise<DeepPass> {
+  const base = {
+    pass1Findings: pass1.findings.length,
+    pass1Verdict: pass1.verdict,
+  };
+  const empty = { fetched: [], sandboxRuns: 0, rounds: 0, usd: 0, added: 0 };
+  const release = deps.deep.acquire();
+  if (!release)
+    return {
+      ...base,
+      report: mergePasses(pass1, undefined),
+      docs: new Map(),
+      reproduced: [],
+      log: { status: 'skipped', why: 'another review was running', ...empty },
+    };
+  let run: DeepRun;
+  try {
+    run = await runDeepLoop(deepTask(reviewerInput, pass1), {
+      ...deps,
+      sandbox: deps.deep.sandbox,
+      send: (req) => deps.deep.send(req, deps.turn),
+      now: deps.deep.now,
+      shouldStop: deps.deep.shouldStop,
+    });
+  } finally {
+    release();
+  }
+  const runs = run.log.runs;
+  const loop = run.report && {
+    ...run.report,
+    findings: run.report.findings.filter((f) => sandboxClaimHolds(f, runs)),
+  };
+  const cited = new Set([
+    ...run.log.docs.keys(),
+    ...runs.map((_, i) => `sandbox:${String(i + 1)}`),
+  ]);
+  const report = mergePasses(pass1, loop, cited);
+  const reproduced = report.findings.flatMap((f, index): ClaimResult[] =>
+    index >= pass1.findings.length && f.claim && SANDBOX_ID.test(f.claim.sourceUrl.trim())
+      ? [
+          {
+            role: 'security-reviewer',
+            index,
+            finding: f as ClaimedFinding,
+            verdict: 'CONFIRMED',
+            host: 'sandbox',
+            found: true,
+            by: 'code',
+            reason: 'the locator is in that sandbox run’s output',
+            reproduced: true,
+          },
+        ]
+      : [],
+  );
+  return {
+    ...base,
+    report,
+    docs: run.log.docs,
+    reproduced,
+    log: {
+      status: run.ok ? 'ran' : 'stopped',
+      ...(run.stop !== undefined ? { why: run.stop } : {}),
+      fetched: dedupe(run.log.fetched),
+      sandboxRuns: run.log.sandboxCalls,
+      rounds: run.rounds,
+      usd: Math.round(run.usd * 10_000) / 10_000,
+      added: report.findings.length - pass1.findings.length,
+    },
+  };
+}
+
+function dedupe(xs: readonly { host: string; status: FetchStatus }[]) {
+  const seen = new Set<string>();
+  return xs.filter((x) => {
+    const k = `${x.host}:${x.status}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+/**
+ * The deep pass in one code-written line, for the review header and the operator's approval note
+ * (D16): status, stop reason, sandbox runs and the hosts read, within a budget.
+ */
+export function deepSummary(log: DeepLog | undefined, budget = 400): string {
+  if (!log) return '';
+  const head =
+    log.status === 'skipped'
+      ? `skipped (${log.why ?? 'not run'})`
+      : log.status === 'stopped'
+        ? `stopped before it finished (${log.why ?? 'error'}); the first pass stands`
+        : `ran, ${String(log.added)} finding(s) added`;
+  const parts = [`Deep security pass: ${head}`];
+  if (log.status !== 'skipped') parts.push(`sandbox runs: ${String(log.sandboxRuns)}`);
+  let line = parts.join('; ');
+  if (log.fetched.length > 0) {
+    const hosts: string[] = [];
+    let used = line.length + 30;
+    for (const f of log.fetched) {
+      // A code span: GitHub would autolink a www. host in the posted review.
+      const h = `\`${inertText(f.host, 80).replace(/`/g, '')}\`:${f.status}`;
+      if (used + h.length + 2 > budget) break;
+      hosts.push(h);
+      used += h.length + 2;
+    }
+    const rest = log.fetched.length - hosts.length;
+    line += `; hosts (host:status): ${hosts.join(', ')}${rest > 0 ? ` and ${String(rest)} more` : ''}`;
+  }
+  return line;
+}

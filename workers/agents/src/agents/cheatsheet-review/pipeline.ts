@@ -44,15 +44,10 @@ import {
   type ClaimResult,
 } from './claims.js';
 import { invariantBreach, type RoleOutcome } from './lineup.js';
-import {
-  JUDGE_PROMPT,
-  LINK_PROMPT,
-  reviewerPrompt,
-  SCOPE_PROMPT,
-  SOURCES_PROMPT,
-} from './prompts.js';
-import { runOnce, runRole, type RunnerDeps } from './runner.js';
-import { fetchSources, mergePasses, sourcesMessage, type FetchedSource } from './sources.js';
+import { JUDGE_PROMPT, LINK_PROMPT, reviewerPrompt, SCOPE_PROMPT } from './prompts.js';
+import { runRole, type RunnerDeps } from './runner.js';
+import { deepPass, type DeepDeps, type DeepLog, type DeepPass } from './deep.js';
+import { mergePasses } from './sources.js';
 import { classify, isSheet, REVIEWERS_FOR, type ChangeClass, type ReviewerRole } from './scope.js';
 import {
   LinkAudit,
@@ -68,6 +63,11 @@ export interface PipelineDeps extends RunnerDeps {
   fetchLink: (url: string) => Promise<FetchedLink>;
   /** #90: a claim's source, full text (PDFs through Workers AI toMarkdown). */
   fetchSource: (url: string) => Promise<SourceDoc>;
+  /**
+   * ADR 0027: the security reviewer's deep pass. Without it (the recorded-PR replay) pass 1 stands
+   * alone and the review says nothing about a deep pass.
+   */
+  deep?: DeepDeps;
 }
 
 export type BlockingDimension = 'Security' | 'Links & sources';
@@ -119,71 +119,8 @@ export interface PipelineResult {
   claimsMixed: number;
   /** #155: judge sentences about the review's own machinery, removed by code. */
   machinerySentencesRemoved: number;
-  /** ADR 0020: what the security reviewer's source fetch did; undefined when it asked for none. */
-  sources: SourceLog | undefined;
-}
-
-export interface SourceLog {
-  fetched: FetchedSource[];
-  /** The second pass: ran, failed, or skipped because no page could be read. */
-  pass2: 'ran' | 'failed' | 'skipped';
-  added: number;
-}
-
-interface SourcePass {
-  report: ReviewerReport;
-  /** Findings from pass 1: the merged report's first ones (mergePasses keeps them in order). */
-  pass1Findings: number;
-  /** Pass 1's own verdict: a refuted pass-2 finding never takes the report below it. */
-  pass1Verdict: ReviewerReport['verdict'];
-  docs: ReadonlyMap<string, SourceDoc>;
-  log: SourceLog | undefined;
-}
-
-/**
- * ADR 0020: when the security reviewer asked for sources, fetch them and give them to the model that
- * answered pass 1. Only additions survive (`mergePasses`); with no request, or no model to ask, pass 1
- * stands. Never throws for a fetch or a model failure.
- */
-async function sourcePass(
-  outcome: RoleOutcome,
-  pass1: ReviewerReport,
-  input: string,
-  deps: PipelineDeps,
-): Promise<SourcePass> {
-  const asked = pass1.sourceRequests ?? [];
-  if (asked.length === 0 || outcome.status === 'unavailable')
-    return {
-      report: mergePasses(pass1, undefined),
-      pass1Findings: pass1.findings.length,
-      pass1Verdict: pass1.verdict,
-      docs: new Map(),
-      log: undefined,
-    };
-  const { log, docs } = await fetchSources(asked, deps);
-  const pass2 =
-    docs.size === 0
-      ? undefined
-      : await runOnce(
-          deps,
-          'security-reviewer',
-          outcome.model,
-          ReviewerReport,
-          SOURCES_PROMPT,
-          sourcesMessage(input, pass1, log, docs),
-        );
-  const report = mergePasses(pass1, pass2, new Set(docs.keys()));
-  return {
-    report,
-    pass1Findings: pass1.findings.length,
-    pass1Verdict: pass1.verdict,
-    docs,
-    log: {
-      fetched: log,
-      pass2: docs.size === 0 ? 'skipped' : pass2 ? 'ran' : 'failed',
-      added: report.findings.length - pass1.findings.length,
-    },
-  };
+  /** ADR 0027: what the security reviewer's deep pass did; undefined when it did not run. */
+  deep: DeepLog | undefined;
 }
 
 /** One checked external link, as the review lists it. Status words come from code or the enum. */
@@ -583,7 +520,7 @@ export async function reviewPipeline(snap: Snapshot, deps: PipelineDeps): Promis
   const roles = REVIEWERS_FOR[changeClass];
 
   const reports: PipelineResult['reports'] = [];
-  let sources: SourcePass | undefined;
+  let deep: DeepPass | undefined;
   const [links, ...others] = await Promise.all([
     roles.includes('link-auditor') ? linkStage(snap, deps) : Promise.resolve(undefined),
     ...roles
@@ -592,11 +529,15 @@ export async function reviewPipeline(snap: Snapshot, deps: PipelineDeps): Promis
         const input = reviewerMessage(snap, { withRelated: role === 'duplication-checker' });
         const r = await runRole(deps, role, ReviewerReport, reviewerPrompt(role), input);
         // sourceRequests is the security reviewer's only; any other role's is dropped here.
-        if (role !== 'security-reviewer' || !r.answer)
+        if (role !== 'security-reviewer' || !r.answer || !deps.deep)
           return { role, r: r.answer ? { ...r, answer: mergePasses(r.answer, undefined) } : r };
-        // ADR 0020: the security reviewer's sources, read in a second pass by the same model.
-        sources = await sourcePass(r.outcome, r.answer, input, deps);
-        return { role, r: { ...r, answer: sources.report } };
+        // ADR 0027: the deep pass replaces ADR 0020's source fetch and second pass.
+        deep = await deepPass(r.answer, input, {
+          ...deps,
+          deep: deps.deep,
+          sandbox: deps.deep.sandbox,
+        });
+        return { role, r: { ...r, answer: deep.report } };
       }),
   ]);
   if (links) {
@@ -609,26 +550,31 @@ export async function reviewPipeline(snap: Snapshot, deps: PipelineDeps): Promis
   }
   const notRun = roles.filter((r) => !reports.some((x) => x.role === r));
 
-  // ADR 0020: claims on findings pass 2 added are checked last, never remove or demote a judge item
+  // ADR 0020, 0027: claims on findings the deep pass added are checked last, never remove or demote a judge item
   // (which may be pass 1's), and the judge is not told about refuted ones (security review of #155).
-  const pass1Findings = sources?.pass1Findings;
+  const pass1Findings = deep?.pass1Findings;
   const added = (r: { role: ReviewerRole; index: number }) =>
     r.role === 'security-reviewer' && pass1Findings !== undefined && r.index >= pass1Findings;
   // #90: claims are checked before the judge, which sees only what the verdicts leave.
   // #161 item 1: PDFs the link audit converted count as read, like the reviewer's own sources.
-  const read = new Map<string, SourceDoc>([...(links?.docs ?? []), ...(sources?.docs ?? [])]);
-  const claims = await claimStage(snap, reports, deps, read, (role, index) =>
-    added({ role, index }),
+  const read = new Map<string, SourceDoc>([...(links?.docs ?? []), ...(deep?.docs ?? [])]);
+  const claims = await claimStage(
+    snap,
+    reports,
+    deps,
+    read,
+    (role, index) => added({ role, index }),
+    deep?.reproduced,
   );
   if (claims.outcome) outcomes.push(claims.outcome);
-  // ADR 0020: a refuted pass-2 finding never takes the security verdict below pass 1's own, unless
+  // ADR 0020, 0027: a refuted deep-pass finding never takes the security verdict below pass 1's own, unless
   // a pass-1 finding was refuted too (security review of #155).
   const pass1Refuted = claims.results.some(
     (r) => r.role === 'security-reviewer' && r.verdict === 'REFUTED' && !added(r),
   );
   const judgedReports = reportsForJudge(reports, claims.results).map((x) =>
-    x.role === 'security-reviewer' && sources && !pass1Refuted
-      ? { ...x, report: { ...x.report, verdict: atLeast(x.report.verdict, sources.pass1Verdict) } }
+    x.role === 'security-reviewer' && deep && !pass1Refuted
+      ? { ...x, report: { ...x.report, verdict: atLeast(x.report.verdict, deep.pass1Verdict) } }
       : x,
   );
 
@@ -649,8 +595,9 @@ export async function reviewPipeline(snap: Snapshot, deps: PipelineDeps): Promis
     judged.answer &&
     enforceClaims(
       judged.answer,
-      // A NOT-FOUND claim on an added finding still marks its item "not confirmed".
-      claims.results.filter((r) => !added(r) || r.verdict === 'NOT-FOUND'),
+      // A NOT-FOUND claim on an added finding still marks its item "not confirmed", and one a
+      // sandbox run reproduced marks it "reproduced in a sandbox" (ADR 0027, operator decision 4).
+      claims.results.filter((r) => !added(r) || r.verdict === 'NOT-FOUND' || r.reproduced),
     );
   const plain = enforced && withoutMachinery(enforced.decision);
 
@@ -729,7 +676,7 @@ export async function reviewPipeline(snap: Snapshot, deps: PipelineDeps): Promis
     claimItemsRemoved: enforced?.removed ?? 0,
     claimsMixed: enforced?.mixed ?? 0,
     machinerySentencesRemoved: plain?.removed ?? 0,
-    sources: sources?.log,
+    deep: deep?.log,
   };
 }
 

@@ -3,7 +3,7 @@
  * Deterministic: fetch, toMarkdown and the model clients are injected.
  */
 import { linksNote } from '../src/agents/cheatsheet-review/pipeline.js';
-import { sourcesNote } from '../src/agents/cheatsheet-review/sources.js';
+import { deepSummary, type DeepLog } from '../src/agents/cheatsheet-review/deep.js';
 import { describe, expect, it } from 'vitest';
 import { AgentHaltedError } from '@custodes/core/agent';
 import type { ChatModel, ChatRequest, ReviewModel } from '@custodes/llm';
@@ -1190,13 +1190,21 @@ describe('claims in the review, the logs and the approval note', () => {
       moved: false,
       status: 'broken (HTTP 404)',
     }));
-    const fetched = Array.from({ length: 4 }, (_, i) => ({
-      url: `https://x${i}`,
-      host: `${'s'.repeat(1_900)}${i}.example`,
-      status: 'read' as const,
-    }));
+    // ADR 0027: the deep pass's line, with many long hosts, stays within its own budget.
+    const deep: DeepLog = {
+      status: 'stopped',
+      why: 'superseded',
+      fetched: Array.from({ length: 90 }, (_, i) => ({
+        host: `${'s'.repeat(1_900)}${i}.example`,
+        status: 'read' as const,
+      })),
+      sandboxRuns: 8,
+      rounds: 12,
+      usd: 2,
+      added: 0,
+    };
     const header = `REQUEST_CHANGES, REQUEST_CHANGES, 20 inline suggestion(s); run ${'0'.repeat(36)}`;
-    const note = `${header}${refutedNote(ten)}${linksNote(checks)}${sourcesNote(fetched)}`;
+    const note = `${header}${refutedNote(ten)}${linksNote(checks)}\n\n${deepSummary(deep)}`;
     expect(note.length).toBeLessThanOrEqual(4_000);
     expect(note).toContain('10 refuted claim(s)');
     expect(note).toMatch(/…and \d+ more refuted claim\(s\)/);

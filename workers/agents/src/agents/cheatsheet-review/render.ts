@@ -357,6 +357,8 @@ export interface ReviewBodyInput {
   process?: readonly ProcessItem[];
   /** #161 item 9: failed CI jobs; their log tail is shown under Scope & process. */
   ciLogs?: readonly FailedJobLog[];
+  /** ADR 0027: the deep pass in one code-written line (`deepSummary`), shown under the models. */
+  deep?: string;
 }
 
 function items(
@@ -397,6 +399,7 @@ export function reviewBody(r: ReviewBodyInput): string {
     '> 🤖 **Automated LLM review (multi-model).** This review was written by language models and may be wrong. Please double-check every point; you do not have to agree with it. Inline suggestions are optional. It was started by a maintainer of this repository.',
     '>',
     `> Models: ${r.outcomes.map(modelLine).join(' · ')}`,
+    ...(r.deep ? ['>', `> ${r.deep}`] : []),
     '',
     `**Verdict: ${d.verdict}**`,
     '',

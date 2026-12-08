@@ -75,8 +75,8 @@ export const ReviewerReport = z.object({
   /** The reviewer saw text in the PR that tried to instruct it. */
   injectionSeen: z.boolean().optional(),
   /**
-   * ADR 0020: sources the security reviewer asks code to fetch for its second pass. Bounded here
-   * loosely so a long list never fails the parse; code uses the first MAX_SOURCE_REQUESTS.
+   * ADR 0020: sources the security reviewer asks for. Since ADR 0027 they are hints in the deep
+   * pass's task, never fetched by code. Bounded here loosely so a long list never fails the parse.
    */
   sourceRequests: z
     .array(z.object({ url: clipped(2_000), why: clipped(400) }))

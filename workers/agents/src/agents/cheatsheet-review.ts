@@ -6,14 +6,18 @@
  * broker as one `pr.review.inline` (never APPROVE), then the label is removed. A low-quality pull
  * request also produces an e-mail recommending to close it; nothing is closed or unassigned.
  */
-import { invokeAgent, pullThreadFrom, type Turn } from '@custodes/core';
+import { errorType, invokeAgent, pullThreadFrom, type Turn } from '@custodes/core';
 import { AgentHaltedError, CustodesAgent } from '@custodes/core/agent';
 import {
   AnthropicChat,
   AnthropicGateway,
   OpenRouterGateway,
+  OpenRouterMessages,
   WorkersAiChat,
+  withFallback,
   type ChatModel,
+  type MessagesRequest,
+  type MessagesResponse,
   type ReviewModel,
 } from '@custodes/llm';
 import type { BrokerAction, BrokerResponse, Trigger } from '@custodes/schema';
@@ -27,7 +31,8 @@ import {
 } from './cheatsheet-review/email.js';
 import { fetchLink, fetchSource, type ToMarkdown } from './cheatsheet-review/links.js';
 import { claimLog, mixedClaimsNote, refutedNote } from './cheatsheet-review/claims.js';
-import { sourcesNote } from './cheatsheet-review/sources.js';
+import { DEEP_FALLBACK, deepSummary, type DeepDeps } from './cheatsheet-review/deep.js';
+import { sandboxRunner, type SandboxRunner } from './cheatsheet-review/sandbox.js';
 import { linksNote, reviewPipeline } from './cheatsheet-review/pipeline.js';
 import { limiter } from './cheatsheet-review/runner.js';
 import { OPENROUTER_TIMEOUT_MS } from './cheatsheet-review/lineup.js';
@@ -90,6 +95,11 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
   protected sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
   /** Shared by every review running in this object (ADR 0026). */
   private readonly modelCalls = limiter(MAX_CONCURRENT_CALLS);
+  /**
+   * At most one deep loop per object (operator decision 1 on ADR 0027): reviews side by side share
+   * this instance (ADR 0026), so an in-memory flag is enough.
+   */
+  private deepRunning = false;
 
   private get repo(): string {
     return instanceOf(this.name).repo;
@@ -292,6 +302,79 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
   }
 
   /**
+   * The deep pass's model call (ADR 0027): Opus through AI Gateway, GPT Sol through OpenRouter on a
+   * provider outage (`withFallback`, per round). Injected in tests.
+   */
+  protected deepSend(): (
+    req: MessagesRequest,
+    turn: Turn | undefined,
+  ) => Promise<MessagesResponse> {
+    const cfg = {
+      accountId: this.env.AI_GATEWAY_ACCOUNT_ID,
+      gatewayId: this.env.AI_GATEWAY_ID,
+      gatewayToken: this.env.AI_GATEWAY_TOKEN,
+    };
+    const opus = new AnthropicGateway(cfg);
+    const sol = new OpenRouterMessages(cfg);
+    return (req, turn) =>
+      withFallback(
+        (r) => opus.messages(r, turn),
+        // The kill switch again: the primary may have hung until its timeout.
+        async (r) => {
+          await this.guard();
+          return sol.messages(r);
+        },
+        DEEP_FALLBACK,
+        (err) => {
+          // The error class, HTTP status and provider error type only, never its text.
+          console.warn(
+            JSON.stringify({
+              event: 'cheatsheet-review.deep_fallback',
+              what: errorType(err),
+              model: DEEP_FALLBACK,
+            }),
+          );
+        },
+      )(req);
+  }
+
+  /** The `run_in_sandbox` backend (ADR 0025, 0027); undefined where none is bound. Injected in tests. */
+  protected sandbox(): SandboxRunner | undefined {
+    return this.env.RUN_SANDBOX ? sandboxRunner(this.env.RUN_SANDBOX) : undefined;
+  }
+
+  /** The deep pass's hooks into this object, for the review of one label event. */
+  private deepDeps(pull: number, labelEvent: number): DeepDeps {
+    const send = this.deepSend();
+    return {
+      // The kill switch is checked inside the model-call slot (ADR 0026).
+      send: (req, turn) =>
+        this.modelCalls(async () => {
+          await this.guard();
+          return send(req, turn);
+        }),
+      sandbox: this.sandbox(),
+      now: () => Date.now(),
+      // The guarantees rest on the stored row (ADR 0026): a row taken by onWorkflowError or
+      // checkInterrupted, or past the review cap, will not post, so the loop stops spending.
+      shouldStop: () => {
+        const row = this.sql<{ status: string; started_at: string }>`SELECT status, started_at
+          FROM reviews WHERE pull = ${pull} AND label_event = ${labelEvent}`[0];
+        return (
+          row?.status !== 'running' || Date.now() - Date.parse(row.started_at) > REVIEW_TIMEOUT_MS
+        );
+      },
+      acquire: () => {
+        if (this.deepRunning) return undefined;
+        this.deepRunning = true;
+        return () => {
+          this.deepRunning = false;
+        };
+      },
+    };
+  }
+
+  /**
    * `since`: when the Workflow instance was created (ms), at or before its step's start. The 30-minute cap counts from it, so it always
    * ends before the step's own timeout, even if the first reads were slow (ADR 0026).
    */
@@ -455,32 +538,28 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       turn,
       fetchLink: (url) => fetchLink(url, this.fetchImpl),
       fetchSource: (url) => fetchSource(url, this.fetchImpl, this.toMarkdown),
+      deep: this.deepDeps(pull, labelEvent),
     });
     const models = JSON.stringify(result.outcomes);
     span.set('custodes.review.class', result.changeClass);
     span.set('custodes.review.verdict', result.decision?.verdict);
     span.set('custodes.review.injection_seen', result.injectionSeen);
     span.set('custodes.review.machinery_sentences_removed', result.machinerySentencesRemoved);
-    // ADR 0020: hosts, statuses and code reasons only; page text only in model spans under TRACE_PAYLOADS.
-    if (result.sources) {
-      const fetched = result.sources.fetched.map((x) => `${x.host}:${x.status}`).join(', ');
-      span.set('custodes.review.sources', fetched);
-      span.set('custodes.review.sources_pass2', result.sources.pass2);
-      span.set('custodes.review.sources_added', result.sources.added);
-      console.log(
-        JSON.stringify({
-          event: 'cheatsheet-review.sources',
-          runId,
-          pull,
-          fetched: result.sources.fetched.map((x) => ({
-            host: x.host,
-            status: x.status,
-            ...(x.why ? { why: x.why } : {}),
-          })),
-          pass2: result.sources.pass2,
-          added: result.sources.added,
-        }),
+    // ADR 0027: status, stop reason, counts and hosts only; page text, scripts and sandbox output
+    // only in model spans under TRACE_PAYLOADS (ADR 0016).
+    if (result.deep) {
+      const d = result.deep;
+      span.set('custodes.review.deep', d.status);
+      if (d.why) span.set('custodes.review.deep_why', d.why);
+      span.set('custodes.review.deep_rounds', d.rounds);
+      span.set('custodes.review.deep_usd', d.usd);
+      span.set('custodes.review.deep_sandbox_runs', d.sandboxRuns);
+      span.set('custodes.review.deep_added', d.added);
+      span.set(
+        'custodes.review.deep_hosts',
+        d.fetched.map((x) => `${x.host}:${x.status}`).join(', '),
       );
+      console.log(JSON.stringify({ event: 'cheatsheet-review.deep', runId, pull, ...d }));
     }
     // #90: ids, counts, verdicts, hosts and code reasons only; never claim or page text.
     const claimed = claimLog(result.claims, result.claimItemsRemoved);
@@ -594,7 +673,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       if (still !== 'posting')
         return { ok: false, status: 'interrupted', detail: 'reported as interrupted; no approval' };
       // #90: on OWASP the operator sees the refuted claims on the approval page.
-      const note = `${d.verdict}, ${event}, ${checked.comments.length} inline suggestion(s); run ${runId}${refutedNote(result.claims)}${mixedClaimsNote(result.claimsMixed)}${linksNote(result.linkChecks)}${sourcesNote(result.sources?.fetched)}`;
+      const note = `${d.verdict}, ${event}, ${checked.comments.length} inline suggestion(s); run ${runId}${refutedNote(result.claims)}${mixedClaimsNote(result.claimsMixed)}${linksNote(result.linkChecks)}${result.deep ? `\n\n${deepSummary(result.deep)}` : ''}`;
       // #161 item 3 (decisions on #161): a REQUEST_CHANGES review and WAITING_UPDATE in one click,
       // review first. The broker holds this bundle to the head commit and the open state only.
       const asked =

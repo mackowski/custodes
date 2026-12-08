@@ -8,10 +8,18 @@ import { runInDurableObject } from 'cloudflare:test';
 import { getAgentByName } from 'agents';
 import { afterEach, beforeEach, expect, vi } from 'vitest';
 import { chat, type Tracer, type Turn } from '@custodes/core';
-import type { ChatModel, ChatRequest, ReviewModel } from '@custodes/llm';
+import type {
+  ChatModel,
+  ChatRequest,
+  MessagesRequest,
+  MessagesResponse,
+  ReviewModel,
+} from '@custodes/llm';
 import { BrokerRequest, BundleApprovalAsk, type ApprovalBundle } from '@custodes/schema';
 import type { CheatsheetReviewAgent, ReviewOutcome } from '../../src/agents/cheatsheet-review.js';
 import type { ToMarkdown } from '../../src/agents/cheatsheet-review/links.js';
+import type { SandboxRunner } from '../../src/agents/cheatsheet-review/sandbox.js';
+import { scriptedSend } from './deep-model.js';
 import type { PublicIssue, PublicPull, PullFile } from '../../src/agents/triage/github.js';
 import type { AgentsEnv } from '../../src/env.js';
 import { SANDBOX_INSTANCE } from '../../src/instances.js';
@@ -329,6 +337,9 @@ export interface Internals {
   toMarkdown: ToMarkdown;
   sleep: (ms: number) => Promise<void>;
   tracer: Tracer;
+  deepSend: () => (req: MessagesRequest, turn: Turn | undefined) => Promise<MessagesResponse>;
+  sandbox: () => SandboxRunner | undefined;
+  deepRunning: boolean;
   ensureSchema(): void;
   sql<T>(strings: TemplateStringsArray, ...values: unknown[]): T[];
 }
@@ -357,6 +368,10 @@ export interface Options {
   toMarkdown?: ToMarkdown;
   /** Runs once, inside the agent, at the first model call of a review. */
   midRun?: (agent: CheatsheetReviewAgent) => Promise<void>;
+  /** ADR 0027: the deep pass's model; by default it answers an empty PASS report at once. */
+  deepSend?: (req: MessagesRequest) => Promise<MessagesResponse>;
+  /** ADR 0027: the sandbox backend; by default none is bound. */
+  sandbox?: SandboxRunner;
 }
 
 export const stub = () => getAgentByName(testEnv.CheatsheetReviewAgent, SANDBOX_INSTANCE);
@@ -399,6 +414,9 @@ export async function drive(opts: Options = {}): Promise<Run & { outs: ReviewOut
         return Promise.reject(new Error('no network in tests'));
       });
     i.toMarkdown = opts.toMarkdown ?? (() => Promise.reject(new Error('no Workers AI in tests')));
+    const deepSend = opts.deepSend ?? scriptedSend([]).send;
+    i.deepSend = () => (req) => deepSend(req);
+    i.sandbox = () => opts.sandbox;
     const originalTracer = i.tracer;
     if (opts.tracer) i.tracer = opts.tracer;
     try {
