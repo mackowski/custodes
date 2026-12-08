@@ -116,19 +116,19 @@ const AgentPolicyObject = z
     (a) =>
       a.labels !== undefined ||
       !a.actions.some((t) => t === 'issue.label.add' || t === 'issue.label.remove'),
-    { message: 'a label action needs a labels allow-list', path: ['labels'] },
+    { error: 'a label action needs a labels allow-list', path: ['labels'] },
   )
   .refine((a) => a.trailer === 'visible' || (a.mode === 'hitl' && a.bundleOnly), {
     // A hidden trailer makes model-drafted text look like the operator's own words: only behind
     // an approval of the exact bundle (ADR 0019, Claude review of #106).
-    message: 'trailer "hidden" needs mode "hitl" and bundleOnly',
+    error: 'trailer "hidden" needs mode "hitl" and bundleOnly',
     path: ['trailer'],
   })
   .refine(
     (a) =>
       Object.values(a.requiresApprovalOn).every((list) => list.every((t) => a.actions.includes(t))),
     {
-      message: 'requiresApprovalOn may only name actions the agent has',
+      error: 'requiresApprovalOn may only name actions the agent has',
       path: ['requiresApprovalOn'],
     },
   )
@@ -140,12 +140,12 @@ const AgentPolicyObject = z
       ),
     {
       // ADR 0022 recorded risk; ADR 0024 makes "critical" mean "always behind an approval".
-      message: 'a critical action needs an approval on every repository (requiresApproval)',
+      error: 'a critical action needs an approval on every repository (requiresApproval)',
       path: ['requiresApproval'],
     },
   )
   .refine((a) => a.tier === highestTier(a.actions), {
-    message: "tier must equal the highest tier of the agent's actions (ACTION_REGISTRY, ADR 0021)",
+    error: "tier must equal the highest tier of the agent's actions (ACTION_REGISTRY, ADR 0021)",
     path: ['tier'],
   });
 export const AgentPolicy = z.preprocess(withoutComments, AgentPolicyObject);
@@ -187,7 +187,7 @@ export const Policy = z.preprocess(
             (a.labels ?? []).every((l) => !isTriggerLabel(l) || mayAddTriggerLabel(id, l)),
         ),
       {
-        message: 'a trigger label (AUTOMATION_TRIGGER_LABELS) needs a TRIGGER_LABEL_GRANTS entry',
+        error: 'a trigger label (AUTOMATION_TRIGGER_LABELS) needs a TRIGGER_LABEL_GRANTS entry',
         path: ['agents'],
       },
     )
@@ -210,7 +210,7 @@ export const Policy = z.preprocess(
             );
         }),
       {
-        message:
+        error:
           "a trigger-label grant needs cheatsheet-review's approval on every shared repository but the sandbox (ADR 0024)",
         path: ['agents'],
       },

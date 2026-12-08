@@ -43,7 +43,7 @@ export const ApprovalBundle = z
       const order = types.map((t) => (BUNDLE_ORDER as readonly string[]).indexOf(t));
       return order.every((i, k) => i >= 0 && (k === 0 || i > (order[k - 1] ?? -1)));
     },
-    { message: 'bundle actions must be in BUNDLE_ORDER, each at most once' },
+    { error: 'bundle actions must be in BUNDLE_ORDER, each at most once' },
   )
   .refine(
     (b) => {
@@ -53,7 +53,7 @@ export const ApprovalBundle = z
         b.actions.every((a) => a.repo === first.repo && numberOf(a) === numberOf(first))
       );
     },
-    { message: 'every bundle action must target the same issue or pull request' },
+    { error: 'every bundle action must target the same issue or pull request' },
   )
   .refine(
     (b) => {
@@ -64,7 +64,7 @@ export const ApprovalBundle = z
         pull ? a.type !== 'issue.close' : a.type !== 'pr.close' && a.type !== 'pr.ci.approve',
       );
     },
-    { message: 'the closing action must match the target kind' },
+    { error: 'the closing action must match the target kind' },
   );
 export type ApprovalBundle = z.infer<typeof ApprovalBundle>;
 
