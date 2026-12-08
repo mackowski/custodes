@@ -169,7 +169,11 @@ function readCapped(proc: ExecProcess): {
     const buf = new Uint8Array(SANDBOX_OUTPUT_BYTES + 1);
     let n = 0;
     while (r) {
-      const { done, value } = (await r.read()) as ReadableStreamReadResult<Uint8Array>;
+      // Once stopped, the other stream's pending read rejects ("Stream was cancelled."): it ends.
+      const { done, value } = (await r.read().catch((e: unknown) => {
+        if (stopped) return { done: true, value: undefined };
+        throw e;
+      })) as ReadableStreamReadResult<Uint8Array>;
       if (done) break;
       const take = Math.min(value.byteLength, buf.byteLength - n);
       buf.set(value.subarray(0, take), n);

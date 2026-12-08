@@ -47,6 +47,22 @@ function endless(onPull: () => void): ReadableStream<Uint8Array> {
 
 const never = () => new ReadableStream<Uint8Array>();
 
+/** A stream with no data whose pending read rejects when its reader is cancelled. */
+function cancelRejects(): ReadableStream<Uint8Array> {
+  let fail: (err: Error) => void = () => undefined;
+  return {
+    getReader: () => ({
+      read: () =>
+        new Promise((_, reject) => {
+          fail = reject;
+        }),
+      cancel: async () => {
+        fail(new Error('Stream was cancelled.'));
+      },
+    }),
+  } as unknown as ReadableStream<Uint8Array>;
+}
+
 interface FakeOptions {
   running?: boolean;
   images?: Record<string, string>;
@@ -57,7 +73,10 @@ interface FakeOptions {
     | 'hang'
     | 'endless'
     | 'throw'
-    /** Endless output, and the container is gone after a kill: `kill` and `exitCode` reject. */
+    /**
+     * Endless output, and the container is gone after a kill: `kill` and `exitCode` reject, and
+     * stderr's pending read rejects once cancelled (as on a real container).
+     */
     | 'gone';
 }
 
@@ -110,7 +129,12 @@ function fakeContainer(o: FakeOptions = {}) {
             : out === 'endless' || out === 'gone'
               ? endless(() => (calls.pulled += 1))
               : streamOf(out.stdout ?? ''),
-        stderr: typeof out === 'string' ? never() : streamOf(out.stderr ?? ''),
+        stderr:
+          out === 'gone'
+            ? cancelRejects()
+            : typeof out === 'string'
+              ? never()
+              : streamOf(out.stderr ?? ''),
       } as unknown as ExecProcess;
     },
     async destroy() {
@@ -253,7 +277,7 @@ describe('runInContainer', () => {
     expect(calls.destroyed).toBe(1);
   });
 
-  it('returns the capped output when the container is gone after the kill (kill and exitCode reject)', async () => {
+  it('returns the capped output when the container is gone after the kill (kill, exitCode and the other read reject)', async () => {
     const { container, files, calls } = fakeContainer({ output: 'gone' });
     const r = await runInContainer(container, files, 'yes AAAA | head -c 200000', deps);
     expect(r).toMatchObject({ exitCode: null, stderr: '', truncated: true, timedOut: false });
