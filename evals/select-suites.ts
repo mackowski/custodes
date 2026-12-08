@@ -64,13 +64,27 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
     'evals/agents/cheatsheet-review-security/cases-161.yaml',
   ],
   'cheatsheet-review-verifier': [...CHEATSHEET, CLAIMS],
+  // ADR 0027: the security reviewer's deep pass (manual only, below).
+  'cheatsheet-review-deep': [
+    `${AGENTS}cheatsheet-review/deep.ts`,
+    `${AGENTS}cheatsheet-review/prompts.ts`,
+    `${AGENTS}cheatsheet-review/sandbox.ts`,
+    'packages/llm/src/runtime.ts',
+    'evals/fixtures/cheatsheet-review-deep/',
+    'workers/agents/scripts/eval-review-deep.ts',
+    'evals/providers/cheatsheet-review-deep.mjs',
+  ],
 };
 
 /**
  * Suites that run only when named in a workflow_dispatch (never for a pull request, never in
- * "all"): #161 Phase 7's replay reviews 14 recorded pull requests on every model, about 15 USD.
+ * "all"): #161 Phase 7's replay reviews 14 recorded pull requests on every model, about 15 USD;
+ * the deep pass (ADR 0027) runs paid tool loops of up to 2 USD each, run by the operator by hand.
  */
-export const MANUAL_ONLY: readonly string[] = ['cheatsheet-review-replay'];
+export const MANUAL_ONLY: readonly string[] = [
+  'cheatsheet-review-replay',
+  'cheatsheet-review-deep',
+];
 
 /** Paths every suite depends on: a change here runs all of them. */
 export const SHARED_PATHS: readonly string[] = [

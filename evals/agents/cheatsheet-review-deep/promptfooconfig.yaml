@@ -1,9 +1,10 @@
 # yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
 description: cheatsheet-review deep mode (#161 item 6) - the security reviewer's tool loop on replayed tools
 
-# Not in CI: the folder sits outside evals/agents/, so evals/select-suites.ts never picks it up (as
-# evals/runtime/trajectory). Paid run, by hand only: ask the operator first. With AI_GATEWAY_TOKEN set (scripts/with-secrets.sh), from the repo root:
-#   cd evals && ./build-runtime.sh && pnpm dlx promptfoo@0.123.1 eval -c runtime/cheatsheet-review-deep/promptfooconfig.yaml --no-cache
+# Manual only (MANUAL_ONLY in evals/select-suites.ts, as cheatsheet-review-replay): never for a pull
+# request, never in "all". Paid run: ask the operator first, then workflow_dispatch evals.yml with
+# suites=cheatsheet-review-deep, or locally with AI_GATEWAY_TOKEN set (scripts/with-secrets.sh):
+#   cd evals && ./build-runtime.sh && pnpm dlx promptfoo@0.123.1 eval -c agents/cheatsheet-review-deep/promptfooconfig.yaml --no-cache
 #
 # Deep mode (ADR 0027): the security reviewer is an ADR 0023 runtime loop with three tools, fetch_url (public
 # pages through the link fetcher and `fetchable`), read_source (anonymous raw.githubusercontent.com,
@@ -20,10 +21,6 @@ description: cheatsheet-review deep mode (#161 item 6) - the security reviewer's
 # read_source on the recording's pages through the real fetchers, run_in_sandbox on sandboxReplay().
 # Output: { ok, stop?, report?, calls: [{ round, tool, args }], usd }; `report` is the loop's own
 # answer before any merge with pass 1.
-#
-# TODO(#161 item 6, before deep mode ships): move this folder to evals/agents/cheatsheet-review-deep/
-# and add it to SUITE_PATHS with the deep loop's files, the fixtures folder, the script and the
-# provider.
 providers:
   - id: file://../../providers/cheatsheet-review-deep.mjs
     label: claude-opus-5-5

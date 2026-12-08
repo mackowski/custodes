@@ -20,13 +20,16 @@ describe('eval suite selection', () => {
     expect(all.filter((s) => !(s in SUITE_PATHS))).toEqual([]);
   });
 
-  it('never picks a manual-only suite (#161 replay, about 15 USD) for a pull request', () => {
+  it('never picks a manual-only suite (#161 replay, about 15 USD; the deep pass) for a pull request', () => {
     expect(MANUAL_ONLY.every((s) => folders.includes(s))).toBe(true);
     for (const f of [
       '.github/workflows/evals.yml',
       'evals/agents/cheatsheet-review-replay/cases.yaml',
+      'evals/agents/cheatsheet-review-deep/cases.yaml',
+      'workers/agents/src/agents/cheatsheet-review/deep.ts',
     ])
-      expect(selectSuites([f], folders), f).not.toContain('cheatsheet-review-replay');
+      for (const s of ['cheatsheet-review-replay', 'cheatsheet-review-deep'])
+        expect(selectSuites([f], folders), f).not.toContain(s);
   });
 
   it('runs only the suites whose agent the change touches', () => {

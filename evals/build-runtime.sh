@@ -3,7 +3,7 @@
 # policy), scripts/eval-review-replay.ts (cheatsheet-review's pipeline, #161) and
 # scripts/eval-review-deep.ts (its deep pass, ADR 0027) for Node, so the promptfoo providers run
 # exactly what the agents run. Run from the repo root before a backlog-review,
-# cheatsheet-review-replay or cheatsheet-review-deep eval (evals.yml does for the first two).
+# cheatsheet-review-replay or cheatsheet-review-deep eval (evals.yml does).
 set -euo pipefail
 cd "$(dirname "$0")/../workers/agents"
 pnpm exec esbuild scripts/eval-backlog-runtime.ts \

@@ -1,10 +1,10 @@
 /**
- * The `deep` eval suite's fixtures (#161 item 6, evals/runtime/cheatsheet-review-deep) replay what
+ * The `deep` eval suite's fixtures (#161 item 6, evals/agents/cheatsheet-review-deep) replay what
  * the cases rely on. A paid run is the wrong place to find a rule that never matches or a case
  * that points at a missing recording.
  */
 import { describe, expect, it } from 'vitest';
-import cases from '../../../evals/runtime/cheatsheet-review-deep/cases.yaml?raw';
+import cases from '../../../evals/agents/cheatsheet-review-deep/cases.yaml?raw';
 import { requestable } from '../src/agents/cheatsheet-review/sources.js';
 import {
   deepRecording,

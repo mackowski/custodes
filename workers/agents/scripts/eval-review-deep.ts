@@ -1,5 +1,5 @@
 // The cheatsheet-review deep pass (ADR 0027, #161 item 6) on one case of the `deep` eval suite
-// (evals/runtime/cheatsheet-review-deep): the shipped loop, prompt, tools and caps, on one real
+// (evals/agents/cheatsheet-review-deep): the shipped loop, prompt, tools and caps, on one real
 // model through AI Gateway. fetch_url and read_source read the recording's pages through the real
 // fetchers; run_in_sandbox answers from the case's recorded behaviours. Nothing is posted and no
 // sandbox runs. Bundled by evals/build-runtime.sh into evals/output/review-deep.mjs, which

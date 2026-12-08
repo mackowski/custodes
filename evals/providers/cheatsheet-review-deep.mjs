@@ -1,5 +1,5 @@
 // promptfoo provider for cheatsheet-review's deep pass (ADR 0027, #161 item 6): runs the shipped
-// tool loop on one case of evals/runtime/cheatsheet-review-deep on the model in `config.model`
+// tool loop on one case of evals/agents/cheatsheet-review-deep on the model in `config.model`
 // (workers/agents/scripts/eval-review-deep.ts, bundled by evals/build-runtime.sh). Var: fixture, a
 // DeepFixture as an object or JSON text. Output: JSON { ok, stop?, report?, calls, usd }. Nothing
 // is posted and no sandbox runs: pages come from the recording, sandbox results from the case.

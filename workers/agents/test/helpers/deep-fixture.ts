@@ -1,5 +1,5 @@
 /**
- * Fixtures of the `deep` eval suite (#161 item 6, evals/runtime/cheatsheet-review-deep): what the
+ * Fixtures of the `deep` eval suite (#161 item 6, evals/agents/cheatsheet-review-deep): what the
  * security reviewer's three tools answer, so a run on a real model replays deterministically.
  * No network and no sandbox: `deepReview` serves `fetch_url` and `read_source` from `pages`
  * through the real fetchers (`fixtureFetch`), and `run_in_sandbox` through `sandboxReplay`. The
