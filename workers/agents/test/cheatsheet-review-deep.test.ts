@@ -17,7 +17,7 @@ import {
 } from '../src/agents/cheatsheet-review/deep.js';
 import type { SourceDoc } from '../src/agents/cheatsheet-review/links.js';
 import { SANDBOX_MAX_CALLS } from '../src/agents/cheatsheet-review/sandbox.js';
-import type { ReviewerReport } from '../src/agents/cheatsheet-review/types.js';
+import { ReviewerReport } from '../src/agents/cheatsheet-review/types.js';
 import { scriptedSend, toolResults, type DeepStep } from './helpers/deep-model.js';
 import { deepReview, replayRunner, type DeepFixture } from './helpers/deep-fixture.js';
 import type { PrFixture } from './helpers/pr-fixture.js';
@@ -632,5 +632,33 @@ describe('deep pass on the eval fixtures (scripted model)', () => {
     const [result] = toolResults(model.requests);
     expect(result).toMatch(/^<untrusted source="tool:fetch_url">\nURL: https:\/\/git-scm\.com/);
     expect(r.log.fetched).toEqual([{ host: 'git-scm.com', status: 'read' }]);
+  });
+});
+
+describe('reviewer report fields (#161: one long field must not cost the report)', () => {
+  it('clips problem, evidence and fix at 2,000 characters instead of rejecting the report', () => {
+    const long = 'x'.repeat(2_500);
+    const r = ReviewerReport.parse({
+      verdict: 'BLOCK',
+      findings: [
+        { severity: 'BLOCKER', file: 'cheatsheets/A.md', problem: long, evidence: long, fix: long },
+      ],
+    });
+    const f = r.findings[0];
+    expect([f?.problem.length, f?.evidence?.length, f?.fix?.length]).toEqual([2_000, 2_000, 2_000]);
+  });
+
+  it('still accepts an empty evidence or fix and still refuses an empty problem', () => {
+    const base = { severity: 'MINOR', file: 'cheatsheets/A.md' } as const;
+    expect(
+      ReviewerReport.safeParse({
+        verdict: 'CONCERNS',
+        findings: [{ ...base, problem: 'p', evidence: '', fix: '' }],
+      }).success,
+    ).toBe(true);
+    expect(
+      ReviewerReport.safeParse({ verdict: 'CONCERNS', findings: [{ ...base, problem: '' }] })
+        .success,
+    ).toBe(false);
   });
 });

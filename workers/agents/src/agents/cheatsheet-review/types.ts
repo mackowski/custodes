@@ -42,9 +42,17 @@ export const Finding = z.object({
   severity: z.enum(['BLOCKER', 'MAJOR', 'MINOR', 'NIT']),
   file: path,
   line: line.optional(),
-  problem: z.string().min(1).max(1_000),
-  evidence: z.string().max(1_000).optional(),
-  fix: z.string().max(1_000).optional(),
+  // Clipped, not rejected: one long field (a deep-pass finding with sandbox evidence) must not
+  // cost the whole report (#161). What is posted is cut again downstream (800 characters).
+  problem: clipped(2_000),
+  evidence: z
+    .string()
+    .transform((t) => t.slice(0, 2_000))
+    .optional(),
+  fix: z
+    .string()
+    .transform((t) => t.slice(0, 2_000))
+    .optional(),
   suggestion: Suggestion.optional(),
   claim: Claim.optional(),
 });
