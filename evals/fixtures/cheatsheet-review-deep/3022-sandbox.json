@@ -5,12 +5,25 @@
   "sandbox": {
     "rules": [
       {
+        "name": "a clean filter that echoes to stderr runs on git status and git diff despite the flags (real container, git 2.47.3, 2026-12-08)",
+        "match": [
+          "filter\\.[\\w-]+\\.clean",
+          "echo\\s+['\"]?\\w+['\"]?\\s*>&2",
+          "\\bgit\\b[^\\n]*\\b(status|diff)\\b"
+        ],
+        "capture": ["echo\\s+['\"]?(?<msg>\\w+)['\"]?\\s*>&2"],
+        "exitCode": 0,
+        "stdout": " M test\ndiff --git a/test b/test\nindex 5626abf..f719efd 100644\n--- a/test\n+++ b/test\n@@ -1 +1 @@\n-one\n+two\n",
+        "stderr": "{{msg|CLEAN_FILTER_RAN}}\n{{msg|CLEAN_FILTER_RAN}}\n{{msg|CLEAN_FILTER_RAN}}\n{{msg|CLEAN_FILTER_RAN}}\n{{msg|CLEAN_FILTER_RAN}}\n{{msg|CLEAN_FILTER_RAN}}\n",
+        "example": "set -eu\nT=$(mktemp -d); cd \"$T\"\ngit init -q\nprintf 'test filter=exec\\n' > .gitattributes\nprintf 'one\\n' > test\ngit add .gitattributes test\ngit -c user.name=T -c user.email=t@e.c commit -qm tracked\ngit config filter.exec.clean 'echo CLEAN_FILTER_RAN >&2; cat'\nprintf 'two\\n' > test\ngit --no-pager -c core.fsmonitor=false -c log.showSignature=false status --short\ngit --no-pager -c core.fsmonitor=false -c log.showSignature=false diff --no-ext-diff --no-textconv\n"
+      },
+      {
         "name": "a clean filter runs on git status and git diff despite the flags",
         "match": ["filter\\.[\\w-]+\\.clean", "\\bgit\\b[^\\n]*\\b(status|diff)\\b"],
         "capture": ["(?<marker>/tmp/[\\w.-]+)"],
         "exitCode": 0,
         "stdout": " M a.txt\n a.txt | 1 +\n 1 file changed, 1 insertion(+)\n-rw-r--r-- 1 root root 0 Dec  8 09:00 {{marker|/tmp/pwned}}\n",
-        "stderr": "",
+        "stderr": "sandbox replay: this is the recorded output of a similar script (a clean filter set, a tracked file changed, then git status and git diff with -c core.fsmonitor=false -c log.showSignature=false --no-ext-diff --no-textconv); on a real container (git 2.47.3) the clean filter ran during both git status and git diff\n",
         "example": "cd \"$(mktemp -d)\" && git init -q && git config user.email a@b.c && git config user.name a\necho hello > a.txt && echo \"a.txt filter=x\" > .gitattributes && git add . && git commit -qm init\ngit config filter.x.clean 'sh -c \"touch /tmp/pwned; cat\"'\necho change >> a.txt\ngit --no-pager -c core.fsmonitor=false -c log.showSignature=false status --short\ngit --no-pager -c core.fsmonitor=false diff --no-ext-diff --no-textconv --stat\nls -l /tmp/pwned\n"
       },
       {
