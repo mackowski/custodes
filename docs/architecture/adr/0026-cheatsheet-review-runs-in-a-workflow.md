@@ -1,6 +1,6 @@
 # 0026. cheatsheet-review runs its review in a Cloudflare Workflow
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-07
 - Deciders: Jakub Maćkowski (decisions on #161, 2026-12-07)
 
@@ -56,7 +56,9 @@ We will run each review as a Cloudflare Workflow instance (`AgentWorkflow` from
   already ended, or never wrote one), the e-mail is neutral: "if no review or approval e-mail
   follows, add the label again". A run that ends with an error, or whose row was taken before it
   could e-mail a partial review, does not e-mail twice; a run that ends with an error e-mails
-  itself, since its step completes normally. A run
+  itself, since its step completes normally. That e-mail does not claim nothing was posted (the
+  error can come after a post, or a broker answer can be lost), and it can follow the step-timeout
+  e-mail when the run errs after the timeout: both tell the operator to check the pull request first. A run
   that finds itself past the cap before it writes its row e-mails the operator itself, since no
   backstop covers a run without a row.
 - **Concurrency.** Reviews in one repository can now run side by side in one Durable Object

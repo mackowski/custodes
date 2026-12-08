@@ -326,7 +326,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
         partialReviewMail({
           repo,
           pull,
-          why: 'the review failed with an error and posted nothing; remove and add the label again to review it',
+          why: 'the review failed with an error; check the pull request for a review and wait for a possible approval e-mail before adding the label again',
           outcomes: [],
           decision: undefined,
         }),
