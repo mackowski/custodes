@@ -1752,7 +1752,7 @@ describe('cheatsheet-review: the security reviewer goes deeper in a tool loop (A
     expect(judgeUser(r)).not.toContain(P2_MARK);
   });
 
-  it('a finding reproduced in a sandbox run is kept without the verifier and marked as reproduced', async () => {
+  it('a finding reproduced in a sandbox run is kept without the verifier and marked as shown by a model-written sandbox script', async () => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
     const LOCATOR = 'filter-ran-on-status';
     const sandbox = fakeSandboxRunner(() => ({
@@ -1797,7 +1797,7 @@ describe('cheatsheet-review: the security reviewer goes deeper in a tool loop (A
     expect(sandbox.scripts).toEqual(['git status']);
     expect(r.models.calls.some((c) => c.role === 'claim-verifier')).toBe(false);
     const body = reviewActs(r)[0]?.body ?? '';
-    expect(body).toContain(`(reproduced in a sandbox, ${LOCATOR})`);
+    expect(body).toContain(`(shown by a model-written sandbox script, ${LOCATOR})`);
     expect(body).toContain('Deep security pass: ran, 1 finding(s) added; sandbox runs: 1');
     // The script and its output stay out of the logs.
     const lines = log.mock.calls.map((c) => String(c[0])).join('\n');

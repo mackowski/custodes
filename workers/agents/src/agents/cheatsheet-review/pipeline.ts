@@ -589,7 +589,7 @@ export async function reviewPipeline(snap: Snapshot, deps: PipelineDeps): Promis
     enforceClaims(
       judged.answer,
       // A NOT-FOUND claim on an added finding still marks its item "not confirmed", and one a
-      // sandbox run reproduced marks it "reproduced in a sandbox" (ADR 0027, operator decision 4).
+      // sandbox run reproduced marks it "shown by a model-written sandbox script" (ADR 0027, operator decision 4).
       claims.results.filter((r) => !added(r) || r.verdict === 'NOT-FOUND' || r.reproduced),
     );
   const plain = enforced && withoutMachinery(enforced.decision);

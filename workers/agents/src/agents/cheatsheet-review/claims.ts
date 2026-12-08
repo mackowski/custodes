@@ -452,7 +452,8 @@ export const UNCHECKED_NOTE = ' (claim not confirmed against its source)';
 
 /** The code-written mark on a confirmed finding. */
 export function verifiedNote(r: ClaimResult): string {
-  if (r.reproduced) return ` (reproduced in a sandbox, ${inertText(r.finding.claim.locator, 80)})`;
+  if (r.reproduced)
+    return ` (shown by a model-written sandbox script, ${inertText(r.finding.claim.locator, 80)})`;
   // Without "www.": inertMarkdown puts a www. host in a code span, which reads oddly inside an
   // author-facing note (OWASP PRs 2976, 3004). A bare host is not a link anyway.
   const host = r.host?.replace(/^www\./i, '') ?? 'its source';

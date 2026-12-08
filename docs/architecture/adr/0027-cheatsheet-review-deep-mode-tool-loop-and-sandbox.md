@@ -122,7 +122,8 @@ the first user of **ADR 0025**. On acceptance their status lines say so.
    point at a page the pass was given, and the claim verifier cannot fetch a sandbox result.
    **Decided (operator, 2026-12-08):** a claim may name a `run_in_sandbox` call of this run as its source;
    code (no model) checks that its locator appears verbatim in that call's recorded output, marks
-   the finding "reproduced in a sandbox", and drops it otherwise.
+   the finding "shown by a model-written sandbox script" (the check stops a literal echo of the
+   locator, not a script that builds it: accepted risk), and drops it otherwise.
 
 ## Alternatives considered
 

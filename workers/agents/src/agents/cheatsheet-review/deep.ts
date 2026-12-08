@@ -319,7 +319,9 @@ const SANDBOX_ID = /^sandbox:([1-9]\d?)$/;
 /**
  * Operator decision 4 on ADR 0027: a claim may cite a sandbox run of this loop. Kept only when its
  * locator is verbatim in that run's output and not in its script (an `echo` of the locator proves
- * nothing). Any other `sandbox:` source is dropped here, so a fragment or another case cannot reach
+ * nothing). A script that builds the locator (`x=AB; echo "${x}CD"`) still passes: accepted risk
+ * (threat row D10), which is why the review says "shown by a model-written sandbox script". Any
+ * other `sandbox:` source is dropped here, so a fragment or another case cannot reach
  * `mergePasses`' fragment-blind match; a claim on a page is left to `mergePasses`.
  */
 function sandboxClaimHolds(f: ReviewerReport['findings'][number], runs: ToolLog['runs']): boolean {
