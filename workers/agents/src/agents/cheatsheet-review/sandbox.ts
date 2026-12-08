@@ -34,17 +34,21 @@ export const SANDBOX_IMAGE = 'base';
 const SCRIPT_PATH = '/workspace/run.sh';
 const OUT = '/tmp/run.out';
 const ERR = '/tmp/run.err';
+/** The unprivileged user the script runs as (`useradd` in workers/cheatsheet-review/sandbox/Dockerfile). */
+export const SANDBOX_UID = 10001;
 
 /**
- * The fixed command that runs the script, built from constants only. The script's output goes to
- * files (a background process it leaves behind cannot hold the pipe open), and one byte more than
- * the cap is read back so the caller can tell a cut stream.
+ * The fixed command that runs the script, built from constants only. The command and `timeout` run
+ * as root, the script as {@link SANDBOX_UID} (`setpriv`): it cannot signal `timeout` or open the
+ * root shell's `/proc/<pid>/fd`. The script writes to files and one byte more than the cap is read
+ * back, but a process it leaves behind may outlive `timeout`, so the caller still reads the pipes
+ * with a byte cap ({@link runInContainer}).
  */
 export const SANDBOX_COMMAND: readonly string[] = [
   '/bin/bash',
   '-c',
   [
-    `timeout --kill-after=${KILL_AFTER_SECONDS} ${SANDBOX_TIMEOUT_SECONDS} /bin/bash ${SCRIPT_PATH} </dev/null >${OUT} 2>${ERR}`,
+    `timeout --kill-after=${KILL_AFTER_SECONDS} ${SANDBOX_TIMEOUT_SECONDS} setpriv --reuid=${SANDBOX_UID} --regid=${SANDBOX_UID} --clear-groups /bin/bash ${SCRIPT_PATH} </dev/null >${OUT} 2>${ERR}`,
     'rc=$?',
     `head -c ${SANDBOX_OUTPUT_BYTES + 1} ${OUT}`,
     `head -c ${SANDBOX_OUTPUT_BYTES + 1} ${ERR} >&2`,
@@ -123,10 +127,50 @@ async function waitReady(container: SandboxContainer, deps: RunDeps): Promise<vo
   throw new SandboxError('sandbox_unavailable');
 }
 
-function decode(buf: ArrayBuffer): { text: string; cut: boolean } {
+function decode(buf: Uint8Array): { text: string; cut: boolean } {
   const cut = buf.byteLength > SANDBOX_OUTPUT_BYTES;
   // Non-fatal decoding: a cut in the middle of a character becomes U+FFFD.
-  return { text: new TextDecoder().decode(buf.slice(0, SANDBOX_OUTPUT_BYTES)), cut };
+  return { text: new TextDecoder().decode(buf.subarray(0, SANDBOX_OUTPUT_BYTES)), cut };
+}
+
+/**
+ * Reads stdout and stderr, keeping at most one byte more than the cap of each. The first stream
+ * past it cancels both readers and kills the process: nothing in the container can make the
+ * Durable Object buffer more.
+ */
+function readCapped(proc: ExecProcess): {
+  streams: Promise<[Uint8Array, Uint8Array]>;
+  stop: () => void;
+} {
+  const readers = [proc.stdout, proc.stderr].map((s) => s?.getReader());
+  let stopped = false;
+  const stop = () => {
+    if (stopped) return;
+    stopped = true;
+    for (const r of readers) r?.cancel().catch(() => undefined);
+    try {
+      proc.kill(9);
+    } catch {
+      // Already gone.
+    }
+  };
+  const read = async (r: ReadableStreamDefaultReader | undefined): Promise<Uint8Array> => {
+    const buf = new Uint8Array(SANDBOX_OUTPUT_BYTES + 1);
+    let n = 0;
+    while (r) {
+      const { done, value } = (await r.read()) as ReadableStreamReadResult<Uint8Array>;
+      if (done) break;
+      const take = Math.min(value.byteLength, buf.byteLength - n);
+      buf.set(value.subarray(0, take), n);
+      n += take;
+      if (n > SANDBOX_OUTPUT_BYTES) {
+        stop();
+        break;
+      }
+    }
+    return buf.subarray(0, n);
+  };
+  return { streams: Promise.all([read(readers[0]), read(readers[1])]), stop };
 }
 
 /**
@@ -160,9 +204,17 @@ export async function runInContainer(
         resolve(null);
       }, SANDBOX_HARD_DEADLINE_MS);
     });
-    const out = await Promise.race([proc.output(), deadline]);
+    const capped = readCapped(proc);
+    const out = await Promise.race([
+      Promise.all([capped.streams, proc.exitCode]).then(([[o, e], exitCode]) => ({
+        stdout: o,
+        stderr: e,
+        exitCode,
+      })),
+      deadline,
+    ]);
     if (out === null) {
-      proc.kill(9);
+      capped.stop();
       return { exitCode: null, stdout: '', stderr: '', timedOut: true, truncated: false };
     }
     const elapsed = deps.now() - started;

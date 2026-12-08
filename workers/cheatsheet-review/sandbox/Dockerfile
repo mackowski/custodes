@@ -17,6 +17,13 @@ RUN apt-get update \
 # Helper that @cloudflare/sandbox's Files runs to write the script into the container.
 COPY --from=docker.io/cloudflare/sandbox:1.0.3@sha256:fc1740c3cba26461f0ab1771287c84018ab2cca43a70ebb823087c85d780aaec /usr/local/bin/sandbox-shim /usr/local/bin/sandbox-shim
 
-RUN mkdir /workspace
+# The script runs as this unprivileged user (`setpriv` in SANDBOX_COMMAND, sandbox.ts), under a
+# `timeout` and a shell that stay root, so it cannot signal them or reach their /proc/<pid>/fd. No
+# `USER`: the command and sandbox-shim (Files.writeFile) run as the image's default user, root.
+# setpriv is util-linux (Essential in Debian); the version call fails the build if it is missing.
+RUN setpriv --version \
+  && useradd --uid 10001 --user-group --home-dir /workspace --no-create-home --shell /usr/sbin/nologin sandbox \
+  && mkdir /workspace \
+  && chown sandbox:sandbox /workspace
 WORKDIR /workspace
 CMD ["sleep", "infinity"]
