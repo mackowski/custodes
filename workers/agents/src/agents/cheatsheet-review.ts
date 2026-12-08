@@ -45,8 +45,9 @@ import { REVIEW_TIMEOUT_MS, REVIEW_WORKFLOW } from './cheatsheet-review/workflow
 
 /**
  * Review time kept back from the deep loop (ADR 0027): one round's overshoot (a model call or a
- * sandbox run started just before the check), then the claim verifier and the judge, each a model
- * call that may fall back. Without it a long loop would leave the review `timed_out`, unposted.
+ * sandbox run started just before the check), then the claim verifier and the judge at normal
+ * latency. It does not cover their timeouts plus fallbacks: if a review ends `timed_out` after a
+ * deep stop, raise it. That fails safe: `timed_out`, the operator e-mailed, nothing posted.
  */
 const DEEP_RESERVE_MS = 10 * 60_000;
 

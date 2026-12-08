@@ -73,11 +73,16 @@ first pass, with three tools, one of which executes code in a sandbox. cheatshee
    else we do not need; it is built from a Dockerfile in the repository, by wrangler, in CI.
 5. **Caps per deep run.** 2 USD, 20 minutes of wall time, 12 rounds, 8 `run_in_sandbox` calls of
    at most 60 s and 16 KB of output each. The runtime's own limits stay (8 tool calls per response,
-   3 identical calls, 40,000 characters per tool result). Between rounds the loop also stops when
-   the review's stored row is no longer this run's `running` row, or only 10 minutes of the
-   review's 30-minute cap (ADR 0026) are left (kept for one round's overshoot, the claim verifier
-   and the judge, so pass 1 still posts). Shortcut: the caps are checked between rounds; a run can
-   end about one round over (~2.7 USD worst case). Every one of these ends the loop with a **stop reason**, never a throw,
+   3 identical calls, 40,000 characters per tool result). Between rounds and before every tool
+   call the loop also stops when the review's stored row is no longer this run's `running` row, or
+   only 10 minutes of the review's 30-minute cap (ADR 0026) are left: kept for one round's
+   overshoot and the claim verifier and judge at normal latency, so pass 1 still posts. It does not
+   cover their timeouts plus fallbacks; if a review ends `timed_out` after a deep stop, the reserve
+   is raised (fail-safe meanwhile: `timed_out`, the operator e-mailed, nothing posted). Shortcut:
+   the caps are checked between rounds, so a run can end one round over: that round's input is the
+   full context plus up to 8 × 40,000 characters of new tool results, about 4.5 USD per review with
+   token-dense pages (1–2 characters per token). Accepted: only the operator's label or
+   backlog-review's (3 a day per repository) starts a run. Every one of these ends the loop with a **stop reason**, never a throw,
    so the pipeline does not turn it into a failed role and a partial-review e-mail.
 6. **Model.** Claude Opus 5.5 through AI Gateway, with GPT Sol through OpenRouter as the fallback
    (`withFallback`: on a provider outage only, per round). Both must pass a new eval suite,
@@ -156,8 +161,10 @@ the first user of **ADR 0025**. On acceptance their status lines say so.
   cost of up to 2 USD and 20 minutes more per review (today: about 0.15–0.30 USD and 1–2 minutes
   for ADR 0020's pass 2). The sandbox itself costs well under a cent per run.
 - A review of content or code may now take up to about 25 minutes. It still ends inside ADR 0026's
-  30-minute cap: the loop stops 10 minutes before the cap (checked between rounds), which leaves
-  one round's overshoot and the claim verifier and judge, so pass 1 still posts.
+  30-minute cap: the loop stops 10 minutes before the cap (checked between rounds and before every
+  tool call), which leaves one round's overshoot and the claim verifier and judge at normal
+  latency, so pass 1 still posts. Their timeouts plus fallbacks are not covered: a review that
+  then ends `timed_out` fails safe (operator e-mailed, nothing posted), and the reserve is raised.
 - The runtime needs, in B2: a stop hook between rounds (stored row, review cap, 20-minute wall
   time) with new stop reasons; an optional or per-run ledger instead of the required daily budget
   (ADR 0023 and `LoopDeps.daily` require one today); non-read tools; price rows for Opus 5.5 and the
@@ -211,6 +218,8 @@ the first user of **ADR 0025**. On acceptance their status lines say so.
 - **Sandbox output is untrusted data.** It is capped in the Durable Object (not only in the
   command: a process the script leaves behind can outlive it and write to the pipe), enveloped, never rendered
   raw, and reaches the review only as findings that pass the merge, the verifier and the judge.
+  When stdout hits the cap the process is killed, so stderr and the exit code are lost (`exitCode`
+  null); citations then rest on stdout only (accepted).
 - **Supply chain.** The image's base and the `sandbox-shim` source are pinned by digest, packages
   come from the base distribution only, and the image is built only in CI.
 - **Logging.** Logs carry ids, stop reasons, counts and hosts. The deep loop does not write to the
