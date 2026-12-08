@@ -7,6 +7,7 @@
 import { readFile } from 'node:fs/promises';
 import {
   AnthropicGateway,
+  ModelOutputError,
   OpenRouterMessages,
   type MessagesRequest,
   type MessagesResponse,
@@ -25,6 +26,11 @@ export interface DeepOutput {
   /** Every tool call the run event channel saw, `undeclared:<name>` included, args as recorded. */
   calls: { round: number; tool: string; args: unknown }[];
   usd: number;
+  /**
+   * Only when the run did not answer: the last response's stop reason and text (clipped), or the
+   * error class that ended it, so a failed case shows why (eval only; the agent keeps no text).
+   */
+  last?: { stopReason?: string | null; text?: string; error?: string };
 }
 
 /** `model` is the deep pass's primary or its fallback; each answers on its own, with no fallback. */
@@ -50,7 +56,27 @@ export async function runDeepReview(
       ? (req) => new AnthropicGateway(cfg).messages(req)
       : (req) => new OpenRouterMessages(cfg).messages(req);
   // usd is at the Opus price, as in the agent.
-  const send = (req: MessagesRequest) => call({ ...req, model: opts.model });
+  let last: NonNullable<DeepOutput['last']> = {};
+  const send = async (req: MessagesRequest) => {
+    try {
+      const res = await call({ ...req, model: opts.model });
+      last = {
+        stopReason: res.stop_reason ?? null,
+        text: AnthropicGateway.text(res).slice(0, 4000),
+      };
+      return res;
+    } catch (err) {
+      last = {
+        error:
+          err instanceof ModelOutputError
+            ? `ModelOutputError:${err.reason}`
+            : err instanceof Error
+              ? err.name
+              : 'unknown',
+      };
+      throw err;
+    }
+  };
   const rec = JSON.parse(
     await readFile(`${recordings}/${fixture.recording}.json`, 'utf8'),
   ) as PrFixture;
@@ -61,5 +87,6 @@ export async function runDeepReview(
     ...(run.report !== undefined ? { report: run.report } : {}),
     calls: run.calls,
     usd: Math.round(run.usd * 10_000) / 10_000,
+    ...(run.ok ? {} : { last }),
   };
 }
