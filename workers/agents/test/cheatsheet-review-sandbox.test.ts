@@ -119,7 +119,10 @@ function fakeContainer(o: FakeOptions = {}) {
         exitCode,
         kill: (signal?: number) => {
           calls.killed += 1;
-          if (out !== 'gone') return killed(128 + (signal ?? 15));
+          if (out !== 'gone') {
+            killed(128 + (signal ?? 15));
+            return;
+          }
           lost(new Error('init process is not running'));
           return Promise.reject(new Error('init process is not running'));
         },

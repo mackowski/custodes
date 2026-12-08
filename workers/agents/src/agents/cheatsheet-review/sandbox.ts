@@ -158,9 +158,11 @@ function readCapped(proc: ExecProcess): {
     if (stopped) return;
     stopped = true;
     for (const r of readers) r?.cancel().catch(() => undefined);
-    // `kill` may throw or reject: on a real container the process is often gone by now.
+    // `kill` may throw or reject (typed void, async on a real container, where the process is
+    // often gone by now).
+    const kill: (signal: number) => unknown = proc.kill.bind(proc);
     try {
-      void Promise.resolve(proc.kill(9)).catch(() => undefined);
+      void Promise.resolve(kill(9)).catch(() => undefined);
     } catch {
       // Already gone.
     }
