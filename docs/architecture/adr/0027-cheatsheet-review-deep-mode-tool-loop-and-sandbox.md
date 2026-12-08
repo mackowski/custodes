@@ -192,7 +192,7 @@ the first user of **ADR 0025**. On acceptance their status lines say so.
   anyway (nothing non-public enters the sandbox) and check no-egress in a CI e2e probe, since the
   docs describe a beta and the guest is undocumented.
 - **Sandbox output is untrusted data.** It is capped in the Durable Object (not only in the
-  command, which runs as root in the container and can bypass a pipe), enveloped, never rendered
+  command: a process the script leaves behind can outlive it and write to the pipe), enveloped, never rendered
   raw, and reaches the review only as findings that pass the merge, the verifier and the judge.
 - **Supply chain.** The image's base and the `sandbox-shim` source are pinned by digest, packages
   come from the base distribution only, and the image is built only in CI.
