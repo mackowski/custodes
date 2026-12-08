@@ -19,6 +19,7 @@ interface Bindings {
   durable_objects?: { bindings: { name: string; class_name: string; script_name?: string }[] };
   d1_databases?: { binding: string; database_id: string }[];
   kv_namespaces?: { binding: string; id: string }[];
+  workflows?: { binding: string; name: string; class_name: string; script_name?: string }[];
   env?: Record<string, unknown>;
 }
 
@@ -200,6 +201,27 @@ describe('bindings that carry approval authority', () => {
           `${w} binds a Durable Object of ${d.script_name ?? ''}`,
         ).toBe(false);
     }
+  });
+
+  it('let only custodes-cheatsheet-review bind a Workflow, its own review class (ADR 0026)', () => {
+    for (const w of workers) {
+      const b = readWrangler(w);
+      if (b.name === 'custodes-cheatsheet-review') continue;
+      expect(b.workflows ?? [], `${w} workflows`).toEqual([]);
+      // Workflow names are account-wide: no other Worker may declare one either.
+      const declared = Object.entries(
+        (b as { exports?: Record<string, { type?: string }> }).exports ?? {},
+      ).filter(([, e]) => e.type === 'workflow');
+      expect(declared, `${w} declares a Workflow`).toEqual([]);
+    }
+    // No script_name: the Workflow is this Worker's own class, which only calls its own agent.
+    expect(readWrangler('cheatsheet-review').workflows).toEqual([
+      {
+        binding: 'CHEATSHEET_REVIEW_WORKFLOW',
+        name: 'custodes-cheatsheet-review',
+        class_name: 'CheatsheetReviewWorkflow',
+      },
+    ]);
   });
 
   it('let only custodes-triage bind the triage-apply intake (ADR 0019)', () => {

@@ -64,8 +64,11 @@ export async function fetchSources(
           why: 'not fetched (host, scheme or port)',
         };
       const host = hostOf(url);
-      await deps.guard();
-      const doc = await deps.limit(() => deps.fetchSource(url));
+      // The kill switch is checked inside the limiter slot (shared by reviews side by side, ADR 0026).
+      const doc = await deps.limit(async () => {
+        await deps.guard();
+        return deps.fetchSource(url);
+      });
       if (doc.kind === 'failed') return { url, host, status: 'failed', why: doc.why };
       if (doc.text.trim() === '') return { url, host, status: 'failed', why: 'no text' };
       docs.set(url, doc);

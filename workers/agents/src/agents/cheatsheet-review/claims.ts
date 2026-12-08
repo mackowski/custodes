@@ -211,8 +211,11 @@ export async function claimStage(
     const base = { role: c.role, index: c.index, finding: c.finding, host };
     let doc = docs.get(c.source);
     if (!doc) {
-      await deps.guard();
-      doc = await deps.limit(() => deps.fetchSource(c.source));
+      // The kill switch is checked inside the limiter slot (shared by reviews side by side, ADR 0026).
+      doc = await deps.limit(async () => {
+        await deps.guard();
+        return deps.fetchSource(c.source);
+      });
       docs.set(c.source, doc);
     }
     if (doc.kind === 'failed') {

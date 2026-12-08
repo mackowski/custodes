@@ -27,5 +27,6 @@
 | [0023](0023-agent-runtime-loop-caps-run-tree-and-run-kill.md)            | Agent runtime: agent.md, proposals, loop caps, run tree and run-scoped kill              | accepted (2026-11-25)           |
 | [0024](0024-generalised-proposal-approval-and-review-label-handoff.md)   | Generalised proposal approval and the cheatsheet-review label handoff                    | accepted (2026-11-25)           |
 | [0025](0025-execution-sandbox-for-t3-agents.md)                          | Execution sandbox for T3 agents: Cloudflare Sandbox, no egress                           | accepted (2026-12-01)           |
+| [0026](0026-cheatsheet-review-runs-in-a-workflow.md)                     | cheatsheet-review runs its review in a Cloudflare Workflow                               | accepted (2026-12-08)           |
 
 Create new records with the `/adr` skill.

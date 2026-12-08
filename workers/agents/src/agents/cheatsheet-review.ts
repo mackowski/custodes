@@ -36,14 +36,21 @@ import { buildSnapshot } from './cheatsheet-review/snapshot.js';
 import { composeReview } from './cheatsheet-review/compose.js';
 import { describeError } from './triage/errors.js';
 import { BrokerGitHubReader, type PublicPull } from './triage/github.js';
+import { REVIEW_TIMEOUT_MS, REVIEW_WORKFLOW } from './cheatsheet-review/workflow.js';
 
 export { CHEATSHEET_REVIEW_MANIFEST } from '../manifests.js';
 import { CHEATSHEET_REVIEW_MANIFEST } from '../manifests.js';
 
-/** At most this many model calls at once: AI Gateway's rate limit is shared by every agent. */
+/**
+ * At most this many model calls at once: AI Gateway's rate limit is shared by every agent. One
+ * limiter per Durable Object, since reviews in one repository may now run side by side (ADR 0026).
+ */
 const MAX_CONCURRENT_CALLS = 4;
-/** After this long a review still marked `running` was interrupted (operator decision, #127). */
-const STALE_RUN_SECONDS = 30 * 60;
+/**
+ * After this long a review still marked `running` was interrupted (operator decision, #127): twice
+ * the review cap (ADR 0026), so it fires only when the run died without the Workflow noticing.
+ */
+const STALE_RUN_SECONDS = 60 * 60;
 
 interface CheatsheetReviewState {
   lastRunAt: string | null;
@@ -81,6 +88,8 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
   protected toMarkdown: ToMarkdown = (name, blob) =>
     this.env.AI.toMarkdown({ name, blob }, { gateway: { id: this.env.AI_GATEWAY_ID } });
   protected sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
+  /** Shared by every review running in this object (ADR 0026). */
+  private readonly modelCalls = limiter(MAX_CONCURRENT_CALLS);
 
   private get repo(): string {
     return instanceOf(this.name).repo;
@@ -103,17 +112,100 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       event TEXT,
       models TEXT,
       review_url TEXT,
+      workflow_id TEXT,
       PRIMARY KEY (pull, label_event)
     )`;
+    // The Workflow instance that runs the review (ADR 0026); added to tables made before it.
+    const hasWorkflowId = this.sql<{
+      n: number;
+    }>`SELECT COUNT(*) AS n FROM pragma_table_info('reviews')
+      WHERE name = 'workflow_id'`[0]?.n;
+    if (!hasWorkflowId) this.sql`ALTER TABLE reviews ADD COLUMN workflow_id TEXT`;
     // Ids and outcomes only, never content; 180 days.
     const cutoff = new Date(Date.now() - 180 * 86_400_000).toISOString();
     this.sql`DELETE FROM reviews WHERE started_at < ${cutoff}`;
+    // The SDK's Workflow tracking rows (pull request number only), kept as long, whatever their
+    // status (a run that ends without reporting completion stays `queued` in agents 0.34).
+    this.deleteWorkflows({ createdBefore: new Date(cutoff) });
   }
 
-  /** The label was added (webhook). Schedules a run; one pending run per pull request. */
-  async notify(pull: number): Promise<{ id: string; at: string }> {
-    const s = await this.schedule(1, 'review', { pull }, { idempotent: true });
-    return { id: s.id, at: new Date(Date.now() + 1_000).toISOString() };
+  /**
+   * The label was added (webhook). Starts the review as a Workflow (ADR 0026), never as an alarm:
+   * an alarm has a 15-minute limit, and its reset would also kill the Workflow's call into this
+   * object. Two starts for one label event are harmless: the second run answers `already_reviewed`.
+   */
+  async notify(pull: number): Promise<{ id: string }> {
+    if (!Number.isSafeInteger(pull) || pull <= 0) throw new Error('bad_pull');
+    const id = await this.runWorkflow(
+      REVIEW_WORKFLOW,
+      { pull },
+      { metadata: { pull }, agentBinding: 'CheatsheetReviewAgent' },
+    );
+    return { id };
+  }
+
+  /**
+   * The review Workflow failed: its step timed out (ADR 0026) or the call into this object broke.
+   * The run itself may still be going; its own deadline keeps it from posting. `error` is not
+   * logged or mailed: it may quote untrusted input.
+   */
+  override async onWorkflowError(
+    workflowName: string,
+    workflowId: string,
+    _error: string,
+  ): Promise<void> {
+    const pull = this.getWorkflow(workflowId)?.metadata?.['pull'];
+    console.warn(
+      JSON.stringify({
+        event: 'cheatsheet-review.workflow-error',
+        instance: this.name,
+        workflow: workflowName,
+        workflowId,
+        pull: typeof pull === 'number' ? pull : null,
+      }),
+    );
+    if (typeof pull !== 'number') return;
+    this.ensureSchema();
+    this.setState({
+      ...this.state,
+      lastErrors: [`#${pull}: workflow failed`, ...this.state.lastErrors].slice(0, 20),
+    });
+    // Only this Workflow's own row: a review started by another label event (or a duplicate start)
+    // goes on.
+    const open = this.sql<{ status: string }>`SELECT status FROM reviews
+      WHERE workflow_id = ${workflowId} AND status IN ('running', 'posting')`;
+    // No open row: the run had already ended (posted, awaiting approval, mailed; its own outcome
+    // stands) or died before writing one (an object reset on the first reads). A neutral e-mail
+    // covers both.
+    if (open.length === 0) {
+      await this.mail(
+        partialReviewMail({
+          repo: this.repo,
+          pull,
+          why: 'the review Workflow failed; if no review or approval e-mail for this pull request follows, add the label again',
+          outcomes: [],
+          decision: undefined,
+        }),
+      );
+      return;
+    }
+    // A run cut off while posting may already be on GitHub (the wording of checkInterrupted).
+    const posting = open.some((r) => r.status === 'posting');
+    // Takes the row like checkInterrupted: the run may still be going in this object, and the
+    // check before posting refuses any row that is no longer `running`.
+    this.sql`UPDATE reviews SET status = 'interrupted', finished_at = ${new Date().toISOString()}
+      WHERE workflow_id = ${workflowId} AND status IN ('running', 'posting')`;
+    await this.mail(
+      partialReviewMail({
+        repo: this.repo,
+        pull,
+        why: posting
+          ? 'the review stopped while posting: check the pull request for a review, and wait for a possible approval e-mail, before adding the label again'
+          : 'the review stopped before it finished (stuck or a broken run) and posts nothing; remove and add the label again to review it',
+        outcomes: [],
+        decision: undefined,
+      }),
+    );
   }
 
   /**
@@ -147,9 +239,25 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     );
   }
 
-  /** Alarm callback. */
-  async review(payload: { pull: number }): Promise<void> {
-    const r = await this.runReview(payload.pull);
+  /** One review, called by the review Workflow (ADR 0026). */
+  async review(payload: {
+    pull: number;
+    since?: number;
+    workflowId?: string;
+  }): Promise<ReviewOutcome> {
+    // An RPC boundary: check the arguments (a future `since` would turn the cap off).
+    const { pull, since, workflowId } = payload;
+    if (!Number.isSafeInteger(pull) || pull <= 0)
+      return { ok: false, status: 'bad_request', detail: 'pull' };
+    if (since !== undefined && !Number.isSafeInteger(since))
+      return { ok: false, status: 'bad_request', detail: 'since' };
+    // Clamped, not refused: the Workflow engine's clock may run slightly ahead of this one, and a
+    // refusal here would end the review with no e-mail. A future value cannot lift the cap.
+    const r = await this.runReview(
+      pull,
+      since === undefined ? undefined : Math.min(since, Date.now()),
+      workflowId,
+    );
     console.log(
       JSON.stringify({
         event: 'cheatsheet-review.run',
@@ -158,6 +266,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
         ...r,
       }),
     );
+    return r;
   }
 
   private clients(): Record<ReviewModel['transport'], ChatModel> {
@@ -182,7 +291,11 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     };
   }
 
-  async runReview(pull: number): Promise<ReviewOutcome> {
+  /**
+   * `since`: when the Workflow instance was created (ms), at or before its step's start. The 30-minute cap counts from it, so it always
+   * ends before the step's own timeout, even if the first reads were slow (ADR 0026).
+   */
+  async runReview(pull: number, since?: number, workflowId?: string): Promise<ReviewOutcome> {
     const trigger = this.trigger;
     if (!trigger)
       return { ok: false, status: 'no_trigger', detail: 'instance has no review trigger' };
@@ -198,7 +311,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     this.setState({ ...this.state, lastRunAt: new Date().toISOString() });
     try {
       return await invokeAgent(turn, (span) =>
-        this.reviewTurn(repo, pull, trigger, runId, turn, span),
+        this.reviewTurn(repo, pull, trigger, runId, turn, span, since, workflowId),
       );
     } catch (err) {
       const detail = describeError(err);
@@ -206,7 +319,19 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
         ...this.state,
         lastErrors: [`#${pull}: ${detail}`, ...this.state.lastErrors].slice(0, 20),
       });
-      return { ok: false, status: err instanceof AgentHaltedError ? 'halted' : 'error', detail };
+      if (err instanceof AgentHaltedError) return { ok: false, status: 'halted', detail };
+      // The step still completes, so onWorkflowError never fires: tell the operator here (the error
+      // text stays out of the e-mail).
+      await this.mail(
+        partialReviewMail({
+          repo,
+          pull,
+          why: 'the review failed with an error; if no review is on the pull request and no approval e-mail follows, add the label again',
+          outcomes: [],
+          decision: undefined,
+        }),
+      );
+      return { ok: false, status: 'error', detail };
     }
   }
 
@@ -217,6 +342,8 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     runId: string,
     turn: Turn,
     span: { set: (k: string, v: string | number | boolean | undefined) => void },
+    since: number | undefined,
+    workflowId: string | undefined,
   ): Promise<ReviewOutcome> {
     const reader = new BrokerGitHubReader(this.broker, this.manifest.id, runId).inTurn(turn);
 
@@ -247,9 +374,28 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     if (done)
       return { ok: false, status: 'already_reviewed', detail: `label event ${labelled.id}` };
     const headSha = pr.head.sha;
-    const started = new Date().toISOString();
-    this.sql`INSERT INTO reviews (pull, label_event, head_sha, started_at, status)
-      VALUES (${pull}, ${labelled.id}, ${headSha}, ${started}, 'running')`;
+    // Past the cap already (a slow read): the step may have reported the run failed, so it must
+    // not start one now (ADR 0026).
+    if (since !== undefined && Date.now() - since > REVIEW_TIMEOUT_MS) {
+      // No row, so no backstop: this run reports itself.
+      await this.mail(
+        partialReviewMail({
+          repo,
+          pull,
+          why: 'the review could not start within 30 minutes and was not run; remove and add the label again to review it',
+          outcomes: [],
+          decision: undefined,
+        }),
+      );
+      return {
+        ok: false,
+        status: 'timed_out',
+        detail: 'over the review time limit before it started',
+      };
+    }
+    const started = new Date(since ?? Date.now()).toISOString();
+    this.sql`INSERT INTO reviews (pull, label_event, head_sha, started_at, status, workflow_id)
+      VALUES (${pull}, ${labelled.id}, ${headSha}, ${started}, 'running', ${workflowId ?? null})`;
     // Longer than any real review (model calls are bounded by their timeouts): see checkInterrupted.
     await this.schedule(STALE_RUN_SECONDS, 'checkInterrupted', { pull, labelEvent: labelled.id });
     // Only a row this run still holds: one reported as interrupted keeps that status.
@@ -302,7 +448,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     const result = await reviewPipeline(snap, {
       clients: this.clients(),
       guard: () => this.guard(),
-      limit: limiter(MAX_CONCURRENT_CALLS),
+      limit: this.modelCalls,
       sleep: this.sleep,
       agentId: this.manifest.id,
       runId,
@@ -352,6 +498,11 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     // 4. Not multi-model enough, or no decision: e-mail what there is, publish nothing.
     if (result.breach !== null || !result.decision) {
       const why = result.breach ?? 'no decision';
+      // A row the failed Workflow took was already reported (ADR 0026): no second e-mail.
+      const mine = this.sql<{ status: string }>`SELECT status FROM reviews
+        WHERE pull = ${pull} AND label_event = ${labelEvent}`[0]?.status;
+      if (mine !== 'running')
+        return { ok: false, status: 'interrupted', detail: 'reported as interrupted; not mailed' };
       await this.mail(
         partialReviewMail({
           repo,
@@ -385,10 +536,36 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     // who may have asked for a new review: this one must not post as well. The claim (`posting`)
     // does not stop that check: a run that dies while posting is reported with "check the pull
     // request for a review first", since the review may already be there.
-    const row = this.sql<{ status: string }>`SELECT status FROM reviews
-      WHERE pull = ${pull} AND label_event = ${labelEvent}`[0];
+    const row = this.sql<{ status: string; started_at: string; newest: number }>`SELECT status,
+      started_at, (SELECT MAX(label_event) FROM reviews
+        WHERE pull = ${pull}
+          AND status IN ('running', 'posting', 'posted', 'awaiting_approval')) AS newest
+      FROM reviews WHERE pull = ${pull} AND label_event = ${labelEvent}`[0];
     if (row?.status !== 'running')
       return { ok: false, status: 'interrupted', detail: 'reported as interrupted; not posted' };
+    // Reviews run side by side (ADR 0026): if the label was added again meanwhile, only the review
+    // of the newest label event posts: a newer one still in flight, or one that posted or asked
+    // for approval (its label removal may not have landed yet). A newer one that failed does not
+    // count, so it cannot silence this one.
+    if (row.newest !== labelEvent) {
+      finish('superseded', { change_class: result.changeClass, verdict: d.verdict, models });
+      return { ok: false, status: 'superseded', detail: 'a newer label event is being reviewed' };
+    }
+    // The review cap (ADR 0026), checked here and before the Workflow's own step timeout, so a
+    // run never posts after the operator was told it failed.
+    if (Date.now() - Date.parse(row.started_at) > REVIEW_TIMEOUT_MS) {
+      finish('timed_out', { change_class: result.changeClass, verdict: d.verdict, models });
+      await this.mail(
+        partialReviewMail({
+          repo,
+          pull,
+          why: 'the review took longer than 30 minutes and was not posted; remove and add the label again to review it',
+          outcomes: [],
+          decision: undefined,
+        }),
+      );
+      return { ok: false, status: 'timed_out', detail: 'over the review time limit; not posted' };
+    }
     this.sql`UPDATE reviews SET status = 'posting'
       WHERE pull = ${pull} AND label_event = ${labelEvent} AND status = 'running'`;
     const review: Extract<BrokerAction, { type: 'pr.review.inline' }> = {
@@ -410,6 +587,12 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     // Where the policy asks for the operator's approval (OWASP), the review waits for a click on
     // the e-mailed link; the broker posts exactly this review then (ADR 0017 amendment).
     if (!posted.ok && posted.code === 'approval_required') {
+      // The Workflow may have failed during act() and told the operator (ADR 0026): no approval
+      // link for a row it took.
+      const still = this.sql<{ status: string }>`SELECT status FROM reviews
+        WHERE pull = ${pull} AND label_event = ${labelEvent}`[0]?.status;
+      if (still !== 'posting')
+        return { ok: false, status: 'interrupted', detail: 'reported as interrupted; no approval' };
       // #90: on OWASP the operator sees the refuted claims on the approval page.
       const note = `${d.verdict}, ${event}, ${checked.comments.length} inline suggestion(s); run ${runId}${refutedNote(result.claims)}${mixedClaimsNote(result.claimsMixed)}${linksNote(result.linkChecks)}${sourcesNote(result.sources?.fetched)}`;
       // #161 item 3 (decisions on #161): a REQUEST_CHANGES review and WAITING_UPDATE in one click,

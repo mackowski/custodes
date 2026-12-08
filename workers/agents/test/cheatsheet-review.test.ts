@@ -422,6 +422,7 @@ describe('cheatsheet-review: failing safe', () => {
   });
 
   it('reports an error, not a crash, when a broker read fails', async () => {
+    const mailed: string[] = [];
     const sc = scenario();
     const broker = fakeBroker(sc);
     const original = broker.fetch;
@@ -432,7 +433,10 @@ describe('cheatsheet-review: failing safe', () => {
     const out = await runInDurableObject(await stub(), async (agent: CheatsheetReviewAgent) => {
       const i = agent as unknown as Internals;
       const orig = i.env;
-      i.env = Object.create(orig, { BROKER: { value: withHaltState(broker) } }) as AgentsEnv;
+      i.env = Object.create(orig, {
+        BROKER: { value: withHaltState(broker) },
+        EMAIL: { value: { send: (m: { text: string }) => void mailed.push(m.text) } },
+      }) as AgentsEnv;
       i.clients = () => fakeModels(defaultScript(decisionJson())).clients;
       try {
         const run = await agent.runReview(PR);
@@ -447,6 +451,11 @@ describe('cheatsheet-review: failing safe', () => {
     // Not left `running`: the status endpoint shows the failure.
     expect(out.row).toBe('error');
     expect(broker.acts).toEqual([]);
+    // The Workflow step completes, so the run tells the operator itself (ADR 0026), no error text.
+    expect(mailed.join('\n')).toContain(
+      'if no review is on the pull request and no approval e-mail follows',
+    );
+    expect(mailed.join('\n')).not.toContain('github_error');
   });
 });
 

@@ -72,13 +72,16 @@ export function limiter(max: number): RunnerDeps['limit'] {
   let active = 0;
   const waiting: (() => void)[] = [];
   return async (work) => {
+    // A released slot passes straight to the next waiter, so a new caller cannot take it in
+    // between (reviews share one limiter per object since ADR 0026).
     if (active >= max) await new Promise<void>((r) => waiting.push(r));
-    active++;
+    else active++;
     try {
       return await work();
     } finally {
-      active--;
-      waiting.shift()?.();
+      const next = waiting.shift();
+      if (next) next();
+      else active--;
     }
   };
 }
@@ -96,10 +99,12 @@ async function ask<S extends z.ZodType>(
   const m = model(name);
   const maxTokens = override?.max_tokens ?? LINEUP[role].max_tokens;
   const effort = override?.effort ?? LINEUP[role].effort;
-  const call = async (prompt: string) => {
-    await deps.guard();
-    return deps.limit(() =>
-      deps.clients[m.transport].complete(
+  const call = (prompt: string) =>
+    // The kill switch is checked after the slot is taken: a call that waited behind another
+    // review's calls (they share the limiter, ADR 0026) must not run once the agent is halted.
+    deps.limit(async () => {
+      await deps.guard();
+      return deps.clients[m.transport].complete(
         {
           model: m.id,
           system,
@@ -110,9 +115,8 @@ async function ask<S extends z.ZodType>(
           metadata: { agentId: deps.agentId, runId: deps.runId, subAgent: role },
         },
         sub,
-      ),
-    );
-  };
+      );
+    });
   let res;
   try {
     res = await call(user);
