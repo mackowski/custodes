@@ -152,7 +152,8 @@ the first user of **ADR 0025**. On acceptance their status lines say so.
   cost of up to 2 USD and 20 minutes more per review (today: about 0.15–0.30 USD and 1–2 minutes
   for ADR 0020's pass 2). The sandbox itself costs well under a cent per run.
 - A review of content or code may now take up to about 25 minutes. It still ends inside ADR 0026's
-  30-minute cap, because the loop checks the cap between rounds.
+  30-minute cap: the loop stops 10 minutes before the cap (checked between rounds), which leaves
+  one round's overshoot and the claim verifier and judge, so pass 1 still posts.
 - The runtime needs, in B2: a stop hook between rounds (stored row, review cap, 20-minute wall
   time) with new stop reasons; an optional or per-run ledger instead of the required daily budget
   (ADR 0023 and `LoopDeps.daily` require one today); non-read tools; price rows for Opus 5.5 and the

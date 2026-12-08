@@ -7,9 +7,7 @@ import { AgentHaltedError } from '@custodes/core';
 import {
   DEEP_FALLBACK,
   DEEP_MS,
-  DEEP_PRIMARY,
   DEEP_ROUNDS,
-  deepCost,
   deepPass,
   deepSummary,
   rawSourceUrl,
@@ -120,11 +118,9 @@ describe('deep loop caps (ADR 0027 §5)', () => {
     expect(r.usd).toBeCloseTo(2);
   });
 
-  it('counts GPT Sol at the conservative bound, so the cap stops early, never late', async () => {
+  it('counts a GPT Sol answer at the Opus price, so the cap stops early, never late', async () => {
     const usage = { input_tokens: 300_000, output_tokens: 10_000 };
-    // At OpenRouter's list price (2/10) this is 0.70 USD; at the bound (4/20) 1.40 USD.
-    expect(deepCost(usage, DEEP_FALLBACK)).toBeCloseTo(1.4);
-    expect(deepCost(usage, DEEP_PRIMARY)).toBeCloseTo(1.4);
+    // At OpenRouter's list price (2/10) this is 0.70 USD; at Opus's (4/20) 1.40 USD.
     const model = scriptedSend(
       Array.from({ length: 5 }, (_, i) => fetchStep(`${RFC}?p=${String(i)}`)),
       { usage, model: DEEP_FALLBACK },
@@ -134,10 +130,6 @@ describe('deep loop caps (ADR 0027 §5)', () => {
     // Two rounds at 1.40 pass 2 USD; at the list price the run would go on to a fourth.
     expect(r).toMatchObject({ ok: false, stop: 'budget' });
     expect(model.requests).toHaveLength(2);
-  });
-
-  it('refuses usage that is not a token count instead of counting it as free', () => {
-    expect(() => deepCost({ input_tokens: Number.NaN, output_tokens: 1 }, DEEP_FALLBACK)).toThrow();
   });
 });
 

@@ -43,24 +43,6 @@ export const DEEP_PRIMARY = model(LINEUP['security-reviewer'].primary).id;
 export const DEEP_FALLBACK = model(LINEUP['security-reviewer'].fallback).id;
 
 /**
- * USD per million tokens the loop counts for GPT Sol: OpenRouter's price for it depends on the
- * endpoint, which our request does not pin (`openrouter-messages.ts`), and input above 272k tokens
- * costs double. A bound above every listed price, so the 2 USD cap stops early, never late.
- */
-export const SOL_BOUND_USD_PER_MTOK = { input: 4, output: 20 } as const;
-
-/** USD of one response: Sol at the bound above, anything else at the primary's own price row. */
-export function deepCost(usage: MessagesResponse['usage'], answered?: string): number {
-  if (answered !== DEEP_FALLBACK) return costOf(DEEP_PRIMARY, usage);
-  const usd =
-    (usage.input_tokens * SOL_BOUND_USD_PER_MTOK.input +
-      usage.output_tokens * SOL_BOUND_USD_PER_MTOK.output) /
-    1_000_000;
-  if (!Number.isFinite(usd) || usd < 0) throw new Error('response usage is not a token count');
-  return usd;
-}
-
-/**
  * The runtime requires a daily ledger (ADR 0023). Deep mode has no daily budget (operator,
  * 2026-12-07, ADR 0027): each run gets a fresh in-memory ledger whose cap is the run's own, so it
  * never stops a run earlier or later than `caps.usd` does.
@@ -306,8 +288,10 @@ export async function runDeepLoop(task: string, deps: DeepRunDeps): Promise<Deep
         guard: () => deps.guard(),
         now: () => deps.now(),
         shouldStop: async () => deps.shouldStop(),
-        costOf: (u, m) => {
-          const c = deepCost(u, m);
+        // Sol is counted at Opus's price, above every OpenRouter price for Sol, so the cap stops
+        // early, never late.
+        costOf: (u) => {
+          const c = costOf(DEEP_PRIMARY, u);
           usd += c;
           return c;
         },
