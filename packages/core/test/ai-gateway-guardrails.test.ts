@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /**
@@ -10,31 +10,56 @@ const TERRAFORM = new URL('../../../infra/terraform/', import.meta.url);
 
 const HAZARDS = Array.from({ length: 13 }, (_, i) => `s${i + 1}`);
 
-/** The `name = { k = "V", ... }` map literal assigned in the ai_gateway module block. */
-function guardrailsMap(name: string): Record<string, string> {
-  const text = readFileSync(new URL('envs/prod/main.tf', TERRAFORM), 'utf8');
-  const block = new RegExp(`^\\s*${name}\\s*=\\s*\\{([^}]*)\\}`, 'm').exec(text);
-  if (!block?.[1]) throw new Error(`${name} not found in envs/prod/main.tf`);
-  const entries = [...block[1].matchAll(/(\w+)\s*=\s*"([^"]*)"/g)].map((m) => [m[1], m[2]]);
-  return Object.fromEntries(entries) as Record<string, string>;
+/** Terraform source with `#` and `//` comments removed (no string in these files contains them). */
+function hcl(path: string): string {
+  return readFileSync(new URL(path, TERRAFORM), 'utf8')
+    .split('\n')
+    .map((l) => l.replace(/\s*(#|\/\/).*$/, ''))
+    .join('\n');
+}
+
+/** Every .tf file under infra/terraform, comments removed. */
+function allTerraform(): { path: string; text: string }[] {
+  return readdirSync(TERRAFORM, { recursive: true, encoding: 'utf8' })
+    .filter((p) => p.endsWith('.tf') && !p.includes('.terraform'))
+    .map((path) => ({ path, text: hcl(path) }));
+}
+
+/**
+ * The `name = { k = "FLAG", ... }` map in envs/prod/main.tf. Anything in it other than literal
+ * `key = "FLAG"` entries (a function call, BLOCK, a reference) fails.
+ */
+function flagMap(name: string): string[] {
+  const text = hcl('envs/prod/main.tf');
+  const blocks = [...text.matchAll(new RegExp(`^\\s*${name}\\s*=\\s*\\{([^}]*)\\}`, 'gm'))];
+  expect(blocks, `${name} assigned once`).toHaveLength(1);
+  const body = blocks[0]?.[1] ?? '';
+  const keys = [...body.matchAll(/(\w+)\s*=\s*"FLAG"/g)].map((m) => m[1]);
+  expect(body.replace(/(\w+)\s*=\s*"FLAG"/g, '').trim(), `${name}: only "FLAG" literals`).toMatch(
+    /^[\s,]*$/,
+  );
+  return keys.filter((k): k is string => k !== undefined);
 }
 
 describe('AI Gateway guardrails (ADR 0028)', () => {
   it('flags every prompt category and blocks none', () => {
-    const prompt = guardrailsMap('guardrails_prompt');
-    expect(Object.keys(prompt).sort()).toEqual(['p1', ...HAZARDS].sort());
-    expect(new Set(Object.values(prompt))).toEqual(new Set(['FLAG']));
+    expect(flagMap('guardrails_prompt').sort()).toEqual(['p1', ...HAZARDS].sort());
   });
 
   it('flags every response category and blocks none', () => {
-    const response = guardrailsMap('guardrails_response');
-    expect(Object.keys(response).sort()).toEqual([...HAZARDS].sort());
-    expect(new Set(Object.values(response))).toEqual(new Set(['FLAG']));
+    expect(flagMap('guardrails_response').sort()).toEqual([...HAZARDS].sort());
   });
 
-  it('the module passes both maps to the gateway resource', () => {
-    const module = readFileSync(new URL('modules/ai-gateway/main.tf', TERRAFORM), 'utf8');
-    expect(module).toMatch(/prompt\s*=\s*var\.guardrails_prompt/);
-    expect(module).toMatch(/response\s*=\s*var\.guardrails_response/);
+  it('the module passes both maps, and only to the gateway resource', () => {
+    expect(hcl('modules/ai-gateway/main.tf')).toMatch(
+      /guardrails\s*=\s*\{\s*prompt\s*=\s*var\.guardrails_prompt\s*response\s*=\s*var\.guardrails_response\s*\}/,
+    );
+  });
+
+  it('there is one gateway and one use of the module', () => {
+    const files = allTerraform();
+    const count = (re: RegExp) => files.reduce((n, f) => n + (f.text.match(re)?.length ?? 0), 0);
+    expect(count(/resource\s+"cloudflare_ai_gateway"/g)).toBe(1);
+    expect(count(/source\s*=\s*"[^"]*modules\/ai-gateway"/g)).toBe(1);
   });
 });

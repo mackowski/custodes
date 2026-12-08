@@ -95,7 +95,9 @@ On or after 2026-12-22, and at least two weeks after the apply that turns guardr
    fires at all, not a false-positive rate.
 2. Read a sample of flagged requests per category and mark each a true or false positive.
 3. Confirm from the logs whether OpenRouter (Sol) requests are evaluated at all.
-4. Record the result on #136. A separate PR then moves the chosen response categories to BLOCK for
+4. Compare before and after the apply: Clef errors and `clef_ms`, gateway 429s, and Workers AI usage
+   against the account's plan.
+5. Record the result on #136. A separate PR then moves the chosen response categories to BLOCK for
    T2 output, with this ADR amended, to meet ADR 0021 before the first T2 write outside the sandbox
    (#134). Categories with a high false-positive rate on security content stay FLAG, and the gap is
    written down. If the T2 agents need BLOCK while the others must not, that PR proposes a second
@@ -120,8 +122,12 @@ On or after 2026-12-22, and at least two weeks after the apply that turns guardr
   nothing breaks on streaming. The evaluation is billed as Workers AI usage (Llama Guard 3 8B at
   $0.484 per million input tokens); prompts here are long, so this is a real cost to watch at the
   review step.
-- Nothing is blocked and nothing in agent behaviour changes. The flags are evidence for the review
-  step and for incident analysis, not a control that stops anything.
+- Nothing is blocked; only latency and Workers AI usage change. The added latency can show as more
+  Clef timeouts (10 s per call, dropped for the rest of the poll after the first error) and it
+  lands in `clef_ms`, which skews ADR 0015's latency comparison. Guardrail evaluations share the
+  account's Workers AI usage with Clef and cheatsheet-review's Workers AI models. Whether they count
+  against the gateway's 60 requests a minute is not documented. The flags are evidence for the
+  review step and for incident analysis, not a control that stops anything.
 - Terraform owns the guardrails: the CI plan shows any change, and a dashboard edit is undone by the
   next apply. The update is in place; only `id` and `account_id` force replacement.
 - S14 is not managed until the provider exposes it.
