@@ -355,7 +355,7 @@ The label can also be removed from the repository's label list; nothing triggers
      USD caps bound it. These are **model output steered by untrusted text**, so code treats them
      as untrusted input.
    - Code fetches them with `fetchLink`/`fetchSource`: `fetchable` on every hop (never
-     `api.github.com`, `uploads.github.com` or `*.workers.dev`), no userinfo, no non-default port, 10 s, 2 MB (10 MB for PDFs). There is no host allowlist (operator decision).
+     `api.github.com`, `uploads.github.com` or `*.workers.dev`), no userinfo; no non-default port on the URL the model gives (`requestable`; redirect hops are checked by `fetchable` only), 10 s, 2 MB (10 MB for PDFs). There is no host allowlist (operator decision).
    - Each page reaches **only** the deep loop, in parts of at most 40,000 characters, inside
      `untrusted('tool:fetch_url')`. The claim verifier may check later claims against the same
      text, with no second fetch.
@@ -626,9 +626,9 @@ review (D16), the one-deep-loop rule (D8) and the eval provider; the price rows 
 Since built: the DO-side output and time caps (D6), the container lifecycle note (D5), image
 pinning with Dependabot (D12), the `executesCode` checks (D14) and the local real-container check
 (D4, D13, 2026-12-08). Still open: `enableInternet: false` confirmed on the first production
-review (D4), the `cheatsheet-review-deep` suite passing on both models (LLM01) and, an operator
-step, `Workers Containers: Edit` on `CLOUDFLARE_API_TOKEN_DEPLOY` (`docs/runbooks/rotate-cf-token.md`),
-without which the deploy cannot push the sandbox image. ADR 0021's exception is extended to T3 and to the supervisor
+review (D4) and the `cheatsheet-review-deep` suite passing on both models (LLM01). Done by the
+operator 2026-12-08: `Workers Containers: Edit` on `CLOUDFLARE_API_TOKEN_DEPLOY`
+(`docs/runbooks/rotate-cf-token.md`), which the deploy needs to push the sandbox image. ADR 0021's exception is extended to T3 and to the supervisor
 control (#135) that a looping T2 agent needs; it lapses with the OWASP approval as before.
 
 #### Accepted risks (deep mode)

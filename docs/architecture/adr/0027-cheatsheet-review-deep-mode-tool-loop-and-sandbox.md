@@ -205,7 +205,7 @@ the first user of **ADR 0025**. On acceptance their status lines say so.
   in ADR 0020). DNS out of the sandbox is closed per Cloudflare's docs; we keep ADR 0025's rule
   anyway (nothing non-public enters the sandbox). Since the docs describe a beta and the guest is
   undocumented, no-egress is checked on a real container before ready (local `wrangler dev` with
-  Docker: `curl` and a DNS lookup must fail) and in the first production review's traces, not in a
+  Docker: DNS lookups and HTTP to an IP address must fail; the image has no `curl`) and in the first production review's traces, not in a
   CI probe, which would need a deployed test route (operator decision, 2026-12-08).
 - **Verified locally (2026-12-08).** A real container (Rancher Desktop moby, `wrangler dev`, the image
   from `workers/cheatsheet-review/sandbox/Dockerfile`, code at b7f1d9d with `--no-new-privs`): the

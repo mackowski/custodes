@@ -7,7 +7,8 @@ import { runInContainer, SandboxError, type SandboxResult } from './sandbox.js';
 
 /**
  * One container per instance, one run per instance (bound as `RUN_SANDBOX` in
- * custodes-cheatsheet-review only). Holds no storage and receives nothing from the Worker's env.
+ * custodes-cheatsheet-review only). Holds no storage. Like every class in the Worker it gets the Worker's env, and its code reads none of
+ * it: the container gets only `SANDBOX_ENV` (sandbox.ts).
  */
 export class RunSandbox extends DurableObject {
   private used = false;
