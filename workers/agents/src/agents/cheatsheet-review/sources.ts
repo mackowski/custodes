@@ -27,7 +27,8 @@ const RANK = { 'N/A': -1, PASS: 0, CONCERNS: 1, BLOCK: 2 } as const;
 /**
  * Pass 1 plus what the later pass (since ADR 0027 the deep pass) added. Every pass-1 finding stays
  * and the stronger verdict wins, so a fetched page or a sandbox run can add a finding but never
- * remove or weaken one (threat model, ADR 0020). `sourceRequests` never leaves this module.
+ * remove or weaken one (threat model, ADR 0020). `sourceRequests` is dropped here; besides this
+ * module only `deepTask` (deep.ts) reads it, as enveloped hints for the deep loop.
  */
 export function mergePasses(
   pass1: ReviewerReport,

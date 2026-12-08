@@ -63,11 +63,8 @@ export interface PipelineDeps extends RunnerDeps {
   fetchLink: (url: string) => Promise<FetchedLink>;
   /** #90: a claim's source, full text (PDFs through Workers AI toMarkdown). */
   fetchSource: (url: string) => Promise<SourceDoc>;
-  /**
-   * ADR 0027: the security reviewer's deep pass. Without it (the recorded-PR replay) pass 1 stands
-   * alone and the review says nothing about a deep pass.
-   */
-  deep?: DeepDeps;
+  /** ADR 0027: the security reviewer's deep pass (the agent and the recorded-PR replay). */
+  deep: DeepDeps;
 }
 
 export type BlockingDimension = 'Security' | 'Links & sources';
@@ -529,14 +526,10 @@ export async function reviewPipeline(snap: Snapshot, deps: PipelineDeps): Promis
         const input = reviewerMessage(snap, { withRelated: role === 'duplication-checker' });
         const r = await runRole(deps, role, ReviewerReport, reviewerPrompt(role), input);
         // sourceRequests is the security reviewer's only; any other role's is dropped here.
-        if (role !== 'security-reviewer' || !r.answer || !deps.deep)
+        if (role !== 'security-reviewer' || !r.answer)
           return { role, r: r.answer ? { ...r, answer: mergePasses(r.answer, undefined) } : r };
         // ADR 0027: the deep pass replaces ADR 0020's source fetch and second pass.
-        deep = await deepPass(r.answer, input, {
-          ...deps,
-          deep: deps.deep,
-          sandbox: deps.deep.sandbox,
-        });
+        deep = await deepPass(r.answer, input, deps);
         return { role, r: { ...r, answer: deep.report } };
       }),
   ]);

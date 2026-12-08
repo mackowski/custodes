@@ -366,7 +366,7 @@ export interface DeepPass {
 export async function deepPass(
   pass1: ReviewerReport,
   reviewerInput: string,
-  deps: LoopToolDeps & {
+  deps: Omit<LoopToolDeps, 'sandbox'> & {
     deep: DeepDeps;
     agentId: string;
     runId: string;

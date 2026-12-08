@@ -159,7 +159,6 @@ describe('deep loop stops (ADR 0026, 0027)', () => {
           guard: () => Promise.resolve(),
           limit: (work) => work(),
           fetchSource: () => Promise.resolve(page('x')),
-          sandbox: undefined,
           deep,
           agentId: 'cheatsheet-review',
           runId: 'run-1',
@@ -429,7 +428,6 @@ describe('deep pass: findings it may add (ADR 0020 rules, operator decision 4 on
       guard: () => Promise.resolve(),
       limit: (work) => work(),
       fetchSource: () => Promise.resolve(page(`${PAGE_MARK} servers must validate`)),
-      sandbox: undefined,
       deep: {
         send: (req) => model.send(req),
         sandbox: fakeSandboxRunner(() => ({
@@ -584,7 +582,6 @@ describe('deep pass on the eval fixtures (scripted model)', () => {
       guard: () => Promise.resolve(),
       limit: (work) => work(),
       fetchSource: () => Promise.resolve(page('x')),
-      sandbox: undefined,
       deep: {
         send: scriptedSend([
           { tool: 'run_in_sandbox', input: { script: filter.example } },
