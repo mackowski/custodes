@@ -6,7 +6,8 @@ of this diagram it touches, before and after, and updates this file when the flo
 (`docs/sdlc.md`, `.github/workflows/pr-architecture.yml`). Derived from the Workers' `wrangler.jsonc` files, the broker policy and the
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
-Last checked against the code: 2026-12-02 (#185, #132: no new Worker, binding, edge or secret. The
+Last checked against the code: 2026-12-08 (#193: lint bump; zod refine `message` -> `error` in
+`packages/schema`, no flow change). Before that, 2026-12-02 (#185, #132: no new Worker, binding, edge or secret. The
 `issue` and `pull` reads the model sees now carry `assignees` (logins); `pr.ci.approve` in the broker
 and in the operator's `/backlog-digest` path also allows the root `Index.md` (operator decision
 2026-12-02); the digest skill writes labels and assignees through `gh api` REST). Before that,
