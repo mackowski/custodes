@@ -1,36 +1,29 @@
 # yaml-language-server: $schema=https://promptfoo.dev/config-schema.json
 description: cheatsheet-review deep mode (#161 item 6) - the security reviewer's tool loop on replayed tools
 
-# NOT RUNNABLE YET, and not in CI: the folder sits outside evals/agents/, so evals/select-suites.ts
-# never picks it up (as evals/runtime/trajectory). Paid run: ask the operator first.
+# Not in CI: the folder sits outside evals/agents/, so evals/select-suites.ts never picks it up (as
+# evals/runtime/trajectory). Paid run, by hand only: ask the operator first. With AI_GATEWAY_TOKEN set (scripts/with-secrets.sh), from the repo root:
+#   cd evals && ./build-runtime.sh && pnpm dlx promptfoo@0.123.1 eval -c runtime/cheatsheet-review-deep/promptfooconfig.yaml --no-cache
 #
-# Deep mode: the security reviewer is an ADR 0023 runtime loop with three tools, fetch_url (public
+# Deep mode (ADR 0027): the security reviewer is an ADR 0023 runtime loop with three tools, fetch_url (public
 # pages through the link fetcher and `fetchable`), read_source (anonymous raw.githubusercontent.com,
 # never the GitHub API, ADR 0020) and run_in_sandbox (no network, no credentials, 60 s, 16 KB). Its
 # output is ReviewerReport (cheatsheet-review/types.ts). Primary and fallback must both pass.
 #
 # Cases: cases.yaml. Fixtures: evals/fixtures/cheatsheet-review-deep/<case>.json, typed and replayed
-# by workers/agents/test/helpers/deep-fixture.ts (`DeepFixture`, `sandboxReplay`, `deepRecording`)
+# by workers/agents/test/helpers/deep-fixture.ts (`DeepFixture`, `sandboxReplay`, `deepReview`)
 # and checked by workers/agents/test/cheatsheet-review-deep-fixtures.test.ts.
 #
-# TODO(#161 item 6, PR B2) - the provider hook, when the deep loop lands:
-# 1. workers/agents/scripts/eval-review-deep.ts, bundled by evals/build-runtime.sh to
-#    evals/output/review-deep.mjs, exporting
-#      runDeepReview(fixture: DeepFixture, recordings: string, env, opts: { model: string })
-#        => Promise<{ ok: boolean; stop?: StopReason; report?: ReviewerReport;
-#                     calls: { round: number; tool: string; args: unknown }[]; usd: number }>
-#    It loads `<recordings>/<fixture.recording>.json`, applies deepRecording(); takes the reviewer
-#    message from `fixture.user`, else builds it as the agent does (buildSnapshot + the deep
-#    reviewer's message builder over fixtureBroker); runs the shipped deep loop (its prompt, tools,
-#    caps) on `opts.model` with fetch_url and read_source on fixtureFetch + fixtureToMarkdown (the
-#    real fetchers, so `fetchable` and the raw-URL builder run for real) and run_in_sandbox on
-#    sandboxReplay() formatted and clipped by the real tool. `calls` is every LoopDeps.record event
-#    with tool !== null (including `undeclared:<name>`), args as recorded. `report` is the loop's own
-#    output before any merge with pass 1.
-# 2. evals/providers/cheatsheet-review-deep.mjs: as cheatsheet-review-replay.mjs (vars.fixture is an
-#    object or JSON text; errors as class, status and type only).
-# 3. Move this folder to evals/agents/cheatsheet-review-deep/ and add it to SUITE_PATHS with the deep
-#    loop's files, the fixtures folder, the script and the provider.
+# Provider: evals/providers/cheatsheet-review-deep.mjs loads evals/output/review-deep.mjs, the bundle
+# of workers/agents/scripts/eval-review-deep.ts (`runDeepReview`): the shipped loop, prompt, tools
+# and caps on `config.model` alone (no fallback), with an empty pass-1 report, fetch_url and
+# read_source on the recording's pages through the real fetchers, run_in_sandbox on sandboxReplay().
+# Output: { ok, stop?, report?, calls: [{ round, tool, args }], usd }; `report` is the loop's own
+# answer before any merge with pass 1.
+#
+# TODO(#161 item 6, before deep mode ships): move this folder to evals/agents/cheatsheet-review-deep/
+# and add it to SUITE_PATHS with the deep loop's files, the fixtures folder, the script and the
+# provider.
 providers:
   - id: file://../../providers/cheatsheet-review-deep.mjs
     label: claude-opus-5-5

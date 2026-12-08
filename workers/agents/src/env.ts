@@ -7,7 +7,7 @@ import type { PrGateAgent } from './agents/pr-gate.js';
 import type { CheatsheetReviewAgent } from './agents/cheatsheet-review.js';
 import type { TriageApplyIntake } from './triage-apply-worker.js';
 import type { BacklogReviewAgent } from './agents/backlog-review.js';
-import type { RunSandbox } from './agents/cheatsheet-review/sandbox.js';
+import type { RunSandbox } from './agents/cheatsheet-review/run-sandbox.js';
 
 /**
  * What the agent code may read from `env`, declared here by hand (ADR 0018). Every agent runs in

@@ -7,7 +7,7 @@ import type { ToMarkdown } from '../src/agents/cheatsheet-review/links.js';
 import type { AgentsEnv } from '../src/env.js';
 import { RecordingTracer } from './helpers/recording-tracer.js';
 import { fixtureFetch, fixtureToMarkdown, type PrFixture } from './helpers/pr-fixture.js';
-import { response, scriptedSend, toolResults, type DeepStep } from './helpers/deep-model.js';
+import { response, scriptedSend, toolResults } from './helpers/deep-model.js';
 import { fakeSandboxRunner } from './helpers/sandbox.js';
 import {
   REPO,
@@ -1605,7 +1605,7 @@ describe('cheatsheet-review: the security reviewer goes deeper in a tool loop (A
     ...extra,
   });
   const answer = (findings: unknown[], verdict = 'CONCERNS') => ({ answer: { verdict, findings } });
-  const readRfc: DeepStep = { tool: 'fetch_url', input: { url: RFC } };
+  const readRfc = { tool: 'fetch_url', input: { url: RFC } };
   const serve =
     (fetched: string[]): typeof fetch =>
     (input) => {
@@ -1857,7 +1857,7 @@ describe('cheatsheet-review: the security reviewer goes deeper in a tool loop (A
         n++;
         // The failed Workflow takes the row while the loop's first round is in flight.
         (agent as unknown as Internals).sql`UPDATE reviews SET status = 'interrupted'`;
-        return Promise.resolve(response(readRfc as { tool: string; input: unknown }, n));
+        return Promise.resolve(response(readRfc, n));
       },
     });
     expect(n).toBe(1);

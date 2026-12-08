@@ -12,7 +12,7 @@ import { allowedAgentPath, unknownInstance } from './instances.js';
  */
 export { CheatsheetReviewAgent } from './agents/cheatsheet-review.js';
 export { CheatsheetReviewWorkflow } from './agents/cheatsheet-review/workflow.js';
-export { RunSandbox } from './agents/cheatsheet-review/sandbox.js';
+export { RunSandbox } from './agents/cheatsheet-review/run-sandbox.js';
 export { KeyAdmin, Keyholder } from '@custodes/core/keyholder';
 
 /** The only agent class this Worker routes to (kebab-case, as the Agents SDK names it). */

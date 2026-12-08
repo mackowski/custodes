@@ -300,8 +300,8 @@ export async function runDeepLoop(task: string, deps: DeepRunDeps): Promise<Deep
       },
       {
         send: (req) => deps.send(req),
-        guard: deps.guard,
-        now: deps.now,
+        guard: () => deps.guard(),
+        now: () => deps.now(),
         shouldStop: async () => deps.shouldStop(),
         costOf: (u, m) => {
           const c = deepCost(u, m);
@@ -401,8 +401,8 @@ export async function deepPass(
       ...deps,
       sandbox: deps.deep.sandbox,
       send: (req) => deps.deep.send(req, deps.turn),
-      now: deps.deep.now,
-      shouldStop: deps.deep.shouldStop,
+      now: () => deps.deep.now(),
+      shouldStop: () => deps.deep.shouldStop(),
     });
   } finally {
     release();

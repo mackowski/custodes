@@ -14,7 +14,8 @@ import {
   SandboxError,
   sandboxRunner,
 } from '../src/agents/cheatsheet-review/sandbox.js';
-import type { RunSandbox, SandboxContainer } from '../src/agents/cheatsheet-review/sandbox.js';
+import type { RunSandbox } from '../src/agents/cheatsheet-review/run-sandbox.js';
+import type { SandboxContainer } from '../src/agents/cheatsheet-review/sandbox.js';
 import { fakeSandboxRunner } from './helpers/sandbox.js';
 
 const testEnv = env as AgentsEnv;

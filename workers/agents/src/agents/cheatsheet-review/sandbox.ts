@@ -1,5 +1,5 @@
-import { Files } from '@cloudflare/sandbox';
-import { DurableObject } from 'cloudflare:workers';
+import type { Files } from '@cloudflare/sandbox';
+import type { RunSandbox } from './run-sandbox.js';
 
 /**
  * Execution backend of the security reviewer's `run_in_sandbox` tool (#161 item 6, "deep mode";
@@ -186,42 +186,6 @@ export async function runInContainer(
     if (timer !== undefined) clearTimeout(timer);
     // Nothing survives the call: the next one starts from the image.
     await container.destroy().catch(() => undefined);
-  }
-}
-
-/**
- * One container per instance, one run per instance (bound as `RUN_SANDBOX` in
- * custodes-cheatsheet-review only). Holds no storage and receives nothing from the Worker's env.
- */
-export class RunSandbox extends DurableObject {
-  private used = false;
-
-  async run(script: string): Promise<SandboxResult> {
-    const started = Date.now();
-    try {
-      if (this.used) throw new SandboxError('sandbox_reused');
-      this.used = true;
-      const container = this.ctx.container;
-      if (container === undefined) throw new SandboxError('sandbox_unconfigured');
-      const r = await runInContainer(container, new Files(container), script, {
-        now: Date.now,
-        sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-      });
-      console.log(
-        JSON.stringify({
-          event: 'sandbox.run',
-          exitCode: r.exitCode,
-          timedOut: r.timedOut,
-          truncated: r.truncated,
-          ms: Date.now() - started,
-        }),
-      );
-      return r;
-    } catch (err) {
-      const code = err instanceof SandboxError ? err.code : 'sandbox_failed';
-      console.error(JSON.stringify({ event: 'sandbox.error', code, ms: Date.now() - started }));
-      throw new SandboxError(code);
-    }
   }
 }
 
