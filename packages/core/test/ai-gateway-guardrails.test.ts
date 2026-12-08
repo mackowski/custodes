@@ -10,7 +10,10 @@ const TERRAFORM = new URL('../../../infra/terraform/', import.meta.url);
 
 const HAZARDS = Array.from({ length: 13 }, (_, i) => `s${i + 1}`);
 
-/** Terraform source with `#` and `//` comments removed (no string in these files contains them). */
+/**
+ * Terraform source with `#` and `//` comments removed. A cut inside a string (a URL) only removes
+ * text, so it can make a check fail but never hide a BLOCK.
+ */
 function hcl(path: string): string {
   return readFileSync(new URL(path, TERRAFORM), 'utf8')
     .split('\n')
@@ -21,7 +24,7 @@ function hcl(path: string): string {
 /** Every .tf file under infra/terraform, comments removed. */
 function allTerraform(): { path: string; text: string }[] {
   return readdirSync(TERRAFORM, { recursive: true, encoding: 'utf8' })
-    .filter((p) => p.endsWith('.tf') && !p.includes('.terraform'))
+    .filter((p) => p.endsWith('.tf') && !p.split(/[\\/]/).includes('.terraform'))
     .map((path) => ({ path, text: hcl(path) }));
 }
 
@@ -31,7 +34,7 @@ function allTerraform(): { path: string; text: string }[] {
  */
 function flagMap(name: string): string[] {
   const text = hcl('envs/prod/main.tf');
-  const blocks = [...text.matchAll(new RegExp(`^\\s*${name}\\s*=\\s*\\{([^}]*)\\}`, 'gm'))];
+  const blocks = [...text.matchAll(new RegExp(`^\\s*${name}\\s*=\\s*\\{([^}]*)\\}\\s*$`, 'gm'))];
   expect(blocks, `${name} assigned once`).toHaveLength(1);
   const body = blocks[0]?.[1] ?? '';
   const keys = [...body.matchAll(/(\w+)\s*=\s*"FLAG"/g)].map((m) => m[1]);
@@ -60,6 +63,18 @@ describe('AI Gateway guardrails (ADR 0028)', () => {
     const files = allTerraform();
     const count = (re: RegExp) => files.reduce((n, f) => n + (f.text.match(re)?.length ?? 0), 0);
     expect(count(/resource\s+"cloudflare_ai_gateway"/g)).toBe(1);
-    expect(count(/source\s*=\s*"[^"]*modules\/ai-gateway"/g)).toBe(1);
+    expect(count(/source\s*=\s*"[^"]*ai-gateway[^"]*"/g)).toBe(1);
+    // A second assignment anywhere (another module call, an override block) would win or add one.
+    expect(count(/^\s*guardrails_prompt\s*=/gm)).toBe(1);
+    expect(count(/^\s*guardrails_response\s*=/gm)).toBe(1);
+  });
+
+  it('no Terraform file this test cannot read (overrides, JSON syntax)', () => {
+    const unread = readdirSync(TERRAFORM, { recursive: true, encoding: 'utf8' }).filter(
+      (p) =>
+        !p.split(/[\\/]/).includes('.terraform') &&
+        /(^|[\\/])([^\\/]*_)?override\.tf(\.json)?$|\.tf\.json$/.test(p),
+    );
+    expect(unread).toEqual([]);
   });
 });

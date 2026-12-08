@@ -128,8 +128,12 @@ On or after 2026-12-22, and at least two weeks after the apply that turns guardr
   account's Workers AI usage with Clef and cheatsheet-review's Workers AI models. Whether they count
   against the gateway's 60 requests a minute is not documented. The flags are evidence for the
   review step and for incident analysis, not a control that stops anything.
-- Terraform owns the guardrails: the CI plan shows any change, and a dashboard edit is undone by the
-  next apply. The update is in place; only `id` and `account_id` force replacement.
+- Terraform owns the guardrails: the plan on a pull request shows any change, and a dashboard edit
+  is undone by the next apply. The update is in place; only `id` and `account_id` force
+  replacement.
+- Accepted risk (operator to confirm): a provider bump from Dependabot gets no plan on its pull
+  request, and the `prod` apply is approved before its plan runs. If a new provider renames the
+  guardrail attributes, Terraform drops the keys and detection stops without an error.
 - S14 is not managed until the provider exposes it.
 - ADR 0021's output-guardrail requirement for T2 is not met by this ADR alone; it is met by the
   BLOCK PR after the review step.
