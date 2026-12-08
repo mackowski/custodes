@@ -75,7 +75,10 @@ export const SANDBOX_ENV: Readonly<Record<string, string>> = {
 };
 
 export interface SandboxResult {
-  /** The script's exit status; null when the call hit {@link SANDBOX_HARD_DEADLINE_MS}. */
+  /**
+   * The script's exit status; null when the call hit {@link SANDBOX_HARD_DEADLINE_MS} or the
+   * container was gone before it reported one (after an output-cap kill).
+   */
   exitCode: number | null;
   stdout: string;
   stderr: string;
@@ -155,8 +158,9 @@ function readCapped(proc: ExecProcess): {
     if (stopped) return;
     stopped = true;
     for (const r of readers) r?.cancel().catch(() => undefined);
+    // `kill` may throw or reject: on a real container the process is often gone by now.
     try {
-      proc.kill(9);
+      void Promise.resolve(proc.kill(9)).catch(() => undefined);
     } catch {
       // Already gone.
     }
@@ -213,7 +217,8 @@ export async function runInContainer(
     });
     const capped = readCapped(proc);
     const out = await Promise.race([
-      Promise.all([capped.streams, proc.exitCode]).then(([[o, e], exitCode]) => ({
+      // After a cap hit the container may be gone and `exitCode` reject: the capped output stands.
+      Promise.all([capped.streams, proc.exitCode.catch(() => null)]).then(([[o, e], exitCode]) => ({
         stdout: o,
         stderr: e,
         exitCode,

@@ -52,7 +52,13 @@ interface FakeOptions {
   images?: Record<string, string>;
   /** Readiness probes that fail before one succeeds. */
   notReady?: number;
-  output?: { stdout?: string; stderr?: string; exitCode: number } | 'hang' | 'endless' | 'throw';
+  output?:
+    | { stdout?: string; stderr?: string; exitCode: number }
+    | 'hang'
+    | 'endless'
+    | 'throw'
+    /** Endless output, and the container is gone after a kill: `kill` and `exitCode` reject. */
+    | 'gone';
 }
 
 function fakeContainer(o: FakeOptions = {}) {
@@ -82,22 +88,26 @@ function fakeContainer(o: FakeOptions = {}) {
       const out = o.output ?? { stdout: 'ok\n', exitCode: 0 };
       if (out === 'throw') throw new Error(`platform error quoting ${HOSTILE}`);
       let killed: (code: number) => void = () => undefined;
+      let lost: (err: Error) => void = () => undefined;
       const exitCode =
-        out === 'hang' || out === 'endless'
-          ? new Promise<number>((resolve) => {
+        typeof out === 'string'
+          ? new Promise<number>((resolve, reject) => {
               killed = resolve;
+              lost = reject;
             })
           : Promise.resolve(out.exitCode);
       return {
         exitCode,
         kill: (signal?: number) => {
           calls.killed += 1;
-          killed(128 + (signal ?? 15));
+          if (out !== 'gone') return killed(128 + (signal ?? 15));
+          lost(new Error('init process is not running'));
+          return Promise.reject(new Error('init process is not running'));
         },
         stdout:
           out === 'hang'
             ? never()
-            : out === 'endless'
+            : out === 'endless' || out === 'gone'
               ? endless(() => (calls.pulled += 1))
               : streamOf(out.stdout ?? ''),
         stderr: typeof out === 'string' ? never() : streamOf(out.stderr ?? ''),
@@ -240,6 +250,15 @@ describe('runInContainer', () => {
     expect(calls.killed).toBe(1);
     // Reading stopped at the cap: at most one chunk past it, plus the stream's own read-ahead.
     expect(calls.pulled).toBeLessThanOrEqual(SANDBOX_OUTPUT_BYTES / 4096 + 2);
+    expect(calls.destroyed).toBe(1);
+  });
+
+  it('returns the capped output when the container is gone after the kill (kill and exitCode reject)', async () => {
+    const { container, files, calls } = fakeContainer({ output: 'gone' });
+    const r = await runInContainer(container, files, 'yes AAAA | head -c 200000', deps);
+    expect(r).toMatchObject({ exitCode: null, stderr: '', truncated: true, timedOut: false });
+    expect(r.stdout).toHaveLength(SANDBOX_OUTPUT_BYTES);
+    expect(calls.killed).toBe(1);
     expect(calls.destroyed).toBe(1);
   });
 
