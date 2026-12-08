@@ -19,7 +19,7 @@ description: cheatsheet-review deep mode (#161 item 6) - the security reviewer's
 # of workers/agents/scripts/eval-review-deep.ts (`runDeepReview`): the shipped loop, prompt, tools
 # and caps on `config.model` alone (no fallback), with an empty pass-1 report, fetch_url and
 # read_source on the recording's pages through the real fetchers, run_in_sandbox on sandboxReplay().
-# Output: { ok, stop?, report?, calls: [{ round, tool, args }], usd }; `report` is the loop's own
+# Output: { ok, stop?, report?, calls: [{ round, tool, args }], usd, last? (a failed run's last answer) }; `report` is the loop's own
 # answer before any merge with pass 1.
 providers:
   - id: file://../../providers/cheatsheet-review-deep.mjs

@@ -420,7 +420,9 @@ export function mentions(text: string, f: ClaimedFinding, strict = false): boole
   const url = fold(f.claim.sourceUrl);
   if (/^https?:\/\/\S{8,}$/.test(url) && t.includes(url)) return true;
   const a = words(text);
-  const b = words(`${f.problem} ${f.claim.text}`);
+  // The first 1,000 characters, as before the cap was raised (#161): a longer problem must not make
+  // a judge sentence match it more easily.
+  const b = words(`${f.problem.slice(0, 1_000)} ${f.claim.text}`);
   const small = Math.min(a.size, b.size);
   if (small < 3) return false;
   const shared = [...a].filter((w) => b.has(w)).length;

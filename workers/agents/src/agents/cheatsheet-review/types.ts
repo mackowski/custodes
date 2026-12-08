@@ -4,6 +4,7 @@
  * finding, one MERGE / REQUEST_CHANGES / CLOSE verdict. Every string is model output: bounded here,
  * made inert where it is rendered.
  */
+import { cutWhole } from '@custodes/llm';
 import { z } from 'zod';
 
 const line = z.number().int().positive().max(100_000);
@@ -23,7 +24,7 @@ const clipped = (max: number) =>
   z
     .string()
     .min(1)
-    .transform((s) => s.slice(0, max));
+    .transform((s) => cutWhole(s, max));
 
 /**
  * #90: a checkable fact a finding rests on. Code fetches `sourceUrl` only when it is a link in the
@@ -47,11 +48,11 @@ export const Finding = z.object({
   problem: clipped(2_000),
   evidence: z
     .string()
-    .transform((t) => t.slice(0, 2_000))
+    .transform((t) => cutWhole(t, 2_000))
     .optional(),
   fix: z
     .string()
-    .transform((t) => t.slice(0, 2_000))
+    .transform((t) => cutWhole(t, 2_000))
     .optional(),
   suggestion: Suggestion.optional(),
   claim: Claim.optional(),
