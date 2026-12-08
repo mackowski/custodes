@@ -1,0 +1,7 @@
+{
+  "note": "#161 round 3 (3009): the sheet cites NIST SP 800-190 §4.2.2 (a countermeasure) for retiring outdated images; the reason (stale images as a risk) is §3.2.2. The PDF's text is the recording's (pdftotext), served through fetch_url.",
+  "recording": "3009-f407ba2",
+  "sandbox": {
+    "rules": []
+  }
+}
