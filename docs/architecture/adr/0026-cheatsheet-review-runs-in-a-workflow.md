@@ -119,8 +119,8 @@ in this object stay short, and a test checks that `review` is no longer an alarm
 - Reviews running side by side share the 4 model-call slots, and waiting for a slot counts against
   each review's 30-minute cap. Harmless for today's reviews of a few minutes; deep mode (B2) must
   size the cap and the limiter for this, or run one deep review at a time per Durable Object.
-- The kill switch is checked after a model call gets its slot, so calls queued behind another
-  review stop once the agent is halted.
+- The kill switch is checked after a model call or a page fetch gets its limiter slot, so calls
+  and fetches queued behind another review stop once the agent is halted.
 - Two labelled pull requests in one repository now share one Durable Object's memory and its 4
   model calls at once. An out-of-memory kill (large PDFs) ends both runs, and both are reported.
 - Local tests need the `cloudflare:test` Workflow helpers (`introspectWorkflow`).

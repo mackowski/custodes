@@ -305,7 +305,7 @@ async function linkStage(snap: Snapshot, deps: PipelineDeps): Promise<LinkStage>
       notes.push(
         `link change not checked: at ${m.file}:${m.line} ${link.url.slice(0, 150)} replaces ${m.previous.slice(0, 150)}`,
       );
-    await deps.guard();
+    // The kill switch is checked inside the limiter slot (shared by reviews side by side, ADR 0026).
     // #161 item 1: a PDF is read as the claim verifier reads it (10 MB, Workers AI toMarkdown), so
     // its section citations are checked (OWASP PR 3009, NIST SP 800-190). A URL that names a PDF
     // goes there first (one download); any other answer that turns out to be a PDF goes there next.
@@ -318,14 +318,19 @@ async function linkStage(snap: Snapshot, deps: PipelineDeps): Promise<LinkStage>
           title: '',
           excerpt: `${NON_TEXT_MARK}: application/pdf)`,
         }
-      : await deps.limit(() => deps.fetchLink(link.url));
+      : await deps.limit(async () => {
+          await deps.guard();
+          return deps.fetchLink(link.url);
+        });
     if (
       got.kind === 'page' &&
       got.excerpt.startsWith(NON_TEXT_MARK) &&
       /application\/pdf/i.test(got.excerpt)
     ) {
-      if (!pdfUrl) await deps.guard();
-      const doc = await deps.limit(() => deps.fetchSource(link.url));
+      const doc = await deps.limit(async () => {
+        await deps.guard();
+        return deps.fetchSource(link.url);
+      });
       if (doc.kind === 'failed' && pdfUrl)
         got =
           doc.why.startsWith('HTTP 404') || doc.why.startsWith('HTTP 410')
