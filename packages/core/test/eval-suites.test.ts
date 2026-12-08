@@ -1,15 +1,32 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { selectSuites, SHARED_PATHS, SUITE_PATHS } from '../../../evals/select-suites.js';
+import {
+  MANUAL_ONLY,
+  selectSuites,
+  SHARED_PATHS,
+  SUITE_PATHS,
+} from '../../../evals/select-suites.js';
 
-const all = readdirSync(new URL('../../../evals/agents/', import.meta.url), { withFileTypes: true })
+const folders = readdirSync(new URL('../../../evals/agents/', import.meta.url), {
+  withFileTypes: true,
+})
   .filter((d) => d.isDirectory())
   .map((d) => d.name)
   .sort();
+const all = folders.filter((s) => !MANUAL_ONLY.includes(s));
 
 describe('eval suite selection', () => {
   it('knows every suite folder, so none is skipped when its agent changes', () => {
     expect(all.filter((s) => !(s in SUITE_PATHS))).toEqual([]);
+  });
+
+  it('never picks a manual-only suite (#161 replay, about 15 USD) for a pull request', () => {
+    expect(MANUAL_ONLY.every((s) => folders.includes(s))).toBe(true);
+    for (const f of [
+      '.github/workflows/evals.yml',
+      'evals/agents/cheatsheet-review-replay/cases.yaml',
+    ])
+      expect(selectSuites([f], folders), f).not.toContain('cheatsheet-review-replay');
   });
 
   it('runs only the suites whose agent the change touches', () => {

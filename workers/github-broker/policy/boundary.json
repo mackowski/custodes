@@ -16,13 +16,14 @@
       "mode": "hotl",
       "tier": "T2",
       "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
-      "actions": ["pr.review.inline", "issue.label.remove"],
+      "actions": ["pr.review.inline", "issue.label.remove", "issue.label.add"],
       "requiresApproval": [],
       "requiresApprovalOn": {
-        "OWASP/CheatSheetSeries": ["pr.review.inline"]
+        "OWASP/CheatSheetSeries": ["pr.review.inline", "issue.label.add"]
       },
       "rateLimitPerHour": 20,
-      "labels": ["custodes_cheatsheet_review"]
+      "labels": ["custodes_cheatsheet_review", "WAITING_UPDATE"],
+      "labelsToAdd": ["WAITING_UPDATE"]
     },
     "triage-apply": {
       "tokenBinding": "PAT_TRIAGE_APPLY",
@@ -133,7 +134,11 @@
         "cheatsheets",
         "cheatsheet",
         "comments",
-        "pull_reviews"
+        "pull_reviews",
+        "pull_review_comments",
+        "pull_runs",
+        "pull_failed_logs",
+        "repo_index"
       ]
     },
     "triage-apply": {

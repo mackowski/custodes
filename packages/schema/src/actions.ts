@@ -42,7 +42,7 @@ export const InlineReviewComment = z
     body: z.string().min(1).max(INLINE_COMMENT_BODY_MAX),
   })
   .refine((c) => c.startLine === undefined || c.startLine < c.line, {
-    message: 'startLine must be before line',
+    error: 'startLine must be before line',
   });
 export type InlineReviewComment = z.infer<typeof InlineReviewComment>;
 

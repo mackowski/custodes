@@ -47,6 +47,9 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
   ],
   'pr-gate': [`${AGENTS}pr-gate/minor.ts`, `${AGENTS}pr-gate/rules.ts`, ...JEV],
   'pr-gate-approval': [`${AGENTS}pr-gate/approval.ts`, `${AGENTS}pr-gate/rules.ts`, ...JEV],
+  // #161: the duplication checker's and practicality reviewer's prompts.
+  'cheatsheet-review-duplication': CHEATSHEET,
+  'cheatsheet-review-practicality': CHEATSHEET,
   'cheatsheet-review-judge': [...CHEATSHEET, CLAIMS],
   'cheatsheet-review-links': CHEATSHEET,
   'cheatsheet-review-scope': CHEATSHEET,
@@ -55,11 +58,18 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
   'cheatsheet-review-security-2': [
     ...CHEATSHEET,
     'evals/agents/cheatsheet-review-security/cases.yaml',
+    'evals/agents/cheatsheet-review-security/cases-161.yaml',
   ],
   'cheatsheet-review-verifier': [...CHEATSHEET, CLAIMS],
   // ADR 0020: the security reviewer's second pass; sources.ts builds its message.
   'cheatsheet-review-sources': [...CHEATSHEET, `${AGENTS}cheatsheet-review/sources.ts`],
 };
+
+/**
+ * Suites that run only when named in a workflow_dispatch (never for a pull request, never in
+ * "all"): #161 Phase 7's replay reviews 14 recorded pull requests on every model, about 15 USD.
+ */
+export const MANUAL_ONLY: readonly string[] = ['cheatsheet-review-replay'];
 
 /** Paths every suite depends on: a change here runs all of them. */
 export const SHARED_PATHS: readonly string[] = [
@@ -75,8 +85,9 @@ export const SHARED_PATHS: readonly string[] = [
 export function selectSuites(changed: readonly string[], all: readonly string[]): string[] {
   const hit = (prefixes: readonly string[]) =>
     changed.some((f) => prefixes.some((p) => f === p || (p.endsWith('/') && f.startsWith(p))));
-  if (hit(SHARED_PATHS)) return [...all];
-  return all.filter((s) => hit([`evals/agents/${s}/`, ...(SUITE_PATHS[s] ?? [])]));
+  const auto = all.filter((s) => !MANUAL_ONLY.includes(s));
+  if (hit(SHARED_PATHS)) return auto;
+  return auto.filter((s) => hit([`evals/agents/${s}/`, ...(SUITE_PATHS[s] ?? [])]));
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
@@ -86,13 +97,13 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     .sort();
   // A suite with no entry in SUITE_PATHS would only run for its own folder: refuse, so it is not
   // silently skipped when its agent changes.
-  const unmapped = all.filter((s) => !(s in SUITE_PATHS));
+  const unmapped = all.filter((s) => !(s in SUITE_PATHS) && !MANUAL_ONLY.includes(s));
   if (unmapped.length) {
     console.error(`suites without SUITE_PATHS: ${unmapped.join(', ')}`);
     process.exit(1);
   }
   if (process.argv.includes('--all')) {
-    console.log(all.join(' '));
+    console.log(all.filter((s) => !MANUAL_ONLY.includes(s)).join(' '));
     process.exit(0);
   }
   // Read stdin as a stream: readFileSync(0) fails with EAGAIN on a non-blocking pipe (seen in CI).

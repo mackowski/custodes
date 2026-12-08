@@ -18,14 +18,16 @@
       "mode": "hotl",
       "tier": "T2",
       "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
-      "actions": ["pr.review.inline", "issue.label.remove"],
+      "actions": ["pr.review.inline", "issue.label.remove", "issue.label.add"],
       "requiresApproval": [],
-      "$comment_requiresApprovalOn": "ADR 0017 amendment: on OWASP a review is posted only after the operator approves it through the e-mailed link. The sandbox posts directly, for quick end-to-end runs.",
+      "$comment_requiresApprovalOn": "ADR 0017 amendment: on OWASP a review is posted only after the operator approves it through the e-mailed link. The sandbox posts directly, for quick end-to-end runs. #161 item 3: on OWASP WAITING_UPDATE is added only in the same approved bundle, after the REQUEST_CHANGES review is posted.",
       "requiresApprovalOn": {
-        "OWASP/CheatSheetSeries": ["pr.review.inline"]
+        "OWASP/CheatSheetSeries": ["pr.review.inline", "issue.label.add"]
       },
       "rateLimitPerHour": 20,
-      "labels": ["custodes_cheatsheet_review"]
+      "$comment_labels": "#161 item 3 (decisions on #161): adds only WAITING_UPDATE (labelsToAdd), after a REQUEST_CHANGES review; removes its own trigger label. `labels` bounds both add and remove, so it may also remove WAITING_UPDATE: accepted by the operator 2026-12-03 (security review of #184, finding 3; only code chooses label actions).",
+      "labels": ["custodes_cheatsheet_review", "WAITING_UPDATE"],
+      "labelsToAdd": ["WAITING_UPDATE"]
     },
     "triage-apply": {
       "$comment": "ADR 0019 (#108): applies one triage proposal per issue (assign, labels, comment) only after the operator approves the bundle through the e-mailed link. hitl: every action needs that approval. Own Worker and key (ADR 0018). Comments carry only the hidden trailer (operator decision, #108). Approvals live 7 days, 50 pending at most: the digest is daily and read in batches.",
@@ -129,6 +131,7 @@
       "resources": ["pulls", "pull_files", "issue", "issues", "comments"]
     },
     "cheatsheet-review": {
+      "$comment_resources": "#161 (decisions on #161, 2026-12-02): pull_review_comments and pull_reviews for earlier requests and reviewer states, pull_runs and pull_failed_logs for CI at the head (latest run per workflow, two failed jobs, an 8 KB excerpt each, untrusted), repo_index for hub sheets and Index.md edits.",
       "tokenBinding": "PAT_READONLY",
       "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
       "resources": [
@@ -140,7 +143,11 @@
         "cheatsheets",
         "cheatsheet",
         "comments",
-        "pull_reviews"
+        "pull_reviews",
+        "pull_review_comments",
+        "pull_runs",
+        "pull_failed_logs",
+        "repo_index"
       ]
     },
     "triage-apply": {

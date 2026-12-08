@@ -96,6 +96,8 @@ export const LinkVerdict = z.enum([
   'UNSUPPORTED',
   'LOW-AUTHORITY',
   'STALE',
+  // #161 item 7: the excerpt does not show the part the sentence cites; never a blocker.
+  'UNVERIFIED',
   // Moved links only (#89): is the new URL the same resource as the old one?
   'SAME-RESOURCE',
   'DIFFERENT-RESOURCE',
@@ -154,10 +156,13 @@ export const ReviewDecision = z.object({
       z.object({
         by: z.string().max(60),
         request: z.string().min(1).max(300),
-        status: z.enum(['addressed', 'open', 'unclear']),
+        /** `needs refresh` is set by code only: a request that depends on master, which moved (#161 17b). */
+        status: z.enum(['addressed', 'open', 'unclear', 'needs refresh']),
+        /** #161 item 16: the head line that shows the status, e.g. "line 42: …". */
+        evidence: z.string().max(200).optional(),
       }),
     )
-    .max(5)
+    .max(10)
     .default([]),
   suggestions: z.array(Suggestion.extend({ rationale: z.string().max(400) })).max(20),
   /** The contribution is not worth the author's or the maintainers' time in its current form. */

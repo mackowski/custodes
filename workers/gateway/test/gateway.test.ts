@@ -908,6 +908,38 @@ describe('bundle approval page for a pull request (ADR 0024)', () => {
     );
     expect(html).toContain('<form method="post">');
   });
+  it('shows a review then WAITING_UPDATE as cheatsheet-review asks for them (#161 item 3)', () => {
+    const b = approval.bundle!;
+    const review = {
+      type: 'pr.review.inline' as const,
+      repo,
+      pull: 7,
+      commitId: sha,
+      event: 'REQUEST_CHANGES' as const,
+      body: 'Fix <img src=x onerror=alert(1)>',
+      comments: [{ path: 'cheatsheets/A.md', line: 4, side: 'RIGHT' as const, body: '<b>x</b>' }],
+    };
+    const html = approvalPage({
+      ...approval,
+      agentId: 'cheatsheet-review',
+      action: review,
+      bundle: {
+        ...b,
+        actions: [review, { type: 'issue.label.add', repo, issue: 7, labels: ['WAITING_UPDATE'] }],
+      },
+    });
+    expect(html).toContain(`1. Post the review (REQUEST_CHANGES) at commit <code>${sha}</code>`);
+    expect(html).toContain('<h2>Inline comments (1)</h2>');
+    expect(html).toContain('cheatsheets/A.md:4');
+    expect(html).toContain('2. Add labels</dt><dd>WAITING_UPDATE');
+    expect(html.indexOf('1. Post the review')).toBeLessThan(html.indexOf('2. Add labels'));
+    // Only the head and the open state are checked; the snapshot list is not shown.
+    expect(html).toContain('if a commit was pushed since');
+    expect(html).toContain('if the review fails, no label is added');
+    expect(html).not.toContain('Proposed for the pull request as it was');
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('<b>x</b>');
+  });
   it('escapes the closing comment', () => {
     const html = approvalPage(approval);
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');

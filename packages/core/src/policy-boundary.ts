@@ -39,6 +39,13 @@ function agentViolations(id: string, b: AgentPolicy, p: AgentPolicy): string[] {
     if (p.labels === undefined) v('labels allow-list removed (every label allowed)');
     else for (const l of p.labels) if (!b.labels.includes(l)) v(`label ${l} not in the boundary`);
   }
+  if (b.labelsToAdd !== undefined) {
+    const add = p.labelsToAdd ?? p.labels ?? [];
+    if (p.labelsToAdd === undefined && p.labels === undefined)
+      v('labelsToAdd allow-list removed (every label addable)');
+    for (const l of add)
+      if (!b.labelsToAdd.includes(l)) v(`label ${l} not addable in the boundary`);
+  }
   const ttl = (a: AgentPolicy) => a.approvalTtlHours ?? DEFAULT_APPROVAL_TTL_HOURS;
   if (ttl(p) > ttl(b)) v(`approvalTtlHours ${ttl(p)} above ${ttl(b)}`);
   const pending = (a: AgentPolicy) => a.maxPendingApprovals ?? DEFAULT_MAX_PENDING_APPROVALS;

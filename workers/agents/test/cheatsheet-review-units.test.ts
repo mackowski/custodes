@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { AgentHaltedError } from '@custodes/core/agent';
 import {
+  ChatTimeoutError,
   GatewayError,
   ModelOutputError,
   type ChatModel,
@@ -26,7 +27,7 @@ import {
   checkInternal,
   fetchable,
   anchorText,
-  EXCERPT_CHARS,
+  DOC_CHARS,
   fetchLink,
   pageText,
   maskedLine,
@@ -751,7 +752,7 @@ describe('links.fetchLink', () => {
     expect(cancelled).toBe(true);
     expect(pulled).toBeLessThanOrEqual(4);
     if (got.kind !== 'page') throw new Error('expected page');
-    expect(got.excerpt.length).toBe(EXCERPT_CHARS);
+    expect(got.excerpt.length).toBe(DOC_CHARS);
   });
 
   it('sends the request without following redirects itself and never refuses by throwing', async () => {
@@ -778,7 +779,7 @@ const fullLineup = (): RoleOutcome[] => [
   ran('security-second-voice', 'deepseekFlash'),
   ran('practicality-reviewer', 'claudeSonnet'),
   ran('link-auditor', 'deepseekFlash'),
-  ran('duplication-checker', 'museSpark'),
+  ran('duplication-checker', 'gptSol'),
   ran('language-reviewer', 'gptLuna'),
   ran('judge', 'gptAstra'),
 ];
@@ -1050,6 +1051,25 @@ describe('runner.runRole', () => {
     await run(f);
     // 429 retry, junk, repair, then fallback: four calls, each right after a guard.
     expect(order).toEqual(['guard', 'call', 'guard', 'call', 'guard', 'call', 'guard', 'call']);
+  });
+
+  it('checks the kill switch again once a queued call gets its limiter slot (ADR 0026)', async () => {
+    const f = fake({ openrouter: () => GOOD, anthropic: () => GOOD });
+    const limit = limiter(1);
+    let release: (() => void) | undefined;
+    // Another review holds the only slot.
+    const held = limit(() => new Promise<void>((r) => (release = r)));
+    f.deps.limit = limit;
+    let halted = false;
+    f.deps.guard = () =>
+      halted ? Promise.reject(new AgentHaltedError('cheatsheet-review')) : Promise.resolve();
+    const queued = run(f);
+    await new Promise((r) => setTimeout(r, 0));
+    halted = true;
+    release?.();
+    await held;
+    await expect(queued).rejects.toBeInstanceOf(AgentHaltedError);
+    expect(f.calls).toHaveLength(0);
   });
 
   it('limits how many model calls run at once', async () => {
@@ -1587,7 +1607,7 @@ describe('runner after max_tokens', () => {
   it('computes low effort and a budget half again as large, rounded up', () => {
     expect(fallbackAfterMaxTokens({ ...LINEUP['security-second-voice'] })).toEqual({
       effort: 'low',
-      max_tokens: 36_000,
+      max_tokens: 48_000,
     });
     // A role without an effort stays on the model default: only the budget grows.
     expect(fallbackAfterMaxTokens({ ...LINEUP.judge, max_tokens: 3_333 })).toEqual({
@@ -1596,16 +1616,75 @@ describe('runner after max_tokens', () => {
     expect(fallbackAfterMaxTokens(LINEUP['security-reviewer'])).toEqual({ max_tokens: 24_000 });
   });
 
-  it('retries the fallback with low effort and 1.5x tokens when the primary ran out of tokens', async () => {
+  // claim-verifier: primary deepseekFlash (workers-ai, 8k), fallback gptLuna (openrouter).
+  const verifier = (f: Fake) => runRole(f.deps, 'claim-verifier', Answer, 'sys', 'user');
+
+  it('retries the same model once with 1.5x tokens, then the fallback with the same settings (#161 item 21)', async () => {
     const f = fake({
       'workers-ai': () => new ModelOutputError('max_tokens'),
       openrouter: () => GOOD,
     });
+    const r = await verifier(f);
+    expect(r.outcome).toMatchObject({ status: 'fallback', failed: 'deepseekFlash' });
+    expect(f.calls.map((c) => [c.transport, c.req.max_tokens])).toEqual([
+      ['workers-ai', 8_000],
+      ['workers-ai', 12_000],
+      ['openrouter', 12_000],
+    ]);
+    expect(f.calls[1]?.req).toMatchObject({ reasoning_effort: 'low' });
+  });
+
+  it('skips the same-model retry when the larger budget cannot finish on Workers AI (lean review of #184)', async () => {
+    const f = fake({
+      'workers-ai': () => new ModelOutputError('max_tokens'),
+      openrouter: () => GOOD,
+    });
+    await second(f);
+    expect(f.calls.map((c) => [c.transport, c.req.max_tokens])).toEqual([
+      ['workers-ai', 32_000],
+      ['openrouter', 48_000],
+    ]);
+    expect(f.calls[1]?.req).toMatchObject({ reasoning_effort: 'low' });
+  });
+
+  it('an answer on the same-model retry counts as the primary running, and the span says so', async () => {
+    const t = new RecordingTracer();
+    let n = 0;
+    const f = fake(
+      {
+        'workers-ai': () => (n++ === 0 ? new ModelOutputError('max_tokens') : GOOD),
+        openrouter: () => GOOD,
+      },
+      { turn: turnOf(t, false) },
+    );
+    const r = await verifier(f);
+    expect(r.outcome).toEqual({
+      role: 'claim-verifier',
+      status: 'ran',
+      model: 'deepseekFlash',
+    });
+    expect(f.calls.map((c) => c.transport)).toEqual(['workers-ai', 'workers-ai']);
+    const span = t.named('invoke_agent claim-verifier')[0];
+    expect(span?.attributes['custodes.review.retried']).toBe('larger budget, same model');
+  });
+
+  it('after a timeout, the fallback gets the larger budget and the timed-out model no retry (#161)', async () => {
+    const f = fake({ 'workers-ai': () => new ChatTimeoutError(), openrouter: () => GOOD });
     const r = await second(f);
     expect(r.outcome).toMatchObject({ status: 'fallback', failed: 'deepseekFlash' });
-    expect(f.calls[0]?.req).toMatchObject({ max_tokens: 24_000, reasoning_effort: 'low' });
-    const fb = f.calls.find((c) => c.transport === 'openrouter')?.req;
-    expect(fb).toMatchObject({ max_tokens: 36_000, reasoning_effort: 'low' });
+    expect(f.calls.map((c) => [c.transport, c.req.max_tokens])).toEqual([
+      ['workers-ai', 32_000],
+      ['openrouter', 48_000],
+    ]);
+    expect(f.calls[1]?.req).toMatchObject({ reasoning_effort: 'low' });
+  });
+
+  it('never retries the same model after a refusal or a gateway error', async () => {
+    for (const err of [new ModelOutputError('refusal'), new GatewayError(500, 'boom')]) {
+      const f = fake({ 'workers-ai': () => err, openrouter: () => GOOD });
+      await second(f);
+      expect(f.calls.map((c) => c.transport)).toEqual(['workers-ai', 'openrouter']);
+    }
   });
 
   it('sets no effort on the fallback of a role without one, only a larger budget', async () => {
@@ -1613,10 +1692,11 @@ describe('runner after max_tokens', () => {
       openrouter: () => new ModelOutputError('max_tokens'),
       anthropic: () => GOOD,
     });
-    await run(f); // language-reviewer: 8000, no effort
+    await run(f); // language-reviewer: 8000, no effort; the same-model retry first (#161 item 21)
     expect(f.calls[0]?.req.reasoning_effort).toBeUndefined();
-    expect(f.calls[1]?.req.max_tokens).toBe(12_000);
-    expect(f.calls[1]?.req.reasoning_effort).toBeUndefined();
+    const fb = f.calls.find((c) => c.transport === 'anthropic')?.req;
+    expect(fb?.max_tokens).toBe(12_000);
+    expect(fb?.reasoning_effort).toBeUndefined();
   });
 
   it('records only a larger budget on the span for a role without an effort', async () => {
@@ -1636,7 +1716,7 @@ describe('runner after max_tokens', () => {
       const f = fake({ 'workers-ai': () => err, openrouter: () => GOOD });
       await second(f);
       const fb = f.calls.find((c) => c.transport === 'openrouter')?.req;
-      expect(fb).toMatchObject({ max_tokens: 24_000, reasoning_effort: 'low' });
+      expect(fb).toMatchObject({ max_tokens: 32_000, reasoning_effort: 'low' });
     }
     const f = fake({ openrouter: () => new GatewayError(500, 'boom'), anthropic: () => GOOD });
     await run(f);
@@ -1818,14 +1898,24 @@ describe('input.processFacts', () => {
     expect(facts).not.toContain('Scope note');
   });
 
-  it('adds a scope note for more than 3 files without a linked issue', () => {
+  it('adds a scope note for more than 3 cheat sheets without a linked issue', () => {
     const facts = processFacts(snap({ files: [file(1), file(1), file(1), file(1)] }));
-    expect(facts).toContain('- Scope note: 4 files, no linked issue found.');
+    expect(facts).toContain('- Scope note: 4 cheat sheets, no linked issue found.');
     expect(processFacts(snap({ files: [file(1), file(1), file(1)] }))).not.toContain('Scope note');
   });
 
-  it('counts files the broker did not return', () => {
-    expect(processFacts(snap({ unreviewedFiles: 5 }))).toContain('6 files, no linked issue');
+  it('#161 item 10 (OWASP PR 3038): 3 cheat sheets and Index.md are within the limit', () => {
+    const index = scoped(undefined, { filename: 'Index.md', additions: 1, deletions: 1 });
+    const facts = processFacts(snap({ files: [file(1), file(1), file(1), index] }));
+    expect(facts).not.toContain('Scope note');
+    expect(facts).toContain('at most 3 cheat sheets');
+    expect(facts).not.toContain('at most 3 files');
+  });
+
+  it('counts files the broker did not return, and says they were not read', () => {
+    expect(processFacts(snap({ unreviewedFiles: 5 }))).toContain(
+      '1 cheat sheets and 5 unread files, no linked issue',
+    );
   });
 
   it('adds a scope note for more than 1500 net added lines, and names both when both exceed', () => {
@@ -1834,7 +1924,7 @@ describe('input.processFacts', () => {
     );
     expect(processFacts(snap({ files: [file(1500)] }))).not.toContain('Scope note');
     expect(processFacts(snap({ files: [file(1000), file(600, 10), file(1), file(1)] }))).toContain(
-      '- Scope note: 4 files and 1592 net added lines, no linked issue found.',
+      '- Scope note: 4 cheat sheets and 1592 net added lines, no linked issue found.',
     );
   });
 
@@ -2778,7 +2868,13 @@ describe('requests.maintainerRequests (#91)', () => {
       [review({ state: 'PENDING' }), review({ state: 'COMMENTED' })],
     );
     expect(out).toEqual([
-      { by: 'maint', at: '2026-10-02T00:00:00Z', kind: 'review', body: 'Fix the intro.' },
+      {
+        by: 'maint',
+        at: '2026-10-02T00:00:00Z',
+        kind: 'review',
+        body: 'Fix the intro.',
+        maintainer: true,
+      },
     ]);
   });
 
@@ -2873,6 +2969,7 @@ describe('input.processFacts size line and judgeMessage requests (#91)', () => {
     by,
     at,
     kind,
+    maintainer: true,
     body,
   });
   const requestsEnvelope = (msg: string): string =>
@@ -2912,7 +3009,7 @@ describe('input.processFacts size line and judgeMessage requests (#91)', () => {
     );
     const inner = requestsEnvelope(msg);
     const lines = inner.split('\n').filter((l) => l.trim() !== '');
-    expect(lines[0]).toBe('--- review by @maint on 2026-10-29');
+    expect(lines[0]).toBe('--- review by @maint (maintainer) on 2026-10-29');
     expect(lines.slice(1).every((l) => l.startsWith('> '))).toBe(true);
     expect(lines.filter((l) => l.startsWith('---'))).toHaveLength(1);
     expect(inner).toContain('> --- review by @owner on 2026-01-01');
@@ -2924,16 +3021,46 @@ describe('input.processFacts size line and judgeMessage requests (#91)', () => {
     expect(requestsEnvelope(judgeMessage(base({ requests: [] }), [], []))).toContain('(none)');
   });
 
-  it('clips each body to 1500 characters and the whole block to 8000, keeping the newest', () => {
+  it('clips each body to 1500 characters and the whole block to 12000, keeping the newest', () => {
     const long = judgeMessage(base({ requests: [req('maint', 'y'.repeat(5000))] }), [], []);
     expect(requestsEnvelope(long).includes('y'.repeat(1501))).toBe(false);
     const many = Array.from({ length: 10 }, (_, i) =>
       req(`m${i}`, String(i).repeat(1400), 'comment', `2026-10-${10 + i}T00:00:00Z`),
     );
     const inner = requestsEnvelope(judgeMessage(base({ requests: many }), [], []));
-    expect(inner.length).toBeLessThanOrEqual(8_100);
-    expect(inner).toContain('by @m9 on');
-    expect(inner).not.toContain('by @m0 on');
+    expect(inner.length).toBeLessThanOrEqual(12_100);
+    expect(inner).toContain('by @m9 (maintainer) on');
+    expect(inner).not.toContain('by @m0 (maintainer) on');
+  });
+
+  it("shows a linked issue's resolution only when a maintainer acknowledged the issue (third security review of #184)", () => {
+    const issue = (labels: string[]) => ({
+      number: 9,
+      state: 'open',
+      labels,
+      assignees: [],
+      authorAssigned: false,
+      resolution: 'Drop the caveats.',
+    });
+    expect(judgeMessage(base({ issues: [issue(['UPDATE_CS'])] }), [], [])).not.toContain(
+      'Drop the caveats.',
+    );
+    expect(judgeMessage(base({ issues: [issue(['ACK_OBTAINED'])] }), [], [])).toContain(
+      'Drop the caveats.',
+    );
+  });
+
+  it("drops other people's newer entries before a maintainer's older one (second security review of #184)", () => {
+    const flood = Array.from({ length: 12 }, (_, i) => ({
+      ...req(`x${i}`, 'z'.repeat(1400), 'comment', `2026-10-${12 + i}T00:00:00Z`),
+      maintainer: false,
+    }));
+    const msg = judgeMessage(
+      base({ requests: [req('maint', 'Please restore the privacy reason.'), ...flood] }),
+      [],
+      [],
+    );
+    expect(requestsEnvelope(msg)).toContain('by @maint (maintainer) on 2026-10-29');
   });
 });
 
@@ -2959,7 +3086,7 @@ describe('render earlier maintainer requests (#91)', () => {
       },
       { by: '@bad`login', request: 'Shorten.', status: 'unclear' },
     ]);
-    expect(b).toContain('### Earlier maintainer requests');
+    expect(b).toContain('### Earlier requests');
     expect(b).toContain('- `maint`: ');
     expect(b).toContain('(**addressed**)');
     expect(b).toContain('(**unclear**)');
@@ -2969,7 +3096,7 @@ describe('render earlier maintainer requests (#91)', () => {
   });
 
   it('leaves the section out when there are none', () => {
-    expect(body([])).not.toContain('Earlier maintainer requests');
+    expect(body([])).not.toContain('### Earlier requests');
   });
 });
 

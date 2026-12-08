@@ -11,6 +11,7 @@ import { allowedAgentPath, unknownInstance } from './instances.js';
  * and the operator's routes; it has no crons.
  */
 export { CheatsheetReviewAgent } from './agents/cheatsheet-review.js';
+export { CheatsheetReviewWorkflow } from './agents/cheatsheet-review/workflow.js';
 export { KeyAdmin, Keyholder } from '@custodes/core/keyholder';
 
 /** The only agent class this Worker routes to (kebab-case, as the Agents SDK names it). */
@@ -49,7 +50,7 @@ export default {
             agent: 'cheatsheet-review',
             instance: r.instance,
             pr: r.pr,
-            scheduledFor: wake.at,
+            workflowId: wake.id,
           }),
         );
         msg.ack();

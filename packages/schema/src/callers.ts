@@ -107,7 +107,7 @@ export const AgentKeys = z
         .map((x) => x.kid);
       return new Set(kids).size === kids.length;
     },
-    { message: 'duplicate kid', path: ['callers'] },
+    { error: 'duplicate kid', path: ['callers'] },
   )
   .refine(
     (k) => {
@@ -115,7 +115,7 @@ export const AgentKeys = z
       const xs = [...Object.values(k.callers), ...Object.values(k.retired)].flat().map((x) => x.x);
       return new Set(xs).size === xs.length;
     },
-    { message: 'the same public key is pinned twice', path: ['callers'] },
+    { error: 'the same public key is pinned twice', path: ['callers'] },
   );
 export type AgentKeys = z.infer<typeof AgentKeys>;
 

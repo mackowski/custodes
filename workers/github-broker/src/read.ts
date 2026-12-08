@@ -3,10 +3,20 @@ import {
   buildReadPath,
   compareAfter,
   GitHubReadClient,
+  jobLog,
+  jobsOf,
+  latestFailedRuns,
+  logExcerpt,
   runsAt,
   PatIdentity,
+  type ReadResult,
 } from '@custodes/github';
-import type { BrokerReadRequest, BrokerReadResponse } from '@custodes/schema';
+import {
+  FAILED_LOG_JOBS,
+  type BrokerReadRequest,
+  type BrokerReadResponse,
+  type FailedJobLog,
+} from '@custodes/schema';
 import { secretBinding, type BrokerEnv } from './env.js';
 import { policy } from './policy.js';
 
@@ -46,8 +56,10 @@ export async function read(
   );
   let result = await client.get(path);
   // #132 v2: compare and runs use the head the broker read, never one the caller gave.
-  if (result.ok && (req.resource === 'pull_compare' || req.resource === 'pull_runs')) {
-    const head = (result.data as { head?: { sha?: unknown } } | null)?.head?.sha;
+  const twoStep = ['pull_compare', 'pull_runs', 'pull_failed_logs'].includes(req.resource);
+  if (result.ok && twoStep) {
+    const pr = result.data as PullHead | null;
+    const head = pr?.head?.sha;
     if (typeof head !== 'string' || !/^[0-9a-f]{40}$/.test(head))
       return { ok: false, code: 'github_error', reason: `no head SHA on ${req.resource}` };
     result = await client.get(
@@ -55,6 +67,9 @@ export async function read(
         ? compareAfter(req.repo, req.ref ?? '', head)
         : runsAt(req.repo, head),
     );
+    if (result.ok && req.resource !== 'pull_compare') result = ownRuns(result, pr);
+    if (result.ok && req.resource === 'pull_failed_logs')
+      result = await failedJobs(client, req.repo, result.data);
   }
   console.log(
     JSON.stringify({
@@ -76,4 +91,86 @@ export async function read(
     status: result.status,
     rateLimited: result.rateLimited,
   };
+}
+
+interface PullHead {
+  head?: { sha?: unknown; ref?: unknown; repo?: { full_name?: unknown } | null };
+}
+
+interface RunHead {
+  head_branch?: unknown;
+  head_repository?: { full_name?: unknown } | null;
+}
+
+/**
+ * Only the runs of this pull request's head branch: `head_sha` alone also matches a run of another
+ * pull request (a fork pushing the same commit), whose failure and log would then be reviewed as this
+ * one's, or whose newer run would hide a real failure (seventh security review of #184).
+ */
+function ownRuns(result: ReadResult & { ok: true }, pr: PullHead | null): ReadResult {
+  const runs = (result.data as { workflow_runs?: unknown } | null)?.workflow_runs;
+  if (!Array.isArray(runs)) return { ok: false, status: 502, rateLimited: false };
+  const repo = pr?.head?.repo?.full_name;
+  const ref = pr?.head?.ref;
+  // A deleted fork has no head repository: CI is unknown, not "no runs", so the agent says it could
+  // not read it instead of letting a failing check pass (eleventh security review of #184).
+  if (typeof repo !== 'string' || typeof ref !== 'string')
+    return { ok: false, status: 502, rateLimited: false };
+  const own = (runs as RunHead[]).filter(
+    (r) => r.head_repository?.full_name === repo && r.head_branch === ref,
+  );
+  return { ...result, data: { ...(result.data as object), workflow_runs: own } };
+}
+
+interface Job {
+  id: number;
+  name: string;
+  conclusion: string | null;
+  html_url: string;
+  steps?: { name: string; conclusion: string | null }[];
+}
+
+/** Latest failed runs whose jobs `pull_failed_logs` lists at most. */
+const FAILED_LOG_RUNS = 5;
+
+/**
+ * Third step of `pull_failed_logs` (#161): the failed jobs of the latest run of each workflow at the
+ * head, at most `FAILED_LOG_JOBS`, each with an excerpt of its log. A log that cannot be read (the
+ * token lacks access, storage refuses) leaves `excerpt` null: the job name and link still count.
+ */
+async function failedJobs(
+  client: GitHubReadClient,
+  repo: string,
+  data: unknown,
+): Promise<ReadResult> {
+  const runs = (data as { workflow_runs?: unknown } | null)?.workflow_runs;
+  if (!Array.isArray(runs)) return { ok: false, status: 502, rateLimited: false };
+  const out: FailedJobLog[] = [];
+  // At most FAILED_LOG_RUNS runs visited: runs whose jobs all ended cancelled or skipped must not
+  // cost one jobs call each (third security review of #184).
+  for (const run of latestFailedRuns(runs as Parameters<typeof latestFailedRuns>[0]).slice(
+    0,
+    FAILED_LOG_RUNS,
+  )) {
+    if (out.length >= FAILED_LOG_JOBS) break;
+    const jobs = await client.get(jobsOf(repo, run.id));
+    if (!jobs.ok) return jobs;
+    const list = (jobs.data as { jobs?: Job[] } | null)?.jobs ?? [];
+    for (const job of list.filter(
+      (j) => j.conclusion === 'failure' || j.conclusion === 'timed_out',
+    )) {
+      if (out.length >= FAILED_LOG_JOBS) break;
+      const log = await client.getLog(jobLog(repo, job.id));
+      out.push({
+        runId: run.id,
+        workflowId: run.workflow_id,
+        workflow: run.name ?? '',
+        job: job.name,
+        step: job.steps?.find((s) => s.conclusion === 'failure')?.name ?? null,
+        url: job.html_url,
+        excerpt: log.ok ? logExcerpt(log.text) : null,
+      });
+    }
+  }
+  return { ok: true, data: { jobs: out } };
 }

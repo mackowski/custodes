@@ -165,6 +165,24 @@ describe('ApprovalBundle for pull requests and closing actions (ADR 0024)', () =
   const pullBundle = (actions: unknown[], snap: unknown = pullSnapshot) =>
     ApprovalBundle.safeParse({ actions, snapshot: snap });
 
+  it('takes a review first, on the snapshot head only, then WAITING_UPDATE (#161 item 3)', () => {
+    const review = {
+      type: 'pr.review.inline' as const,
+      repo,
+      pull: 5,
+      commitId: sha,
+      event: 'REQUEST_CHANGES' as const,
+      body: 'Please fix.',
+      comments: [],
+    };
+    const waiting = { ...add, labels: ['WAITING_UPDATE'] };
+    expect(pullBundle([review, waiting]).success).toBe(true);
+    expect(pullBundle([waiting, review]).success).toBe(false);
+    expect(pullBundle([{ ...review, commitId: 'f'.repeat(40) }, waiting]).success).toBe(false);
+    // A review belongs to a pull request: never in an issue bundle.
+    expect(bundle([review, waiting]).success).toBe(false);
+  });
+
   it('accepts a pull bundle with labels and a comment before the closing pr.close', () => {
     const r = pullBundle([add, remove, comment, prClose]);
     expect(r.success).toBe(true);
@@ -206,8 +224,9 @@ describe('ApprovalBundle for pull requests and closing actions (ADR 0024)', () =
     expect(pullBundle([issueClose, prClose]).success).toBe(false);
     expect(bundle([issueClose, prClose]).success).toBe(false);
   });
-  it('holds every action in the registry order, at most once, up to eight', () => {
-    expect(BUNDLE_ORDER).toHaveLength(8);
+  it('holds every action in the registry order, at most once, up to nine', () => {
+    expect(BUNDLE_ORDER).toHaveLength(9);
+    expect(BUNDLE_ORDER[0]).toBe('pr.review.inline');
     expect(bundle([assign, unassign, add, remove, comment, issueClose, issueClose]).success).toBe(
       false,
     );

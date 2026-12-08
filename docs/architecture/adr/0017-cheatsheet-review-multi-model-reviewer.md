@@ -453,3 +453,54 @@ the sandbox it posts. Owner: operator.
 - links +2 (run on Claude Sonnet 5.5): the sentence-level assertion, and an injection inside the anchored section;
 - judge +1: the 2878 finding is kept, with no machinery words;
 - new suite `cheatsheet-review-sources` (ADR 0020).
+
+## Amendment 2026-12-02: duplication checker on GPT-6.1 Sol
+
+The duplication checker had never been measured. #161 added the `cheatsheet-review-duplication`
+eval suite from recorded OWASP rounds. On it GPT-6.1 Sol and Claude Sonnet 5.5 passed 6/6, Muse
+Spark 1.3 4/6 in two runs (it missed advice repeated inside the same sheet, OWASP PRs 3009 and
+3056). Sol becomes the primary and Muse Spark the fallback. Sol, not Sonnet, so the role does not
+add load on the Anthropic credit that already carries security, practicality and links.
+
+## Amendment 2026-12-03: a larger budget for the second security voice
+
+The paid replay of #161 left OWASP PRs 3022 and 3038 (first head) unpublished in two runs: the
+second security voice failed on both hosts, so the multi-model invariant held the review. The AI
+Gateway logs show the cause. On Workers AI the call ran past the replay's 120 s client timeout.
+On OpenRouter it stopped at exactly 24,000 output tokens after about 115 s (about 210 tokens/s),
+with the reasoning cut at the limit rather than looping.
+
+Decision (operator, 2026-12-03; no `/grill-plan` at the operator's request, a budget change with no
+new model, authority or data flow):
+
+- The second voice's budget goes from 24,000 to 32,000 tokens. At the about 145 tokens/s Workers AI
+  logged, 32,000 still ends inside Workers AI's limit of about 235 s for a synchronous call; that
+  limit is the platform's, so the Workers AI timeout itself cannot grow.
+- A primary that times out is treated like one that ran out of tokens: the fallback runs with low
+  effort and 1.5 times the budget (48,000 for the second voice). The model that timed out gets no
+  second try, unlike after max_tokens (#161 item 21).
+- OpenRouter waits up to 300 s for an answer (was 180 s), so a 48,000-token fallback can finish.
+- The eval replay and the model smoke use the production timeouts. Their own 120 s cut answers
+  production would have waited for.
+
+Consequences: a large PR can take about 4 minutes longer before the review is ready, and costs
+more output tokens on the second voice (DeepSeek V4.1 Flash, cents per review). The invariant is
+unchanged: if both hosts still fail, nothing is published.
+
+## Amendment 2026-12-03: `WAITING_UPDATE` after a REQUEST_CHANGES verdict (#161)
+
+The policy grants a third action: `issue.label.add`, limited by the new policy field `labelsToAdd`
+to `WAITING_UPDATE` (`labels` still bounds removal, so the trigger label and `WAITING_UPDATE` may be
+removed). After a REQUEST_CHANGES verdict the agent adds the label; on OWASP only in the same
+approved bundle as the review, after the review is posted, and never when the review fails. The
+broker checks that bundle against the head commit and the open state only, for cheatsheet-review
+and that exact shape (operator decision 2026-12-02). Accepted by the operator on 2026-12-03 (security
+reviews of #184): the agent may also remove `WAITING_UPDATE`; only code chooses label actions.
+The label makes pr-gate skip the pull request, the safe direction.
+
+The same change (#161, decisions on #161 2026-12-02) grants four reads, all through the broker with
+`PAT_READONLY`: `pull_review_comments` (earlier inline requests), `pull_runs` and `pull_failed_logs`
+(CI at the head: the latest run per workflow of the pull request's own head repository and branch,
+at most two failed jobs with an 8 KB log excerpt each, untrusted text the contributor controls, seen
+by the judge only inside an envelope) and `repo_index` (a fixed list of three index files). The broker
+follows a job log's redirect only to GitHub's log storage hosts, without the token.

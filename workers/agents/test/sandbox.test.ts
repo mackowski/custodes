@@ -85,8 +85,10 @@ describe('instances', () => {
     expect(policy.agents['cheatsheet-review'].repos).toEqual(both);
     expect(policy.reads['cheatsheet-review'].repos).toEqual(both);
     expect(policy.agents['cheatsheet-review'].requiresApprovalOn).toEqual({
-      'OWASP/CheatSheetSeries': ['pr.review.inline'],
+      'OWASP/CheatSheetSeries': ['pr.review.inline', 'issue.label.add'],
     });
+    // #161 item 3: it adds only WAITING_UPDATE.
+    expect(policy.agents['cheatsheet-review'].labelsToAdd).toEqual(['WAITING_UPDATE']);
   });
 });
 

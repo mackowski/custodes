@@ -3,13 +3,13 @@
  * (ADR 0016 amendment): `invoke_agent <role>` with its model calls under it. The primary model
  * gets one retry on HTTP 429 and one chance to repair an answer that does not parse; any other
  * failure moves to the role's fallback, which is reported, never silent (ADR 0017). When the
- * primary ran out of tokens, the fallback runs with low effort and a larger budget: retrying the
- * setting that failed would fail the same way (#79.6, #2884).
+ * primary ran out of tokens or time, the fallback runs with low effort and a larger budget:
+ * retrying the setting that failed would fail the same way (#79.6, #2884, #161).
  */
 import type { z } from 'zod';
-import { errorType, invokeSubAgent, type Turn } from '@custodes/core';
-import { AgentHaltedError } from '@custodes/core/agent';
+import { AgentHaltedError, errorType, invokeSubAgent, type Turn } from '@custodes/core';
 import {
+  ChatTimeoutError,
   GatewayError,
   ModelOutputError,
   parseStructured,
@@ -18,7 +18,14 @@ import {
   type ReviewModel,
   type ReviewModelName,
 } from '@custodes/llm';
-import { LINEUP, model, type Casting, type Role, type RoleOutcome } from './lineup.js';
+import {
+  LINEUP,
+  model,
+  WORKERS_AI_MAX_TOKENS,
+  type Casting,
+  type Role,
+  type RoleOutcome,
+} from './lineup.js';
 
 /** #79.9: the role whose answer saw an injection is visible on its own span, not only the root. */
 function markInjection(span: { set(key: string, value: boolean): void }, answer: unknown): void {
@@ -65,13 +72,16 @@ export function limiter(max: number): RunnerDeps['limit'] {
   let active = 0;
   const waiting: (() => void)[] = [];
   return async (work) => {
+    // A released slot passes straight to the next waiter, so a new caller cannot take it in
+    // between (reviews share one limiter per object since ADR 0026).
     if (active >= max) await new Promise<void>((r) => waiting.push(r));
-    active++;
+    else active++;
     try {
       return await work();
     } finally {
-      active--;
-      waiting.shift()?.();
+      const next = waiting.shift();
+      if (next) next();
+      else active--;
     }
   };
 }
@@ -89,10 +99,12 @@ async function ask<S extends z.ZodType>(
   const m = model(name);
   const maxTokens = override?.max_tokens ?? LINEUP[role].max_tokens;
   const effort = override?.effort ?? LINEUP[role].effort;
-  const call = async (prompt: string) => {
-    await deps.guard();
-    return deps.limit(() =>
-      deps.clients[m.transport].complete(
+  const call = (prompt: string) =>
+    // The kill switch is checked after the slot is taken: a call that waited behind another
+    // review's calls (they share the limiter, ADR 0026) must not run once the agent is halted.
+    deps.limit(async () => {
+      await deps.guard();
+      return deps.clients[m.transport].complete(
         {
           model: m.id,
           system,
@@ -103,9 +115,8 @@ async function ask<S extends z.ZodType>(
           metadata: { agentId: deps.agentId, runId: deps.runId, subAgent: role },
         },
         sub,
-      ),
-    );
-  };
+      );
+    });
   let res;
   try {
     res = await call(user);
@@ -170,12 +181,34 @@ export async function runRole<S extends z.ZodType>(
       span.set('custodes.review.failed_model', primary);
       span.set('custodes.review.failed_why', why);
       const outOfTokens = first instanceof ModelOutputError && first.reason === 'max_tokens';
-      const override = outOfTokens ? fallbackAfterMaxTokens(LINEUP[role]) : undefined;
-      if (override)
+      // A timeout is long reasoning too (OWASP 3022, 3038): the fallback gets the larger budget,
+      // but the model that ran out of time gets no second try.
+      const outOfTime = first instanceof ChatTimeoutError;
+      const override = outOfTokens || outOfTime ? fallbackAfterMaxTokens(LINEUP[role]) : undefined;
+      if (override) {
         span.set(
           'custodes.review.fallback_settings',
           override.effort ? 'low effort, larger budget' : 'larger budget',
         );
+      }
+      // #161 item 21 (decisions on #161): reasoning that ran out of tokens gets one more try on the
+      // same model with the larger budget before the provider changes (the AI Gateway logs showed
+      // long, sound reasoning cut at the limit, not a loop).
+      const retryFits =
+        model(primary).transport !== 'workers-ai' ||
+        (override?.max_tokens ?? 0) <= WORKERS_AI_MAX_TOKENS;
+      if (override && outOfTokens && retryFits) {
+        try {
+          const answer = await ask(deps, role, primary, schema, system, user, sub, override);
+          span.set('custodes.review.model', primary);
+          span.set('custodes.review.retried', 'larger budget, same model');
+          markInjection(span, answer);
+          return { outcome: { role, status: 'ran', model: primary }, answer };
+        } catch (retry) {
+          if (retry instanceof AgentHaltedError) throw retry;
+          span.set('custodes.review.retry_failed_why', errorType(retry));
+        }
+      }
       try {
         const answer = await ask(deps, role, fallback, schema, system, user, sub, override);
         span.set('custodes.review.model', fallback);
