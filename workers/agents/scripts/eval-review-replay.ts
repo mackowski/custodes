@@ -91,7 +91,11 @@ export async function runReplay(
     // ADR 0027: Opus with Sol as its fallback, as the agent sends (`deepSend`).
     deep: {
       send: (req, turn) =>
-        withFallback((r) => opus.messages(r, turn), (r) => sol.messages(r), DEEP_FALLBACK)(req),
+        withFallback(
+          (r) => opus.messages(r, turn),
+          (r) => sol.messages(r),
+          DEEP_FALLBACK,
+        )(req),
       sandbox,
       now: () => Date.now(),
       shouldStop: () => false,

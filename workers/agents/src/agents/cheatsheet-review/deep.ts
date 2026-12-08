@@ -337,10 +337,7 @@ const SANDBOX_ID = /^sandbox:([1-9]\d?)$/;
  * nothing). Any other `sandbox:` source is dropped here, so a fragment or another case cannot reach
  * `mergePasses`' fragment-blind match; a claim on a page is left to `mergePasses`.
  */
-function sandboxClaimHolds(
-  f: ReviewerReport['findings'][number],
-  runs: ToolLog['runs'],
-): boolean {
+function sandboxClaimHolds(f: ReviewerReport['findings'][number], runs: ToolLog['runs']): boolean {
   const src = f.claim?.sourceUrl.trim() ?? '';
   if (!f.claim || !/^sandbox:/i.test(src)) return true;
   const m = SANDBOX_ID.exec(src);
