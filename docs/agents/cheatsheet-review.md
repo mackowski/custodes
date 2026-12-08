@@ -356,11 +356,11 @@ The label can also be removed from the repository's label list; nothing triggers
      as untrusted input.
    - Code fetches them with `fetchLink`/`fetchSource`: `fetchable` on every hop (never
      `api.github.com`, `uploads.github.com` or `*.workers.dev`), no userinfo, no non-default port, 10 s, 2 MB (10 MB for PDFs). There is no host allowlist (operator decision).
-   - Each page, excerpted from its `#anchor` and at most 12,000 characters, reaches **only** pass 2
-     of the same model, inside `untrusted('source:<host>')`. The claim verifier may check later
-     claims against the same text, with no second fetch.
-   - Pass 2 can only **add** findings. Code keeps every pass-1 finding and the stronger verdict, so
-     a fetched page cannot remove or weaken a finding.
+   - Each page reaches **only** the deep loop, in parts of at most 40,000 characters, inside
+     `untrusted('tool:fetch_url')`. The claim verifier may check later claims against the same
+     text, with no second fetch.
+   - The loop can only **add** findings. Code keeps every pass-1 finding and the stronger verdict,
+     so a fetched page cannot remove or weaken a finding.
 
 ### STRIDE
 

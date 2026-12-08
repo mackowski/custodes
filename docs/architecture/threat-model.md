@@ -3,6 +3,7 @@
 Proposed change: [agent isolation (ADR 0018)](threat-model-agent-isolation.md).
 Proposed change: [generalised proposal approval and the review label handoff (ADR 0024)](threat-model-proposal-approval.md).
 Proposed change: [agent runtime (ADR 0023)](threat-model-agent-runtime.md).
+Proposed change: [cheatsheet-review deep mode, the first T3 agent (ADR 0027)](../agents/cheatsheet-review.md#deep-mode-adr-0027-proposed).
 
 ## Assets
 
@@ -16,14 +17,15 @@ Proposed change: [agent runtime (ADR 0023)](threat-model-agent-runtime.md).
 
 ## Trust boundaries
 
-| Boundary                      | Trusted side                   | Untrusted side                                                                                                                                  |
-| ----------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| GitHub content → agent prompt | agent code, system prompt      | issue bodies, PR diffs, commit messages, user names                                                                                             |
-| Model → agent                 | schema-validated output        | raw model text                                                                                                                                  |
-| Agent → broker                | broker policy                  | agent request (agents share a Worker; an agent bug or injection can craft any request)                                                          |
-| Internet → gateway            | Access-authenticated operators | webhooks, e-mails, anyone hitting `/verify`                                                                                                     |
-| CI → Cloudflare               | reviewed `main`                | pull requests, dependencies, actions                                                                                                            |
-| Agent → operator e-mail       | code-built links, escaping     | issue titles, model explanations, suggested comments and the author's own issue text (inert, defanged, bounded; triage 0.3) shown in the digest |
+| Boundary                      | Trusted side                     | Untrusted side                                                                                                                                      |
+| ----------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GitHub content → agent prompt | agent code, system prompt        | issue bodies, PR diffs, commit messages, user names                                                                                                 |
+| Model → agent                 | schema-validated output          | raw model text                                                                                                                                      |
+| Agent → broker                | broker policy                    | agent request (agents share a Worker; an agent bug or injection can craft any request)                                                              |
+| Internet → gateway            | Access-authenticated operators   | webhooks, e-mails, anyone hitting `/verify`                                                                                                         |
+| CI → Cloudflare               | reviewed `main`                  | pull requests, dependencies, actions                                                                                                                |
+| Agent → sandbox (ADR 0027)    | `RunSandbox` fixed command, caps | a model-written script (steered by the PR and fetched pages) and its output; the container has no network, env or credential and lives for one call |
+| Agent → operator e-mail       | code-built links, escaping       | issue titles, model explanations, suggested comments and the author's own issue text (inert, defanged, bounded; triage 0.3) shown in the digest     |
 
 Agents do not bind the kill-switch KV namespace: a KV binding can write, so agent code could clear
 its own halt flag. They read their state from the broker (`/v1/state`, fail closed); only the broker
