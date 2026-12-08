@@ -109,7 +109,12 @@ function labels(suite: string): string[] {
     new URL(`../../../evals/agents/${suite}/promptfooconfig.yaml`, import.meta.url),
     'utf8',
   );
-  return [...config.matchAll(/^ {4}label: '?([^'\n]+?)'?$/gm)].map((m) => m[1] ?? '');
+  const found = [...config.matchAll(/^ {4}label: ['"]?([^'"\n]+?)['"]?$/gm)].map((m) => m[1] ?? '');
+  // A provider without a label could not be named in PR_PROVIDERS: it would be skipped on PRs.
+  expect(found.length, `${suite}: every provider has a label`).toBe(
+    config.match(/^ {2}- id: /gm)?.length ?? 0,
+  );
+  return found;
 }
 
 describe('providers a pull request runs', () => {

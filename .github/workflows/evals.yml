@@ -9,7 +9,8 @@ name: Evals
 # SHARED_PATHS, PR_PROVIDERS); this file and the selector select nothing. `shadow:` providers and
 # the rest run by hand: workflow_dispatch on the branch with the suites (and optionally providers)
 # to run, e.g. `gh workflow run evals.yml --ref <branch> -f suites="pr-gate" -f providers="shadow:clef"`
-# (CLAUDE.md, Workflow).
+# (CLAUDE.md, Workflow). A promptfoo or Node bump in this file selects nothing: run
+# `-f suites=all` by hand before merging it.
 on:
   workflow_dispatch:
     inputs:
@@ -45,6 +46,8 @@ on:
       - 'workers/agents/src/agents/cheatsheet-review/types.ts'
       - 'workers/agents/src/agents/cheatsheet-review/input.ts'
       - 'workers/agents/src/agents/cheatsheet-review/links.ts'
+      - 'workers/agents/src/agents/cheatsheet-review/link-text.ts'
+      - 'workers/agents/src/agents/cheatsheet-review/diff.ts'
       - 'workers/agents/src/agents/cheatsheet-review/claims.ts'
       - 'workers/agents/src/agents/cheatsheet-review/sources.ts'
       - 'packages/llm/src/chat.ts'

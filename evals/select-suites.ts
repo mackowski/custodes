@@ -18,6 +18,9 @@ const CHEATSHEET = [
   `${AGENTS}cheatsheet-review/input.ts`,
   // Builds the sentence the link auditor reads for each URL.
   `${AGENTS}cheatsheet-review/links.ts`,
+  `${AGENTS}cheatsheet-review/link-text.ts`,
+  // numberedDiff: the diff text every reviewer reads.
+  `${AGENTS}cheatsheet-review/diff.ts`,
   // quoteBody: input.ts quotes thread comments with it (a unit test follows the import).
   `${AGENTS}specialists/implementation.ts`,
   'packages/llm/src/chat.ts',
