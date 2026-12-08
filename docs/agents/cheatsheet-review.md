@@ -217,7 +217,7 @@ published: the operator gets the partial review by e-mail and the label stays on
 2. GitHub sends `pull_request.labeled`; the gateway verifies the HMAC and queues the label name.
 3. `dispatch.ts` routes it only if the label and the sender match the instance; the agent starts
    the review as a Cloudflare Workflow (ADR 0026): one step, no retries, 30 minutes at most, which
-   calls the agent's Durable Object by RPC with the pull request number. Keys, broker, kill switch
+   calls the agent's Durable Object by RPC with the pull request number and the Workflow's instance id. Keys, broker, kill switch
    and the `reviews` table stay in the Durable Object. A Durable Object alarm would stop at 15
    minutes, and its reset would also kill the Workflow's call, so the review object sets no long
    alarm.

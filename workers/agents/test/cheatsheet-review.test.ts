@@ -452,7 +452,9 @@ describe('cheatsheet-review: failing safe', () => {
     expect(out.row).toBe('error');
     expect(broker.acts).toEqual([]);
     // The Workflow step completes, so the run tells the operator itself (ADR 0026), no error text.
-    expect(mailed.join('\n')).toContain('check the pull request for a review');
+    expect(mailed.join('\n')).toContain(
+      'if no review is on the pull request and no approval e-mail follows',
+    );
     expect(mailed.join('\n')).not.toContain('github_error');
   });
 });
