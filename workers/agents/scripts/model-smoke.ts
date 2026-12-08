@@ -117,6 +117,7 @@ async function runtimeSmoke(
     {
       send,
       guard: () => Promise.resolve(),
+      now: Date.now,
       costOf: (u) => costOf(model, u),
       daily: {
         ledger: {
