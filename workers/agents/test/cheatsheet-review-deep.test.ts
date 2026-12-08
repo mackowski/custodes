@@ -473,10 +473,28 @@ describe('deep pass: findings it may add (ADR 0020 rules, operator decision 4 on
     ['a locator too short to mean anything', 'sandbox:1', 'pwned'],
     ['a run that did not happen', 'sandbox:2', 'ran the clean filter'],
     ['a run cited by another name', 'sandbox:01', 'ran the clean filter'],
+    ['a run with a fragment', 'sandbox:1#x', 'ran the clean filter'],
+    ['a run in another case', 'SANDBOX:1', 'ran the clean filter'],
   ])('drops a finding citing %s', async (_why, url, locator) => {
     const r = await run([sandboxStep, answer([finding(url, locator)])]);
     expect(r.report.findings.map((f) => f.problem)).toEqual(['PASS1']);
     expect(r.report.verdict).toBe('CONCERNS');
+    expect(r.reproduced).toEqual([]);
+  });
+
+  it('accepts a run id with surrounding spaces', async () => {
+    const r = await run([sandboxStep, answer([finding(' sandbox:1 ', 'ran the clean filter')])]);
+    expect(r.report.findings.map((f) => f.problem)).toEqual(['PASS1', 'ADDED']);
+    expect(r.reproduced).toHaveLength(1);
+  });
+
+  it('drops a finding whose locator is in the script itself (an echo reproduces nothing)', async () => {
+    const echo: DeepStep = {
+      tool: 'run_in_sandbox',
+      input: { script: 'echo "git ran the clean filter"' },
+    };
+    const r = await run([echo, answer([finding('sandbox:1', 'ran the clean filter')])]);
+    expect(r.report.findings.map((f) => f.problem)).toEqual(['PASS1']);
     expect(r.reproduced).toEqual([]);
   });
 

@@ -107,8 +107,11 @@ export interface ToolLog {
   docs: Map<string, Extract<SourceDoc, { kind: 'text' }>>;
   /** Host and status of every fetch; a refused URL's host is the word `refused`. */
   fetched: { host: string; status: FetchStatus }[];
-  /** stdout and stderr of each sandbox run, in call order (run n is `sandbox:n`). */
-  runs: string[];
+  /**
+   * Each sandbox run in call order (run n is `sandbox:n`): its stdout and stderr, and its script so a
+   * claim can be checked against it. In memory only, never logged.
+   */
+  runs: { output: string; script: string }[];
   /** Calls of `run_in_sandbox`, including refused ones past the limit. */
   sandboxCalls: number;
 }
@@ -222,7 +225,7 @@ export function deepTools(deps: LoopToolDeps, log: ToolLog): RuntimeTool[] {
         const stderr = out.stderr.slice(0, SANDBOX_OUTPUT_BYTES);
         const cut =
           out.truncated || stdout.length < out.stdout.length || stderr.length < out.stderr.length;
-        log.runs.push(`${stdout}\n${stderr}`);
+        log.runs.push({ output: `${stdout}\n${stderr}`, script });
         const id = `sandbox:${String(log.runs.length)}`;
         return {
           content: [
@@ -330,17 +333,25 @@ const SANDBOX_ID = /^sandbox:([1-9]\d?)$/;
 
 /**
  * Operator decision 4 on ADR 0027: a claim may cite a sandbox run of this loop. Kept only when its
- * locator is verbatim in that run's output; any other claim is left to `mergePasses`.
+ * locator is verbatim in that run's output and not in its script (an `echo` of the locator proves
+ * nothing). Any other `sandbox:` source is dropped here, so a fragment or another case cannot reach
+ * `mergePasses`' fragment-blind match; a claim on a page is left to `mergePasses`.
  */
 function sandboxClaimHolds(
   f: ReviewerReport['findings'][number],
-  runs: readonly string[],
+  runs: ToolLog['runs'],
 ): boolean {
-  const m = SANDBOX_ID.exec(f.claim?.sourceUrl.trim() ?? '');
-  if (!m || !f.claim) return true;
-  const out = runs[Number(m[1]) - 1];
+  const src = f.claim?.sourceUrl.trim() ?? '';
+  if (!f.claim || !/^sandbox:/i.test(src)) return true;
+  const m = SANDBOX_ID.exec(src);
+  const run = m ? runs[Number(m[1]) - 1] : undefined;
   const loc = f.claim.locator.trim();
-  return out !== undefined && loc.length >= MIN_SANDBOX_LOCATOR && out.includes(loc);
+  return (
+    run !== undefined &&
+    loc.length >= MIN_SANDBOX_LOCATOR &&
+    run.output.includes(loc) &&
+    !run.script.includes(loc)
+  );
 }
 
 export interface DeepLog {
