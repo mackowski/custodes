@@ -242,6 +242,27 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
     expect(await agent.review({ pull: PR, since: 1.5 })).toMatchObject({ status: 'bad_request' });
   });
 
+  it('review() clamps a start time in the future to now, so it cannot lift the cap', async () => {
+    await runInDurableObject(await stub(), async (a: CheatsheetReviewAgent) => {
+      let seen: number | undefined;
+      const original = a.runReview.bind(a);
+      a.runReview = (_pull, since) => {
+        seen = since;
+        return Promise.resolve({ ok: false, status: 'mocked' } as never);
+      };
+      const before = Date.now();
+      try {
+        await a.review({ pull: PR, since: before + 3_600_000 });
+      } finally {
+        // The object outlives the test.
+        a.runReview = original;
+      }
+      expect(seen).toBeDefined();
+      expect(seen).toBeLessThanOrEqual(Date.now());
+      expect(seen).toBeGreaterThanOrEqual(before);
+    });
+  });
+
   it('asks for no approval when the Workflow failed while the review was being posted', async () => {
     let held: Internals | undefined;
     const r = await drive({

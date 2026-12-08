@@ -130,10 +130,12 @@ in this object stay short, and a test checks that `review` is no longer an alarm
 - **Trust boundaries are unchanged.** The Workflow runs in the same Worker as the agent and talks
   to it only by RPC through the Durable Object binding. Its parameters are the pull request number
   (checked to be a positive integer) and what the SDK adds to find the agent (instance name,
-  binding and Workflow name; the SDK sets them after the caller's parameters, so a parameter
-  cannot redirect the call): no untrusted text, no model output, no credential. An instance
-  created from outside the Worker (by someone with account access) can only start a review the
-  label and actor check on GitHub still has to allow.
+  binding and Workflow name; for instances the agent starts, the SDK sets them after the caller's
+  parameters, so a parameter cannot redirect the call): no untrusted text, no model output, no
+  credential. An instance created from outside the Worker (by someone with account access) sets
+  those fields itself, but the Worker binds only the agent and its keyholder (which has no review
+  method), an unknown instance name throws, and the review still needs the label and actor check
+  on GitHub; account access is full access anyway.
 - **Authority is unchanged.** Every GitHub read and write still goes through the broker from the
   Durable Object, after `guard()`. No policy or tier changes.
 - **The kill switch works as before.** `runReview` calls `guard()` first, and every broker

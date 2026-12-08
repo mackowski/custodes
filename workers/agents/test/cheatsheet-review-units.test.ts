@@ -1053,6 +1053,25 @@ describe('runner.runRole', () => {
     expect(order).toEqual(['guard', 'call', 'guard', 'call', 'guard', 'call', 'guard', 'call']);
   });
 
+  it('checks the kill switch again once a queued call gets its limiter slot (ADR 0026)', async () => {
+    const f = fake({ openrouter: () => GOOD, anthropic: () => GOOD });
+    const limit = limiter(1);
+    let release: (() => void) | undefined;
+    // Another review holds the only slot.
+    const held = limit(() => new Promise<void>((r) => (release = r)));
+    f.deps.limit = limit;
+    let halted = false;
+    f.deps.guard = () =>
+      halted ? Promise.reject(new AgentHaltedError('cheatsheet-review')) : Promise.resolve();
+    const queued = run(f);
+    await new Promise((r) => setTimeout(r, 0));
+    halted = true;
+    release?.();
+    await held;
+    await expect(queued).rejects.toBeInstanceOf(AgentHaltedError);
+    expect(f.calls).toHaveLength(0);
+  });
+
   it('limits how many model calls run at once', async () => {
     const limit = limiter(2);
     let active = 0;
