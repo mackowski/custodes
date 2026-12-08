@@ -29,6 +29,17 @@ const KILL_AFTER_SECONDS = 5;
  */
 export const SANDBOX_HARD_DEADLINE_MS = (SANDBOX_TIMEOUT_SECONDS + KILL_AFTER_SECONDS + 20) * 1000;
 
+/** Readiness probe: `start()` returns before the container accepts commands. */
+const READY_ATTEMPTS = 30;
+const READY_DELAY_MS = 500;
+/**
+ * The whole call as the agent waits for it: cold start, readiness, the write, the run up to its
+ * hard deadline, and a margin. A hang anywhere before the run (the Durable Object, a probe, the
+ * write) ends here as `sandbox_unavailable`, so the tool call always returns.
+ */
+export const SANDBOX_CALL_DEADLINE_MS =
+  SANDBOX_HARD_DEADLINE_MS + READY_ATTEMPTS * READY_DELAY_MS + 30_000;
+
 /** The image name in `containers[].images` of workers/cheatsheet-review/wrangler.jsonc. */
 export const SANDBOX_IMAGE = 'base';
 const SCRIPT_PATH = '/workspace/run.sh';
@@ -109,10 +120,6 @@ export interface RunDeps {
   now: () => number;
   sleep: (ms: number) => Promise<void>;
 }
-
-/** Readiness probe: `start()` returns before the container accepts commands. */
-const READY_ATTEMPTS = 30;
-const READY_DELAY_MS = 500;
 
 async function waitReady(container: SandboxContainer, deps: RunDeps): Promise<void> {
   for (let i = 0; i < READY_ATTEMPTS; i++) {
@@ -247,12 +254,20 @@ export function sandboxRunner(ns: DurableObjectNamespace<RunSandbox>): SandboxRu
     async run(script) {
       if (new TextEncoder().encode(script).byteLength > SANDBOX_SCRIPT_BYTES)
         throw new SandboxError('script_too_large');
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const deadline = new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          reject(new SandboxError('sandbox_unavailable'));
+        }, SANDBOX_CALL_DEADLINE_MS);
+      });
       try {
-        return await ns.get(ns.newUniqueId()).run(script);
+        return await Promise.race([ns.get(ns.newUniqueId()).run(script), deadline]);
       } catch (err) {
         // Errors lose their class over RPC; keep a known code, drop any other text.
         const msg = err instanceof Error ? err.message : '';
         throw new SandboxError(CODES.has(msg) ? (msg as SandboxErrorCode) : 'sandbox_failed');
+      } finally {
+        clearTimeout(timer);
       }
     },
   };

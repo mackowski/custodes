@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { AgentsEnv } from '../src/env.js';
 import {
   runInContainer,
+  SANDBOX_CALL_DEADLINE_MS,
   SANDBOX_COMMAND,
   SANDBOX_ENV,
   SANDBOX_HARD_DEADLINE_MS,
@@ -333,6 +334,16 @@ describe('sandboxRunner', () => {
       .catch((e: unknown) => e)) as SandboxError;
     expect(err.code).toBe('sandbox_failed');
     expect(err.message).toBe('sandbox_failed');
+  });
+
+  it('gives up on a call that never returns (cold start, probe or write hang) as sandbox_unavailable', async () => {
+    vi.useFakeTimers();
+    const { ns } = fakeNamespace(() => new Promise(() => undefined));
+    const p = sandboxRunner(ns)
+      .run('true')
+      .catch((e: unknown) => e);
+    await vi.advanceTimersByTimeAsync(SANDBOX_CALL_DEADLINE_MS);
+    expect(await p).toMatchObject({ code: 'sandbox_unavailable' });
   });
 
   it('reaches RunSandbox over RPC; with no container bound it fails closed', async () => {
