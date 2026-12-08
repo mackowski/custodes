@@ -50,8 +50,8 @@ export const SANDBOX_UID = 10001;
 
 /**
  * The fixed command that runs the script, built from constants only. The command and `timeout` run
- * as root, the script as {@link SANDBOX_UID} (`setpriv`): it cannot signal `timeout` or open the
- * root shell's `/proc/<pid>/fd`. The script writes to files and one byte more than the cap is read
+ * as root, the script as {@link SANDBOX_UID} (`setpriv`, with no new privileges: no setuid way
+ * back): it cannot signal `timeout` or open the root shell's `/proc/<pid>/fd`. The script writes to files and one byte more than the cap is read
  * back, but a process it leaves behind may outlive `timeout`, so the caller still reads the pipes
  * with a byte cap ({@link runInContainer}).
  */
@@ -59,7 +59,7 @@ export const SANDBOX_COMMAND: readonly string[] = [
   '/bin/bash',
   '-c',
   [
-    `timeout --kill-after=${KILL_AFTER_SECONDS} ${SANDBOX_TIMEOUT_SECONDS} setpriv --reuid=${SANDBOX_UID} --regid=${SANDBOX_UID} --clear-groups /bin/bash ${SCRIPT_PATH} </dev/null >${OUT} 2>${ERR}`,
+    `timeout --kill-after=${KILL_AFTER_SECONDS} ${SANDBOX_TIMEOUT_SECONDS} setpriv --reuid=${SANDBOX_UID} --regid=${SANDBOX_UID} --clear-groups --no-new-privs /bin/bash ${SCRIPT_PATH} </dev/null >${OUT} 2>${ERR}`,
     'rc=$?',
     `head -c ${SANDBOX_OUTPUT_BYTES + 1} ${OUT}`,
     `head -c ${SANDBOX_OUTPUT_BYTES + 1} ${ERR} >&2`,

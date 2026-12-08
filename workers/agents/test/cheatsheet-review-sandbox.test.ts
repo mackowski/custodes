@@ -149,7 +149,7 @@ describe('sandbox caps (#161 item 6)', () => {
     expect(SANDBOX_COMMAND.slice(0, 2)).toEqual(['/bin/bash', '-c']);
     const body = SANDBOX_COMMAND[2] ?? '';
     expect(body).toContain(
-      'timeout --kill-after=5 60 setpriv --reuid=10001 --regid=10001 --clear-groups /bin/bash /workspace/run.sh </dev/null',
+      'timeout --kill-after=5 60 setpriv --reuid=10001 --regid=10001 --clear-groups --no-new-privs /bin/bash /workspace/run.sh </dev/null',
     );
     expect(body).toContain(`head -c ${SANDBOX_OUTPUT_BYTES + 1} /tmp/run.out`);
     expect(body).toContain(`head -c ${SANDBOX_OUTPUT_BYTES + 1} /tmp/run.err >&2`);

@@ -73,8 +73,10 @@ first pass, with three tools, one of which executes code in a sandbox. cheatshee
 5. **Caps per deep run.** 2 USD, 20 minutes of wall time, 12 rounds, 8 `run_in_sandbox` calls of
    at most 60 s and 16 KB of output each. The runtime's own limits stay (8 tool calls per response,
    3 identical calls, 40,000 characters per tool result). Between rounds the loop also stops when
-   the review's stored row is no longer this run's `running` row, or the review's 30-minute cap
-   (ADR 0026) has passed. Every one of these ends the loop with a **stop reason**, never a throw,
+   the review's stored row is no longer this run's `running` row, or only 10 minutes of the
+   review's 30-minute cap (ADR 0026) are left (kept for one round's overshoot, the claim verifier
+   and the judge, so pass 1 still posts). Shortcut: the caps are checked between rounds; a run can
+   end about one round over (~2.7 USD worst case). Every one of these ends the loop with a **stop reason**, never a throw,
    so the pipeline does not turn it into a failed role and a partial-review e-mail.
 6. **Model.** Claude Opus 5.5 through AI Gateway, with GPT Sol through OpenRouter as the fallback
    (`withFallback`: on a provider outage only, per round). Both must pass a new eval suite,

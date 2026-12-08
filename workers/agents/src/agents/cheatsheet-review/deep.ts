@@ -35,6 +35,7 @@ import { mergePasses, requestable } from './sources.js';
 import { ReviewerReport } from './types.js';
 
 /** Caps of one deep run (ADR 0027 §5). */
+// shortcut: checked between rounds; a run can end about one round over (~2.7 USD worst case)
 export const DEEP_USD = 2;
 export const DEEP_MS = 20 * 60_000;
 export const DEEP_ROUNDS = 12;
