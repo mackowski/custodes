@@ -571,13 +571,21 @@ export function enforceClaims(
   // verify manually", and an unchecked claim must not read as a checked one (#154 review).
   // #161 item 14 (OWASP PR 3043): one claim confirmed against its source is the evidence; another
   // claim on the same item that was only not found does not undo it. The author sees one tag; the
-  // operator's note counts the disagreement.
+  // operator's note counts the disagreement. A claim a sandbox script showed (ADR 0027) is weaker
+  // evidence: it never outweighs an unchecked claim, so the caveat stays.
   let mixed = 0;
   const mark = (i: Item): Item => {
-    const r = confirmed.find((c) => refersTo(i, c.finding));
+    const r = confirmed.find((c) => !c.reproduced && refersTo(i, c.finding));
     const unchecked = notFound.some((c) => refersTo(i, c.finding));
     if (r && unchecked) mixed++;
-    const note = r ? verifiedNote(r) : unchecked ? UNCHECKED_NOTE : '';
+    const shown = unchecked ? undefined : confirmed.find((c) => refersTo(i, c.finding));
+    const note = r
+      ? verifiedNote(r)
+      : unchecked
+        ? UNCHECKED_NOTE
+        : shown
+          ? verifiedNote(shown)
+          : '';
     return note ? { ...i, text: `${i.text.slice(0, 800 - note.length)}${note}` } : i;
   };
   const marked = {

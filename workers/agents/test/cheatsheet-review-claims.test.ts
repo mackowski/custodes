@@ -980,6 +980,21 @@ describe('claims.enforceClaims: the judge cannot bring a removed finding back', 
     expect(mixedClaimsNote(0)).toBe('');
   });
 
+  it('keeps the unchecked caveat when the other claim on the item was only shown by a sandbox script (ADR 0027)', () => {
+    const d = decision({
+      mustFix: [
+        item('Section 3.1.3 of NIST SP 800-190 is embedded malware; cite 3.1.4.', { line: 3 }),
+      ],
+    });
+    const { decision: out, mixed } = enforceClaims(d, [
+      { ...result('CONFIRMED', finding()), host: 'sandbox', reproduced: true },
+      result('NOT-FOUND', finding()),
+    ]);
+    expect(out.mustFix[0]?.text.endsWith(UNCHECKED_NOTE)).toBe(true);
+    expect(out.mustFix[0]?.text).not.toContain('sandbox script');
+    expect(mixed).toBe(0);
+  });
+
   it('keeps a NOT-FOUND finding where the judge put it, marked as not confirmed', () => {
     const d = decision({ mustFix: [item('rand 0.10.3 does not exist; pin rand 0.9.')] });
     const { decision: out, removed } = enforceClaims(d, [result('NOT-FOUND', RAND)]);
