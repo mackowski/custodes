@@ -43,6 +43,13 @@ import { describeError } from './triage/errors.js';
 import { BrokerGitHubReader, type PublicPull } from './triage/github.js';
 import { REVIEW_TIMEOUT_MS, REVIEW_WORKFLOW } from './cheatsheet-review/workflow.js';
 
+/**
+ * Review time kept back from the deep loop (ADR 0027): one round's overshoot (a model call or a
+ * sandbox run started just before the check), then the claim verifier and the judge, each a model
+ * call that may fall back. Without it a long loop would leave the review `timed_out`, unposted.
+ */
+const DEEP_RESERVE_MS = 10 * 60_000;
+
 export { CHEATSHEET_REVIEW_MANIFEST } from '../manifests.js';
 import { CHEATSHEET_REVIEW_MANIFEST } from '../manifests.js';
 
@@ -356,12 +363,14 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       sandbox: this.sandbox(),
       now: () => Date.now(),
       // The guarantees rest on the stored row (ADR 0026): a row taken by onWorkflowError or
-      // checkInterrupted, or past the review cap, will not post, so the loop stops spending.
+      // checkInterrupted will not post, so the loop stops spending. It also stops DEEP_RESERVE_MS
+      // before the review cap, so the claim verifier and the judge still finish and pass 1 posts.
       shouldStop: () => {
         const row = this.sql<{ status: string; started_at: string }>`SELECT status, started_at
           FROM reviews WHERE pull = ${pull} AND label_event = ${labelEvent}`[0];
         return (
-          row?.status !== 'running' || Date.now() - Date.parse(row.started_at) > REVIEW_TIMEOUT_MS
+          row?.status !== 'running' ||
+          Date.now() - Date.parse(row.started_at) > REVIEW_TIMEOUT_MS - DEEP_RESERVE_MS
         );
       },
       acquire: () => {

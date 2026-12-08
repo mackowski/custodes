@@ -1846,6 +1846,31 @@ describe('cheatsheet-review: the security reviewer goes deeper in a tool loop (A
     expect(lines).not.toContain('boom');
   });
 
+  it('stops 10 minutes before the review cap, so a loop still running at 21 minutes leaves pass 1 to post', async () => {
+    let agent: CheatsheetReviewAgent | undefined;
+    let n = 0;
+    const r = await drive({
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      midRun: (a) => {
+        agent = a;
+        return Promise.resolve();
+      },
+      deepSend: () => {
+        n++;
+        // The review's clock: its row says it started 21 minutes ago, during the loop's first round.
+        const started = new Date(Date.now() - 21 * 60_000).toISOString();
+        (agent as unknown as Internals).sql`UPDATE reviews SET started_at = ${started}`;
+        return Promise.resolve(response(n === 1 ? readRfc : answer([added()]), n));
+      },
+    });
+    expect(n).toBe(1);
+    expect(r.out).toMatchObject({ ok: true, status: 'posted' });
+    expect(judgeUser(r)).toContain(P1_MARK);
+    expect(judgeUser(r)).not.toContain(P2_MARK);
+    expect(reviewActs(r)[0]?.body ?? '').toContain('the first pass stands');
+  });
+
   it('stops between rounds once its row is taken (onWorkflowError), without a throw or a partial-review e-mail', async () => {
     let agent: CheatsheetReviewAgent | undefined;
     let n = 0;
