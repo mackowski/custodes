@@ -36,7 +36,7 @@ import { ReviewerReport } from './types.js';
 
 /** Caps of one deep run (ADR 0027 §5). */
 // shortcut: checked between rounds; a run can end one round over: its input is the full context plus
-// up to MAX_CALLS_PER_ROUND x MAX_TOOL_RESULT_CHARS of new results, about 4.5 USD per review with
+// up to MAX_CALLS_PER_ROUND x MAX_TOOL_RESULT_CHARS of new results, up to about 5 USD per review with
 // token-dense pages (1-2 characters per token). Accepted: only a label starts a run (ADR 0027 §5).
 export const DEEP_USD = 2;
 export const DEEP_MS = 20 * 60_000;

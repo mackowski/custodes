@@ -80,7 +80,7 @@ first pass, with three tools, one of which executes code in a sandbox. cheatshee
    cover their timeouts plus fallbacks; if a review ends `timed_out` after a deep stop, the reserve
    is raised (fail-safe meanwhile: `timed_out`, the operator e-mailed, nothing posted). Shortcut:
    the caps are checked between rounds, so a run can end one round over: that round's input is the
-   full context plus up to 8 × 40,000 characters of new tool results, about 4.5 USD per review with
+   full context plus up to 8 × 40,000 characters of new tool results, up to about 5 USD per review with
    token-dense pages (1–2 characters per token). Accepted: only the operator's label or
    backlog-review's (3 a day per repository) starts a run. Every one of these ends the loop with a **stop reason**, never a throw,
    so the pipeline does not turn it into a failed role and a partial-review e-mail.
@@ -219,7 +219,7 @@ the first user of **ADR 0025**. On acceptance their status lines say so.
   command: a process the script leaves behind can outlive it and write to the pipe), enveloped, never rendered
   raw, and reaches the review only as findings that pass the merge, the verifier and the judge.
   When stdout hits the cap the process is killed, so stderr and the exit code are lost (`exitCode`
-  null); citations then rest on stdout only (accepted).
+  null or the kill's 137); citations then rest on stdout only (accepted).
 - **Supply chain.** The image's base and the `sandbox-shim` source are pinned by digest, packages
   come from the base distribution only, and the image is built only in CI.
 - **Logging.** Logs carry ids, stop reasons, counts and hosts. The deep loop does not write to the
