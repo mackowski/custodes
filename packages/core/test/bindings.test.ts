@@ -20,6 +20,8 @@ interface Bindings {
   d1_databases?: { binding: string; database_id: string }[];
   kv_namespaces?: { binding: string; id: string }[];
   workflows?: { binding: string; name: string; class_name: string; script_name?: string }[];
+  containers?: Record<string, unknown>[];
+  exports?: Record<string, { type?: string; container?: string }>;
   env?: Record<string, unknown>;
 }
 
@@ -224,6 +226,45 @@ describe('bindings that carry approval authority', () => {
     ]);
   });
 
+  it('let only custodes-cheatsheet-review run a container, its offline sandbox (#161 item 6, ADR 0025)', () => {
+    for (const w of workers) {
+      const b = readWrangler(w);
+      if (b.name === 'custodes-cheatsheet-review') continue;
+      expect(b.containers ?? [], `${w} containers`).toEqual([]);
+      expect(
+        (b.durable_objects?.bindings ?? []).filter((d) => d.class_name === 'RunSandbox'),
+        `${w} binds RunSandbox`,
+      ).toEqual([]);
+      const withContainer = Object.entries(b.exports ?? {}).filter(
+        ([k, e]) => k === 'RunSandbox' || e.container !== undefined,
+      );
+      expect(withContainer, `${w} exports a container class`).toEqual([]);
+    }
+    const cs = readWrangler('cheatsheet-review');
+    // One image built from the repo's Dockerfile; the class starts it with enableInternet: false.
+    expect(cs.containers).toEqual([
+      {
+        name: 'custodes-cheatsheet-review-sandbox',
+        class_name: 'RunSandbox',
+        scheduling_policy: 'durable_object',
+        images: { base: { dockerfile: './sandbox/Dockerfile' } },
+      },
+    ]);
+    expect(Object.entries(cs.exports ?? {}).filter(([, e]) => e.container !== undefined)).toEqual([
+      [
+        'RunSandbox',
+        {
+          type: 'durable-object',
+          storage: 'sqlite',
+          container: 'custodes-cheatsheet-review-sandbox',
+        },
+      ],
+    ]);
+    expect(
+      (cs.durable_objects?.bindings ?? []).filter((d) => d.class_name === 'RunSandbox'),
+    ).toEqual([{ name: 'RUN_SANDBOX', class_name: 'RunSandbox' }]);
+  });
+
   it('let only custodes-triage bind the triage-apply intake (ADR 0019)', () => {
     for (const w of workers)
       for (const s of readWrangler(w).services ?? [])
@@ -301,7 +342,7 @@ describe('bindings that carry approval authority', () => {
       expect(shared[key], `custodes-agents has ${key}`).toBeUndefined();
     expect((shared['triggers'] as { crons?: unknown[] } | undefined)?.crons).toEqual([]);
     const exportsLive = Object.entries(
-      (shared['exports'] ?? {}) as Record<string, { state?: string }>,
+      (shared.exports ?? {}) as Record<string, { state?: string }>,
     ).filter(([, e]) => e.state === undefined);
     expect(exportsLive, 'a live Durable Object class in custodes-agents').toEqual([]);
     const index = readFileSync(new URL('agents/src/index.ts', WORKERS), 'utf8');

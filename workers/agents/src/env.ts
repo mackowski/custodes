@@ -7,6 +7,7 @@ import type { PrGateAgent } from './agents/pr-gate.js';
 import type { CheatsheetReviewAgent } from './agents/cheatsheet-review.js';
 import type { TriageApplyIntake } from './triage-apply-worker.js';
 import type { BacklogReviewAgent } from './agents/backlog-review.js';
+import type { RunSandbox } from './agents/cheatsheet-review/sandbox.js';
 
 /**
  * What the agent code may read from `env`, declared here by hand (ADR 0018). Every agent runs in
@@ -56,6 +57,8 @@ export interface AgentsEnv extends CustodesEnv {
   TriageApplyAgent?: DurableObjectNamespace<TriageApplyAgent>;
   /** cheatsheet-review's review Workflow (ADR 0026); bound in custodes-cheatsheet-review only. */
   CHEATSHEET_REVIEW_WORKFLOW?: Workflow;
+  /** run_in_sandbox's containers (#161 item 6, ADR 0025); bound in custodes-cheatsheet-review only. */
+  RUN_SANDBOX?: DurableObjectNamespace<RunSandbox>;
   /** backlog-review (#132 v1), bound in custodes-backlog-review only. */
   BacklogReviewAgent?: DurableObjectNamespace<BacklogReviewAgent>;
   /** backlog-review's digest (D1 `custodes-backlog`); bound in custodes-backlog-review only. */

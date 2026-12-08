@@ -1,0 +1,21 @@
+# Image of cheatsheet-review's run_in_sandbox (#161 item 6, ADR 0025): the RunSandbox Durable Object
+# starts it with no network and destroys it after every call. Built and pushed by `wrangler deploy`
+# in CI (workers/cheatsheet-review/wrangler.jsonc, `containers[].images.base`).
+# Both base images are pinned by digest; the shim tag must equal the @cloudflare/sandbox version
+# in workers/agents/package.json (1.0.3).
+FROM --platform=linux/amd64 node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
+
+# What the reviewer reproduces claims with: git, bash (already in the base), python3.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends git python3 ca-certificates \
+  && rm -rf /var/lib/apt/lists/* \
+  && git config --system user.name sandbox \
+  && git config --system user.email sandbox@invalid \
+  && git config --system init.defaultBranch main
+
+# Helper that @cloudflare/sandbox's Files runs to write the script into the container.
+COPY --from=docker.io/cloudflare/sandbox:1.0.3@sha256:fc1740c3cba26461f0ab1771287c84018ab2cca43a70ebb823087c85d780aaec /usr/local/bin/sandbox-shim /usr/local/bin/sandbox-shim
+
+RUN mkdir /workspace
+WORKDIR /workspace
+CMD ["sleep", "infinity"]
