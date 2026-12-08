@@ -70,6 +70,8 @@
       "images": { "base": { "dockerfile": "./sandbox/Dockerfile" } },
     },
   ],
+  // `pnpm dev` runs without Docker: no image is built locally and run_in_sandbox fails closed.
+  "dev": { "enable_containers": false },
   // Workers AI for the DeepSeek reviewers (ADR 0017); every call names the "custodes" AI Gateway.
   "ai": { "binding": "AI", "remote": true },
   // Its own broker entrypoint: requests must be signed by KEYHOLDER, for cheatsheet-review only.

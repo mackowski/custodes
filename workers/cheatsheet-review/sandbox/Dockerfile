@@ -1,8 +1,9 @@
 # Image of cheatsheet-review's run_in_sandbox (#161 item 6, ADR 0025): the RunSandbox Durable Object
 # starts it with no network and destroys it after every call. Built and pushed by `wrangler deploy`
 # in CI (workers/cheatsheet-review/wrangler.jsonc, `containers[].images.base`).
-# Both base images are pinned by digest; the shim tag must equal the @cloudflare/sandbox version
-# in workers/agents/package.json (1.0.3).
+# Both base images are pinned by digest and bumped by Dependabot (.github/dependabot.yml). The shim
+# tag must equal the @cloudflare/sandbox npm version in workers/agents/package.json (1.0.3): bump
+# them together.
 FROM --platform=linux/amd64 node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
 
 # What the reviewer reproduces claims with: git, bash (already in the base), python3.

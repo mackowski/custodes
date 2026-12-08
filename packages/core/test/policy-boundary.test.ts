@@ -116,6 +116,14 @@ describe('boundaryViolations (ADR 0022)', () => {
     expect(found).toContain('agents.x: bundleOnly off, boundary says on');
   });
 
+  it('treats executesCode under a boundary without it as a widening (ADR 0027)', () => {
+    const t3 = withAgent({ tier: 'T3', executesCode: true });
+    expect(boundaryViolations(ceiling, t3)).toContain(
+      'agents.x: executesCode on, boundary says off (ADR 0027)',
+    );
+    expect(boundaryViolations(t3, ceiling)).toEqual([]);
+  });
+
   it('treats a hidden trailer under a visible boundary as a widening', () => {
     const strict: Policy = {
       ...ceiling,

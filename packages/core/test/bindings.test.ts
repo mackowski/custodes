@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { CALLER_AGENTS, Policy } from '@custodes/schema';
 
 /**
  * Who may decide approvals and mint approval tokens is fixed by bindings (ADR 0017 amendment):
@@ -263,6 +264,32 @@ describe('bindings that carry approval authority', () => {
     expect(
       (cs.durable_objects?.bindings ?? []).filter((d) => d.class_name === 'RunSandbox'),
     ).toEqual([{ name: 'RUN_SANDBOX', class_name: 'RunSandbox' }]);
+  });
+
+  it('give a container exactly to the Workers whose agents have executesCode (ADR 0027)', () => {
+    // A container runs code that is not ours (T3): it must show in the policy and its capability
+    // diff, and an executesCode grant must not outlive the container it was for.
+    const policy = Policy.parse(
+      JSON.parse(readFileSync(new URL('github-broker/policy/policy.json', WORKERS), 'utf8')),
+    );
+    const executes = (id: string) =>
+      Object.hasOwn(policy.agents, id) && policy.agents[id]?.executesCode === true;
+    const withContainer = new Set<string>();
+    for (const w of workers) {
+      const b = readWrangler(w);
+      if ((b.containers ?? []).length === 0) continue;
+      withContainer.add(b.name ?? '');
+      const agents = Object.hasOwn(CALLER_AGENTS, b.name ?? '')
+        ? CALLER_AGENTS[b.name as keyof typeof CALLER_AGENTS]
+        : [];
+      expect(agents.length, `${w} runs a container but no agent`).toBeGreaterThan(0);
+      for (const id of agents) expect(executes(id), `${w}: ${id} lacks executesCode`).toBe(true);
+    }
+    for (const [id, a] of Object.entries(policy.agents)) {
+      if (!a.executesCode) continue;
+      const worker = Object.entries(CALLER_AGENTS).find(([, ids]) => ids.includes(id))?.[0];
+      expect(withContainer.has(worker ?? ''), `${id} has executesCode but no container`).toBe(true);
+    }
   });
 
   it('let only custodes-triage bind the triage-apply intake (ADR 0019)', () => {

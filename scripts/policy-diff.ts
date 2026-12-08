@@ -60,6 +60,8 @@ export function grants(policy: unknown): Set<string> {
       if (add === undefined) out.add(`${cell(id)} | label add | *any*`);
       else for (const l of strings(add)) out.add(`${cell(id)} | label add | ${cell(l)}`);
     }
+    // ADR 0027: code execution in a sandbox (T3), not a GitHub grant.
+    if (a['executesCode'] === true) out.add(`${cell(id)} | executes code | sandbox`);
     out.add(
       `${cell(id)} | approvals | ttl=${cell(a['approvalTtlHours'] ?? 24)}h pending=${cell(a['maxPendingApprovals'] ?? 20)} trailer=${cell(a['trailer'] ?? 'visible')} bundleOnly=${cell(a['bundleOnly'] ?? false)}`,
     );

@@ -45,3 +45,11 @@ updates:
       # fails ("inconsistent result", run 39241776124). Drop this once a release fixes it.
       - dependency-name: cloudflare/cloudflare
         versions: ['>= 5.27.0']
+  # cheatsheet-review's sandbox image (ADR 0027): both base images are pinned by digest. A bump of
+  # docker.io/cloudflare/sandbox must land with the same @cloudflare/sandbox npm version.
+  - package-ecosystem: docker
+    directory: /workers/cheatsheet-review/sandbox
+    schedule: { interval: weekly, day: monday }
+    cooldown: { default-days: 7 }
+    groups:
+      sandbox-image: { patterns: ['*'] }

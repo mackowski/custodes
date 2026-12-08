@@ -57,6 +57,9 @@ pnpm dev:migrate           # create the local D1 schema once
 pnpm dev                   # gateway, broker and every agent Worker on http://localhost:8787
 ```
 
+No Docker is needed: cheatsheet-review's sandbox container is off in dev
+(`dev.enable_containers: false`), so its `run_in_sandbox` tool fails closed locally (ADR 0027).
+
 The gateway is the only public entry point, and its `/admin` and `/agents` routes require a
 Cloudflare Access JWT even locally. Every agent runs in its own Worker (ADR 0018). To poke one
 directly during development, run its Worker with the broker on its own port in a second terminal;

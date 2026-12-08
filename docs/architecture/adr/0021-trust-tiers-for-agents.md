@@ -133,3 +133,8 @@ already enforces actions, so it does not check tiers per request.
 - The T3 row asked for a sandbox with network only to the broker and AI Gateway. ADR 0025 (#142)
   narrows it: the model loop stays in the agent Worker, and the sandbox only executes code and
   returns bounded results, with no egress and no credentials.
+
+## Amendment, 2026-12-08: code execution sets T3 (ADR 0027)
+
+- An agent's tier is the highest tier of its actions, or T3 when its policy has `executesCode: true`
+  (no broker action executes code); cheatsheet-review is T3 since deep mode (#161).
