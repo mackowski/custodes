@@ -61,14 +61,15 @@ first pass, with three tools, one of which executes code in a sandbox. cheatshee
      non-default port), as in ADR 0020. Any public https host; no allowlist.
    - `read_source(repo, ref, path)`: an anonymous GET of `raw.githubusercontent.com`, URL built by
      code from validated parts. Never the GitHub API and never a token (invariant 1, ADR 0020).
-   - `run_in_sandbox(language, code, files)`: runs `code` (bash, python3 or node) in a fresh
-     sandbox. `files` names text the run already holds (the PR's head files, pages and sources it
-     read); code, not the model, copies them into `/workspace`.
+   - `run_in_sandbox(script)`: runs one bash `script` (which may call git, python3 or node) in a
+     fresh sandbox. No files are copied in: the script itself is the only input, written by code
+     as file content, never on a command line.
 4. **Sandbox.** Our own `RunSandbox` Durable Object in the cheatsheet-review Worker, using
    `@cloudflare/sandbox` 1.0.3 (exact pin) on Containers with `scheduling_policy: durable_object`.
-   One container per deep run (named by the run id), `start({ enableInternet: false })` with no
-   outbound intercept, no environment variables, no credential, no mount, no snapshot, destroyed at
-   the end of the run and on any stop. The image has git, bash, python3 and node and nothing
+   One fresh container per `run_in_sandbox` call (a new Durable Object from `newUniqueId()`),
+   `start({ enableInternet: false })` with no outbound intercept, a fixed environment, no
+   credential, no mount, no snapshot, destroyed in a `finally` when the call ends, whatever the
+   outcome. The script runs as uid 10001 with no new privileges. The image has git, bash, python3 and node and nothing
    else we do not need; it is built from a Dockerfile in the repository, by wrangler, in CI.
 5. **Caps per deep run.** 2 USD, 20 minutes of wall time, 12 rounds, 8 `run_in_sandbox` calls of
    at most 60 s and 16 KB of output each. The runtime's own limits stay (8 tool calls per response,
@@ -165,7 +166,9 @@ the first user of **ADR 0025**. On acceptance their status lines say so.
   and no `Proposal`. Its answer is a report that code merges; it proposes no action.
 - The cheatsheet-review Worker gains a `containers` entry, a `RunSandbox` Durable Object and a
   Dockerfile. Deploys need Docker on the runner (wrangler builds the image). `wrangler dev` needs a
-  local Docker engine; unit tests use a fake container, and a real one runs only in a CI e2e job.
+  local Docker engine; unit tests use a fake container. There is no CI e2e container job (operator
+  decision, 2026-12-08): a real container is checked locally before ready, and the first production
+  review confirms it.
 - When Anthropic credit runs out, `withFallback` does not fall back (a 400 is the request's, by
   design since #178), so the deep loop stops with `error` and pass 1 stands until the balance is
   topped up. The review says so.
@@ -188,8 +191,8 @@ the first user of **ADR 0025**. On acceptance their status lines say so.
 - **Untrusted input steering tools.** The PR, the pages and the sandbox output can all try to
   steer the next tool call. Bounds: the tools reach only public data, the caps above, the
   only-adds merge, the claim verifier, the judge, and the operator's approval on OWASP. Tool
-  arguments are model output: code validates them, builds every URL, and copies files by
-  reference.
+  arguments are model output: code validates them and builds every URL; no files are copied into
+  the sandbox.
 - **Exfiltration.** Only public data is in the loop: the public PR, public sheets and pages, and
   the draft review. A steered query string can leak a draft the operator later rejects (accepted
   in ADR 0020). DNS out of the sandbox is closed per Cloudflare's docs; we keep ADR 0025's rule
@@ -197,15 +200,23 @@ the first user of **ADR 0025**. On acceptance their status lines say so.
   undocumented, no-egress is checked on a real container before ready (local `wrangler dev` with
   Docker: `curl` and a DNS lookup must fail) and in the first production review's traces, not in a
   CI probe, which would need a deployed test route (operator decision, 2026-12-08).
+- **Verified locally (2026-12-08).** A real container (Rancher Desktop moby, `wrangler dev`, the image
+  from `workers/cheatsheet-review/sandbox/Dockerfile`, code at b7f1d9d with `--no-new-privs`): the
+  script runs as uid and gid 10001 with `HOME=/workspace`; git 2.47.3; no egress: DNS fails
+  (`getent`, python) and HTTP to an IP (1.1.1.1, python `urllib` and node `fetch`) gets
+  `ECONNRESET`; the image has no `curl`; a 120 s script is stopped at about 60 s with exit 124
+  (`timedOut`); 200 KB of output comes back `truncated` with 16,384 bytes. Local dev is not proof
+  of the production network: `enableInternet: false` in production is still to be confirmed on the
+  first production review.
 - **Sandbox output is untrusted data.** It is capped in the Durable Object (not only in the
   command: a process the script leaves behind can outlive it and write to the pipe), enveloped, never rendered
   raw, and reaches the review only as findings that pass the merge, the verifier and the judge.
 - **Supply chain.** The image's base and the `sandbox-shim` source are pinned by digest, packages
   come from the base distribution only, and the image is built only in CI.
-- **Logging.** Logs carry ids, stop reasons, counts and hosts. Scripts and model text appear in the
-  run event channel (capped and redacted, 14 days, ADR 0023) and in trace spans while
-  `TRACE_PAYLOADS` is `"true"`; sandbox output, like every tool result, only in trace spans (ADR
-  0016).
+- **Logging.** Logs carry ids, stop reasons, counts and hosts. The deep loop does not write to the
+  run event channel: its `record` hook keeps the tool calls (scripts included) in memory for the
+  run only (`deep.ts` `runDeepLoop`). Scripts, model text and sandbox output appear only in trace
+  spans while `TRACE_PAYLOADS` is `"true"` (ADR 0016).
 - The threat model is in `docs/agents/cheatsheet-review.md` ("Deep mode (ADR 0027)"); its
   "missing" controls are B2's build list.
 
