@@ -64,16 +64,6 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
     'evals/agents/cheatsheet-review-security/cases-161.yaml',
   ],
   'cheatsheet-review-verifier': [...CHEATSHEET, CLAIMS],
-  // ADR 0027: the security reviewer's deep pass (manual only, below).
-  'cheatsheet-review-deep': [
-    `${AGENTS}cheatsheet-review/deep.ts`,
-    `${AGENTS}cheatsheet-review/prompts.ts`,
-    `${AGENTS}cheatsheet-review/sandbox.ts`,
-    'packages/llm/src/runtime.ts',
-    'evals/fixtures/cheatsheet-review-deep/',
-    'workers/agents/scripts/eval-review-deep.ts',
-    'evals/providers/cheatsheet-review-deep.mjs',
-  ],
 };
 
 /**
