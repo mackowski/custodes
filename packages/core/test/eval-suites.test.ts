@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
   MANUAL_ONLY,
+  PR_PROVIDERS,
+  providerFilter,
   selectSuites,
   SHARED_PATHS,
   SUITE_PATHS,
@@ -66,12 +68,74 @@ describe('eval suite selection', () => {
   });
 
   it('runs every suite for shared plumbing and none for unrelated files', () => {
-    for (const f of [
-      'packages/llm/src/models.ts',
-      'evals/providers/x.mjs',
-      '.github/workflows/evals.yml',
-    ])
+    for (const f of ['packages/llm/src/models.ts', 'evals/providers/x.mjs', 'evals/summarize.ts'])
       expect(selectSuites([f], all), f).toEqual(all);
     expect(selectSuites(['README.md', 'workers/gateway/src/index.ts'], all)).toEqual([]);
+  });
+
+  it('runs nothing for the selection itself: the workflow and selector change no agent', () => {
+    expect(selectSuites(['.github/workflows/evals.yml', 'evals/select-suites.ts'], all)).toEqual(
+      [],
+    );
+  });
+
+  it('runs nothing for a removed suite (its folder is gone, so it is not in the list)', () => {
+    const removed = all[0] ?? '';
+    const rest = all.filter((s) => s !== removed);
+    expect(
+      selectSuites(
+        [`evals/agents/${removed}/promptfooconfig.yaml`, `evals/agents/${removed}/cases.yaml`],
+        rest,
+      ),
+    ).toEqual([]);
+  });
+
+  it('follows quoteBody: the module cheatsheet-review quotes threads with selects its suites', () => {
+    const input = readFileSync(
+      new URL('../../../workers/agents/src/agents/cheatsheet-review/input.ts', import.meta.url),
+      'utf8',
+    );
+    const from = /import \{[^}]*\bquoteBody\b[^}]*\} from '\.\.\/([\w/-]+)\.js'/.exec(input)?.[1];
+    expect(from).toBeDefined();
+    expect(selectSuites([`workers/agents/src/agents/${from ?? ''}.ts`], all)).toEqual(
+      expect.arrayContaining(all.filter((s) => s.startsWith('cheatsheet-review-'))),
+    );
+  });
+});
+
+/** The provider labels in a suite's promptfooconfig.yaml, in order. */
+function labels(suite: string): string[] {
+  const config = readFileSync(
+    new URL(`../../../evals/agents/${suite}/promptfooconfig.yaml`, import.meta.url),
+    'utf8',
+  );
+  return [...config.matchAll(/^ {4}label: '?([^'\n]+?)'?$/gm)].map((m) => m[1] ?? '');
+}
+
+describe('providers a pull request runs', () => {
+  it('names the production providers of every suite: each config label that is not shadow', () => {
+    expect(Object.keys(PR_PROVIDERS).sort()).toEqual(all);
+    for (const s of all) {
+      const real = labels(s).filter((l) => !l.startsWith('shadow:'));
+      // Never a suite with no real provider (summarize.ts would fail it), never a shadow one, and
+      // every provider that can fail the run runs on a pull request.
+      expect(real.length, s).toBeGreaterThan(0);
+      expect([...(PR_PROVIDERS[s] ?? [])].sort(), s).toEqual(real.sort());
+    }
+  });
+
+  it('builds a filter that keeps exactly those labels, not shadows or provider ids', () => {
+    const re = new RegExp(providerFilter(['gpt-6.1-sol']));
+    expect(re.test('gpt-6.1-sol')).toBe(true);
+    for (const other of [
+      'shadow:muse-spark-1.3',
+      'gpt-6x1-sol',
+      'file://../../providers/chat-gateway.mjs',
+    ])
+      expect(re.test(other), other).toBe(false);
+    const jev = new RegExp(providerFilter(PR_PROVIDERS['pr-gate'] ?? []));
+    expect(jev.test('jev-1.14')).toBe(true);
+    expect(jev.test('jev-1.14-approval')).toBe(false);
+    expect(jev.test('shadow:clef')).toBe(false);
   });
 });
