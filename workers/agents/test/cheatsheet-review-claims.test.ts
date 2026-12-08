@@ -1204,7 +1204,7 @@ describe('claims in the review, the logs and the approval note', () => {
       added: 0,
     };
     const header = `REQUEST_CHANGES, REQUEST_CHANGES, 20 inline suggestion(s); run ${'0'.repeat(36)}`;
-    const note = `${header}${refutedNote(ten)}${linksNote(checks)}\n\n${deepSummary(deep)}`;
+    const note = `${header}${refutedNote(ten)}${linksNote(checks)}\n\n${deepSummary(deep, { hosts: true })}`;
     expect(note.length).toBeLessThanOrEqual(4_000);
     expect(note).toContain('10 refuted claim(s)');
     expect(note).toMatch(/…and \d+ more refuted claim\(s\)/);

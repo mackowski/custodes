@@ -473,10 +473,12 @@ function dedupe(xs: readonly { host: string; status: FetchStatus }[]) {
 }
 
 /**
- * The deep pass in one code-written line, for the review header and the operator's approval note
- * (D16): status, stop reason, sandbox runs and the hosts read, within a budget.
+ * The deep pass in one code-written line (D16): status, stop reason and sandbox runs for the public
+ * review header; with `hosts`, for the operator's approval note only, also the hosts the model
+ * chose to read, within a budget.
  */
-export function deepSummary(log: DeepLog | undefined, budget = 400): string {
+export function deepSummary(log: DeepLog | undefined, { hosts: withHosts = false } = {}): string {
+  const budget = 400;
   if (!log) return '';
   const head =
     log.status === 'skipped'
@@ -487,7 +489,7 @@ export function deepSummary(log: DeepLog | undefined, budget = 400): string {
   const parts = [`Deep security pass: ${head}`];
   if (log.status !== 'skipped') parts.push(`sandbox runs: ${String(log.sandboxRuns)}`);
   let line = parts.join('; ');
-  if (log.fetched.length > 0) {
+  if (withHosts && log.fetched.length > 0) {
     const hosts: string[] = [];
     let used = line.length + 30;
     for (const f of log.fetched) {

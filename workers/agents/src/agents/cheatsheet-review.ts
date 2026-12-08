@@ -673,7 +673,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       if (still !== 'posting')
         return { ok: false, status: 'interrupted', detail: 'reported as interrupted; no approval' };
       // #90: on OWASP the operator sees the refuted claims on the approval page.
-      const note = `${d.verdict}, ${event}, ${checked.comments.length} inline suggestion(s); run ${runId}${refutedNote(result.claims)}${mixedClaimsNote(result.claimsMixed)}${linksNote(result.linkChecks)}${result.deep ? `\n\n${deepSummary(result.deep)}` : ''}`;
+      const note = `${d.verdict}, ${event}, ${checked.comments.length} inline suggestion(s); run ${runId}${refutedNote(result.claims)}${mixedClaimsNote(result.claimsMixed)}${linksNote(result.linkChecks)}${result.deep ? `\n\n${deepSummary(result.deep, { hosts: true })}` : ''}`;
       // #161 item 3 (decisions on #161): a REQUEST_CHANGES review and WAITING_UPDATE in one click,
       // review first. The broker holds this bundle to the head commit and the open state only.
       const asked =

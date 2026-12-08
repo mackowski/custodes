@@ -1807,7 +1807,7 @@ describe('cheatsheet-review: the security reviewer goes deeper in a tool loop (A
     expect(lines).not.toContain('git status');
   });
 
-  it('lists the hosts read, the sandbox runs and the status in the review header and the approval note', async () => {
+  it('lists the status and sandbox runs in the review header, and the hosts read only in the approval note', async () => {
     const r = await drive({
       scenario: scenario({ actFor: needsApproval }),
       fetchImpl: serve([]),
@@ -1815,12 +1815,15 @@ describe('cheatsheet-review: the security reviewer goes deeper in a tool loop (A
       deepSend: scriptedSend([readRfc, answer([], 'PASS')]).send,
     });
     expect(r.out).toMatchObject({ ok: true, status: 'awaiting_approval' });
-    const line =
-      'Deep security pass: ran, 0 finding(s) added; sandbox runs: 0; hosts (host:status): `httpwg.org`:read';
-    expect(r.broker.approvals[0]?.rationale).toContain(line);
+    const line = 'Deep security pass: ran, 0 finding(s) added; sandbox runs: 0';
+    expect(r.broker.approvals[0]?.rationale).toContain(
+      `${line}; hosts (host:status): \`httpwg.org\`:read`,
+    );
     expect(r.broker.approvals[0]?.request.action).toMatchObject({ type: 'pr.review.inline' });
     const action = r.broker.approvals[0]?.request.action as { body?: string } | undefined;
-    expect(action?.body).toContain(`> ${line}`);
+    // Model-chosen hosts never reach the public review.
+    expect(action?.body).toContain(`> ${line}\n`);
+    expect(action?.body).not.toContain('httpwg.org');
   });
 
   it('a loop that stops keeps pass 1, says why, and fails nothing', async () => {

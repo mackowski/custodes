@@ -357,7 +357,7 @@ export interface ReviewBodyInput {
   process?: readonly ProcessItem[];
   /** #161 item 9: failed CI jobs; their log tail is shown under Scope & process. */
   ciLogs?: readonly FailedJobLog[];
-  /** ADR 0027: the deep pass in one code-written line (`deepSummary`), shown under the models. */
+  /** ADR 0027: the deep pass in one code-written line (`deepSummary`, no hosts), under the models. */
   deep?: string;
 }
 
