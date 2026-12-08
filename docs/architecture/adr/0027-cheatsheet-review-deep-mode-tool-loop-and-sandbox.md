@@ -99,25 +99,26 @@ pass 2 is replaced), **ADR 0021** (cheatsheet-review becomes T3, and its excepti
 and **ADR 0023** (a loop whose tools are not all reads, with no daily budget, see below), and is
 the first user of **ADR 0025**. On acceptance their status lines say so.
 
-### Open questions (operator)
+### Operator decisions on the open questions (2026-12-08)
 
 1. **Side-by-side reviews in one Durable Object.** ADR 0026 lets two reviews of one repository run
    at once in one Durable Object, sharing its memory and its 4 model-call slots, and waiting for a
    slot counts against each review's 30-minute cap. Two deep loops (12 rounds each) would starve
-   each other and the other roles. **Recommended default:** at most one deep loop per Durable
-   Object at a time; a review that starts while another holds it runs pass 1 only, and its review
-   says deep mode was skipped because another review was running.
+   each other and the other roles. **Decided (operator, 2026-12-08):** at most one deep loop per
+   Durable Object (one per repository) at a time; a review that starts while another holds it runs
+   pass 1 only, and its review says deep mode was skipped because another review was running.
 2. **Evals while the Anthropic and OpenRouter balances are empty.** Both models must pass
-   `cheatsheet-review-deep`. **Recommended default:** wait for the top-up. A local approximation
-   through Claude Code's login does not go through AI Gateway or the production transport, so it
-   does not count as passing.
+   `cheatsheet-review-deep`. **Decided (operator, 2026-12-08):** the operator tops up both
+   balances; the paid suite runs through AI Gateway (the production transport) with the operator's
+   approval of the cost. A local approximation through Claude Code's login would not count.
 3. **Fetch count.** ADR 0020 accepted up to 4 steered anonymous GETs per run; with 12 rounds and 8
-   calls per response the loop could make about 90. **Recommended default:** one counter of 24
-   `fetch_url` plus `read_source` calls per deep run, like the 8 sandbox calls; past it the tool
-   answers "limit reached" as its result.
+   calls per response the loop could make about 90. **Decided (operator, 2026-12-08):** no
+   separate fetch counter ("as many as needed"); the rounds, time and USD caps bound it. Every fetch
+   still goes through `fetchable`/`requestable`, and the accepted risk is recorded in the threat
+   model (steered anonymous GETs to public hosts, a query-string channel for public data only).
 4. **Findings that rest on a sandbox run.** ADR 0020 drops an added finding whose claim does not
    point at a page the pass was given, and the claim verifier cannot fetch a sandbox result.
-   **Recommended default:** a claim may name a `run_in_sandbox` call of this run as its source;
+   **Decided (operator, 2026-12-08):** a claim may name a `run_in_sandbox` call of this run as its source;
    code (no model) checks that its locator appears verbatim in that call's recorded output, marks
    the finding "reproduced in a sandbox", and drops it otherwise.
 
