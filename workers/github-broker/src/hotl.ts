@@ -1,4 +1,4 @@
-import { mentionsIn, referencesItem } from '@custodes/core';
+import { mentionsIn, pingProblem } from '@custodes/core';
 import type { BrokerRequest } from '@custodes/schema';
 import type { BrokerEnv } from './env.js';
 import { policy } from './policy.js';
@@ -45,7 +45,9 @@ export async function hotlProblem(
     const maintainers = (policy.maintainers[a.repo] ?? []).map((m) => m.toLowerCase());
     if (mentionsIn(a.body).some((m) => maintainers.includes(m.toLowerCase())))
       return 'hotl: status ping mentions a maintainer';
-    if (referencesItem(a.body)) return 'hotl: status ping references another item';
+    const plain = pingProblem(a.body);
+    if (plain === 'item_reference') return 'hotl: status ping references another item';
+    if (plain === 'link_syntax') return 'hotl: status ping contains link syntax';
     if (snap.state !== 'open') return 'hotl: target not open';
     // Written so a date that does not parse (NaN) refuses.
     if (!(now.getTime() - Date.parse(snap.updatedAt) >= PING_QUIET_MS))

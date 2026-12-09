@@ -1,4 +1,4 @@
-import { mentionsIn, referencesItem } from '@custodes/core';
+import { mentionsIn, pingProblem } from '@custodes/core';
 import type { BacklogVerdict, BrokerAction, IssueSnapshot, PullSnapshot } from '@custodes/schema';
 
 /**
@@ -46,8 +46,8 @@ const NOT_A_PING = new Set(['merged_pr', 'unresolved_thread', 'ci_fail', 'review
  * - `status_ping`: the only comment of a `waiting_author` verdict whose evidence is the
  *   `last_activity` that made it due and nothing that marks a review, a failed check or a close,
  *   that mentions none of the repository's listed `maintainers` (a ping asks the author; the
- *   broker would let a maintainer be mentioned: security review r3 of #188) and references no
- *   issue or PR (`#N`, `GH-N`: security review of #188, L1).
+ *   broker would let a maintainer be mentioned: security review r3 of #188) and has no item
+ *   reference or link syntax (`pingProblem`: security review of #188).
  *   The item must also be quiet for STATUS_PING_QUIET_MS by the broker's read, and the verdict
  *   must not also remove a label: one HOTL write per verdict, because the second write on the same
  *   item fails the broker's snapshot check (lean review of #188).
@@ -78,7 +78,7 @@ export function hotlClass(
     v.evidence.some((e) => e.type === 'last_activity') &&
     !v.evidence.some((e) => NOT_A_PING.has(e.type)) &&
     a.body.length <= STATUS_PING_MAX_CHARS &&
-    !referencesItem(a.body) &&
+    pingProblem(a.body) === null &&
     ctx.now.getTime() - Date.parse(ctx.snapshot.updatedAt) >= STATUS_PING_QUIET_MS &&
     !mentionsIn(a.body).some((m) => maintainers.some((x) => x.toLowerCase() === m.toLowerCase()));
   return ping ? 'status_ping' : undefined;

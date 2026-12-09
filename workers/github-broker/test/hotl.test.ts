@@ -139,6 +139,15 @@ describe('status ping limits in the broker', () => {
     expect(writes).toEqual([]);
   });
 
+  it('refuses a ping with link syntax', async () => {
+    const now = nextNow();
+    const { writes } = fakeGithub({ 1: { updatedAt: quiet(now) } });
+    expect(
+      await act(testEnv, await request(ping(1, 'Any news? [update](//evil.example/x)'), 1), now),
+    ).toMatchObject(refused('hotl: status ping contains link syntax'));
+    expect(writes).toEqual([]);
+  });
+
   it('refuses a ping on a closed item', async () => {
     const now = nextNow();
     const { writes } = fakeGithub({ 1: { updatedAt: quiet(now), state: 'closed' } });

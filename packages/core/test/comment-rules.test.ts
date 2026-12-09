@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commentProblem, mentionsIn, referencesItem } from '../src/comment-rules.js';
+import { commentProblem, mentionsIn, pingProblem } from '../src/comment-rules.js';
 
 const REPO = 'mackowski/custodes-sandbox';
 
@@ -37,11 +37,18 @@ describe('mentionsIn', () => {
   });
 });
 
-describe('referencesItem', () => {
-  it('finds #N and GH-N, not a heading or a word with #', () => {
+describe('pingProblem', () => {
+  it('finds item references and link syntax, and lets a plain question through', () => {
     for (const body of ['see #12', '(#3)', 'gh-7 too', 'GH-1', 'like mackowski/custodes-sandbox#5'])
-      expect(referencesItem(body)).toBe(true);
-    for (const body of ['Any news?', 'C# code', '# heading', 'step #a', 'abcGH-1'])
-      expect(referencesItem(body)).toBe(false);
+      expect(pingProblem(body)).toBe('item_reference');
+    for (const body of [
+      '[update](//evil.example/x)',
+      '<a href=//evil.example>x</a>',
+      '![](//evil.example/p.png)',
+      'see //evil.example',
+    ])
+      expect(pingProblem(body)).toBe('link_syntax');
+    for (const body of ['Any news on this?', 'C# code', '# heading', 'step #a', 'abcGH-1'])
+      expect(pingProblem(body)).toBeNull();
   });
 });
