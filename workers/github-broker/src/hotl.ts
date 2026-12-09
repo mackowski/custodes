@@ -1,4 +1,4 @@
-import { mentionsIn } from '@custodes/core';
+import { mentionsIn, referencesItem } from '@custodes/core';
 import type { BrokerRequest } from '@custodes/schema';
 import type { BrokerEnv } from './env.js';
 import { policy } from './policy.js';
@@ -45,6 +45,7 @@ export async function hotlProblem(
     const maintainers = (policy.maintainers[a.repo] ?? []).map((m) => m.toLowerCase());
     if (mentionsIn(a.body).some((m) => maintainers.includes(m.toLowerCase())))
       return 'hotl: status ping mentions a maintainer';
+    if (referencesItem(a.body)) return 'hotl: status ping references another item';
     if (now.getTime() - Date.parse(snap.updatedAt) < PING_QUIET_MS)
       return 'hotl: target not quiet for 5 days';
     if (

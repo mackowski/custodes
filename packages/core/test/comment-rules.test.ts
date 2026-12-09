@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commentProblem, mentionsIn } from '../src/comment-rules.js';
+import { commentProblem, mentionsIn, referencesItem } from '../src/comment-rules.js';
 
 const REPO = 'mackowski/custodes-sandbox';
 
@@ -34,5 +34,14 @@ describe('mentionsIn', () => {
       'alice',
       'Bob-1',
     ]);
+  });
+});
+
+describe('referencesItem', () => {
+  it('finds #N and GH-N, not a heading or a word with #', () => {
+    for (const body of ['see #12', '(#3)', 'gh-7 too', 'GH-1'])
+      expect(referencesItem(body)).toBe(true);
+    for (const body of ['Any news?', 'C# code', '# heading', 'step #a', 'abcGH-1'])
+      expect(referencesItem(body)).toBe(false);
   });
 });

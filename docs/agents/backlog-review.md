@@ -93,7 +93,7 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
   - **status ping**: the single `issue.comment` of a `waiting_author` verdict whose evidence holds
     `last_activity` and no `review`, `ci_fail`, `unresolved_thread` or `merged_pr` (so a light
     re-review's open points or a failed-check comment are not pings), at most 600 characters,
-    mentioning no listed maintainer, on an item whose `updated_at` (the broker's read) is at
+    mentioning no listed maintainer and referencing no issue or PR (`#N`), on an item whose `updated_at` (the broker's read) is at
     least 5 days old;
   - **HELP_WANTED removal**: `issue.label.remove` of `HELP_WANTED` alone, on an item the broker
     read as assigned and carrying the label, when the verdict proposes no assignment or unassignment.
@@ -131,7 +131,7 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
   operator on #188, 2026-12-09).
 - **The broker enforces the class limits too** (ADR 0021; operator decision on #188, 2026-12-09):
   `workers/github-broker/src/hotl.ts` refuses a direct write that is not a ping of at most 600
-  characters without a listed maintainer, on a target quiet for 5 days by its own read and pinged
+  characters without a listed maintainer or an item reference, on a target quiet for 5 days by its own read and pinged
   at most once in 5 days, or a removal of `HELP_WANTED` alone from an assigned item carrying it at
   most once in 90 days, and any direct write past 5 a rolling day per repository (security control
   C29). The agent's checks run first; the broker's hold if they are wrong.

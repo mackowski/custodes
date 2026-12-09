@@ -78,6 +78,9 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
     const both: BacklogVerdict = { ...verdict, actions: [removal, ping] };
     expect(h(both, ping)).toBeUndefined();
     expect(h(both, removal)).toBe('help_wanted_removal');
+    // No reference to another issue or PR (security review of #188, L1).
+    const cites = { ...ping, body: 'Any news? Related: #2797 #2801' };
+    expect(h({ ...verdict, actions: [cites] }, cites)).toBeUndefined();
     // An e-mail address is not a mention (the same rule as the broker's, `mentionsIn`).
     const mail = { ...ping, body: 'Any news? Reach me at a@jmanico.com' };
     expect(h({ ...verdict, actions: [mail] }, mail, { ...ctx, maintainers: ['jmanico'] })).toBe(

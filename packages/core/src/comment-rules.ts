@@ -51,3 +51,12 @@ export function mentionsIn(body: string): string[] {
     if (m[1] !== undefined) out.add(m[1]);
   return [...out];
 }
+
+/**
+ * Whether the text references an issue or PR (`#N`, `GH-N`). GitHub links each one and puts a
+ * "mentioned this" event on that item. A HOTL status ping asks the author about this item only,
+ * so it never needs one (security review of #188, L1).
+ */
+export function referencesItem(body: string): boolean {
+  return /(?<![A-Za-z0-9&])#\d|(?<![A-Za-z0-9])GH-\d/i.test(body);
+}

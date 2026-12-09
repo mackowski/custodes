@@ -128,6 +128,15 @@ describe('status ping limits in the broker', () => {
     );
   });
 
+  it('refuses a ping that references an issue or PR', async () => {
+    const now = nextNow();
+    const { writes } = fakeGithub({ 1: { updatedAt: quiet(now) } });
+    expect(await act(testEnv, await request(ping(1, 'Any news? See #2'), 1), now)).toMatchObject(
+      refused('hotl: status ping references another item'),
+    );
+    expect(writes).toEqual([]);
+  });
+
   it('refuses a ping on an item active in the last 5 days', async () => {
     const now = nextNow();
     fakeGithub({ 1: { updatedAt: quiet(now, 4) } });
