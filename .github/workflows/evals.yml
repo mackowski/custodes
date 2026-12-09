@@ -5,8 +5,12 @@ name: Evals
 # (workflow_dispatch) for anything else. Needs AI Gateway access: branches in this repository only.
 # Once per PR: when it is opened as a non-draft or a draft is marked ready, never on pushes (path
 # filters match the whole PR diff, so every push would pay again). Only the suites the change can
-# affect run (evals/select-suites.ts). After fixes, re-run by hand: workflow_dispatch on the branch
-# with the suites to run (CLAUDE.md, Workflow).
+# affect run, each on its production provider only (evals/select-suites.ts: SUITE_PATHS,
+# SHARED_PATHS, PR_PROVIDERS); this file and the selector select nothing. `shadow:` providers and
+# the rest run by hand: workflow_dispatch on the branch with the suites (and optionally providers)
+# to run, e.g. `gh workflow run evals.yml --ref <branch> -f suites="pr-gate" -f providers="shadow:clef"`
+# (CLAUDE.md, Workflow). A promptfoo or Node bump in this file selects nothing: run
+# `-f suites=all` by hand before merging it.
 on:
   workflow_dispatch:
     inputs:
@@ -42,6 +46,8 @@ on:
       - 'workers/agents/src/agents/cheatsheet-review/types.ts'
       - 'workers/agents/src/agents/cheatsheet-review/input.ts'
       - 'workers/agents/src/agents/cheatsheet-review/links.ts'
+      - 'workers/agents/src/agents/cheatsheet-review/link-text.ts'
+      - 'workers/agents/src/agents/cheatsheet-review/diff.ts'
       - 'workers/agents/src/agents/cheatsheet-review/claims.ts'
       - 'workers/agents/src/agents/cheatsheet-review/sources.ts'
       - 'packages/llm/src/chat.ts'
@@ -145,7 +151,14 @@ jobs:
           case " $SUITES " in *" backlog-review "* | *" cheatsheet-review-replay "*) ./build-runtime.sh ;; esac
           # One config per agent that calls a model: evals/agents/<agent>/promptfooconfig.yaml
           for name in $SUITES; do
-            pnpm dlx promptfoo@0.123.1 eval -c "agents/$name/promptfooconfig.yaml" --no-cache "${filter[@]}" -o "output/$name.json" || true
+            run=("${filter[@]}")
+            # A pull request runs the production provider(s) only (PR_PROVIDERS); fallbacks and
+            # `shadow:` candidates run on workflow_dispatch.
+            if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+              pr=$(node select-suites.ts --pr-providers "$name") || exit 1
+              run=(--filter-providers="$pr" "${run[@]}")
+            fi
+            pnpm dlx promptfoo@0.123.1 eval -c "agents/$name/promptfooconfig.yaml" --no-cache "${run[@]}" -o "output/$name.json" || true
           done
       - name: Summarize results
         if: always() && steps.suites.outputs.list != ''

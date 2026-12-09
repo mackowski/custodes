@@ -20,5 +20,10 @@ Claude suites use `providers/anthropic-gateway.mjs` (not promptfoo's Anthropic p
 that lives in the gateway) and send exactly what the agent sends. Add an eval config only for agents
 that call a model. Requires Node >= 22.22.
 
+In CI (`.github/workflows/evals.yml`), a pull request runs only the suites its files can affect,
+each on its production provider only (`select-suites.ts`, `PR_PROVIDERS`). A new suite needs an
+entry in both `SUITE_PATHS` and `PR_PROVIDERS`; a fallback or candidate provider gets a `shadow:`
+label and runs on `workflow_dispatch` (`-f suites=... -f providers=...`).
+
 Rules: never weaken an assertion to make a case pass; never delete an injection case; keep each
 agent's suite under 60 cases so it can run on every pull request.
