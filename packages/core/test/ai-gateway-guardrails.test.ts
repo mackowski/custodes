@@ -77,4 +77,8 @@ describe('AI Gateway guardrails (ADR 0028)', () => {
     );
     expect(unread).toEqual([]);
   });
+
+  it('no /* */ block comments, which hcl() does not strip', () => {
+    expect(allTerraform().filter((f) => f.text.includes('/*'))).toEqual([]);
+  });
 });
