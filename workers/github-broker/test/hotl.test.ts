@@ -22,6 +22,7 @@ interface Item {
   labels?: string[];
   assignees?: string[];
   updatedAt: string;
+  state?: 'open' | 'closed';
 }
 
 let testEnv: BrokerEnv;
@@ -56,7 +57,7 @@ function fakeGithub(items: Record<number, Item>) {
       if (m[2]) return Promise.resolve(Response.json([]));
       return Promise.resolve(
         Response.json({
-          state: 'open',
+          state: item.state ?? 'open',
           user: { login: 'author' },
           labels: (item.labels ?? []).map((name) => ({ name })),
           assignees: (item.assignees ?? []).map((login) => ({ login })),
@@ -131,8 +132,18 @@ describe('status ping limits in the broker', () => {
   it('refuses a ping that references an issue or PR', async () => {
     const now = nextNow();
     const { writes } = fakeGithub({ 1: { updatedAt: quiet(now) } });
-    expect(await act(testEnv, await request(ping(1, 'Any news? See #2'), 1), now)).toMatchObject(
-      refused('hotl: status ping references another item'),
+    for (const body of ['Any news? See #2', `Any news? Same as ${REPO}#2`])
+      expect(await act(testEnv, await request(ping(1, body), 1), now)).toMatchObject(
+        refused('hotl: status ping references another item'),
+      );
+    expect(writes).toEqual([]);
+  });
+
+  it('refuses a ping on a closed item', async () => {
+    const now = nextNow();
+    const { writes } = fakeGithub({ 1: { updatedAt: quiet(now), state: 'closed' } });
+    expect(await act(testEnv, await request(ping(1), 1), now)).toMatchObject(
+      refused('hotl: target not open'),
     );
     expect(writes).toEqual([]);
   });

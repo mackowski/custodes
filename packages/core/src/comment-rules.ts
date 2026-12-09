@@ -55,8 +55,9 @@ export function mentionsIn(body: string): string[] {
 /**
  * Whether the text references an issue or PR (`#N`, `GH-N`). GitHub links each one and puts a
  * "mentioned this" event on that item. A HOTL status ping asks the author about this item only,
- * so it never needs one (security review of #188, L1).
+ * so it never needs one (security review of #188, L1). Any `#` before a digit counts, so
+ * `owner/repo#N` of the same repository is caught too.
  */
 export function referencesItem(body: string): boolean {
-  return /(?<![A-Za-z0-9&])#\d|(?<![A-Za-z0-9])GH-\d/i.test(body);
+  return /#\d|(?<![A-Za-z0-9])GH-\d/i.test(body);
 }

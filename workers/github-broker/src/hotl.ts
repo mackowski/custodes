@@ -46,7 +46,9 @@ export async function hotlProblem(
     if (mentionsIn(a.body).some((m) => maintainers.includes(m.toLowerCase())))
       return 'hotl: status ping mentions a maintainer';
     if (referencesItem(a.body)) return 'hotl: status ping references another item';
-    if (now.getTime() - Date.parse(snap.updatedAt) < PING_QUIET_MS)
+    if (snap.state !== 'open') return 'hotl: target not open';
+    // Written so a date that does not parse (NaN) refuses.
+    if (!(now.getTime() - Date.parse(snap.updatedAt) >= PING_QUIET_MS))
       return 'hotl: target not quiet for 5 days';
     if (
       (await audit.countActionsSince(

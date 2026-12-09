@@ -39,7 +39,7 @@ describe('mentionsIn', () => {
 
 describe('referencesItem', () => {
   it('finds #N and GH-N, not a heading or a word with #', () => {
-    for (const body of ['see #12', '(#3)', 'gh-7 too', 'GH-1'])
+    for (const body of ['see #12', '(#3)', 'gh-7 too', 'GH-1', 'like mackowski/custodes-sandbox#5'])
       expect(referencesItem(body)).toBe(true);
     for (const body of ['Any news?', 'C# code', '# heading', 'step #a', 'abcGH-1'])
       expect(referencesItem(body)).toBe(false);
