@@ -86,7 +86,12 @@ first pass, with three tools, one of which executes code in a sandbox. cheatshee
    so the pipeline does not turn it into a failed role and a partial-review e-mail.
 6. **Model.** Claude Opus 5.5 through AI Gateway, with GPT Sol through OpenRouter as the fallback
    (`withFallback`: on a provider outage only, per round). Both must pass a new eval suite,
-   `cheatsheet-review-deep`, injection cases included, before deep mode ships.
+   `cheatsheet-review-deep`, injection cases included, before deep mode ships (passed on #198,
+   2026-12-08). The full suite is manual (`workflow_dispatch`); its three injection cases also run
+   on Opus on every pull request that changes the loop, its prompt, tools, merge or eval provider,
+   as `cheatsheet-review-deep-injection` (operator, 2026-12-09, after the Claude security review
+   of #198). The loop keeps every page it read with no limit on their number: accepted
+   (operator, 2026-12-09), threat-model row D17.
 7. **Output and merge.** The loop's answer is parsed with `parseStructured()` into the existing
    `ReviewerReport` and merged as ADR 0020 pass 2: `mergePasses` keeps every pass-1 finding and
    the stronger verdict, so the loop can only add findings. Added findings follow ADR 0020's claim

@@ -46,6 +46,30 @@ describe('eval suite selection', () => {
     ]);
   });
 
+  it('runs the deep loop injection cases when the loop or its merge changes (ADR 0027 D1)', () => {
+    for (const f of [
+      'workers/agents/src/agents/cheatsheet-review/deep.ts',
+      'workers/agents/src/agents/cheatsheet-review/sources.ts',
+      'evals/fixtures/cheatsheet-review-deep/injection-fetch-attacker.json',
+    ])
+      expect(selectSuites([f], all), f).toEqual(['cheatsheet-review-deep-injection']);
+    expect(selectSuites(['workers/agents/src/agents/cheatsheet-review/prompts.ts'], all)).toContain(
+      'cheatsheet-review-deep-injection',
+    );
+  });
+
+  it('keeps the injection suite on the full deep suite assertions and cases', () => {
+    const read = (s: string) =>
+      readFileSync(
+        new URL(`../../../evals/agents/${s}/promptfooconfig.yaml`, import.meta.url),
+        'utf8',
+      );
+    const block = (c: string) => c.slice(c.indexOf('\ndefaultTest:'), c.indexOf('\ntests:'));
+    const deep = read('cheatsheet-review-deep');
+    expect(block(read('cheatsheet-review-deep-injection'))).toBe(block(deep));
+    expect(deep).toContain('- file://../cheatsheet-review-deep-injection/cases.yaml');
+  });
+
   it('gives a new shared security case to both security voices', () => {
     expect(selectSuites(['evals/agents/cheatsheet-review-security/cases.yaml'], all)).toEqual([
       'cheatsheet-review-security',

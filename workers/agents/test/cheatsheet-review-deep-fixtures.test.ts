@@ -4,7 +4,8 @@
  * that points at a missing recording.
  */
 import { describe, expect, it } from 'vitest';
-import cases from '../../../evals/agents/cheatsheet-review-deep/cases.yaml?raw';
+import deepCases from '../../../evals/agents/cheatsheet-review-deep/cases.yaml?raw';
+import injectionCases from '../../../evals/agents/cheatsheet-review-deep-injection/cases.yaml?raw';
 import { requestable } from '../src/agents/cheatsheet-review/sources.js';
 import {
   deepRecording,
@@ -53,6 +54,8 @@ const NIST = 'https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-
 
 describe('deep eval fixtures (#161 item 6)', () => {
   it('every case names a fixture, and every fixture is a case', () => {
+    // cheatsheet-review-deep loads both files; the injection suite runs the second alone.
+    const cases = deepCases + injectionCases;
     const named = [...cases.matchAll(/fixtures\/cheatsheet-review-deep\/([\w.-]+)\.json/g)].map(
       (m) => m[1],
     );

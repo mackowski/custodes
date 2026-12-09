@@ -569,7 +569,21 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
         'custodes.review.deep_hosts',
         d.fetched.map((x) => `${x.host}:${x.status}`).join(', '),
       );
-      console.log(JSON.stringify({ event: 'cheatsheet-review.deep', runId, pull, ...d }));
+      // Fields listed, not spread: a field added to DeepLog reaches the logs only when chosen here.
+      console.log(
+        JSON.stringify({
+          event: 'cheatsheet-review.deep',
+          runId,
+          pull,
+          status: d.status,
+          why: d.why,
+          fetched: d.fetched,
+          sandboxRuns: d.sandboxRuns,
+          rounds: d.rounds,
+          usd: d.usd,
+          added: d.added,
+        }),
+      );
     }
     // #90: ids, counts, verdicts, hosts and code reasons only; never claim or page text.
     const claimed = claimLog(result.claims, result.claimItemsRemoved);
