@@ -4,7 +4,7 @@
 # Both base images are pinned by digest and bumped by Dependabot (.github/dependabot.yml). The shim
 # tag must equal the @cloudflare/sandbox npm version in workers/agents/package.json (1.0.3): bump
 # them together.
-FROM --platform=linux/amd64 node:24-trixie-slim@sha256:83079001d4ca6bf276035aa1c7b819b9542fc87a858a4fdc52ccc014bbf92143
+FROM --platform=linux/amd64 node:26-trixie-slim@sha256:0266f6c9d930c7e62881a56f737231ea23fc02b0e96703da0784a09032f71389
 
 # What the reviewer reproduces claims with: git, bash (already in the base), python3.
 RUN apt-get update \
