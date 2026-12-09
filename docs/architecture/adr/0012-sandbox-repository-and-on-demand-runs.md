@@ -100,7 +100,7 @@ or resume agents, or rotate keys.
   original concern, kept for the record: A sandbox run can use
   the hour's budget that OWASP closes would otherwise have, which shows up as "close refused
   (policy_denied)" and a retry at the next poll.
-- The AI Gateway spend limit is shared too, so a large sandbox run can delay OWASP triage. Daily
+- The AI Gateway rate limit is shared too (no spend limit is configured, ADR 0028), so a large sandbox run can delay OWASP triage. Daily
   caps (`MAX_JOBS_PER_DAY`, `MAX_CLOSES_PER_DAY`) are per instance, so the fleet's daily ceiling is
   twice a single repository's. The broker's 5 closes per hour stays one global limit for pr-gate.
 
