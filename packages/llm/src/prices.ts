@@ -11,6 +11,11 @@ export const PRICES_USD_PER_MTOK: Readonly<Record<string, { input: number; outpu
   'claude-sonnet-5-5': { input: 2, output: 10 },
   // backlog-review's primary through OpenRouter (#132, #178; OpenRouter list price, 2026-11-26).
   'openai/gpt-6.2-sol': { input: 2, output: 10 },
+  // cheatsheet-review's deep security reviewer (#161): Opus 5.5 primary (claude-api reference,
+  // cached 2026-11-03), GPT-6.1 Sol fallback through OpenRouter (standard OpenAI endpoint,
+  // 2026-12-08; prompts over 272k tokens list higher, 4/15).
+  'claude-opus-5-5': { input: 4, output: 20 },
+  'openai/gpt-6.1-sol': { input: 2, output: 10 },
 };
 
 /** USD for one response of `model`. Throws for a model without a price. */

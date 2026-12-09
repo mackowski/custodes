@@ -49,6 +49,8 @@ export default defineConfig({
           BacklogReviewAgent: { className: 'BacklogReviewAgent', useSQLite: true },
           // As in every agent Worker: broker calls are signed by the Worker's Keyholder (ADR 0018).
           KEYHOLDER: { className: 'Keyholder', useSQLite: true },
+          // As in custodes-cheatsheet-review, but with no container: tests never start one.
+          RUN_SANDBOX: { className: 'RunSandbox', useSQLite: true },
         },
         // As in custodes-cheatsheet-review (ADR 0026).
         workflows: {

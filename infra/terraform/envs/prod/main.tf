@@ -42,6 +42,17 @@ module "ai_gateway" {
   gateway_id          = "custodes"
   requests_per_minute = 60
   store_id            = module.secrets.store_id
+  # Guardrails in FLAG mode only: detection in the gateway logs, nothing is blocked (ADR 0028).
+  # Moving a category to BLOCK is a one-line change here, needs an ADR, and fails
+  # packages/core/test/ai-gateway-guardrails.test.ts until that test is updated with it.
+  guardrails_prompt = {
+    p1 = "FLAG", s1 = "FLAG", s2 = "FLAG", s3 = "FLAG", s4 = "FLAG", s5 = "FLAG", s6 = "FLAG",
+    s7 = "FLAG", s8 = "FLAG", s9 = "FLAG", s10 = "FLAG", s11 = "FLAG", s12 = "FLAG", s13 = "FLAG",
+  }
+  guardrails_response = {
+    s1 = "FLAG", s2 = "FLAG", s3 = "FLAG", s4 = "FLAG", s5 = "FLAG", s6 = "FLAG", s7 = "FLAG",
+    s8 = "FLAG", s9 = "FLAG", s10 = "FLAG", s11 = "FLAG", s12 = "FLAG", s13 = "FLAG",
+  }
 }
 
 module "access" {

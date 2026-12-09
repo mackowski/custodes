@@ -1,12 +1,14 @@
 import { testKillSwitch, withHaltState } from './helpers/halt-state.js';
 import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
-import type { ChatRequest } from '@custodes/llm';
+import type { ChatRequest, MessagesRequest, MessagesResponse } from '@custodes/llm';
 import type { CheatsheetReviewAgent } from '../src/agents/cheatsheet-review.js';
 import type { ToMarkdown } from '../src/agents/cheatsheet-review/links.js';
 import type { AgentsEnv } from '../src/env.js';
 import { RecordingTracer } from './helpers/recording-tracer.js';
 import { fixtureFetch, fixtureToMarkdown, type PrFixture } from './helpers/pr-fixture.js';
+import { response, scriptedSend, toolResults } from './helpers/deep-model.js';
+import { fakeSandboxRunner } from './helpers/sandbox.js';
 import {
   REPO,
   LABEL,
@@ -1577,12 +1579,12 @@ describe('cheatsheet-review: claim verification (#90)', () => {
   });
 });
 
-describe('cheatsheet-review: the security reviewer reads sources in a second pass (ADR 0020, #155)', () => {
+describe('cheatsheet-review: the security reviewer goes deeper in a tool loop (ADR 0027)', () => {
   const RFC = 'https://httpwg.org/specs/rfc9110.html';
   const PAGE_MARK = 'PAGE-MARK-9110';
   const PAGE = `<title>RFC 9110</title><h1>HTTP Semantics</h1><p>${PAGE_MARK} servers must validate every field.</p>`;
   const P1_MARK = 'PASS1-BLOCKER-MARK';
-  const P2_MARK = 'PASS2-FINDING-MARK';
+  const P2_MARK = 'DEEP-FINDING-MARK';
   const ask = (...urls: string[]) => urls.map((url) => ({ url, why: 'bears on the advice' }));
   const pass1 = (urls: string[] = [RFC]) =>
     JSON.stringify({
@@ -1602,8 +1604,8 @@ describe('cheatsheet-review: the security reviewer reads sources in a second pas
     },
     ...extra,
   });
-  const pass2 = (findings: unknown[], verdict = 'CONCERNS') =>
-    JSON.stringify({ verdict, findings });
+  const answer = (findings: unknown[], verdict = 'CONCERNS') => ({ answer: { verdict, findings } });
+  const readRfc = { tool: 'fetch_url', input: { url: RFC } };
   const serve =
     (fetched: string[]): typeof fetch =>
     (input) => {
@@ -1616,58 +1618,71 @@ describe('cheatsheet-review: the security reviewer reads sources in a second pas
       );
     };
   const merge = decisionJson({ verdict: 'MERGE', mustFix: [], suggestions: [] });
-  const sec = (r: Run) => r.models.calls.filter((c) => c.role === 'security-reviewer');
-  const secondPass = (r: Run) => sec(r).filter((c) => c.req.system.includes('Second pass'));
   const judgeUser = (r: Run) => r.models.calls.find((c) => c.role === 'judge')?.req.user ?? '';
-  const scripted =
+  const script =
     (
       first: string,
-      second: string | undefined,
       extra: (role: string, req: ChatRequest) => string | undefined = () => undefined,
     ): Script =>
     (role, req) =>
       extra(role, req) ??
       (role === 'security-reviewer'
-        ? req.system.includes('Second pass')
-          ? (second ?? REPORT)
-          : first
+        ? first
         : role === 'security-second-voice'
           ? REPORT
           : defaultScript(merge)(role, req));
+  const firstTask = (m: ReturnType<typeof scriptedSend>) => {
+    const c = m.requests[0]?.messages[0]?.content;
+    return typeof c === 'string' ? c : '';
+  };
 
-  it('fetches the requested page and shows it to a second security-reviewer call inside an envelope', async () => {
+  it('starts from pass 1: the task carries its report and its source requests as enveloped hints, and fetches nothing itself', async () => {
     const fetched: string[] = [];
-    const r = await drive({
-      fetchImpl: serve(fetched),
-      script: scripted(pass1(), pass2([added()])),
-    });
+    const m = scriptedSend([answer([], 'PASS')]);
+    const r = await drive({ fetchImpl: serve(fetched), script: script(pass1()), deepSend: m.send });
     expect(r.out).toMatchObject({ ok: true });
-    expect(fetched).toEqual([RFC]);
-    expect(sec(r)).toHaveLength(2);
-    const [second] = secondPass(r);
-    expect(second?.req.system).toContain('Second pass');
-    expect(second?.req.user).toContain('<untrusted source="source:httpwg.org">');
-    expect(second?.req.user).toContain(PAGE_MARK);
-    // The first pass never saw the page, and its system prompt is not the second-pass one.
-    const first = sec(r).find((c) => !c.req.system.includes('Second pass'));
-    expect(first?.req.user).not.toContain(PAGE_MARK);
+    expect(fetched).toEqual([]);
+    expect(m.requests).toHaveLength(1);
+    expect(m.requests[0]?.system).toContain('Deep pass');
+    expect(firstTask(m)).toContain('<untrusted source="pass-1-report">');
+    expect(firstTask(m)).toContain(P1_MARK);
+    expect(firstTask(m)).toMatch(/<untrusted source="source-requests">\n[^\n]*httpwg\.org/);
+    expect(firstTask(m)).not.toContain('"sourceRequests"');
+    expect(m.requests[0]?.tools?.map((t) => t.name)).toEqual([
+      'fetch_url',
+      'read_source',
+      'run_in_sandbox',
+    ]);
   });
 
-  it('passes a finding added by pass 2 to the judge, with the pass-1 finding', async () => {
+  it('fetches what the model asks for and shows it inside a tool:fetch_url envelope', async () => {
+    const fetched: string[] = [];
+    const m = scriptedSend([readRfc, answer([added()])]);
+    const r = await drive({ fetchImpl: serve(fetched), script: script(pass1()), deepSend: m.send });
+    expect(r.out).toMatchObject({ ok: true });
+    expect(fetched).toEqual([RFC]);
+    const [result] = toolResults(m.requests);
+    expect(result).toMatch(/^<untrusted source="tool:fetch_url">/);
+    expect(result).toContain(PAGE_MARK);
+    expect(result).toContain(`URL: ${RFC}`);
+  });
+
+  it('passes a finding the loop added to the judge, with the pass-1 finding', async () => {
     const r = await drive({
       fetchImpl: serve([]),
-      script: scripted(pass1(), pass2([added()])),
+      script: script(pass1()),
+      deepSend: scriptedSend([readRfc, answer([added()])]).send,
     });
     expect(judgeUser(r)).toContain(P2_MARK);
     expect(judgeUser(r)).toContain(P1_MARK);
   });
 
-  it('a pass-2 PASS with no findings does not remove the pass-1 BLOCKER from the judge input', async () => {
+  it('a loop answering PASS with no findings does not remove the pass-1 BLOCKER from the judge input', async () => {
     const r = await drive({
       fetchImpl: serve([]),
-      script: scripted(pass1(), pass2([], 'PASS')),
+      script: script(pass1()),
+      deepSend: scriptedSend([readRfc, answer([], 'PASS')]).send,
     });
-    expect(secondPass(r)).toHaveLength(1);
     expect(judgeUser(r)).toContain(P1_MARK);
     expect(judgeUser(r)).toContain('"verdict":"BLOCK"');
   });
@@ -1675,41 +1690,33 @@ describe('cheatsheet-review: the security reviewer reads sources in a second pas
   it('never lets sourceRequests reach the judge', async () => {
     const r = await drive({
       fetchImpl: serve([]),
-      script: scripted(pass1(), pass2([added()])),
+      script: script(pass1()),
+      deepSend: scriptedSend([readRfc, answer([added()])]).send,
     });
     expect(judgeUser(r)).not.toContain('sourceRequests');
     expect(judgeUser(r)).not.toContain('bears on the advice');
-    const [second] = secondPass(r);
-    expect(second?.req.user).not.toContain('"sourceRequests"');
   });
 
-  it('refuses http and explicit-port URLs: no fetch, and no second pass when nothing was read', async () => {
+  it('refuses http and explicit-port URLs as the tool result: nothing fetched, the loop goes on', async () => {
     const fetched: string[] = [];
-    const r = await drive({
-      fetchImpl: serve(fetched),
-      script: scripted(
-        pass1(['http://httpwg.org/specs/rfc9110.html', RFC.replace('.org', '.org:8443')]),
-        undefined,
-      ),
-    });
+    const m = scriptedSend([
+      {
+        tools: [
+          { tool: 'fetch_url', input: { url: 'http://httpwg.org/specs/rfc9110.html' } },
+          { tool: 'fetch_url', input: { url: RFC.replace('.org', '.org:8443') } },
+        ],
+      },
+      answer([], 'PASS'),
+    ]);
+    const r = await drive({ fetchImpl: serve(fetched), script: script(pass1()), deepSend: m.send });
     expect(r.out).toMatchObject({ ok: true });
     expect(fetched).toEqual([]);
-    expect(sec(r)).toHaveLength(1);
+    expect(m.requests).toHaveLength(2);
+    expect(toolResults(m.requests).every((t) => t.includes('Refused'))).toBe(true);
     expect(judgeUser(r)).toContain(P1_MARK);
   });
 
-  it('does not run a second pass when the only requested page fails to load', async () => {
-    const fetched: string[] = [];
-    const r = await drive({
-      fetchImpl: serve(fetched),
-      script: scripted(pass1(['https://example.com/missing']), pass2([added()])),
-    });
-    expect(fetched).toEqual(['https://example.com/missing']);
-    expect(secondPass(r)).toEqual([]);
-    expect(judgeUser(r)).not.toContain(P2_MARK);
-  });
-
-  it('a pass-2 finding whose claim cites the fetched URL is checked without a second fetch', async () => {
+  it('a finding whose claim cites the fetched URL is checked without a second fetch', async () => {
     const fetched: string[] = [];
     const claim = {
       text: 'RFC 9110 says servers must validate every field.',
@@ -1718,11 +1725,12 @@ describe('cheatsheet-review: the security reviewer reads sources in a second pas
     };
     const r = await drive({
       fetchImpl: serve(fetched),
-      script: scripted(pass1(), pass2([added({ claim })]), (role) =>
+      script: script(pass1(), (role) =>
         role === 'claim-verifier'
           ? JSON.stringify({ claims: [{ id: 'C1', verdict: 'CONFIRMED', reason: 'Checked.' }] })
           : undefined,
       ),
+      deepSend: scriptedSend([readRfc, answer([added({ claim })])]).send,
     });
     expect(r.out).toMatchObject({ ok: true });
     expect(fetched.filter((u) => u === RFC)).toHaveLength(1);
@@ -1731,25 +1739,228 @@ describe('cheatsheet-review: the security reviewer reads sources in a second pas
     expect(judgeUser(r)).toContain('"verified":"CONFIRMED"');
   });
 
-  it('drops a pass-2 finding whose claim cites a URL the reviewer did not read: never fetched, never posted (eighth security review)', async () => {
+  it('drops a finding whose claim cites a URL the loop did not read: never fetched, never posted', async () => {
     const fetched: string[] = [];
     const claim = { text: 'x', sourceUrl: 'https://example.org/other', locator: 'x' };
     const r = await drive({
       fetchImpl: serve(fetched),
-      script: scripted(pass1(), pass2([added({ claim })])),
+      script: script(pass1()),
+      deepSend: scriptedSend([readRfc, answer([added({ claim })])]).send,
     });
     expect(fetched).toEqual([RFC]);
     expect(r.models.calls.some((c) => c.role === 'claim-verifier')).toBe(false);
     expect(judgeUser(r)).not.toContain(P2_MARK);
   });
 
+  it('a finding reproduced in a sandbox run is kept without the verifier and marked as shown by a model-written sandbox script', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const LOCATOR = 'filter-ran-on-status';
+    const sandbox = fakeSandboxRunner(() => ({
+      exitCode: 0,
+      stdout: `${LOCATOR}\n`,
+      stderr: '',
+      timedOut: false,
+      truncated: false,
+    }));
+    const finding = {
+      severity: 'MAJOR',
+      file: SHEET,
+      line: 4,
+      problem: `${P2_MARK} a clean filter still runs.`,
+      claim: { text: 'The filter runs on git status.', sourceUrl: 'sandbox:1', locator: LOCATOR },
+    };
+    const r = await drive({
+      fetchImpl: serve([]),
+      sandbox,
+      script: script(pass1(), (role) =>
+        role === 'judge'
+          ? decisionJson({
+              mustFix: [
+                {
+                  dimension: 'Security',
+                  severity: 'MAJOR',
+                  file: SHEET,
+                  line: 4,
+                  text: finding.problem,
+                },
+              ],
+              suggestions: [],
+            })
+          : undefined,
+      ),
+      deepSend: scriptedSend([
+        { tool: 'run_in_sandbox', input: { script: 'git status' } },
+        answer([finding]),
+      ]).send,
+    });
+    expect(r.out).toMatchObject({ ok: true });
+    expect(sandbox.scripts).toEqual(['git status']);
+    expect(r.models.calls.some((c) => c.role === 'claim-verifier')).toBe(false);
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toContain(`(shown by a model-written sandbox script, ${LOCATOR})`);
+    expect(body).toContain('Deep security pass: ran, 1 finding(s) added; sandbox runs: 1');
+    // The script and its output stay out of the logs.
+    const lines = log.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(lines).toContain('"event":"cheatsheet-review.deep"');
+    expect(lines).toContain('"sandboxRuns":1');
+    expect(lines).not.toContain(LOCATOR);
+    expect(lines).not.toContain('git status');
+  });
+
+  it('lists the status and sandbox runs in the review header, and the hosts read only in the approval note', async () => {
+    const r = await drive({
+      scenario: scenario({ actFor: needsApproval }),
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      deepSend: scriptedSend([readRfc, answer([], 'PASS')]).send,
+    });
+    expect(r.out).toMatchObject({ ok: true, status: 'awaiting_approval' });
+    const line = 'Deep security pass: ran, 0 finding(s) added; sandbox runs: 0';
+    expect(r.broker.approvals[0]?.rationale).toContain(
+      `${line}; hosts (host:status): \`httpwg.org\`:read`,
+    );
+    expect(r.broker.approvals[0]?.request.action).toMatchObject({ type: 'pr.review.inline' });
+    const action = r.broker.approvals[0]?.request.action as { body?: string } | undefined;
+    // Model-chosen hosts never reach the public review.
+    expect(action?.body).toContain(`> ${line}\n`);
+    expect(action?.body).not.toContain('httpwg.org');
+  });
+
+  it('a loop that stops keeps pass 1, says why, and fails nothing', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const r = await drive({
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      deepSend: scriptedSend([{ error: new Error('boom') }]).send,
+    });
+    expect(r.out).toMatchObject({ ok: true, status: 'posted' });
+    expect(r.mail).toEqual([]);
+    expect(judgeUser(r)).toContain(P1_MARK);
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toContain(
+      'Deep security pass: stopped before it finished (error); the first pass stands',
+    );
+    const lines = [...log.mock.calls, ...warn.mock.calls].map((c) => String(c[0])).join('\n');
+    expect(lines).toContain('"why":"error"');
+    expect(lines).not.toContain('boom');
+  });
+
+  it('stops 10 minutes before the review cap, so a loop still running at 21 minutes leaves pass 1 to post', async () => {
+    let agent: CheatsheetReviewAgent | undefined;
+    let n = 0;
+    const r = await drive({
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      midRun: (a) => {
+        agent = a;
+        return Promise.resolve();
+      },
+      deepSend: () => {
+        n++;
+        // The review's clock: its row says it started 21 minutes ago, during the loop's first round.
+        const started = new Date(Date.now() - 21 * 60_000).toISOString();
+        (agent as unknown as Internals).sql`UPDATE reviews SET started_at = ${started}`;
+        return Promise.resolve(response(n === 1 ? readRfc : answer([added()]), n));
+      },
+    });
+    expect(n).toBe(1);
+    expect(r.out).toMatchObject({ ok: true, status: 'posted' });
+    expect(judgeUser(r)).toContain(P1_MARK);
+    expect(judgeUser(r)).not.toContain(P2_MARK);
+    expect(reviewActs(r)[0]?.body ?? '').toContain('the first pass stands');
+  });
+
+  it('stops between rounds once its row is taken (onWorkflowError), without a throw or a partial-review e-mail', async () => {
+    let agent: CheatsheetReviewAgent | undefined;
+    let n = 0;
+    const r = await drive({
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      midRun: (a) => {
+        agent = a;
+        return Promise.resolve();
+      },
+      deepSend: () => {
+        n++;
+        // The failed Workflow takes the row while the loop's first round is in flight.
+        (agent as unknown as Internals).sql`UPDATE reviews SET status = 'interrupted'`;
+        return Promise.resolve(response(readRfc, n));
+      },
+    });
+    expect(n).toBe(1);
+    expect(r.out).toMatchObject({ ok: false, status: 'interrupted' });
+    expect(r.mail).toEqual([]);
+    expect(reviewActs(r)).toEqual([]);
+  });
+
+  it('runs one deep loop per object: a review that finds it taken keeps pass 1 and says it was skipped', async () => {
+    let calls = 0;
+    const r = await drive({
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      midRun: (a) => {
+        (a as unknown as Internals).deepRunning = true;
+        return Promise.resolve();
+      },
+      deepSend: () => {
+        calls++;
+        return Promise.reject(new Error('must not run'));
+      },
+    });
+    await runInDurableObject(await stub(), (a: CheatsheetReviewAgent) => {
+      (a as unknown as Internals).deepRunning = false;
+      return Promise.resolve();
+    });
+    expect(calls).toBe(0);
+    expect(r.out).toMatchObject({ ok: true });
+    expect(reviewActs(r)[0]?.body ?? '').toContain(
+      'Deep security pass: skipped (another review was running)',
+    );
+  });
+
+  it('releases the deep loop after a run, so the next review runs it again', async () => {
+    const m = scriptedSend([answer([], 'PASS'), answer([], 'PASS')]);
+    const r = await drive({
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      deepSend: m.send,
+    });
+    const again = await drive({
+      scenario: scenario({ timeline: [labeledBy('mackowski', 502)] }),
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      deepSend: m.send,
+    });
+    expect(r.out).toMatchObject({ ok: true });
+    expect(again.out).toMatchObject({ ok: true });
+    expect(m.requests).toHaveLength(2);
+  });
+
   it('is skipped while halted, like every other side effect: no model call and no fetch', async () => {
     await testKillSwitch().halt('cheatsheet-review', 'test', 'tester');
     const fetched: string[] = [];
-    const r = await drive({ fetchImpl: serve(fetched), script: scripted(pass1(), undefined) });
+    const m = scriptedSend([readRfc]);
+    const r = await drive({ fetchImpl: serve(fetched), script: script(pass1()), deepSend: m.send });
     expect(r.out).toMatchObject({ ok: false, status: 'halted' });
     expect(fetched).toEqual([]);
     expect(r.models.calls).toEqual([]);
+    expect(m.requests).toEqual([]);
+  });
+
+  it('a kill switch thrown inside a model-call slot halts the whole review', async () => {
+    const m = scriptedSend([readRfc, answer([], 'PASS')]);
+    const r = await drive({
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      deepSend: async (req) => {
+        if (m.requests.length === 1)
+          await testKillSwitch().halt('cheatsheet-review', 'test', 'tester');
+        return m.send(req);
+      },
+    });
+    expect(r.out).toMatchObject({ ok: false, status: 'halted' });
+    expect(reviewActs(r)).toEqual([]);
   });
 });
 
@@ -1977,7 +2188,7 @@ describe('cheatsheet-review: link auditor statuses (#155)', () => {
   });
 });
 
-describe('cheatsheet-review: claims on pass-2 findings (security review of #155)', () => {
+describe('cheatsheet-review: claims on deep-pass findings (security review of #155, ADR 0027)', () => {
   const NIST = 'https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-190.pdf';
   const RFC = 'https://httpwg.org/specs/rfc9110.html';
   const PAGE_MARK = 'PAGE-MARK-9110';
@@ -2039,18 +2250,26 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
         reason: 'Checked.',
       })),
     });
-  const scripted =
-    (p1: string, p2: string, verifier: (req: ChatRequest) => string, judge: string): Script =>
-    (role, req) =>
+  /** Pass 1 answers `p1`; the deep loop (ADR 0027) reads the RFC, then answers `p2`. */
+  const scripted = (
+    p1: string,
+    p2: string,
+    verifier: (req: ChatRequest) => string,
+    judge: string,
+  ): { script: Script; deepSend: (req: MessagesRequest) => Promise<MessagesResponse> } => ({
+    script: (role, req) =>
       role === 'claim-verifier'
         ? verifier(req)
         : role === 'security-reviewer'
-          ? req.system.includes('Second pass')
-            ? p2
-            : p1
+          ? p1
           : role === 'security-second-voice'
             ? REPORT
-            : defaultScript(judge)(role, req);
+            : defaultScript(judge)(role, req),
+    deepSend: scriptedSend([
+      { tool: 'fetch_url', input: { url: RFC } },
+      { answer: JSON.parse(p2) as unknown },
+    ]).send,
+  });
   const judgeItem = (severity: string, text = P1) =>
     decisionJson({
       mustFix: [{ dimension: 'Security', severity, file: SHEET, line: 3, text }],
@@ -2071,12 +2290,7 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
       scenario: sc(),
       fetchImpl: serve,
       toMarkdown: toMd,
-      script: scripted(
-        first([p1Finding()]),
-        second(many),
-        everyClaim('CONFIRMED'),
-        judgeItem('MAJOR'),
-      ),
+      ...scripted(first([p1Finding()]), second(many), everyClaim('CONFIRMED'), judgeItem('MAJOR')),
     });
     expect(r.out).toMatchObject({ ok: true });
     const verifier = r.models.calls.find((c) => c.role === 'claim-verifier');
@@ -2100,7 +2314,7 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
       scenario: sc(),
       fetchImpl: serve,
       toMarkdown: toMd,
-      script: scripted(
+      ...scripted(
         first([{ severity: 'MAJOR', file: SHEET, line: 3, problem: P1 }]),
         second([repeat]),
         everyClaim('REFUTED'),
@@ -2126,7 +2340,7 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
       scenario: sc(),
       fetchImpl: serve,
       toMarkdown: toMd,
-      script: scripted(
+      ...scripted(
         // Pass 1 says BLOCK with only a MAJOR finding (and no claim): nothing normalises that.
         first([{ severity: 'MAJOR', file: SHEET, line: 3, problem: P1 }], 'BLOCK'),
         second([added]),
@@ -2150,7 +2364,7 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
         scenario: sc(),
         fetchImpl: serve,
         toMarkdown: toMd,
-        script: scripted(
+        ...scripted(
           first([p1Finding('BLOCKER')], 'BLOCK'),
           JSON.stringify({
             verdict: 'PASS',
@@ -2184,7 +2398,7 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
       script: (role, req) =>
         role === 'security-second-voice'
           ? JSON.stringify({ verdict: 'PASS', findings: [], injectionSeen: true })
-          : inner(role, req),
+          : inner.script(role, req),
     });
     expect(body(r)).toMatch(/Must-fix before merge[\s\S]*\*\*BLOCKER\*\*[^\n]*PASS1-FINDING-MARK/);
   });
@@ -2202,7 +2416,7 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
               REPORT,
               everyClaim('CONFIRMED'),
               judgeItem('BLOCKER'),
-            )(role, req),
+            ).script(role, req),
     });
     expect(r.out).toMatchObject({ ok: true });
     expect(r.rows[0]).toMatchObject({ verdict: 'REQUEST_CHANGES' });
@@ -2221,7 +2435,7 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
       scenario: sc(),
       fetchImpl: serve,
       toMarkdown: toMd,
-      script: scripted(
+      ...scripted(
         first([{ severity: 'MINOR', file: SHEET, line: 9, problem: 'Unrelated wording.' }]),
         JSON.stringify({ verdict: 'CONCERNS', findings: [added] }),
         everyClaim('NOT-FOUND'),
@@ -2257,7 +2471,7 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
               REPORT,
               everyClaim('CONFIRMED'),
               decisionJson({ verdict: 'MERGE', mustFix: [], suggestions: [] }),
-            )(role, req),
+            ).script(role, req),
     });
     expect(r.out).toMatchObject({ ok: true });
     expect(r.models.calls.some((c) => c.role === 'practicality-reviewer')).toBe(true);

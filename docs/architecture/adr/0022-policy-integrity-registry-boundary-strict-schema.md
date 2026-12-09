@@ -99,3 +99,8 @@ Broker content constraints for write actions (paths, size, new link domains; a T
   required status check of the `main` ruleset, which has no bypass (as of 2026-11-24).
 - The boundary protects against a second maintainer only while they lack the Admin role and the
   `code-owners` ruleset stays active. Rulesets are set by hand, not in Terraform.
+
+## Amendment, 2026-12-08: `executesCode` (ADR 0027)
+
+- The declared tier must equal the highest tier of the actions, or T3 when `executesCode` is true;
+  the boundary refuses `executesCode` it lacks, and the capability diff shows it.

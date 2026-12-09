@@ -51,7 +51,8 @@ empty since the tombstones were dropped, 2026-11-16).
 ### Agent runtime (ADR 0023)
 
 The first agents (triage, triage-apply, pr-gate, cheatsheet-review) are workflows and are not
-rewritten. Newer agents run on a shared runtime: a bounded model loop over read tools (`packages/llm`) and a dispatcher that
+rewritten; cheatsheet-review runs one part of its review, its security reviewer's deep pass, on the
+runtime's loop (ADR 0027, below). Newer agents run on a shared runtime: a bounded model loop over read tools (`packages/llm`) and a dispatcher that
 makes the policy decisions (`packages/core`).
 
 - **`agent.md`** declares an agent or role: JSON frontmatter (`tier`, `model`, `tools`, `agents`,
@@ -109,9 +110,13 @@ Mode says who approves; it is set per action class. What an agent may do at all 
 tier** (ADR 0021): T0 reads and reports, T1 acts on threads and state or writes code-computed
 content, T2 writes model-authored content into repository files, T3 executes code. Each tier names
 the controls an agent needs before it gets that capability, and an action class goes HOTL only with
-broker-enforced limits, evals and an agreement threshold in shadow. No agent is T3 yet; when one is,
-its code runs in Cloudflare Sandbox with no credentials and no egress, and the model loop stays in
-the agent Worker (ADR 0025).
+broker-enforced limits, evals and an agreement threshold in shadow. The first T3 agent is
+cheatsheet-review (ADR 0027, `executesCode` in the policy): its security reviewer's deep pass, a
+tool loop in the agent Worker, may run model-written scripts through `run_in_sandbox`. Each call gets
+a new `RunSandbox` Durable Object and a fresh Cloudflare Container started with no network, no env
+and no credential, destroyed after the call (ADR 0025). The loop also reads public pages
+(`fetch_url`) and public repository files from `raw.githubusercontent.com` (`read_source`),
+anonymously; its answer can only add findings to the review, which still goes through the broker.
 
 **Approvals** (ADR 0024, generalising ADR 0019). One approval link carries a **bundle** of actions on
 one issue or pull request, run in a fixed order with the closing action (`issue.close`, `pr.close`)

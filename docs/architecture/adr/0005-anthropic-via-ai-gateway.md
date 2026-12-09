@@ -13,8 +13,12 @@ the Anthropic API key must not live in agent code.
 
 We will call Anthropic's Messages API only through an authenticated Cloudflare AI Gateway with the
 provider key stored in the gateway (BYOK). Workers send the gateway token and per-request metadata
-(agent id, run id). Guardrails/DLP, rate and spend limits are configured on the gateway. Model ids
-live in `packages/llm/src/models.ts`.
+(agent id, run id). The gateway's rate limit is set in Terraform. Model ids live in
+`packages/llm/src/models.ts`.
+
+Amendment 2026-12-08: this ADR used to say guardrails, DLP and spend limits were configured on the
+gateway. None of them was (inventory on #136). Guardrails are turned on in FLAG mode by ADR 0028;
+DLP and spend limits are not configured.
 
 ## Alternatives considered
 
@@ -23,7 +27,7 @@ live in `packages/llm/src/models.ts`.
 
 ## Consequences
 
-One place to see every prompt and response, to cap spend, and to rotate the provider key.
+One place to see every prompt and response, to cap the request rate, and to rotate the provider key.
 
 ## Security considerations
 

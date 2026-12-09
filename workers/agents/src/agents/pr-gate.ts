@@ -245,7 +245,7 @@ export class PrGateAgent extends CustodesAgent<AgentsEnv, PrGateState> {
 
   private jev(): JevClient {
     // Direct only when explicitly chosen (ADR 0011 fallback): a stray key must not bypass the
-    // gateway's logging and spend limits.
+    // gateway's logging, rate limit and guardrails.
     const direct = this.env.JEV_TRANSPORT === 'direct' ? this.env.OPENROUTER_API_KEY : undefined;
     if (this.env.JEV_TRANSPORT === 'direct' && !direct)
       throw new Error('JEV_TRANSPORT is direct but OPENROUTER_API_KEY is not set');

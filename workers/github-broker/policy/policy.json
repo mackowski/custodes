@@ -16,7 +16,7 @@
       "$comment": "ADR 0017: multi-model review of a pull request when the operator adds the trigger label; posts one review with inline suggestions (never APPROVE) and removes the label. hotl because every run is started by the operator (the agent re-checks who added the label in the timeline). OWASP added 2026-10-30 after the evals and the sandbox end-to-end runs passed; every OWASP review is posted only after the operator approves it (requiresApprovalOn).",
       "tokenBinding": "PAT_CHEATSHEET_REVIEW",
       "mode": "hotl",
-      "tier": "T2",
+      "tier": "T3",
       "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
       "actions": ["pr.review.inline", "issue.label.remove", "issue.label.add"],
       "requiresApproval": [],
@@ -27,7 +27,9 @@
       "rateLimitPerHour": 20,
       "$comment_labels": "#161 item 3 (decisions on #161): adds only WAITING_UPDATE (labelsToAdd), after a REQUEST_CHANGES review; removes its own trigger label. `labels` bounds both add and remove, so it may also remove WAITING_UPDATE: accepted by the operator 2026-12-03 (security review of #184, finding 3; only code chooses label actions).",
       "labels": ["custodes_cheatsheet_review", "WAITING_UPDATE"],
-      "labelsToAdd": ["WAITING_UPDATE"]
+      "labelsToAdd": ["WAITING_UPDATE"],
+      "$comment_executesCode": "ADR 0027 (#161 decision A, 2026-12-07): deep mode runs PR and model code in a Cloudflare Sandbox (no egress, no credentials, ADR 0025), which makes the agent T3. No new GitHub grant.",
+      "executesCode": true
     },
     "triage-apply": {
       "$comment": "ADR 0019 (#108): applies one triage proposal per issue (assign, labels, comment) only after the operator approves the bundle through the e-mailed link. hitl: every action needs that approval. Own Worker and key (ADR 0018). Comments carry only the hidden trailer (operator decision, #108). Approvals live 7 days, 50 pending at most: the digest is daily and read in batches.",

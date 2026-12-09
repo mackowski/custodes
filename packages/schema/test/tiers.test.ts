@@ -48,6 +48,14 @@ describe('AgentPolicy tier', () => {
     expect(AgentPolicy.safeParse({ ...agent, tier: 'T2' }).success).toBe(false);
   });
 
+  it('raises the tier to T3 with executesCode, and only then (ADR 0027)', () => {
+    expect(AgentPolicy.safeParse({ ...agent, tier: 'T3', executesCode: true }).success).toBe(true);
+    expect(AgentPolicy.safeParse({ ...agent, executesCode: true }).success).toBe(false);
+    expect(AgentPolicy.safeParse({ ...agent, tier: 'T3' }).success).toBe(false);
+    // Only `true` or absent: an explicit false would read as a grant in a raw diff.
+    expect(AgentPolicy.safeParse({ ...agent, executesCode: false }).success).toBe(false);
+  });
+
   it('needs a tier', () => {
     const { tier: _tier, ...noTier } = agent;
     expect(AgentPolicy.safeParse(noTier).success).toBe(false);

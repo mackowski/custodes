@@ -13,6 +13,7 @@
     "preview": "wrangler versions upload"
   },
   "dependencies": {
+    "@cloudflare/sandbox": "1.0.3",
     "@custodes/core": "workspace:*",
     "@custodes/llm": "workspace:*",
     "@custodes/schema": "workspace:*",

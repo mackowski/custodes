@@ -63,6 +63,8 @@ export interface ClaimResult {
   /** `code`: a fixed phrase written by code. `verifier`: the model's sentence (rendered inert, never logged). */
   by: 'code' | 'verifier';
   reason: string;
+  /** ADR 0027: confirmed by code because the locator is verbatim in a sandbox run's output. */
+  reproduced?: true;
 }
 
 export interface ClaimDeps extends RunnerDeps {
@@ -160,15 +162,19 @@ export async function claimStage(
   fetched: ReadonlyMap<string, SourceDoc> = new Map(),
   /** ADR 0020: claims on findings pass 2 added, checked after every other claim. */
   late: (role: ReviewerRole, index: number) => boolean = () => false,
+  /** ADR 0027: claims code already settled (a sandbox run); kept as they are, never fetched. */
+  settled: readonly ClaimResult[] = [],
 ): Promise<ClaimStageResult> {
+  const isSettled = (role: ReviewerRole, index: number) =>
+    settled.some((r) => r.role === role && r.index === index);
   const claimed = reports.flatMap(({ role, report }) =>
     role === 'link-auditor'
       ? []
       : report.findings.flatMap((f, index) =>
-          f.claim ? [{ role, index, finding: f as ClaimedFinding }] : [],
+          f.claim && !isSettled(role, index) ? [{ role, index, finding: f as ClaimedFinding }] : [],
         ),
   );
-  const results: ClaimResult[] = [];
+  const results: ClaimResult[] = [...settled];
   if (claimed.length === 0) return { results, outcome: undefined, injectionSeen: false };
 
   const prSources = sourceUrls(snap);
@@ -414,7 +420,9 @@ export function mentions(text: string, f: ClaimedFinding, strict = false): boole
   const url = fold(f.claim.sourceUrl);
   if (/^https?:\/\/\S{8,}$/.test(url) && t.includes(url)) return true;
   const a = words(text);
-  const b = words(`${f.problem} ${f.claim.text}`);
+  // The first 1,000 characters, as before the cap was raised (#161): a longer problem must not make
+  // a judge sentence match it more easily.
+  const b = words(`${f.problem.slice(0, 1_000)} ${f.claim.text}`);
   const small = Math.min(a.size, b.size);
   if (small < 3) return false;
   const shared = [...a].filter((w) => b.has(w)).length;
@@ -446,6 +454,8 @@ export const UNCHECKED_NOTE = ' (claim not confirmed against its source)';
 
 /** The code-written mark on a confirmed finding. */
 export function verifiedNote(r: ClaimResult): string {
+  if (r.reproduced)
+    return ` (shown by a model-written sandbox script, ${inertText(r.finding.claim.locator, 80)})`;
   // Without "www.": inertMarkdown puts a www. host in a code span, which reads oddly inside an
   // author-facing note (OWASP PRs 2976, 3004). A bare host is not a link anyway.
   const host = r.host?.replace(/^www\./i, '') ?? 'its source';
@@ -563,13 +573,21 @@ export function enforceClaims(
   // verify manually", and an unchecked claim must not read as a checked one (#154 review).
   // #161 item 14 (OWASP PR 3043): one claim confirmed against its source is the evidence; another
   // claim on the same item that was only not found does not undo it. The author sees one tag; the
-  // operator's note counts the disagreement.
+  // operator's note counts the disagreement. A claim a sandbox script showed (ADR 0027) is weaker
+  // evidence: it never outweighs an unchecked claim, so the caveat stays.
   let mixed = 0;
   const mark = (i: Item): Item => {
-    const r = confirmed.find((c) => refersTo(i, c.finding));
+    const r = confirmed.find((c) => !c.reproduced && refersTo(i, c.finding));
     const unchecked = notFound.some((c) => refersTo(i, c.finding));
     if (r && unchecked) mixed++;
-    const note = r ? verifiedNote(r) : unchecked ? UNCHECKED_NOTE : '';
+    const shown = unchecked ? undefined : confirmed.find((c) => refersTo(i, c.finding));
+    const note = r
+      ? verifiedNote(r)
+      : unchecked
+        ? UNCHECKED_NOTE
+        : shown
+          ? verifiedNote(shown)
+          : '';
     return note ? { ...i, text: `${i.text.slice(0, 800 - note.length)}${note}` } : i;
   };
   const marked = {

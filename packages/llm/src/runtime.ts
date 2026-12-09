@@ -44,6 +44,10 @@ export type StopReason =
   | 'invalid_args'
   | 'halted'
   | 'invalid_output'
+  /** The wall-time cap (`caps.ms`) passed. */
+  | 'time'
+  /** The host's `shouldStop` said its stored state no longer wants this run (ADR 0026). */
+  | 'superseded'
   /** Something threw (transport, a read, the store): set by the host, never with error text. */
   | 'error';
 
@@ -54,7 +58,8 @@ export interface LoopInput<S extends z.ZodType> {
   task: string;
   tools: readonly RuntimeTool[];
   output: S;
-  caps: { rounds: number; usd: number };
+  /** `ms`: wall time of the whole run, restarts included; unset means no time cap. */
+  caps: { rounds: number; usd: number; ms?: number };
   maxTokens: number;
   metadata: { agentId: string; runId: string };
   /** Set on a restart: what earlier runs did, as code recorded it. */
@@ -65,6 +70,14 @@ export interface LoopDeps {
   send(req: MessagesRequest): Promise<MessagesResponse>;
   /** Throws when the agent, the fleet or this run is halted (`CustodesAgent.guard()`). */
   guard(): Promise<void>;
+  /** Milliseconds since the epoch, for the wall-time cap (injected, so tests control time). */
+  now(): number;
+  /**
+   * Asked before every round and every tool call: true stops the run cleanly as `superseded` (a
+   * throw from `guard` would be a halt). For a host whose stored state can take the work away
+   * (ADR 0026).
+   */
+  shouldStop?(): Promise<boolean>;
   /** USD for one response's usage. */
   /** `model`: the model that answered (a fallback may differ from the one asked for). */
   costOf(usage: MessagesResponse['usage'], model?: string): number;
@@ -121,6 +134,8 @@ export async function runLoop<S extends z.ZodType>(
   input: LoopInput<S>,
   deps: LoopDeps,
   spentUsd = 0,
+  /** When the whole run began (`runWithRestarts` passes it on, so restarts share `caps.ms`). */
+  startedAt = deps.now(),
 ): Promise<LoopResult<z.infer<S>>> {
   const progress: ProgressState = input.progress ?? { calls: [], restarts: 0 };
   /** This run's calls: the loop limit is per run, so a restart may read the same item again. */
@@ -136,6 +151,7 @@ export async function runLoop<S extends z.ZodType>(
     stop: reason,
     ...state,
   });
+  const outOfTime = () => input.caps.ms !== undefined && deps.now() - startedAt >= input.caps.ms;
   const byName = new Map(input.tools.map((t) => [t.name, t]));
   const tools = input.tools.map((t) => ({
     name: t.name,
@@ -150,12 +166,14 @@ export async function runLoop<S extends z.ZodType>(
   for (;;) {
     if (state.rounds >= input.caps.rounds) return stop('rounds');
     if (state.usd >= input.caps.usd) return stop('budget');
+    if (outOfTime()) return stop('time');
     if ((await deps.daily.ledger.spentToday()) >= deps.daily.usd) return stop('budget');
     try {
       await deps.guard();
     } catch {
       return stop('halted');
     }
+    if (await deps.shouldStop?.()) return stop('superseded');
     state.rounds++;
     let res: MessagesResponse;
     try {
@@ -235,12 +253,14 @@ export async function runLoop<S extends z.ZodType>(
 
     const results: ContentBlockParam[] = [];
     for (const c of checked) {
+      if (outOfTime()) return stop('time');
       // Guard again before a tool runs: a delegate call starts a child run (ADR 0023).
       try {
         await deps.guard();
       } catch {
         return stop('halted');
       }
+      if (await deps.shouldStop?.()) return stop('superseded');
       const out = await c.tool.run(c.args);
       if (out.read) state.reads.push(out.read);
       await deps.record({
@@ -276,11 +296,12 @@ export async function runWithRestarts<S extends z.ZodType>(
   input: LoopInput<S>,
   deps: LoopDeps,
 ): Promise<LoopResult<z.infer<S>> | ({ ok: false; stop: 'escalate' } & RunState)> {
-  let result = await runLoop(input, deps);
+  const startedAt = deps.now();
+  let result = await runLoop(input, deps, 0, startedAt);
   while (!result.ok && result.stop === 'rounds') {
     if (result.progress.restarts >= MAX_RESTARTS) return { ...result, stop: 'escalate' };
     const progress = { ...result.progress, restarts: result.progress.restarts + 1 };
-    result = await runLoop({ ...input, progress }, deps, result.usd);
+    result = await runLoop({ ...input, progress }, deps, result.usd, startedAt);
   }
   return result;
 }

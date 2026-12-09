@@ -2,10 +2,12 @@
 description: cheatsheet-review replay of recorded OWASP pull requests on the real models (#161 Phase 7)
 
 # The provider runs what the agent runs on each recording (workers/agents/test/fixtures/
-# cheatsheet-review): the snapshot, every reviewer, links, claims and the judge through AI Gateway,
-# then the review as it would be posted. Reads and linked pages come from the recording; nothing
-# is posted. Build first: evals/build-runtime.sh. About 15 USD a run: manual only
-# (select-suites.ts MANUAL_ONLY), ask the operator first.
+# cheatsheet-review): the snapshot, every reviewer, links, claims, the security reviewer's deep pass
+# (ADR 0027) and the judge through AI Gateway, then the review as it would be posted. Reads and
+# pages come from the recording, sandbox runs from evals/fixtures/cheatsheet-review-deep; nothing
+# is posted. Build first: evals/build-runtime.sh. About 15 USD a run plus up to 2 USD and 20
+# minutes of deep pass per pull request: manual only (select-suites.ts MANUAL_ONLY), ask the
+# operator first.
 # The checks are what the operator settled in the A/B rounds (#161); the rendered reviews in the
 # eval-results artifact are compared with the rounds by hand and reported on the pull request.
 providers:

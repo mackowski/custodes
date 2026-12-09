@@ -2,6 +2,7 @@
  * The review as it is posted: suggestions checked against the diff, the event and the body. Shared
  * by the agent and the replay of recorded pull requests (#161 Phase 7), so both render the same.
  */
+import { deepSummary } from './deep.js';
 import { processFacts, type Snapshot } from './input.js';
 import { requesterRoles, type PipelineResult } from './pipeline.js';
 import { checkSuggestions, reviewBody, reviewEvent } from './render.js';
@@ -41,6 +42,7 @@ export function composeReview(
     process: snap.process?.items ?? [],
     requesters: requesterRoles(snap.requests ?? []),
     ciLogs: snap.process?.logs ?? [],
+    ...(result.deep ? { deep: deepSummary(result.deep) } : {}),
   });
   return { checked, event, body };
 }
