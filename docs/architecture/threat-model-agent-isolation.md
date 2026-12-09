@@ -8,8 +8,8 @@ After the change ships, it is folded into that file.
 
 **Components:**
 
-- `custodes-pr-gate`, `custodes-cheatsheet-review`, `custodes-triage` (triage plus two read-only
-  specialists) and `custodes-triage-apply` (ADR 0019): one Worker per agent, each with a
+- `custodes-pr-gate`, `custodes-cheatsheet-review`, `custodes-triage` (triage plus the read-only
+  specialist proposal-review) and `custodes-triage-apply` (ADR 0019): one Worker per agent, each with a
   `keyholder` Durable Object. `custodes-agents` runs no agent since 2026-11-16 (#122).
 - The broker's per-agent entrypoints, signature and nonce check, and its default entrypoint, which
   refuses every agent in code (the `isolated` policy flag served the transition and was dropped

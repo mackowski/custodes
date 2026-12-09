@@ -32,7 +32,6 @@ const testEnv = env as AgentsEnv;
 const ENTRY: Record<string, (req: Request) => Response | Promise<Response>> = {
   'pr-gate-agent': (r) => prGateWorker.fetch(r, testEnv),
   'triage-agent': (r) => triageWorker.fetch(r, testEnv),
-  'implementation-check-agent': (r) => triageWorker.fetch(r, testEnv),
   'proposal-review-agent': (r) => triageWorker.fetch(r, testEnv),
   'cheatsheet-review-agent': (r) => cheatsheetReviewWorker.fetch(r, testEnv),
 };
@@ -211,19 +210,14 @@ describe('on-demand routes', () => {
     }
   });
 
-  it('lists the registry without the removed hello agent', async () => {
+  it('lists the registry without the removed hello and implementation-check agents', async () => {
     const res = worker.fetch(new Request('https://x/registry'));
     const ids = (await res.json<{ id: string }[]>()).map((m) => m.id);
     expect(ids).toEqual(
-      expect.arrayContaining([
-        'triage',
-        'implementation-check',
-        'proposal-review',
-        'pr-gate',
-        'cheatsheet-review',
-      ]),
+      expect.arrayContaining(['triage', 'proposal-review', 'pr-gate', 'cheatsheet-review']),
     );
     expect(ids).not.toContain('hello');
+    expect(ids).not.toContain('implementation-check');
   });
 });
 

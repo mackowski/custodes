@@ -19,7 +19,7 @@ the suggestions to the operator.
 Since 0.2 (ADR 0010) triage hands the pending new issues (not spam) to the read-only
 [proposal-review](proposal-review.md) specialist over Durable Object RPC; its results appear in the
 same digest under recommended actions. Since 0.3 it no longer routes accepted issues to
-[implementation-check](implementation-check.md) (paused until #132). An issue accepted or assigned
+implementation-check, which was removed on 2026-12-03 (#132): backlog-review covers accepted issues. An issue accepted or assigned
 after triage saw it leaves the digest (only a count is shown), unless it was flagged as needing a
 maintainer or as possible injection.
 

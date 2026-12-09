@@ -12,13 +12,14 @@ ADR 0018, issue #103. Moves an agent's Durable Object classes, with their stored
 key. **After step 2 of the workflow there is no rollback**, so each gate below must pass. One agent at
 a time: finish its follow-up PR before the next cutover.
 
-| Agent (`agent` input) | Worker                       | Classes                                                          | Halt ids                                            | Queue                                |
-| --------------------- | ---------------------------- | ---------------------------------------------------------------- | --------------------------------------------------- | ------------------------------------ |
-| `pr-gate`             | `custodes-pr-gate`           | `PrGateAgent`                                                    | `pr-gate`                                           | `custodes-inbound-pr-gate`           |
-| `cheatsheet-review`   | `custodes-cheatsheet-review` | `CheatsheetReviewAgent`                                          | `cheatsheet-review`                                 | `custodes-inbound-cheatsheet-review` |
-| `triage`              | `custodes-triage`            | `TriageAgent`, `ImplementationCheckAgent`, `ProposalReviewAgent` | `triage`, `implementation-check`, `proposal-review` | none (crons only)                    |
+| Agent (`agent` input) | Worker                       | Classes                              | Halt ids                    | Queue                                |
+| --------------------- | ---------------------------- | ------------------------------------ | --------------------------- | ------------------------------------ |
+| `pr-gate`             | `custodes-pr-gate`           | `PrGateAgent`                        | `pr-gate`                   | `custodes-inbound-pr-gate`           |
+| `cheatsheet-review`   | `custodes-cheatsheet-review` | `CheatsheetReviewAgent`              | `cheatsheet-review`         | `custodes-inbound-cheatsheet-review` |
+| `triage`              | `custodes-triage`            | `TriageAgent`, `ProposalReviewAgent` | `triage`, `proposal-review` | none (crons only)                    |
 
 The table mirrors `MOVES` in `scripts/agent-cutover-config.ts`, which the deploy guard reads.
+`ImplementationCheckAgent` moved with triage and was deleted on 2026-12-03 (#132).
 
 ## Before PR #106 is marked ready
 
@@ -103,12 +104,11 @@ PRs #114 and #115):
    branch; open the PR, compare `kid` and `x` with the log, merge, and approve Deploy Workers again.
 4. **Resume every id of the move**, so the run below can do anything (a halted agent stops at
    `guard()` before its first read). Use `custodes agents resume <id>` or
-   `POST /admin/agents/<id>/resume`, once per id (for triage: `triage`, `implementation-check`,
-   `proposal-review`), not by deleting the `halt:*` keys in KV: the admin route logs who resumed
+   `POST /admin/agents/<id>/resume`, once per id (for triage: `triage`, `proposal-review`), not by deleting the `halt:*` keys in KV: the admin route logs who resumed
    (`admin.resume`). Without the CLI, from the browser console on `https://custodes.work/admin/agents`:
 
    ```js
-   for (const id of ['triage', 'implementation-check', 'proposal-review'])
+   for (const id of ['triage', 'proposal-review'])
      console.log(id, await (await fetch(`/admin/agents/${id}/resume`, { method: 'POST' })).json());
    ```
 

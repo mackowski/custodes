@@ -17,8 +17,8 @@
   "triage": {
     "target": "custodes-triage",
     "dir": "workers/triage",
-    "classes": ["TriageAgent", "ImplementationCheckAgent", "ProposalReviewAgent"],
-    "agentIds": ["triage", "implementation-check", "proposal-review"],
+    "classes": ["TriageAgent", "ProposalReviewAgent"],
+    "agentIds": ["triage", "proposal-review"],
     "secrets": ["AI_GATEWAY_TOKEN"]
   }
 }

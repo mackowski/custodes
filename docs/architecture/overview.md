@@ -33,8 +33,8 @@ an agent's footer against the published keys.
 
 ### Agent Workers (`workers/<agent>`, code in `workers/agents`)
 
-Each agent runs in its own Worker (ADR 0018): `custodes-triage` (triage and its two read-only
-specialists), `custodes-triage-apply`, `custodes-pr-gate`, `custodes-cheatsheet-review` and
+Each agent runs in its own Worker (ADR 0018): `custodes-triage` (triage and its read-only
+specialist proposal-review), `custodes-triage-apply`, `custodes-pr-gate`, `custodes-cheatsheet-review` and
 `custodes-backlog-review`. Their
 code lives in `workers/agents/src`; each Worker bundles only its entry point (`src/<agent>-worker.ts`)
 and has only its own bindings and secrets. Each agent is a Durable Object with SQLite state and

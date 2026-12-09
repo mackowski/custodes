@@ -21,7 +21,7 @@ export type CallerName = z.infer<typeof CallerName>;
 export const CALLER_AGENTS: Readonly<Record<CallerName, readonly string[]>> = {
   'custodes-pr-gate': ['pr-gate'],
   'custodes-cheatsheet-review': ['cheatsheet-review'],
-  'custodes-triage': ['triage', 'implementation-check', 'proposal-review'],
+  'custodes-triage': ['triage', 'proposal-review'],
   'custodes-triage-apply': ['triage-apply'],
   'custodes-backlog-review': ['backlog-review'],
 };

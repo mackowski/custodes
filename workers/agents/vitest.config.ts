@@ -42,7 +42,6 @@ export default defineConfig({
         // Test-only: every agent class, bound side by side (production binds each in its own Worker).
         durableObjects: {
           TriageAgent: { className: 'TriageAgent', useSQLite: true },
-          ImplementationCheckAgent: { className: 'ImplementationCheckAgent', useSQLite: true },
           ProposalReviewAgent: { className: 'ProposalReviewAgent', useSQLite: true },
           PrGateAgent: { className: 'PrGateAgent', useSQLite: true },
           CheatsheetReviewAgent: { className: 'CheatsheetReviewAgent', useSQLite: true },

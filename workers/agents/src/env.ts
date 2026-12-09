@@ -1,7 +1,6 @@
 import type { CustodesEnv } from '@custodes/core/agent';
 import type { TriageApplyAgent } from './agents/triage-apply.js';
 import type { TriageAgent } from './agents/triage.js';
-import type { ImplementationCheckAgent } from './agents/implementation-check.js';
 import type { ProposalReviewAgent } from './agents/proposal-review.js';
 import type { PrGateAgent } from './agents/pr-gate.js';
 import type { CheatsheetReviewAgent } from './agents/cheatsheet-review.js';
@@ -44,13 +43,12 @@ export interface AgentsEnv extends CustodesEnv {
    */
   OPENROUTER_API_KEY?: string;
   /**
-   * Agent classes. Each is bound only in its own Worker (triage and its two specialists in
+   * Agent classes. Each is bound only in its own Worker (triage and proposal-review in
    * custodes-triage, triage-apply in custodes-triage-apply, pr-gate in custodes-pr-gate,
    * cheatsheet-review in custodes-cheatsheet-review). Each entry point uses only its own; a missing
    * binding throws (fails closed). The tests bind all of them (`vitest.config.ts`).
    */
   TriageAgent: DurableObjectNamespace<TriageAgent>;
-  ImplementationCheckAgent: DurableObjectNamespace<ImplementationCheckAgent>;
   ProposalReviewAgent: DurableObjectNamespace<ProposalReviewAgent>;
   PrGateAgent: DurableObjectNamespace<PrGateAgent>;
   CheatsheetReviewAgent: DurableObjectNamespace<CheatsheetReviewAgent>;

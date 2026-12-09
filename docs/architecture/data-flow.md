@@ -6,7 +6,10 @@ of this diagram it touches, before and after, and updates this file when the flo
 (`docs/sdlc.md`, `.github/workflows/pr-architecture.yml`). Derived from the Workers' `wrangler.jsonc` files, the broker policy and the
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
-Last checked against the code: 2026-12-08 (#161 B2, ADR 0027: cheatsheet-review's security
+Last checked against the code: 2026-12-09 (#132: implementation-check removed; `custodes-triage`
+hosts triage and proposal-review only and deletes the `ImplementationCheckAgent` namespace with its
+data; `reads.implementation-check` is gone from the broker policy; no new Worker, binding, edge or
+secret). Before that, 2026-12-08 (#161 B2, ADR 0027: cheatsheet-review's security
 reviewer gets a deep pass, a tool loop on the ADR 0023 runtime (Opus 5.5 through AI Gateway with
 BYOK, GPT-6.1 Sol through OpenRouter on AI Gateway as fallback, same `AI_GATEWAY_TOKEN`) that
 replaces ADR 0020's source fetch and pass 2. Its tools: `fetch_url` (anonymous GETs, `fetchable` on
@@ -103,7 +106,7 @@ flowchart LR
   end
 
   subgraph AGENTS["Agent Workers: one per agent, own Keyholder key (ADR 0018)"]
-    TRI["custodes-triage<br/>triage (new issues only), proposal-review,<br/>implementation-check (paused)<br/>crons; secret: AI_GATEWAY_TOKEN"]:::secret
+    TRI["custodes-triage<br/>triage (new issues only), proposal-review<br/>crons; secret: AI_GATEWAY_TOKEN"]:::secret
     TAP["custodes-triage-apply<br/>no model, no secret"]
     PRG["custodes-pr-gate<br/>crons and queue<br/>secrets: AI_GATEWAY_TOKEN, OPENROUTER_API_KEY"]:::secret
     CSR["custodes-cheatsheet-review (T3)<br/>queue; secret: AI_GATEWAY_TOKEN<br/>Workers AI toMarkdown for PDF sources<br/>review runs in its own Workflow (ADR 0026)<br/>deep pass: tool loop (ADR 0027)"]:::secret

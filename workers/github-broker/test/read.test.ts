@@ -368,13 +368,25 @@ describe('broker read()', () => {
     );
     const res = await read(
       testEnv,
-      req({ agentId: 'implementation-check', resource: 'cheatsheet', file: 'A_Cheat_Sheet.md' }),
+      req({ agentId: 'proposal-review', resource: 'cheatsheet', file: 'A_Cheat_Sheet.md' }),
       fetchImpl,
     );
     expect(res.ok).toBe(true);
     expect(fetchImpl.mock.calls[0]?.[0]).toBe(
       'https://api.github.com/repos/OWASP/CheatSheetSeries/contents/cheatsheets/A_Cheat_Sheet.md',
     );
+  });
+
+  it('denies every read to the retired implementation-check (#132)', async () => {
+    const fetchImpl = vi.fn();
+    expect(
+      await read(
+        testEnv,
+        req({ agentId: 'implementation-check', resource: 'cheatsheet', file: 'A_Cheat_Sheet.md' }),
+        fetchImpl,
+      ),
+    ).toMatchObject({ ok: false, code: 'unknown_agent' });
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('requires a number or file exactly where the resource needs one, and safe file names', () => {
@@ -600,7 +612,7 @@ describe('broker read() for cheatsheet-review', () => {
 
   it('no other agent may read files at a ref', async () => {
     const fetchImpl = vi.fn();
-    for (const agentId of ['pr-gate', 'implementation-check', 'triage']) {
+    for (const agentId of ['pr-gate', 'proposal-review', 'triage']) {
       expect(
         await read(
           testEnv,

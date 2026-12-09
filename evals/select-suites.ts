@@ -22,7 +22,7 @@ const CHEATSHEET = [
   // numberedDiff: the diff text every reviewer reads.
   `${AGENTS}cheatsheet-review/diff.ts`,
   // quoteBody: input.ts quotes thread comments with it (a unit test follows the import).
-  `${AGENTS}specialists/implementation.ts`,
+  `${AGENTS}specialists/thread.ts`,
   'packages/llm/src/chat.ts',
 ];
 const JEV = ['packages/llm/src/jev.ts', 'packages/llm/src/clef.ts'];
@@ -47,13 +47,10 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
     'evals/fixtures/backlog-review/',
   ],
   triage: [`${AGENTS}triage/prompt.ts`, `${AGENTS}triage/model.ts`, `${AGENTS}triage/assess.ts`],
-  'implementation-check': [
-    `${AGENTS}specialists/implementation.ts`,
-    `${AGENTS}specialists/select.ts`,
-    `${AGENTS}specialists/model.ts`,
-  ],
   'proposal-review': [
     `${AGENTS}specialists/proposal.ts`,
+    // Builds the thread part of proposal-review's message.
+    `${AGENTS}specialists/thread.ts`,
     `${AGENTS}specialists/select.ts`,
     `${AGENTS}specialists/model.ts`,
   ],
@@ -122,7 +119,6 @@ export const SHARED_PATHS: readonly string[] = [
 export const PR_PROVIDERS: Record<string, readonly string[]> = {
   'backlog-review': ['sol-runtime'],
   triage: ['sonnet-via-gateway'],
-  'implementation-check': ['opus-via-gateway'],
   'proposal-review': ['opus-via-gateway'],
   'pr-gate': ['jev-1.14'],
   'pr-gate-approval': ['jev-1.14-approval'],
