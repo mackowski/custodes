@@ -34,6 +34,7 @@ import {
   readPullThread,
   strangerProblem,
 } from './thread.js';
+import { HOTL_AGENT, hotlProblem } from './hotl.js';
 import { policy } from './policy.js';
 import { ApprovalStore, AuditStore, EXECUTION_FAILED } from './store.js';
 
@@ -202,6 +203,13 @@ export async function act(
     namedBy(req.action).length > 0
   ) {
     const problem = await threadProblem(env, req);
+    if (problem !== null) return deny('policy_denied', problem);
+  }
+
+  // ADR 0021, #132 cutover (option B, 2026-12-09): backlog-review's HOTL class limits, for its
+  // direct writes only (an approved action was checked by a human).
+  if (req.agentId === HOTL_AGENT && !decision.needsApproval) {
+    const problem = await hotlProblem(env, req, now);
     if (problem !== null) return deny('policy_denied', problem);
   }
 

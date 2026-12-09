@@ -248,9 +248,10 @@ const addLabels = (labels: string[], repo = REPO, issue = 7): BrokerAction => ({
 });
 
 describe('mentions in a hotl comment (ADR 0024)', () => {
+  // backlog-plain: backlog-review's own direct comments also meet its HOTL class limits (hotl.ts).
   it('refuses a comment that names a stranger, and writes nothing', async () => {
     const gh = fakeGithub({ commenters: ['carol'] });
-    const r = await act(testEnv, request(comment('cc @stranger')), nextNow());
+    const r = await act(testEnv, request(comment('cc @stranger'), 'backlog-plain'), nextNow());
     expect(r).toMatchObject({
       ok: false,
       code: 'policy_denied',
@@ -262,7 +263,9 @@ describe('mentions in a hotl comment (ADR 0024)', () => {
   it('refuses a stranger named next to an allowed person, and a close that names one', async () => {
     const gh = fakeGithub({ commenters: ['carol'] });
     const now = nextNow();
-    expect(await act(testEnv, request(comment('@carol and @stranger')), now)).toMatchObject({
+    expect(
+      await act(testEnv, request(comment('@carol and @stranger'), 'backlog-plain'), now),
+    ).toMatchObject({
       ok: false,
       code: 'policy_denied',
     });
@@ -273,7 +276,7 @@ describe('mentions in a hotl comment (ADR 0024)', () => {
       body: 'bye @stranger',
       stateReason: 'not_planned',
     };
-    expect(await act(testEnv, request(close), now)).toMatchObject({
+    expect(await act(testEnv, request(close, 'backlog-plain'), now)).toMatchObject({
       ok: false,
       code: 'policy_denied',
     });
@@ -283,8 +286,12 @@ describe('mentions in a hotl comment (ADR 0024)', () => {
   it('allows naming the issue author or a commenter, in any letter case', async () => {
     const gh = fakeGithub({ author: 'Author', commenters: ['carol'] });
     const now = nextNow();
-    expect(await act(testEnv, request(comment('thanks @author')), now)).toMatchObject({ ok: true });
-    expect(await act(testEnv, request(comment('see @Carol')), now)).toMatchObject({ ok: true });
+    expect(
+      await act(testEnv, request(comment('thanks @author'), 'backlog-plain'), now),
+    ).toMatchObject({ ok: true });
+    expect(await act(testEnv, request(comment('see @Carol'), 'backlog-plain'), now)).toMatchObject({
+      ok: true,
+    });
     expect(gh.writes.map((w) => w.method + ' ' + w.path)).toEqual([
       'POST /issues/7/comments',
       'POST /issues/7/comments',
@@ -294,7 +301,7 @@ describe('mentions in a hotl comment (ADR 0024)', () => {
   it('allows naming a listed maintainer who is not in the thread, after reading it', async () => {
     policy.maintainers[REPO] = ['Maint'];
     const gh = fakeGithub();
-    const r = await act(testEnv, request(comment('ping @maint')), nextNow());
+    const r = await act(testEnv, request(comment('ping @maint'), 'backlog-plain'), nextNow());
     expect(r).toMatchObject({ ok: true });
     // Every mention reads the target, so a ping never posts on a thread nobody read (lean review).
     expect(gh.gets).toContain('/issues/7');
@@ -304,7 +311,7 @@ describe('mentions in a hotl comment (ADR 0024)', () => {
   it('keeps maintainers per repository: a maintainer of another repository is a stranger', async () => {
     policy.maintainers[OTHER_REPO] = ['maint'];
     const gh = fakeGithub();
-    const r = await act(testEnv, request(comment('ping @maint')), nextNow());
+    const r = await act(testEnv, request(comment('ping @maint'), 'backlog-plain'), nextNow());
     expect(r).toMatchObject({ ok: false, code: 'policy_denied' });
     expect(gh.writes).toEqual([]);
   });
@@ -312,7 +319,7 @@ describe('mentions in a hotl comment (ADR 0024)', () => {
   it('reads the thread when a maintainer and a stranger are both named, and refuses', async () => {
     policy.maintainers[REPO] = ['maint'];
     const gh = fakeGithub();
-    const r = await act(testEnv, request(comment('@maint @stranger')), nextNow());
+    const r = await act(testEnv, request(comment('@maint @stranger'), 'backlog-plain'), nextNow());
     expect(r).toMatchObject({ ok: false, code: 'policy_denied' });
     expect(gh.gets).toContain('/issues/7');
     expect(gh.writes).toEqual([]);
@@ -320,7 +327,9 @@ describe('mentions in a hotl comment (ADR 0024)', () => {
 
   it('does not read the thread for a comment that names nobody', async () => {
     const gh = fakeGithub();
-    expect(await act(testEnv, request(comment('plain text')), nextNow())).toMatchObject({
+    expect(
+      await act(testEnv, request(comment('plain text'), 'backlog-plain'), nextNow()),
+    ).toMatchObject({
       ok: true,
     });
     expect(gh.gets).toEqual([]);
@@ -333,16 +342,20 @@ describe('mentions in a hotl comment (ADR 0024)', () => {
       reviewers: [{ login: 'rita' }, { login: 'copilot-bot', type: 'Bot' }],
     });
     const now = nextNow();
-    expect(await act(testEnv, request(comment('thanks @rita')), now)).toMatchObject({ ok: true });
+    expect(
+      await act(testEnv, request(comment('thanks @rita'), 'backlog-plain'), now),
+    ).toMatchObject({ ok: true });
     expect(gh.gets).toEqual(
       expect.arrayContaining(['/issues/7', '/pulls/7', '/issues/7/comments', '/pulls/7/reviews']),
     );
     // A bot reviewer is not a person to name, and a stranger is refused here too.
-    expect(await act(testEnv, request(comment('@copilot-bot')), now)).toMatchObject({
+    expect(
+      await act(testEnv, request(comment('@copilot-bot'), 'backlog-plain'), now),
+    ).toMatchObject({
       ok: false,
       code: 'policy_denied',
     });
-    expect(await act(testEnv, request(comment('@stranger')), now)).toMatchObject({
+    expect(await act(testEnv, request(comment('@stranger'), 'backlog-plain'), now)).toMatchObject({
       ok: false,
       code: 'policy_denied',
     });
@@ -352,7 +365,7 @@ describe('mentions in a hotl comment (ADR 0024)', () => {
   it('refuses when the thread cannot be read, and says so', async () => {
     for (const failReads of [['/issues/7'], ['/issues/7/comments']]) {
       const gh = fakeGithub({ failReads });
-      const r = await act(testEnv, request(comment('hi @author')), nextNow());
+      const r = await act(testEnv, request(comment('hi @author'), 'backlog-plain'), nextNow());
       expect(r.ok).toBe(false);
       if (!r.ok) {
         expect(r.code).toBe('policy_denied');
@@ -365,7 +378,7 @@ describe('mentions in a hotl comment (ADR 0024)', () => {
 
   it('refuses when a pull request thread cannot be read', async () => {
     fakeGithub({ pull: true, failReads: ['/pulls/7/reviews'] });
-    const r = await act(testEnv, request(comment('hi @author')), nextNow());
+    const r = await act(testEnv, request(comment('hi @author'), 'backlog-plain'), nextNow());
     expect(r).toMatchObject({ ok: false, code: 'policy_denied' });
     if (!r.ok) expect(r.reason).toMatch(/^cannot check the thread/);
   });

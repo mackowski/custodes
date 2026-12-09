@@ -1,5 +1,5 @@
 {
-  "$comment": "Ceiling for policy.json (ADR 0022): CI fails when policy.json grants more than this file (an agent, repo, action, read resource or label it lacks; a higher tier, rate, TTL or pending cap; a looser mode; a dropped approval, bundleOnly or visible trailer; executesCode it lacks, ADR 0027). Widening it needs an ADR or issue in the PR. Owned by the operator (CODEOWNERS); with a second maintainer, the code-owners ruleset makes the operator's review required. Today it equals policy.json.",
+  "$comment": "Ceiling for policy.json (ADR 0022): CI fails when policy.json grants more than this file (an agent, repo, action, read resource or label it lacks; a higher tier, rate, TTL or pending cap; a looser mode; a dropped approval, bundleOnly or visible trailer; executesCode it lacks, ADR 0027). Widening it needs an ADR or issue in the PR. Owned by the operator (CODEOWNERS); with a second maintainer, the code-owners ruleset makes the operator's review required.",
   "version": 1,
   "agents": {
     "pr-gate": {

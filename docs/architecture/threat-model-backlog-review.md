@@ -210,9 +210,13 @@ what was done.
    the broker refuses any other write without an approval. Until the OWASP switch the policy also
    holds `issue.comment` and `issue.label.remove` in `requiresApprovalOn` for OWASP (security
    review of #188, M1), so OWASP goes live only with a reviewed policy change, not by code alone
-   (a test over the live policy pins both). The class limits (layers 2 to 4) are in the agent, not
-   in the broker: ADR 0021 asks for broker limits before HOTL, so the OWASP switch must either
-   move them to the broker or have the operator accept them as agent-only.
+   (a test over the live policy pins both). The broker also enforces the class limits of layers 2
+   and 4 on every direct write (`workers/github-broker/src/hotl.ts`, ADR 0021; operator decision on
+   #188, 2026-12-09): ping at most 600 characters, no listed maintainer mentioned, target quiet for
+   5 days and one ping per item per 5 days; `HELP_WANTED` alone, from an assigned item carrying it,
+   once per item per 90 days; 5 direct writes a rolling day per repository. It reads the target
+   itself (the snapshot must equal its read) and counts from its own audit, so a bug in the
+   agent's code cannot widen the classes.
 2. Code narrows the two policy-HOTL actions to one class each (`backlog-review/hotl.ts:hotlClass`),
    from typed fields only: a comment is a status ping only as the single comment of a
    `waiting_author` verdict whose evidence is `last_activity` and nothing that marks a review, a
@@ -220,8 +224,8 @@ what was done.
    (`policy.maintainers`), on an item quiet for 5 days by the broker's read (`updated_at` of the
    snapshot, not the model's evidence); a label removal only of
    `HELP_WANTED` alone, from an item the broker read as assigned. The class enums are chosen by the
-   model, so an injection can choose them (H1); the checks on the broker's read cannot be. On the
-   sandbox, the operator accepted these limits living only in the agent (`$comment_mode`).
+   model, so an injection can choose them (H1); the checks on the broker's read cannot be. The
+   broker repeats these checks (layer 1).
    `needsHuman` (model or code, `raisesToHuman`) still raises.
 3. A child whose reads failed or were clipped never acts directly (`RunState.incomplete`): this
    closes the runtime-host shortcut of the security review of #178, round 4 (a flood of events

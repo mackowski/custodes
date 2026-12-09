@@ -1,0 +1,234 @@
+import { env } from 'cloudflare:workers';
+import type { BrokerAction, BrokerRequest } from '@custodes/schema';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { act } from '../src/act.js';
+import type { BrokerEnv } from '../src/env.js';
+import { HOTL_WRITES_PER_DAY, PING_MAX_CHARS } from '../src/hotl.js';
+import { policy } from '../src/policy.js';
+import { readIssueThread } from '../src/thread.js';
+
+// backlog-review's HOTL class limits in the broker (ADR 0021; operator decision on #188,
+// 2026-12-09, option B), on the real policy entry: direct writes on the sandbox.
+
+const REPO = 'mackowski/custodes-sandbox';
+const runId = '3f1c2b9e-7a4d-4c1e-9b2a-5d6e7f8a9b0c';
+const DAY = 86_400_000;
+
+/** Each test gets its own 30-day window, later than the last: no audit row counts in another. */
+let window = 0;
+const nextNow = () => new Date(Date.UTC(2028, 0, 1) + 30 * DAY * ++window);
+
+interface Item {
+  labels?: string[];
+  assignees?: string[];
+  updatedAt: string;
+}
+
+let testEnv: BrokerEnv;
+let savedMaintainers: typeof policy.maintainers;
+beforeAll(() => {
+  testEnv = {
+    ...env,
+    PAT_BACKLOG_REVIEW: { get: () => Promise.resolve('backlog-token') },
+    PAT_READONLY: { get: () => Promise.resolve('read-token') },
+  };
+  savedMaintainers = { ...policy.maintainers };
+});
+afterAll(() => {
+  policy.maintainers = savedMaintainers;
+});
+afterEach(() => {
+  vi.restoreAllMocks();
+  policy.maintainers = { ...savedMaintainers };
+});
+
+/** A fake GitHub serving these issues (no comments); records writes. */
+function fakeGithub(items: Record<number, Item>) {
+  const writes: string[] = [];
+  vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
+    const url = new URL(typeof input === 'string' ? input : (input as Request).url);
+    const method = init?.method ?? 'GET';
+    const path = url.pathname.replace(/^\/repos\/[^/]+\/[^/]+/, '');
+    const m = /^\/issues\/(\d+)(\/comments)?$/.exec(path);
+    const item = m ? items[Number(m[1])] : undefined;
+    if (method === 'GET') {
+      if (!m || !item) return Promise.resolve(new Response('not found', { status: 404 }));
+      if (m[2]) return Promise.resolve(Response.json([]));
+      return Promise.resolve(
+        Response.json({
+          state: 'open',
+          user: { login: 'author' },
+          labels: (item.labels ?? []).map((name) => ({ name })),
+          assignees: (item.assignees ?? []).map((login) => ({ login })),
+          comments: 0,
+          updated_at: item.updatedAt,
+        }),
+      );
+    }
+    writes.push(`${method} ${path}`);
+    if (m?.[2])
+      return Promise.resolve(
+        Response.json({ html_url: 'https://github.com/x/y/issues/1#c1' }, { status: 201 }),
+      );
+    return Promise.resolve(Response.json([]));
+  });
+  return { writes };
+}
+
+const quiet = (now: Date, days = 6) => new Date(now.getTime() - days * DAY).toISOString();
+
+async function request(action: BrokerAction, issue: number): Promise<BrokerRequest> {
+  const thread = await readIssueThread(testEnv, 'backlog-review', runId, REPO, issue);
+  if (!thread.ok) throw new Error(thread.reason);
+  return {
+    agentId: 'backlog-review',
+    agentVersion: '0.1.0',
+    runId,
+    triggeredBy: { kind: 'cli', ref: 'hotl' },
+    action,
+    snapshot: thread.snapshot,
+  };
+}
+const ping = (issue: number, body = 'Any update on this?'): BrokerAction => ({
+  type: 'issue.comment',
+  repo: REPO,
+  issue,
+  body,
+});
+const removeLabels = (issue: number, labels: string[]): BrokerAction => ({
+  type: 'issue.label.remove',
+  repo: REPO,
+  issue,
+  labels,
+});
+const refused = (reason: string) => ({ ok: false, code: 'policy_denied', reason });
+
+describe('status ping limits in the broker', () => {
+  it('posts a short ping on an item quiet for 5 days', async () => {
+    const now = nextNow();
+    const { writes } = fakeGithub({ 1: { updatedAt: quiet(now) } });
+    expect(await act(testEnv, await request(ping(1), 1), now)).toMatchObject({ ok: true });
+    expect(writes).toEqual(['POST /issues/1/comments']);
+  });
+
+  it('refuses a ping over the length limit, writing nothing', async () => {
+    const now = nextNow();
+    const { writes } = fakeGithub({ 1: { updatedAt: quiet(now) } });
+    const r = await act(testEnv, await request(ping(1, 'x'.repeat(PING_MAX_CHARS + 1)), 1), now);
+    expect(r).toMatchObject(refused(`hotl: status ping over ${PING_MAX_CHARS} characters`));
+    expect(writes).toEqual([]);
+  });
+
+  it('refuses a ping that mentions a listed maintainer, in any letter case', async () => {
+    const now = nextNow();
+    policy.maintainers = { ...policy.maintainers, [REPO]: ['maint'] };
+    fakeGithub({ 1: { updatedAt: quiet(now) } });
+    expect(await act(testEnv, await request(ping(1, 'cc @Maint'), 1), now)).toMatchObject(
+      refused('hotl: status ping mentions a maintainer'),
+    );
+  });
+
+  it('refuses a ping on an item active in the last 5 days', async () => {
+    const now = nextNow();
+    fakeGithub({ 1: { updatedAt: quiet(now, 4) } });
+    expect(await act(testEnv, await request(ping(1), 1), now)).toMatchObject(
+      refused('hotl: target not quiet for 5 days'),
+    );
+  });
+
+  it('refuses a second ping on the same item within 5 days, not on another item', async () => {
+    const now = nextNow();
+    const later = new Date(now.getTime() + 2 * 3_600_000);
+    fakeGithub({ 1: { updatedAt: quiet(now) }, 2: { updatedAt: quiet(now) } });
+    expect(await act(testEnv, await request(ping(1), 1), now)).toMatchObject({ ok: true });
+    expect(await act(testEnv, await request(ping(1), 1), later)).toMatchObject(
+      refused('hotl: status ping cooldown (5 days per item)'),
+    );
+    expect(await act(testEnv, await request(ping(2), 2), later)).toMatchObject({ ok: true });
+  });
+});
+
+describe('HELP_WANTED removal limits in the broker', () => {
+  const assigned = (now: Date): Item => ({
+    labels: ['HELP_WANTED', 'docker'],
+    assignees: ['volunteer'],
+    updatedAt: quiet(now, 0),
+  });
+
+  it('removes HELP_WANTED from an assigned item that carries it', async () => {
+    const now = nextNow();
+    const { writes } = fakeGithub({ 3: assigned(now) });
+    expect(
+      await act(testEnv, await request(removeLabels(3, ['HELP_WANTED']), 3), now),
+    ).toMatchObject({ ok: true });
+    expect(writes).toHaveLength(1);
+  });
+
+  it('refuses any other label, or HELP_WANTED with another', async () => {
+    const now = nextNow();
+    const { writes } = fakeGithub({ 3: assigned(now) });
+    for (const labels of [['docker'], ['HELP_WANTED', 'docker']])
+      expect(await act(testEnv, await request(removeLabels(3, labels), 3), now)).toMatchObject(
+        refused('hotl: only HELP_WANTED, alone, may be removed'),
+      );
+    expect(writes).toEqual([]);
+  });
+
+  it('refuses on an unassigned item, and on one without the label', async () => {
+    const now = nextNow();
+    fakeGithub({
+      3: { labels: ['HELP_WANTED'], updatedAt: quiet(now, 0) },
+      4: { assignees: ['volunteer'], updatedAt: quiet(now, 0) },
+    });
+    expect(
+      await act(testEnv, await request(removeLabels(3, ['HELP_WANTED']), 3), now),
+    ).toMatchObject(refused('hotl: target not assigned'));
+    expect(
+      await act(testEnv, await request(removeLabels(4, ['HELP_WANTED']), 4), now),
+    ).toMatchObject(refused('hotl: target does not carry HELP_WANTED'));
+  });
+
+  it('refuses a second removal on the same item within 90 days', async () => {
+    const now = nextNow();
+    // Its own number: the 90-day cooldown outlives the per-test window.
+    fakeGithub({ 5: assigned(now) });
+    const later = new Date(now.getTime() + 20 * DAY);
+    expect(
+      await act(testEnv, await request(removeLabels(5, ['HELP_WANTED']), 5), now),
+    ).toMatchObject({ ok: true });
+    expect(
+      await act(testEnv, await request(removeLabels(5, ['HELP_WANTED']), 5), later),
+    ).toMatchObject(refused('hotl: HELP_WANTED removal cooldown (90 days per item)'));
+  });
+});
+
+describe('daily cap in the broker', () => {
+  it(`allows ${HOTL_WRITES_PER_DAY} direct writes a rolling day per repository, then refuses`, async () => {
+    const now = nextNow();
+    const items: Record<number, Item> = {};
+    for (let i = 10; i < 10 + HOTL_WRITES_PER_DAY + 2; i++) items[i] = { updatedAt: quiet(now) };
+    fakeGithub(items);
+    // One an hour, under the policy's hourly limit.
+    const at = (h: number) => new Date(now.getTime() + h * 3_600_000);
+    for (let i = 0; i < HOTL_WRITES_PER_DAY; i++)
+      expect(await act(testEnv, await request(ping(10 + i), 10 + i), at(i))).toMatchObject({
+        ok: true,
+      });
+    const next = 10 + HOTL_WRITES_PER_DAY;
+    expect(
+      await act(testEnv, await request(ping(next), next), at(HOTL_WRITES_PER_DAY)),
+    ).toMatchObject(refused(`hotl: daily cap of ${HOTL_WRITES_PER_DAY} on ${REPO} reached`));
+    // 25 hours after the first write, the oldest left the window.
+    expect(await act(testEnv, await request(ping(next), next), at(25))).toMatchObject({ ok: true });
+  });
+
+  it('refuses a direct write without the snapshot the agent read', async () => {
+    const now = nextNow();
+    fakeGithub({ 1: { updatedAt: quiet(now) } });
+    const req = await request(ping(1), 1);
+    const { snapshot: _, ...bare } = req;
+    expect(await act(testEnv, bare, now)).toMatchObject(
+      refused('hotl: a direct write needs the snapshot the agent read'),
+    );
+  });
+});

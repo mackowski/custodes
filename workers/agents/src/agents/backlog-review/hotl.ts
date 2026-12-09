@@ -6,7 +6,9 @@ import type { BacklogVerdict, BrokerAction, IssueSnapshot, PullSnapshot } from '
  * from typed fields only (the verdict's state and evidence enums, the action's type and labels),
  * never from free text; the enums are still chosen by the model, so an injection can choose them
  * too (threat model H1). The policy lets every `issue.comment` and `issue.label.remove` act
- * (`mode: hotl` with the rest in `requiresApproval`); this narrows both to one class each.
+ * (`mode: hotl` with the rest in `requiresApproval`); this narrows both to one class each. The
+ * broker repeats these limits on every direct write (`workers/github-broker/src/hotl.ts`, ADR 0021):
+ * keep both in step.
  */
 export type HotlClass = 'status_ping' | 'help_wanted_removal';
 

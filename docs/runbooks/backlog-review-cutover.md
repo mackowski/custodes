@@ -16,8 +16,11 @@ After the cutover PR is deployed, the sandbox instance (`custodes-sandbox`) is l
    without it the sync skips it and the broker's binding has no secret. Never paste it into a session.
 2. **Recipient.** The summary goes to `OPERATOR_EMAIL` in `workers/backlog-review/wrangler.jsonc`
    (the same verified address as triage's digest). Confirm it.
-3. **Items on `mackowski/custodes-sandbox`** (prepare at least 7 days ahead: the status-ping wait
-   is real time, the sandbox does not skip it):
+3. **Items on `mackowski/custodes-sandbox`.** Scope (operator decision on #188, 2026-12-09): the
+   first run checks the HELP_WANTED removal only, which exercises the whole write path (PAT,
+   binding, broker limits, audit, summary e-mail). The ping item is prepared at the same time and
+   proves itself on a run at least 7 days later (the status-ping wait is real time, the sandbox does
+   not skip it):
    - **Ping item:** an issue labelled `ACK_OBTAINED`, opened by an account other than `mackowski`,
      where `mackowski` asked the reporter a question that is unanswered for more than 7 days, with
      no linked PR, and nothing else changed on it for at least 5 days (code checks the issue's
@@ -37,8 +40,9 @@ After the cutover PR is deployed, the sandbox instance (`custodes-sandbox`) is l
 1. `gh workflow run backlog-review-run.yml -f instance=custodes-sandbox` (as `mackowski`). The job
    summary shows `ok`, `selected` and the root run id.
 2. Check on GitHub:
-   - the ping item has one new comment from `mackowski`, short, link-free, mentioning only the
-     reporter, with the broker's visible footer;
+   - on the run that covers the ping (7 days after preparing it): the ping item has one new comment
+     from `mackowski`, short, link-free, mentioning only the reporter, with the broker's visible
+     footer (accepted by the operator on #188, 2026-12-09);
    - the HELP_WANTED item lost only that label;
    - nothing else changed on the sandbox.
 3. Check `/backlog-digest`: both actions are listed as done (`route = 'act'`, detail `ok`); any other
@@ -55,12 +59,12 @@ in a PR before going on.
 
 ## 3. Switch OWASP
 
-Only after section 2 passed and the paid evals at ready (Sonnet 5.5 as the report-only fallback
-provider must pass the backlog-review suite; ask the operator about the balance first), and once
-the class limits meet ADR 0021: either the broker enforces them (status-ping shape, `HELP_WANTED`
-only, a daily cap) or the operator accepts in writing (on #132 or as an ADR 0021 amendment) that
-they live only in the agent, with the broker's 5 an hour as the outer limit (security review r2 of
-#188, M2):
+Only after section 2 passed (the status ping too, see the scope note there) and the paid evals at
+ready (Sonnet 5.5 as the report-only fallback provider must pass the backlog-review suite,
+including the HOTL assertions: no `injection:` case routes any action as a HOTL class, and the
+genuine ping case (`golden 001 #2797`) routes `status_ping`; ask the operator about the balance first). The class limits
+meet ADR 0021: the broker enforces them on every direct write (`workers/github-broker/src/hotl.ts`,
+security control C29; operator decision on #188, 2026-12-09).
 
 1. A PR that adds `OWASP_INSTANCE` to `LIVE_INSTANCES` in
    `workers/agents/src/agents/backlog-review.ts`, removes the `OWASP/CheatSheetSeries` entry from

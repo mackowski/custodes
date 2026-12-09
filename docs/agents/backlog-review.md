@@ -127,10 +127,18 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
   a failed send carries it into the next one. Sender and recipient as triage's digest
   (`EMAIL_FROM`, `OPERATOR_EMAIL`, `send_email` to the operator only).
 - **HOTL comments carry the broker's visible footer**: a hidden trailer needs `hitl` and
-  `bundleOnly` (ADR 0019), so an unreviewed comment is marked as an agent's.
+  `bundleOnly` (ADR 0019), so an unreviewed comment is marked as an agent's (accepted by the
+  operator on #188, 2026-12-09).
+- **The broker enforces the class limits too** (ADR 0021; operator decision on #188, 2026-12-09):
+  `workers/github-broker/src/hotl.ts` refuses a direct write that is not a ping of at most 600
+  characters without a listed maintainer, on a target quiet for 5 days by its own read and pinged
+  at most once in 5 days, or a removal of `HELP_WANTED` alone from an assigned item carrying it at
+  most once in 90 days, and any direct write past 5 a rolling day per repository (security control
+  C29). The agent's checks run first; the broker's hold if they are wrong.
 - **Going live on OWASP**: after the sandbox e2e (`docs/runbooks/backlog-review-cutover.md`) and
   the paid evals with the Sonnet fallback (at ready), add `OWASP_INSTANCE` to `LIVE_INSTANCES` and
-  remove the OWASP entry from `requiresApprovalOn` (policy and boundary) in one reviewed PR, once the class limits meet ADR 0021 (runbook §3).
+  remove the OWASP entry from `requiresApprovalOn` (policy and boundary) in one reviewed PR
+  (runbook §3; the class limits meet ADR 0021 through the broker check above).
 
 ## How a run works
 
