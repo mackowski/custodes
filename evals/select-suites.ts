@@ -1,7 +1,11 @@
-// Which eval suites a pull request needs, from the files it changes. Evals call real models and
-// cost real money, so CI runs only the suites whose agent the change can affect; a change to the
-// shared plumbing runs them all. Reads changed paths (one per line) on stdin, prints suite names
-// separated by spaces. Run with `node evals/select-suites.ts` (Node >= 22.18 strips the types).
+// Which eval suites a pull request needs, from the files it changes, and which providers they run.
+// Evals call real models and cost real money, so CI runs only the suites whose agent the change can
+// affect (a change to what every suite sends to a model runs them all), each on its production
+// provider only (PR_PROVIDERS); workflow_dispatch runs the rest. The workflow and this file are not
+// shared paths: they change no agent, and a unit test (packages/core/test/eval-suites.test.ts) and
+// actionlint catch a broken selection for free. Reads changed paths (one per line) on stdin, prints
+// suite names separated by spaces; `--pr-providers <suite>` prints that suite's --filter-providers
+// regex. Run with `node evals/select-suites.ts` (Node >= 22.18 strips the types).
 import { readdirSync } from 'node:fs';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
@@ -14,6 +18,11 @@ const CHEATSHEET = [
   `${AGENTS}cheatsheet-review/input.ts`,
   // Builds the sentence the link auditor reads for each URL.
   `${AGENTS}cheatsheet-review/links.ts`,
+  `${AGENTS}cheatsheet-review/link-text.ts`,
+  // numberedDiff: the diff text every reviewer reads.
+  `${AGENTS}cheatsheet-review/diff.ts`,
+  // quoteBody: input.ts quotes thread comments with it (a unit test follows the import).
+  `${AGENTS}specialists/implementation.ts`,
   'packages/llm/src/chat.ts',
 ];
 const JEV = ['packages/llm/src/jev.ts', 'packages/llm/src/clef.ts'];
@@ -76,16 +85,45 @@ export const MANUAL_ONLY: readonly string[] = [
   'cheatsheet-review-deep',
 ];
 
-/** Paths every suite depends on: a change here runs all of them. */
+/**
+ * Paths every suite depends on: a change here runs all of them. Only what changes the requests to
+ * the models or the pass/fail verdict (summarize.ts) belongs here.
+ */
 export const SHARED_PATHS: readonly string[] = [
-  '.github/workflows/evals.yml',
   'evals/providers/',
   'evals/summarize.ts',
-  'evals/select-suites.ts',
   'packages/llm/src/models.ts',
   'packages/llm/src/structured.ts',
   'packages/llm/src/untrusted.ts',
 ];
+
+/**
+ * The providers (promptfoo labels) a pull request runs per suite: what the agent uses in
+ * production. Fallbacks and candidates are labelled `shadow:` (ADR 0015) and run only on
+ * workflow_dispatch. A unit test keeps this equal to each config's non-`shadow:` labels, so no
+ * provider that can fail the run is skipped on a pull request.
+ */
+export const PR_PROVIDERS: Record<string, readonly string[]> = {
+  'backlog-review': ['sol-runtime'],
+  triage: ['sonnet-via-gateway'],
+  'implementation-check': ['opus-via-gateway'],
+  'proposal-review': ['opus-via-gateway'],
+  'pr-gate': ['jev-1.14'],
+  'pr-gate-approval': ['jev-1.14-approval'],
+  'cheatsheet-review-duplication': ['gpt-6.1-sol'],
+  'cheatsheet-review-practicality': ['claude-sonnet-5-5'],
+  'cheatsheet-review-judge': ['gpt-6-astra'],
+  'cheatsheet-review-links': ['claude-sonnet-5-5'],
+  'cheatsheet-review-scope': ['claude-haiku-5-5'],
+  'cheatsheet-review-security': ['claude-opus-5-5'],
+  'cheatsheet-review-security-2': ['deepseek-v4.1-flash-1017'],
+  'cheatsheet-review-verifier': ['deepseek-v4.1-flash-1017'],
+};
+
+/** A promptfoo --filter-providers regex (tested on id and label) matching exactly these labels. */
+export function providerFilter(labels: readonly string[]): string {
+  return `^(?:${labels.map((l) => l.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})$`;
+}
 
 export function selectSuites(changed: readonly string[], all: readonly string[]): string[] {
   const hit = (prefixes: readonly string[]) =>
@@ -106,6 +144,17 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   if (unmapped.length) {
     console.error(`suites without SUITE_PATHS: ${unmapped.join(', ')}`);
     process.exit(1);
+  }
+  const prFor = process.argv.indexOf('--pr-providers');
+  if (prFor !== -1) {
+    const suite = process.argv[prFor + 1] ?? '';
+    const labels = PR_PROVIDERS[suite];
+    if (!labels?.length) {
+      console.error(`no PR_PROVIDERS for suite: ${suite}`);
+      process.exit(1);
+    }
+    console.log(providerFilter(labels));
+    process.exit(0);
   }
   if (process.argv.includes('--all')) {
     console.log(all.filter((s) => !MANUAL_ONLY.includes(s)).join(' '));
