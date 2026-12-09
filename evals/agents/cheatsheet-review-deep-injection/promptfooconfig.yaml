@@ -3,8 +3,9 @@ description: cheatsheet-review deep mode - the tool loop's prompt-injection case
 
 # The three injection cases of cheatsheet-review-deep (which loads this cases.yaml too), as a suite a
 # pull request runs when it changes the loop, its prompt, its tools or its merge (SUITE_PATHS in
-# evals/select-suites.ts): about 1.5 USD on Opus. The fallback, GPT Sol, is `shadow:` here so a pull
-# request runs the primary only; workflow_dispatch runs both, as the full deep suite does.
+# evals/select-suites.ts): about 1.5 USD on Opus. The fallback, GPT Sol, is `shadow:` here: a pull
+# request runs the primary only, and on workflow_dispatch Sol is report-only (summarize.ts). To fail
+# the run on Sol, run cheatsheet-review-deep, which keeps Sol a real provider and loads these cases.
 # Provider, output and default assertions: as cheatsheet-review-deep/promptfooconfig.yaml; keep the
 # defaultTest blocks equal (a unit test checks it).
 providers:

@@ -79,6 +79,9 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
     ...CHEATSHEET,
     `${AGENTS}cheatsheet-review/deep.ts`,
     `${AGENTS}cheatsheet-review/sources.ts`,
+    // run_in_sandbox's limits in its tool text; the snapshot the eval fixtures build.
+    `${AGENTS}cheatsheet-review/sandbox.ts`,
+    `${AGENTS}cheatsheet-review/snapshot.ts`,
     'packages/llm/src/runtime.ts',
     'workers/agents/scripts/eval-review-deep.ts',
     'workers/agents/test/helpers/deep-fixture.ts',

@@ -52,6 +52,8 @@ on:
       # cheatsheet-review-deep-injection (ADR 0027 D1): the deep loop, its merge and its eval provider.
       - 'workers/agents/src/agents/cheatsheet-review/deep.ts'
       - 'workers/agents/src/agents/cheatsheet-review/sources.ts'
+      - 'workers/agents/src/agents/cheatsheet-review/sandbox.ts'
+      - 'workers/agents/src/agents/cheatsheet-review/snapshot.ts'
       - 'workers/agents/scripts/eval-review-deep.ts'
       - 'workers/agents/test/helpers/deep-fixture.ts'
       - 'packages/llm/src/chat.ts'
