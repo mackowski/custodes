@@ -66,9 +66,22 @@ export function packagesOf(inputs: readonly string[]): {
 function bundle(w: (typeof WORKERS)[number]): { thirdParty: string[]; workspace: string[] } {
   const out = mkdtempSync(join(tmpdir(), 'bundle-'));
   try {
+    // `--containers-rollout=none`: only the Worker bundle matters here, so no container image is
+    // built (custodes-cheatsheet-review's sandbox image would need Docker even in dry-run mode).
     execFileSync(
       'pnpm',
-      ['exec', 'wrangler', 'deploy', '--dry-run', '-c', w.config, '--outdir', out, '--metafile'],
+      [
+        'exec',
+        'wrangler',
+        'deploy',
+        '--dry-run',
+        '--containers-rollout=none',
+        '-c',
+        w.config,
+        '--outdir',
+        out,
+        '--metafile',
+      ],
       { cwd: join(root, w.cwd), stdio: ['ignore', 'ignore', 'inherit'] },
     );
     const meta = JSON.parse(readFileSync(join(out, 'bundle-meta.json'), 'utf8')) as {

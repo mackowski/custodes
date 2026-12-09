@@ -3,6 +3,7 @@
 Proposed change: [agent isolation (ADR 0018)](threat-model-agent-isolation.md).
 Proposed change: [generalised proposal approval and the review label handoff (ADR 0024)](threat-model-proposal-approval.md).
 Proposed change: [agent runtime (ADR 0023)](threat-model-agent-runtime.md).
+Proposed change: [cheatsheet-review deep mode, the first T3 agent (ADR 0027)](../agents/cheatsheet-review.md#deep-mode-adr-0027-accepted).
 
 ## Assets
 
@@ -16,14 +17,15 @@ Proposed change: [agent runtime (ADR 0023)](threat-model-agent-runtime.md).
 
 ## Trust boundaries
 
-| Boundary                      | Trusted side                   | Untrusted side                                                                                                                                  |
-| ----------------------------- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| GitHub content → agent prompt | agent code, system prompt      | issue bodies, PR diffs, commit messages, user names                                                                                             |
-| Model → agent                 | schema-validated output        | raw model text                                                                                                                                  |
-| Agent → broker                | broker policy                  | agent request (agents share a Worker; an agent bug or injection can craft any request)                                                          |
-| Internet → gateway            | Access-authenticated operators | webhooks, e-mails, anyone hitting `/verify`                                                                                                     |
-| CI → Cloudflare               | reviewed `main`                | pull requests, dependencies, actions                                                                                                            |
-| Agent → operator e-mail       | code-built links, escaping     | issue titles, model explanations, suggested comments and the author's own issue text (inert, defanged, bounded; triage 0.3) shown in the digest |
+| Boundary                      | Trusted side                     | Untrusted side                                                                                                                                      |
+| ----------------------------- | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GitHub content → agent prompt | agent code, system prompt        | issue bodies, PR diffs, commit messages, user names                                                                                                 |
+| Model → agent                 | schema-validated output          | raw model text                                                                                                                                      |
+| Agent → broker                | broker policy                    | agent request (agents share a Worker; an agent bug or injection can craft any request)                                                              |
+| Internet → gateway            | Access-authenticated operators   | webhooks, e-mails, anyone hitting `/verify`                                                                                                         |
+| CI → Cloudflare               | reviewed `main`                  | pull requests, dependencies, actions                                                                                                                |
+| Agent → sandbox (ADR 0027)    | `RunSandbox` fixed command, caps | a model-written script (steered by the PR and fetched pages) and its output; the container has no network, env or credential and lives for one call |
+| Agent → operator e-mail       | code-built links, escaping       | issue titles, model explanations, suggested comments and the author's own issue text (inert, defanged, bounded; triage 0.3) shown in the digest     |
 
 Agents do not bind the kill-switch KV namespace: a KV binding can write, so agent code could clear
 its own halt flag. They read their state from the broker (`/v1/state`, fail closed); only the broker
@@ -52,7 +54,7 @@ signed calls only for the ids it hosts, and its unsigned default entrypoint refu
 | Information disclosure | token in logs or error                                                                                                           | errors never include bodies/tokens; structured logs with ids only; trace spans carry payloads but never credentials or error text (ADR 0016, canary tests); hooks block secret files                                                                                                              |
 | Denial of service      | agent loops posting comments                                                                                                     | `rateLimitPerHour` per agent and repository, kill switch, AI Gateway rate limit (no spend limits configured)                                                                                                                                                                                      |
 | Elevation of privilege | agent posts to another repo                                                                                                      | policy `repos`/`actions` allow-list evaluated in the broker                                                                                                                                                                                                                                       |
-| Tampering              | a misspelt or extra key in `policy.json` silently drops a control (e.g. `requiresAprovalOn`), or a PR quietly grants a T2 action | strict policy schema (unknown keys fail the broker's startup and CI); declared `tier` must equal the highest action tier; `boundary.json` containment test and a capability diff in every PR's job summary (ADR 0022)                                                                             |
+| Tampering              | a misspelt or extra key in `policy.json` silently drops a control (e.g. `requiresAprovalOn`), or a PR quietly grants a T2 action | strict policy schema (unknown keys fail the broker's startup and CI); declared `tier` must equal the highest action tier, or T3 when `executesCode` is set (ADR 0027); `boundary.json` containment test and a capability diff in every PR's job summary (ADR 0022)                                |
 | Elevation of privilege | a second maintainer widens the policy and its ceiling in one PR                                                                  | `boundary.json` has its own CODEOWNERS line; ruleset `code-owners` requires the operator's review; nobody else holds the Admin role that bypasses it (ADR 0022)                                                                                                                                   |
 | Elevation of privilege | Claude Code deploys to prod from a laptop                                                                                        | hooks deny deploy commands; prod deploy only via protected environment                                                                                                                                                                                                                            |
 

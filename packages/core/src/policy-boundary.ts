@@ -53,6 +53,8 @@ function agentViolations(id: string, b: AgentPolicy, p: AgentPolicy): string[] {
   if (b.trailer === 'visible' && p.trailer !== 'visible')
     v('trailer hidden, boundary says visible');
   if (b.bundleOnly && !p.bundleOnly) v('bundleOnly off, boundary says on');
+  if (p.executesCode === true && b.executesCode !== true)
+    v('executesCode on, boundary says off (ADR 0027)');
   return out;
 }
 

@@ -49,7 +49,13 @@ on:
       - 'workers/agents/src/agents/cheatsheet-review/link-text.ts'
       - 'workers/agents/src/agents/cheatsheet-review/diff.ts'
       - 'workers/agents/src/agents/cheatsheet-review/claims.ts'
+      # cheatsheet-review-deep-injection (ADR 0027 D1): the deep loop, its merge and its eval provider.
+      - 'workers/agents/src/agents/cheatsheet-review/deep.ts'
       - 'workers/agents/src/agents/cheatsheet-review/sources.ts'
+      - 'workers/agents/src/agents/cheatsheet-review/sandbox.ts'
+      - 'workers/agents/src/agents/cheatsheet-review/snapshot.ts'
+      - 'workers/agents/scripts/eval-review-deep.ts'
+      - 'workers/agents/test/helpers/deep-fixture.ts'
       - 'packages/llm/src/chat.ts'
       - 'packages/llm/src/structured.ts'
       - 'packages/llm/src/jev.ts'
@@ -146,9 +152,10 @@ jobs:
           filter=()
           [ -z "$PROVIDERS" ] || filter=(--filter-providers="$PROVIDERS")
           [ -z "$CASES" ] || filter+=(--filter-pattern="$CASES")
-          # backlog-review's provider runs the agent runtime itself, and cheatsheet-review-replay
-          # (#161, manual only) the review pipeline: bundle them first (#132).
-          case " $SUITES " in *" backlog-review "* | *" cheatsheet-review-replay "*) ./build-runtime.sh ;; esac
+          # backlog-review's provider runs the agent runtime itself, cheatsheet-review-replay (#161,
+          # manual only) the review pipeline and cheatsheet-review-deep (ADR 0027, manual only) the
+          # deep pass (cheatsheet-review-deep-injection too): bundle them first (#132).
+          case " $SUITES " in *" backlog-review "* | *" cheatsheet-review-replay "* | *" cheatsheet-review-deep "* | *" cheatsheet-review-deep-injection "*) ./build-runtime.sh ;; esac
           # One config per agent that calls a model: evals/agents/<agent>/promptfooconfig.yaml
           for name in $SUITES; do
             run=("${filter[@]}")

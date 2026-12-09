@@ -24,6 +24,11 @@ describe('costOf', () => {
       3,
     );
   });
+  it("prices cheatsheet-review's deep reviewer and its fallback (#161)", () => {
+    const usage = { input_tokens: 1_000_000, output_tokens: 100_000 };
+    expect(costOf('claude-opus-5-5', usage)).toBe(6);
+    expect(costOf('openai/gpt-6.1-sol', usage)).toBe(3);
+  });
   it('refuses a model without a price instead of counting it as free', () => {
     expect(() => costOf('openai/gpt-6-luna', { input_tokens: 1, output_tokens: 1 })).toThrow(
       /no price/,

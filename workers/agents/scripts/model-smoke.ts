@@ -4,8 +4,10 @@
  * Sends the exact requests the agents send (same builders, same prompts) for a synthetic issue
  * through AI Gateway: one agent-runtime loop on backlog-review's primary (GPT-6.2 Sol through
  * OpenRouter), then triage (Sonnet 5), the specialists' file selection (Sonnet 5), a proposal
- * review (Opus 5.5) and one agent-runtime loop (Sonnet 5.5, backlog-review's fallback, with a tool
- * call and its tool_result, ADR 0023). Each answer must parse and validate. Prints status, token
+ * review (Opus 5.5) and agent-runtime loops (with a tool call and its tool_result, ADR 0023) on
+ * Sonnet 5.5 (backlog-review's fallback) and on both models of cheatsheet-review's deep pass (ADR
+ * 0027: Opus 5.5 through the gateway, GPT-6.1 Sol through OpenRouter). Each answer must parse and
+ * validate. Prints status, token
  * counts, loop stop reasons and error classes, never content.
  *
  * Exit code (operator decision on #132, 2026-12-01; `smokeOutcome` in smoke-outcome.ts):
@@ -49,6 +51,7 @@ import {
   SELECT_PROMPT,
   validateSelection,
 } from '../src/agents/specialists/select.js';
+import { DEEP_FALLBACK, DEEP_PRIMARY } from '../src/agents/cheatsheet-review/deep.js';
 import { smokeOutcome } from './smoke-outcome.js';
 
 // The generated Worker types describe process.env as the Worker's bindings; in CI it is the runner's.
@@ -117,6 +120,7 @@ async function runtimeSmoke(
     {
       send,
       guard: () => Promise.resolve(),
+      now: Date.now,
       costOf: (u) => costOf(model, u),
       daily: {
         ledger: {
@@ -160,6 +164,11 @@ try {
   await runtimeSmoke('openai/gpt-6.2-sol', (req) => sol.messages(req));
 } catch (err) {
   failed('runtime primary, gpt-6.2-sol', 'openrouter', err);
+}
+try {
+  await runtimeSmoke(DEEP_FALLBACK, (req) => sol.messages(req));
+} catch (err) {
+  failed(`runtime deep fallback, ${DEEP_FALLBACK}`, 'openrouter', err);
 }
 
 try {
@@ -232,6 +241,7 @@ try {
   );
 
   await runtimeSmoke('claude-sonnet-5-5', (req) => gateway.messages(req));
+  await runtimeSmoke(DEEP_PRIMARY, (req) => gateway.messages(req));
 } catch (err) {
   if (err instanceof GatewayError && err.status === 400 && /credit balance/i.test(err.message)) {
     console.log(

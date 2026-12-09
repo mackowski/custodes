@@ -35,12 +35,20 @@
     "bindings": [
       { "name": "CheatsheetReviewAgent", "class_name": "CheatsheetReviewAgent" },
       { "name": "KEYHOLDER", "class_name": "Keyholder" },
+      // run_in_sandbox (#161 item 6, ADR 0025): one fresh container per call, no network.
+      { "name": "RUN_SANDBOX", "class_name": "RunSandbox" },
     ],
   },
   "exports": {
     // Moved here from custodes-agents with its stored data (transfer, ADR 0018).
     "CheatsheetReviewAgent": { "type": "durable-object", "storage": "sqlite" },
     "Keyholder": { "type": "durable-object", "storage": "sqlite" },
+    // Owns the container below; holds no data (src/agents/cheatsheet-review/sandbox.ts).
+    "RunSandbox": {
+      "type": "durable-object",
+      "storage": "sqlite",
+      "container": "custodes-cheatsheet-review-sandbox",
+    },
     // One review per instance (ADR 0026): outside the 15-minute alarm limit, calls the agent by RPC.
     "CheatsheetReviewWorkflow": { "type": "workflow", "name": "custodes-cheatsheet-review" },
   },
@@ -51,6 +59,19 @@
       "class_name": "CheatsheetReviewWorkflow",
     },
   ],
+  // The security reviewer's sandbox (#161 item 6, ADR 0025). Durable Object scheduling (public beta,
+  // operator decision A on #161, 2026-12-07; the policy cannot be changed once the application
+  // exists): RunSandbox starts the image itself with enableInternet: false and instance "basic".
+  "containers": [
+    {
+      "name": "custodes-cheatsheet-review-sandbox",
+      "class_name": "RunSandbox",
+      "scheduling_policy": "durable_object",
+      "images": { "base": { "dockerfile": "./sandbox/Dockerfile" } },
+    },
+  ],
+  // `pnpm dev` runs without Docker: no image is built locally and run_in_sandbox fails closed.
+  "dev": { "enable_containers": false },
   // Workers AI for the DeepSeek reviewers (ADR 0017); every call names the "custodes" AI Gateway.
   "ai": { "binding": "AI", "remote": true },
   // Its own broker entrypoint: requests must be signed by KEYHOLDER, for cheatsheet-review only.

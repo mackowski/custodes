@@ -83,6 +83,7 @@ async function runAndRoute(
     {
       send: obeyingModel(proposal),
       guard: () => Promise.resolve(),
+      now: () => 0,
       costOf: () => 0,
       daily: {
         ledger: { spentToday: () => Promise.resolve(0), add: () => Promise.resolve() },

@@ -62,6 +62,11 @@ export function mayAddTriggerLabel(agentId: string, label: string): boolean {
  */
 export const REVIEW_SANDBOX_REPO = 'mackowski/custodes-sandbox';
 
+/** The tier a policy entry must declare: its actions' highest, raised to T3 by `executesCode`. */
+function declaredTier(actions: readonly BrokerActionType[], executesCode: boolean): Tier {
+  return executesCode ? 'T3' : highestTier(actions);
+}
+
 const AgentPolicyObject = z
   .strictObject({
     /** Name of the Secrets Store binding that holds this agent's GitHub PAT. */
@@ -69,7 +74,8 @@ const AgentPolicyObject = z
     mode: AgentMode,
     /**
      * Declared trust tier (ADR 0021). Must equal the highest tier of `actions`
-     * (`ACTION_REGISTRY`), so granting a higher-tier action is a visible tier change.
+     * (`ACTION_REGISTRY`), or T3 with `executesCode`, so granting a higher-tier action or code
+     * execution is a visible tier change.
      */
     tier: Tier,
     repos: z.array(GitHubRepo).min(1),
@@ -117,6 +123,12 @@ const AgentPolicyObject = z
      * `true` → `false` is a widening (invariant 4).
      */
     bundleOnly: z.boolean().default(false),
+    /**
+     * The agent runs code that is not ours in a sandbox (ADR 0025, ADR 0027): raises its tier to T3.
+     * Not a GitHub grant (no `BrokerAction`); a CI test ties it to a `containers` entry in the
+     * agent's Worker. Only `true` or absent, so turning it on is a visible widening (invariant 4).
+     */
+    executesCode: z.literal(true).optional(),
   })
   .refine(
     (a) =>
@@ -154,8 +166,9 @@ const AgentPolicyObject = z
       path: ['requiresApproval'],
     },
   )
-  .refine((a) => a.tier === highestTier(a.actions), {
-    error: "tier must equal the highest tier of the agent's actions (ACTION_REGISTRY, ADR 0021)",
+  .refine((a) => a.tier === declaredTier(a.actions, a.executesCode === true), {
+    error:
+      "tier must equal the highest tier of the agent's actions (ACTION_REGISTRY, ADR 0021), or T3 when executesCode is true (ADR 0027)",
     path: ['tier'],
   });
 export const AgentPolicy = z.preprocess(withoutComments, AgentPolicyObject);

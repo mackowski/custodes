@@ -10,7 +10,6 @@ import {
   LINK_PROMPT,
   reviewerPrompt,
   SCOPE_PROMPT,
-  SOURCES_PROMPT,
   VERIFIER_PROMPT,
 } from '../src/agents/cheatsheet-review/prompts.js';
 
@@ -22,7 +21,6 @@ const files: Record<string, string> = {
   'cheatsheet-review-links/system.txt': LINK_PROMPT,
   'cheatsheet-review-judge/system.txt': JUDGE_PROMPT,
   'cheatsheet-review-verifier/system.txt': VERIFIER_PROMPT,
-  'cheatsheet-review-sources/system.txt': SOURCES_PROMPT,
   // #161: duplication and placement, and practicality (each on its shipped model).
   'cheatsheet-review-duplication/system.txt': reviewerPrompt('duplication-checker'),
   'cheatsheet-review-practicality/system.txt': reviewerPrompt('practicality-reviewer'),

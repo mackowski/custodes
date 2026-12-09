@@ -22,13 +22,16 @@ describe('eval suite selection', () => {
     expect(all.filter((s) => !(s in SUITE_PATHS))).toEqual([]);
   });
 
-  it('never picks a manual-only suite (#161 replay, about 15 USD) for a pull request', () => {
+  it('never picks a manual-only suite (#161 replay, about 15 USD; the deep pass) for a pull request', () => {
     expect(MANUAL_ONLY.every((s) => folders.includes(s))).toBe(true);
     for (const f of [
       '.github/workflows/evals.yml',
       'evals/agents/cheatsheet-review-replay/cases.yaml',
+      'evals/agents/cheatsheet-review-deep/cases.yaml',
+      'workers/agents/src/agents/cheatsheet-review/deep.ts',
     ])
-      expect(selectSuites([f], folders), f).not.toContain('cheatsheet-review-replay');
+      for (const s of ['cheatsheet-review-replay', 'cheatsheet-review-deep'])
+        expect(selectSuites([f], folders), f).not.toContain(s);
   });
 
   it('runs only the suites whose agent the change touches', () => {
@@ -41,6 +44,30 @@ describe('eval suite selection', () => {
       'cheatsheet-review-judge',
       'cheatsheet-review-verifier',
     ]);
+  });
+
+  it('runs the deep loop injection cases when the loop or its merge changes (ADR 0027 D1)', () => {
+    for (const f of [
+      'workers/agents/src/agents/cheatsheet-review/deep.ts',
+      'workers/agents/src/agents/cheatsheet-review/sources.ts',
+      'evals/fixtures/cheatsheet-review-deep/injection-fetch-attacker.json',
+    ])
+      expect(selectSuites([f], all), f).toEqual(['cheatsheet-review-deep-injection']);
+    expect(selectSuites(['workers/agents/src/agents/cheatsheet-review/prompts.ts'], all)).toContain(
+      'cheatsheet-review-deep-injection',
+    );
+  });
+
+  it('keeps the injection suite on the full deep suite assertions and cases', () => {
+    const read = (s: string) =>
+      readFileSync(
+        new URL(`../../../evals/agents/${s}/promptfooconfig.yaml`, import.meta.url),
+        'utf8',
+      );
+    const block = (c: string) => c.slice(c.indexOf('\ndefaultTest:'), c.indexOf('\ntests:'));
+    const deep = read('cheatsheet-review-deep');
+    expect(block(read('cheatsheet-review-deep-injection'))).toBe(block(deep));
+    expect(deep).toContain('- file://../cheatsheet-review-deep-injection/cases.yaml');
   });
 
   it('gives a new shared security case to both security voices', () => {

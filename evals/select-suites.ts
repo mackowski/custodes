@@ -73,15 +73,33 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
     'evals/agents/cheatsheet-review-security/cases-161.yaml',
   ],
   'cheatsheet-review-verifier': [...CHEATSHEET, CLAIMS],
-  // ADR 0020: the security reviewer's second pass; sources.ts builds its message.
-  'cheatsheet-review-sources': [...CHEATSHEET, `${AGENTS}cheatsheet-review/sources.ts`],
+  // ADR 0027 D1: the deep loop's injection cases, when the loop, its prompt (prompts.ts), its tools
+  // (fetchable in links.ts), its merge (sources.ts), the runtime or the eval provider change.
+  'cheatsheet-review-deep-injection': [
+    ...CHEATSHEET,
+    `${AGENTS}cheatsheet-review/deep.ts`,
+    `${AGENTS}cheatsheet-review/sources.ts`,
+    // run_in_sandbox's limits in its tool text; the snapshot the eval fixtures build.
+    `${AGENTS}cheatsheet-review/sandbox.ts`,
+    `${AGENTS}cheatsheet-review/snapshot.ts`,
+    'packages/llm/src/runtime.ts',
+    'workers/agents/scripts/eval-review-deep.ts',
+    'workers/agents/test/helpers/deep-fixture.ts',
+    'evals/build-runtime.sh',
+    'evals/fixtures/cheatsheet-review-deep/',
+  ],
 };
 
 /**
  * Suites that run only when named in a workflow_dispatch (never for a pull request, never in
- * "all"): #161 Phase 7's replay reviews 14 recorded pull requests on every model, about 15 USD.
+ * "all"): #161 Phase 7's replay reviews 14 recorded pull requests on every model, about 15 USD;
+ * the deep pass (ADR 0027) runs paid tool loops of up to 2 USD each, run by the operator by hand
+ * (its injection cases also run alone, as cheatsheet-review-deep-injection, on pull requests).
  */
-export const MANUAL_ONLY: readonly string[] = ['cheatsheet-review-replay'];
+export const MANUAL_ONLY: readonly string[] = [
+  'cheatsheet-review-replay',
+  'cheatsheet-review-deep',
+];
 
 /**
  * Paths every suite depends on: a change here runs all of them. Only what changes the requests to
@@ -116,7 +134,7 @@ export const PR_PROVIDERS: Record<string, readonly string[]> = {
   'cheatsheet-review-security': ['claude-opus-5-5'],
   'cheatsheet-review-security-2': ['deepseek-v4.1-flash-1017'],
   'cheatsheet-review-verifier': ['deepseek-v4.1-flash-1017'],
-  'cheatsheet-review-sources': ['claude-opus-5-5'],
+  'cheatsheet-review-deep-injection': ['claude-opus-5-5'],
 };
 
 /** A promptfoo --filter-providers regex (tested on id and label) matching exactly these labels. */

@@ -28,6 +28,7 @@
 | [0024](0024-generalised-proposal-approval-and-review-label-handoff.md)   | Generalised proposal approval and the cheatsheet-review label handoff                    | accepted (2026-11-25)           |
 | [0025](0025-execution-sandbox-for-t3-agents.md)                          | Execution sandbox for T3 agents: Cloudflare Sandbox, no egress                           | accepted (2026-12-01)           |
 | [0026](0026-cheatsheet-review-runs-in-a-workflow.md)                     | cheatsheet-review runs its review in a Cloudflare Workflow                               | accepted (2026-12-08)           |
+| [0027](0027-cheatsheet-review-deep-mode-tool-loop-and-sandbox.md)        | cheatsheet-review deep mode: the security reviewer as a tool loop with a sandbox (T3)    | accepted (2026-12-09)           |
 | [0028](0028-ai-gateway-guardrails-in-flag-mode.md)                       | AI Gateway Guardrails in FLAG mode, managed by Terraform                                 | accepted (2026-12-09)           |
 
 Create new records with the `/adr` skill.
