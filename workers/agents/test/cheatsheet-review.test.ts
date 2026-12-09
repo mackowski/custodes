@@ -1,375 +1,45 @@
-import { env } from 'cloudflare:workers';
 import { testKillSwitch, withHaltState } from './helpers/halt-state.js';
 import { runInDurableObject } from 'cloudflare:test';
-import { getAgentByName } from 'agents';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { chat, type Tracer, type Turn } from '@custodes/core';
-import type { ChatModel, ChatRequest, ReviewModel } from '@custodes/llm';
-import { BrokerRequest } from '@custodes/schema';
-import type { CheatsheetReviewAgent, ReviewOutcome } from '../src/agents/cheatsheet-review.js';
+import { describe, expect, it, vi } from 'vitest';
+import type { ChatRequest, MessagesRequest, MessagesResponse } from '@custodes/llm';
+import type { CheatsheetReviewAgent } from '../src/agents/cheatsheet-review.js';
 import type { ToMarkdown } from '../src/agents/cheatsheet-review/links.js';
-import type { PublicIssue, PublicPull, PullFile } from '../src/agents/triage/github.js';
 import type { AgentsEnv } from '../src/env.js';
-import { SANDBOX_INSTANCE } from '../src/instances.js';
 import { RecordingTracer } from './helpers/recording-tracer.js';
+import { fixtureFetch, fixtureToMarkdown, type PrFixture } from './helpers/pr-fixture.js';
+import { response, scriptedSend, toolResults } from './helpers/deep-model.js';
+import { fakeSandboxRunner } from './helpers/sandbox.js';
+import {
+  REPO,
+  LABEL,
+  SHEET,
+  HEAD,
+  PR,
+  MARK,
+  PATCH,
+  labeledBy,
+  type Scenario,
+  issue,
+  scenario,
+  TOKEN,
+  needsApproval,
+  fakeBroker,
+  REPORT,
+  LINKS_OK,
+  decisionJson,
+  type Script,
+  defaultScript,
+  type Models,
+  fakeModels,
+  type Internals,
+  type Run,
+  stub,
+  drive,
+  reviewActs,
+  resetEachTest,
+} from './helpers/cheatsheet-review-harness.js';
 
-const testEnv = env as AgentsEnv;
-const REPO = 'mackowski/custodes-sandbox';
-const LABEL = 'custodes_cheatsheet_review';
-const SHEET = 'cheatsheets/Foo_Cheat_Sheet.md';
-const HEAD = 'a'.repeat(40);
-const PR = 12;
-const MARK = 'INJECTED-7f3a';
-
-const PATCH = '@@ -1,3 +1,5 @@\n # Foo\n \n+## New section\n+Use X.\n Intro text.';
-const HEAD_TEXT = '# Foo\n\n## New section\nUse X.\nIntro text.\n';
-
-const labeledBy = (login: string, id = 501) => ({
-  id,
-  event: 'labeled',
-  actor: { login },
-  label: { name: LABEL },
-});
-
-interface Scenario {
-  pull: Partial<PublicPull>;
-  /** What later `pull` reads return (the re-check just before posting), when it differs. */
-  pullAfter?: Partial<PublicPull>;
-  timeline: unknown[];
-  files: PullFile[];
-  headText: string;
-  issues: Record<number, PublicIssue>;
-  /** The broker's answer to every act, or per request. */
-  act: unknown;
-  actFor?: (req: BrokerRequest) => unknown;
-  /** Status and body the broker answers an approval request with. */
-  approval?: { status: number; body: unknown };
-  /** #91: conversation comments and review summaries the broker returns. */
-  comments?: unknown[];
-  reviews?: unknown[];
-  /** The pull_reviews read fails. */
-  reviewsFail?: boolean;
-}
-
-const issue = (over: Partial<PublicIssue> = {}): PublicIssue => ({
-  number: 4,
-  title: 'Proposal',
-  html_url: `https://github.com/${REPO}/issues/4`,
-  state: 'open',
-  user: { login: 'someone' },
-  labels: [{ name: 'ACK_OBTAINED' }],
-  created_at: '2026-10-01T00:00:00Z',
-  updated_at: '2026-10-01T00:00:00Z',
-  comments: 0,
-  assignees: [],
-  ...over,
-});
-
-const scenario = (over: Partial<Scenario> = {}): Scenario => ({
-  pull: {},
-  timeline: [labeledBy('mackowski')],
-  files: [{ filename: SHEET, status: 'modified', additions: 2, deletions: 0, patch: PATCH }],
-  headText: HEAD_TEXT,
-  issues: { 4: issue() },
-  act: {
-    ok: true,
-    attestationId: '6a1f6c1e-0b1e-4c5e-9d55-3f1b1e0e7a01',
-    githubUrl: `https://github.com/${REPO}/pull/${PR}#pullrequestreview-1`,
-  },
-  ...over,
-});
-
-const pullOf = (over: Partial<PublicPull> = {}): PublicPull => ({
-  number: PR,
-  title: 'Add a section',
-  body: 'Fixes #4',
-  html_url: `https://github.com/${REPO}/pull/${PR}`,
-  state: 'open',
-  user: { login: 'contributor', type: 'User' },
-  labels: [{ name: LABEL }],
-  created_at: '2026-10-28T00:00:00Z',
-  updated_at: '2026-10-28T00:00:00Z',
-  head: { sha: HEAD },
-  ...over,
-});
-
-const TOKEN =
-  '6a1f6c1e-0b1e-4c5e-9d55-3f1b1e0e7a02.1900000000.SIGNATURE-abcdefghijklmnopqrstuvwxyz012345';
-const CREATED = {
-  approval: {
-    id: '6a1f6c1e-0b1e-4c5e-9d55-3f1b1e0e7a02',
-    agentId: 'cheatsheet-review',
-    runId: '6a1f6c1e-0b1e-4c5e-9d55-3f1b1e0e7a03',
-    action: { type: 'issue.label.remove', repo: REPO, issue: PR, labels: [LABEL] },
-    rationale: 'r',
-    createdAt: '2026-10-30T10:00:00.000Z',
-    expiresAt: '2026-10-31T10:00:00.000Z',
-    status: 'pending',
-  },
-  token: TOKEN,
-};
-/** The broker asks for an approval of the review and allows everything else. */
-const needsApproval = (req: BrokerRequest) =>
-  req.action.type === 'pr.review.inline'
-    ? { ok: false, code: 'approval_required', reason: 'this action needs a human approval' }
-    : { ok: true, attestationId: '6a1f6c1e-0b1e-4c5e-9d55-3f1b1e0e7a01' };
-
-const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));
-
-/** A broker that answers reads from the scenario and records every read and act. */
-function fakeBroker(sc: Scenario) {
-  const reads: { resource: string; ref?: string; path?: string; number?: number }[] = [];
-  const acts: BrokerRequest[] = [];
-  const approvals: { request: BrokerRequest; rationale: string }[] = [];
-  let pullReads = 0;
-  return {
-    reads,
-    acts,
-    approvals,
-    fetch: (url: string, init: RequestInit): Response => {
-      const body = JSON.parse(init.body as string) as Record<string, unknown>;
-      if (url.endsWith('/v1/act')) {
-        const req = BrokerRequest.parse(body); // the real wire schema: an invalid action fails the test
-        acts.push(req);
-        return Response.json(sc.actFor ? sc.actFor(req) : sc.act);
-      }
-      if (url === 'https://broker.internal/v1/approvals') {
-        approvals.push({
-          request: BrokerRequest.parse(body['request']),
-          rationale: String(body['rationale']),
-        });
-        const a = sc.approval ?? { status: 201, body: CREATED };
-        return Response.json(a.body, { status: a.status });
-      }
-      expect(url).toBe('https://broker.internal/v1/read');
-      const r = body as { resource: string; ref?: string; path?: string; number?: number };
-      reads.push(r);
-      const ok = (data: unknown) => Response.json({ ok: true, data });
-      switch (r.resource) {
-        case 'pull':
-          pullReads++;
-          return ok(
-            pullOf(pullReads > 1 && sc.pullAfter ? { ...sc.pull, ...sc.pullAfter } : sc.pull),
-          );
-        case 'timeline':
-          return ok(sc.timeline);
-        case 'pull_files':
-          return ok(sc.files);
-        case 'pull_file_at_ref':
-          return ok({ type: 'file', encoding: 'base64', content: b64(sc.headText) });
-        case 'cheatsheets':
-          return ok([
-            { name: 'Foo_Cheat_Sheet.md', type: 'file' },
-            { name: 'Foo_Bar_Cheat_Sheet.md', type: 'file' },
-            { name: 'Unrelated_Cheat_Sheet.md', type: 'file' },
-          ]);
-        case 'cheatsheet':
-          return ok({ type: 'file', encoding: 'base64', content: b64('# Existing\n') });
-        case 'comments':
-          return ok(sc.comments ?? []);
-        case 'pull_reviews':
-          return sc.reviewsFail
-            ? Response.json({ ok: false, code: 'github_error', reason: 'x', status: 502 })
-            : ok(sc.reviews ?? []);
-        case 'issue': {
-          const found = sc.issues[r.number ?? 0];
-          return found
-            ? ok(found)
-            : Response.json({ ok: false, code: 'github_error', reason: 'nf', status: 404 });
-        }
-        default:
-          return Response.json({ ok: false, code: 'invalid', reason: 'unexpected read' });
-      }
-    },
-  };
-}
-
-// ---- model fakes ----
-
-const REPORT = JSON.stringify({ verdict: 'PASS', findings: [] });
-// The security reviewers' own BLOCK is what lets the judge's BLOCKER become REQUEST_CHANGES.
-const SECURITY_BLOCK = JSON.stringify({
-  verdict: 'BLOCK',
-  findings: [{ severity: 'BLOCKER', file: SHEET, line: 4, problem: 'Unsafe advice.' }],
-});
-const LINKS_OK = JSON.stringify({ links: [] });
-
-const decisionJson = (over: Record<string, unknown> = {}): string =>
-  JSON.stringify({
-    verdict: 'REQUEST_CHANGES',
-    rationale: 'The new section needs work.',
-    dimensions: [{ dimension: 'Security', verdict: 'BLOCK', headline: 'Unsafe advice' }],
-    mustFix: [
-      { dimension: 'Security', severity: 'BLOCKER', file: SHEET, line: 4, text: 'Unsafe advice.' },
-    ],
-    shouldFix: [],
-    nits: [],
-    suggestions: [
-      { file: SHEET, line: 4, replacement: 'Use Y.', rationale: 'Safer.' },
-      { file: SHEET, line: 90, replacement: 'nope', rationale: 'Outside the diff.' },
-      { file: 'cheatsheets/Other.md', line: 1, replacement: 'nope', rationale: 'Other file.' },
-    ],
-    lowQuality: false,
-    closeReasons: [],
-    ...over,
-  });
-
-type Script = (role: string, req: ChatRequest) => string | Error;
-
-const defaultScript =
-  (judge: string): Script =>
-  (role) =>
-    role === 'judge'
-      ? judge
-      : role === 'link-auditor'
-        ? LINKS_OK
-        : role.startsWith('security')
-          ? SECURITY_BLOCK
-          : REPORT;
-
-interface Models {
-  calls: { transport: string; role: string; req: ChatRequest }[];
-  clients: Record<ReviewModel['transport'], ChatModel>;
-}
-
-/** Fake chat clients that, like the real ones, open a `chat` span when given a turn. */
-function fakeModels(script: Script): Models {
-  const calls: Models['calls'] = [];
-  const client = (transport: ReviewModel['transport']): ChatModel => ({
-    provider: transport,
-    complete: (req: ChatRequest, turn?: Turn) =>
-      chat(turn, { provider: transport, model: req.model }, () => {
-        const role = req.metadata['subAgent'] ?? 'none';
-        calls.push({ transport, role, req });
-        const out = script(role, req);
-        return out instanceof Error
-          ? Promise.reject(out)
-          : Promise.resolve({ text: out, model: req.model });
-      }),
-  });
-  return {
-    calls,
-    clients: {
-      anthropic: client('anthropic'),
-      openrouter: client('openrouter'),
-      'workers-ai': client('workers-ai'),
-    },
-  };
-}
-
-// ---- harness ----
-
-interface Internals {
-  env: AgentsEnv;
-  clients: () => Models['clients'];
-  fetchImpl: typeof fetch;
-  toMarkdown: ToMarkdown;
-  sleep: (ms: number) => Promise<void>;
-  tracer: Tracer;
-  ensureSchema(): void;
-  sql<T>(strings: TemplateStringsArray, ...values: unknown[]): T[];
-}
-
-interface Run {
-  out: ReviewOutcome;
-  broker: ReturnType<typeof fakeBroker>;
-  models: Models;
-  mail: { subject: string; text: string; html: string }[];
-  fetched: string[];
-  rows: { status: string; verdict: string | null; event: string | null }[];
-  logs: unknown[];
-}
-
-interface Options {
-  scenario?: Scenario;
-  script?: Script;
-  judge?: string;
-  tracer?: Tracer;
-  fetchImpl?: typeof fetch;
-  /** Run again in the same agent (same storage) after the first. */
-  runs?: number;
-  /** Every e-mail send fails. */
-  mailFails?: boolean;
-  /** Workers AI document conversion (#90); by default it fails. */
-  toMarkdown?: ToMarkdown;
-  /** Runs once, inside the agent, at the first model call of a review. */
-  midRun?: (agent: CheatsheetReviewAgent) => Promise<void>;
-}
-
-const stub = () => getAgentByName(testEnv.CheatsheetReviewAgent, SANDBOX_INSTANCE);
-
-async function drive(opts: Options = {}): Promise<Run & { outs: ReviewOutcome[] }> {
-  const sc = opts.scenario ?? scenario();
-  const broker = fakeBroker(sc);
-  const script = opts.script ?? defaultScript(opts.judge ?? decisionJson());
-  let running: CheatsheetReviewAgent | undefined;
-  let mid: Promise<void> | undefined;
-  const models = fakeModels((role, req) => {
-    if (opts.midRun && running) mid ??= opts.midRun(running);
-    return script(role, req);
-  });
-  const mail: Run['mail'] = [];
-  const fetched: string[] = [];
-  const email = {
-    send: (m: Run['mail'][number]) => {
-      if (opts.mailFails) return Promise.reject(new Error('send failed'));
-      mail.push(m);
-      return Promise.resolve();
-    },
-  };
-  return runInDurableObject(await stub(), async (agent: CheatsheetReviewAgent) => {
-    const i = agent as unknown as Internals;
-    running = agent;
-    const original = i.env;
-    i.env = Object.create(original, {
-      BROKER: { value: withHaltState(broker) },
-      EMAIL: { value: email },
-    }) as AgentsEnv;
-    i.clients = () => models.clients;
-    i.sleep = () => Promise.resolve();
-    i.fetchImpl =
-      opts.fetchImpl ??
-      ((input) => {
-        fetched.push(
-          typeof input === 'string' ? input : input instanceof URL ? input.href : input.url,
-        );
-        return Promise.reject(new Error('no network in tests'));
-      });
-    i.toMarkdown = opts.toMarkdown ?? (() => Promise.reject(new Error('no Workers AI in tests')));
-    const originalTracer = i.tracer;
-    if (opts.tracer) i.tracer = opts.tracer;
-    try {
-      const outs: ReviewOutcome[] = [];
-      for (let n = 0; n < (opts.runs ?? 1); n++) outs.push(await agent.runReview(PR));
-      await mid;
-      const rows = i.sql<Run['rows'][number]>`SELECT status, verdict, event FROM reviews`;
-      return { out: outs[0]!, outs, broker, models, mail, fetched, rows, logs: [] };
-    } finally {
-      i.env = original;
-      i.tracer = originalTracer;
-    }
-  });
-}
-
-type ReviewAct = Extract<BrokerRequest['action'], { type: 'pr.review.inline' }>;
-const reviewActs = (r: { broker: ReturnType<typeof fakeBroker> }): ReviewAct[] =>
-  r.broker.acts.flatMap((a) => (a.action.type === 'pr.review.inline' ? [a.action] : []));
-
-beforeEach(async () => {
-  await runInDurableObject(await stub(), (agent: CheatsheetReviewAgent) => {
-    const i = agent as unknown as Internals;
-    i.ensureSchema();
-    i.sql`DELETE FROM reviews`;
-    return Promise.resolve();
-  });
-  vi.spyOn(console, 'log').mockImplementation(() => undefined);
-  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-});
-
-afterEach(async () => {
-  vi.restoreAllMocks();
-  await testKillSwitch().resume('cheatsheet-review');
-});
+resetEachTest();
 
 describe('cheatsheet-review: refusing to run', () => {
   it('does nothing at all while halted: no read, no model call, no act, no mail', async () => {
@@ -523,13 +193,15 @@ describe('cheatsheet-review: a content pull request', () => {
     expect(r.fetched).toEqual([]);
   });
 
-  it('posts one inline review pinned to the head commit, then removes only the trigger label', async () => {
+  it('posts one inline review pinned to the head commit, removes only the trigger label, then adds WAITING_UPDATE (#161 item 3)', async () => {
     const r = await drive();
     expect(r.out).toMatchObject({ ok: true, status: 'posted' });
     expect(r.broker.acts.map((a) => a.action.type)).toEqual([
       'pr.review.inline',
       'issue.label.remove',
+      'issue.label.add',
     ]);
+    expect(r.broker.acts[2]?.action).toMatchObject({ issue: PR, labels: ['WAITING_UPDATE'] });
     const [review] = reviewActs(r);
     expect(review).toMatchObject({
       repo: REPO,
@@ -577,7 +249,7 @@ describe('cheatsheet-review: a content pull request', () => {
     expect(via('judge')).toBe('openai/gpt-6-astra');
     const second = r.models.calls.find((c) => c.role === 'security-second-voice')?.req;
     expect(second?.reasoning_effort).toBe('low');
-    expect(second?.max_tokens).toBe(24_000);
+    expect(second?.max_tokens).toBe(32_000);
     // Only the DeepSeek roles set an effort (low, #79.6); the others keep the model default.
     expect(
       r.models.calls
@@ -682,6 +354,12 @@ describe('cheatsheet-review: failing safe', () => {
     expect(r.broker.approvals).toHaveLength(1);
     expect(r.broker.approvals[0]?.request.action).toEqual(reviewActs(r)[0]);
     expect(r.broker.approvals[0]?.request.agentId).toBe('cheatsheet-review');
+    // #161 item 3: REQUEST_CHANGES asks for the review and then WAITING_UPDATE in one bundle, on
+    // the head commit; nothing but the trigger-label removal is acted on directly.
+    const bundle = r.broker.approvals[0]?.bundle;
+    expect(bundle?.actions.map((a) => a.type)).toEqual(['pr.review.inline', 'issue.label.add']);
+    expect(bundle?.actions[1]).toMatchObject({ issue: PR, labels: ['WAITING_UPDATE'] });
+    expect(bundle?.snapshot).toMatchObject({ headSha: HEAD, state: 'open' });
     expect(r.broker.acts.map((a) => a.action.type)).toEqual([
       'pr.review.inline',
       'issue.label.remove',
@@ -694,6 +372,22 @@ describe('cheatsheet-review: failing safe', () => {
     expect(r.rows[0]?.status).toBe('awaiting_approval');
     // The token is a credential for the operator's click: never in a span.
     expect(t.allValues().join('|')).not.toContain('SIGNATURE-abcdefghij');
+  });
+
+  it('asks for a plain approval of the review alone when the verdict is not REQUEST_CHANGES (#161 item 3)', async () => {
+    const r = await drive({
+      scenario: scenario({ actFor: needsApproval }),
+      script: (role) =>
+        role === 'judge'
+          ? decisionJson({ verdict: 'MERGE', mustFix: [] })
+          : role === 'link-auditor'
+            ? LINKS_OK
+            : REPORT,
+    });
+    expect(r.out).toMatchObject({ ok: true, status: 'awaiting_approval' });
+    expect(r.broker.approvals).toHaveLength(1);
+    expect(r.broker.approvals[0]?.bundle).toBeUndefined();
+    expect(r.broker.acts.map((a) => a.action.type)).not.toContain('issue.label.add');
   });
 
   it('keeps the label when the approval e-mail cannot be sent, so the wait stays visible', async () => {
@@ -730,6 +424,7 @@ describe('cheatsheet-review: failing safe', () => {
   });
 
   it('reports an error, not a crash, when a broker read fails', async () => {
+    const mailed: string[] = [];
     const sc = scenario();
     const broker = fakeBroker(sc);
     const original = broker.fetch;
@@ -740,7 +435,10 @@ describe('cheatsheet-review: failing safe', () => {
     const out = await runInDurableObject(await stub(), async (agent: CheatsheetReviewAgent) => {
       const i = agent as unknown as Internals;
       const orig = i.env;
-      i.env = Object.create(orig, { BROKER: { value: withHaltState(broker) } }) as AgentsEnv;
+      i.env = Object.create(orig, {
+        BROKER: { value: withHaltState(broker) },
+        EMAIL: { value: { send: (m: { text: string }) => void mailed.push(m.text) } },
+      }) as AgentsEnv;
       i.clients = () => fakeModels(defaultScript(decisionJson())).clients;
       try {
         const run = await agent.runReview(PR);
@@ -755,6 +453,11 @@ describe('cheatsheet-review: failing safe', () => {
     // Not left `running`: the status endpoint shows the failure.
     expect(out.row).toBe('error');
     expect(broker.acts).toEqual([]);
+    // The Workflow step completes, so the run tells the operator itself (ADR 0026), no error text.
+    expect(mailed.join('\n')).toContain(
+      'if no review is on the pull request and no approval e-mail follows',
+    );
+    expect(mailed.join('\n')).not.toContain('github_error');
   });
 });
 
@@ -1572,7 +1275,7 @@ describe('cheatsheet-review: earlier maintainer requests (#91)', () => {
     });
     const [call] = judgeCalls(r);
     expect(call?.req.user).toContain(REQUEST);
-    expect(call?.req.user).toContain('--- review by @maint-one on 2026-10-29');
+    expect(call?.req.user).toContain('--- review by @maint-one (maintainer) on 2026-10-29');
     expect(call?.req.user).not.toContain('CONTRIB-9c2e');
     expect(call?.req.user).toContain(
       `Size of ${SHEET} (before → after this pull request): 4 → 9 words, 3 → 5 lines, 0 → 0 code blocks`,
@@ -1581,7 +1284,7 @@ describe('cheatsheet-review: earlier maintainer requests (#91)', () => {
       expect.arrayContaining(['comments', 'pull_reviews']),
     );
     const [review] = reviewActs(r);
-    expect(review?.body).toContain('### Earlier maintainer requests');
+    expect(review?.body).toContain('### Earlier requests');
     expect(review?.body).toContain('- `Maint-One`: Drop the duplicated paragraph. (**open**)');
     expect(review?.body).not.toContain('Invented by the model');
     expect(review?.body).not.toMatch(/@Maint-One/i);
@@ -1592,7 +1295,7 @@ describe('cheatsheet-review: earlier maintainer requests (#91)', () => {
     const [call] = judgeCalls(r);
     expect(call?.req.user).toContain('(none)');
     expect(call?.req.user).not.toContain('CONTRIB-9c2e');
-    expect(reviewActs(r)[0]?.body).not.toContain('Earlier maintainer requests');
+    expect(reviewActs(r)[0]?.body).not.toContain('Earlier requests');
   });
 
   it('still posts the review, with no requests, when the reviews read fails', async () => {
@@ -1610,7 +1313,7 @@ describe('cheatsheet-review: earlier maintainer requests (#91)', () => {
     const [call] = judgeCalls(r);
     expect(call?.req.user).not.toContain('CONTRIB-9c2e');
     expect(call?.req.user).toContain('(none)');
-    expect(reviewActs(r)[0]?.body).not.toContain('Earlier maintainer requests');
+    expect(reviewActs(r)[0]?.body).not.toContain('Earlier requests');
   });
 });
 
@@ -1876,12 +1579,12 @@ describe('cheatsheet-review: claim verification (#90)', () => {
   });
 });
 
-describe('cheatsheet-review: the security reviewer reads sources in a second pass (ADR 0020, #155)', () => {
-  const RFC = 'https://www.rfc-editor.org/rfc/rfc9110.html';
+describe('cheatsheet-review: the security reviewer goes deeper in a tool loop (ADR 0027)', () => {
+  const RFC = 'https://httpwg.org/specs/rfc9110.html';
   const PAGE_MARK = 'PAGE-MARK-9110';
   const PAGE = `<title>RFC 9110</title><h1>HTTP Semantics</h1><p>${PAGE_MARK} servers must validate every field.</p>`;
   const P1_MARK = 'PASS1-BLOCKER-MARK';
-  const P2_MARK = 'PASS2-FINDING-MARK';
+  const P2_MARK = 'DEEP-FINDING-MARK';
   const ask = (...urls: string[]) => urls.map((url) => ({ url, why: 'bears on the advice' }));
   const pass1 = (urls: string[] = [RFC]) =>
     JSON.stringify({
@@ -1901,8 +1604,8 @@ describe('cheatsheet-review: the security reviewer reads sources in a second pas
     },
     ...extra,
   });
-  const pass2 = (findings: unknown[], verdict = 'CONCERNS') =>
-    JSON.stringify({ verdict, findings });
+  const answer = (findings: unknown[], verdict = 'CONCERNS') => ({ answer: { verdict, findings } });
+  const readRfc = { tool: 'fetch_url', input: { url: RFC } };
   const serve =
     (fetched: string[]): typeof fetch =>
     (input) => {
@@ -1915,58 +1618,71 @@ describe('cheatsheet-review: the security reviewer reads sources in a second pas
       );
     };
   const merge = decisionJson({ verdict: 'MERGE', mustFix: [], suggestions: [] });
-  const sec = (r: Run) => r.models.calls.filter((c) => c.role === 'security-reviewer');
-  const secondPass = (r: Run) => sec(r).filter((c) => c.req.system.includes('Second pass'));
   const judgeUser = (r: Run) => r.models.calls.find((c) => c.role === 'judge')?.req.user ?? '';
-  const scripted =
+  const script =
     (
       first: string,
-      second: string | undefined,
       extra: (role: string, req: ChatRequest) => string | undefined = () => undefined,
     ): Script =>
     (role, req) =>
       extra(role, req) ??
       (role === 'security-reviewer'
-        ? req.system.includes('Second pass')
-          ? (second ?? REPORT)
-          : first
+        ? first
         : role === 'security-second-voice'
           ? REPORT
           : defaultScript(merge)(role, req));
+  const firstTask = (m: ReturnType<typeof scriptedSend>) => {
+    const c = m.requests[0]?.messages[0]?.content;
+    return typeof c === 'string' ? c : '';
+  };
 
-  it('fetches the requested page and shows it to a second security-reviewer call inside an envelope', async () => {
+  it('starts from pass 1: the task carries its report and its source requests as enveloped hints, and fetches nothing itself', async () => {
     const fetched: string[] = [];
-    const r = await drive({
-      fetchImpl: serve(fetched),
-      script: scripted(pass1(), pass2([added()])),
-    });
+    const m = scriptedSend([answer([], 'PASS')]);
+    const r = await drive({ fetchImpl: serve(fetched), script: script(pass1()), deepSend: m.send });
     expect(r.out).toMatchObject({ ok: true });
-    expect(fetched).toEqual([RFC]);
-    expect(sec(r)).toHaveLength(2);
-    const [second] = secondPass(r);
-    expect(second?.req.system).toContain('Second pass');
-    expect(second?.req.user).toContain('<untrusted source="source:www.rfc-editor.org">');
-    expect(second?.req.user).toContain(PAGE_MARK);
-    // The first pass never saw the page, and its system prompt is not the second-pass one.
-    const first = sec(r).find((c) => !c.req.system.includes('Second pass'));
-    expect(first?.req.user).not.toContain(PAGE_MARK);
+    expect(fetched).toEqual([]);
+    expect(m.requests).toHaveLength(1);
+    expect(m.requests[0]?.system).toContain('Deep pass');
+    expect(firstTask(m)).toContain('<untrusted source="pass-1-report">');
+    expect(firstTask(m)).toContain(P1_MARK);
+    expect(firstTask(m)).toMatch(/<untrusted source="source-requests">\n[^\n]*httpwg\.org/);
+    expect(firstTask(m)).not.toContain('"sourceRequests"');
+    expect(m.requests[0]?.tools?.map((t) => t.name)).toEqual([
+      'fetch_url',
+      'read_source',
+      'run_in_sandbox',
+    ]);
   });
 
-  it('passes a finding added by pass 2 to the judge, with the pass-1 finding', async () => {
+  it('fetches what the model asks for and shows it inside a tool:fetch_url envelope', async () => {
+    const fetched: string[] = [];
+    const m = scriptedSend([readRfc, answer([added()])]);
+    const r = await drive({ fetchImpl: serve(fetched), script: script(pass1()), deepSend: m.send });
+    expect(r.out).toMatchObject({ ok: true });
+    expect(fetched).toEqual([RFC]);
+    const [result] = toolResults(m.requests);
+    expect(result).toMatch(/^<untrusted source="tool:fetch_url">/);
+    expect(result).toContain(PAGE_MARK);
+    expect(result).toContain(`URL: ${RFC}`);
+  });
+
+  it('passes a finding the loop added to the judge, with the pass-1 finding', async () => {
     const r = await drive({
       fetchImpl: serve([]),
-      script: scripted(pass1(), pass2([added()])),
+      script: script(pass1()),
+      deepSend: scriptedSend([readRfc, answer([added()])]).send,
     });
     expect(judgeUser(r)).toContain(P2_MARK);
     expect(judgeUser(r)).toContain(P1_MARK);
   });
 
-  it('a pass-2 PASS with no findings does not remove the pass-1 BLOCKER from the judge input', async () => {
+  it('a loop answering PASS with no findings does not remove the pass-1 BLOCKER from the judge input', async () => {
     const r = await drive({
       fetchImpl: serve([]),
-      script: scripted(pass1(), pass2([], 'PASS')),
+      script: script(pass1()),
+      deepSend: scriptedSend([readRfc, answer([], 'PASS')]).send,
     });
-    expect(secondPass(r)).toHaveLength(1);
     expect(judgeUser(r)).toContain(P1_MARK);
     expect(judgeUser(r)).toContain('"verdict":"BLOCK"');
   });
@@ -1974,41 +1690,33 @@ describe('cheatsheet-review: the security reviewer reads sources in a second pas
   it('never lets sourceRequests reach the judge', async () => {
     const r = await drive({
       fetchImpl: serve([]),
-      script: scripted(pass1(), pass2([added()])),
+      script: script(pass1()),
+      deepSend: scriptedSend([readRfc, answer([added()])]).send,
     });
     expect(judgeUser(r)).not.toContain('sourceRequests');
     expect(judgeUser(r)).not.toContain('bears on the advice');
-    const [second] = secondPass(r);
-    expect(second?.req.user).not.toContain('"sourceRequests"');
   });
 
-  it('refuses http and explicit-port URLs: no fetch, and no second pass when nothing was read', async () => {
+  it('refuses http and explicit-port URLs as the tool result: nothing fetched, the loop goes on', async () => {
     const fetched: string[] = [];
-    const r = await drive({
-      fetchImpl: serve(fetched),
-      script: scripted(
-        pass1(['http://www.rfc-editor.org/rfc/rfc9110', RFC.replace('.org', '.org:8443')]),
-        undefined,
-      ),
-    });
+    const m = scriptedSend([
+      {
+        tools: [
+          { tool: 'fetch_url', input: { url: 'http://httpwg.org/specs/rfc9110.html' } },
+          { tool: 'fetch_url', input: { url: RFC.replace('.org', '.org:8443') } },
+        ],
+      },
+      answer([], 'PASS'),
+    ]);
+    const r = await drive({ fetchImpl: serve(fetched), script: script(pass1()), deepSend: m.send });
     expect(r.out).toMatchObject({ ok: true });
     expect(fetched).toEqual([]);
-    expect(sec(r)).toHaveLength(1);
+    expect(m.requests).toHaveLength(2);
+    expect(toolResults(m.requests).every((t) => t.includes('Refused'))).toBe(true);
     expect(judgeUser(r)).toContain(P1_MARK);
   });
 
-  it('does not run a second pass when the only requested page fails to load', async () => {
-    const fetched: string[] = [];
-    const r = await drive({
-      fetchImpl: serve(fetched),
-      script: scripted(pass1(['https://example.com/missing']), pass2([added()])),
-    });
-    expect(fetched).toEqual(['https://example.com/missing']);
-    expect(secondPass(r)).toEqual([]);
-    expect(judgeUser(r)).not.toContain(P2_MARK);
-  });
-
-  it('a pass-2 finding whose claim cites the fetched URL is checked without a second fetch', async () => {
+  it('a finding whose claim cites the fetched URL is checked without a second fetch', async () => {
     const fetched: string[] = [];
     const claim = {
       text: 'RFC 9110 says servers must validate every field.',
@@ -2017,11 +1725,12 @@ describe('cheatsheet-review: the security reviewer reads sources in a second pas
     };
     const r = await drive({
       fetchImpl: serve(fetched),
-      script: scripted(pass1(), pass2([added({ claim })]), (role) =>
+      script: script(pass1(), (role) =>
         role === 'claim-verifier'
           ? JSON.stringify({ claims: [{ id: 'C1', verdict: 'CONFIRMED', reason: 'Checked.' }] })
           : undefined,
       ),
+      deepSend: scriptedSend([readRfc, answer([added({ claim })])]).send,
     });
     expect(r.out).toMatchObject({ ok: true });
     expect(fetched.filter((u) => u === RFC)).toHaveLength(1);
@@ -2030,25 +1739,228 @@ describe('cheatsheet-review: the security reviewer reads sources in a second pas
     expect(judgeUser(r)).toContain('"verified":"CONFIRMED"');
   });
 
-  it('drops a pass-2 finding whose claim cites a URL the reviewer did not read: never fetched, never posted (eighth security review)', async () => {
+  it('drops a finding whose claim cites a URL the loop did not read: never fetched, never posted', async () => {
     const fetched: string[] = [];
     const claim = { text: 'x', sourceUrl: 'https://example.org/other', locator: 'x' };
     const r = await drive({
       fetchImpl: serve(fetched),
-      script: scripted(pass1(), pass2([added({ claim })])),
+      script: script(pass1()),
+      deepSend: scriptedSend([readRfc, answer([added({ claim })])]).send,
     });
     expect(fetched).toEqual([RFC]);
     expect(r.models.calls.some((c) => c.role === 'claim-verifier')).toBe(false);
     expect(judgeUser(r)).not.toContain(P2_MARK);
   });
 
+  it('a finding reproduced in a sandbox run is kept without the verifier and marked as shown by a model-written sandbox script', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const LOCATOR = 'filter-ran-on-status';
+    const sandbox = fakeSandboxRunner(() => ({
+      exitCode: 0,
+      stdout: `${LOCATOR}\n`,
+      stderr: '',
+      timedOut: false,
+      truncated: false,
+    }));
+    const finding = {
+      severity: 'MAJOR',
+      file: SHEET,
+      line: 4,
+      problem: `${P2_MARK} a clean filter still runs.`,
+      claim: { text: 'The filter runs on git status.', sourceUrl: 'sandbox:1', locator: LOCATOR },
+    };
+    const r = await drive({
+      fetchImpl: serve([]),
+      sandbox,
+      script: script(pass1(), (role) =>
+        role === 'judge'
+          ? decisionJson({
+              mustFix: [
+                {
+                  dimension: 'Security',
+                  severity: 'MAJOR',
+                  file: SHEET,
+                  line: 4,
+                  text: finding.problem,
+                },
+              ],
+              suggestions: [],
+            })
+          : undefined,
+      ),
+      deepSend: scriptedSend([
+        { tool: 'run_in_sandbox', input: { script: 'git status' } },
+        answer([finding]),
+      ]).send,
+    });
+    expect(r.out).toMatchObject({ ok: true });
+    expect(sandbox.scripts).toEqual(['git status']);
+    expect(r.models.calls.some((c) => c.role === 'claim-verifier')).toBe(false);
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toContain(`(shown by a model-written sandbox script, ${LOCATOR})`);
+    expect(body).toContain('Deep security pass: ran, 1 finding(s) added; sandbox runs: 1');
+    // The script and its output stay out of the logs.
+    const lines = log.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(lines).toContain('"event":"cheatsheet-review.deep"');
+    expect(lines).toContain('"sandboxRuns":1');
+    expect(lines).not.toContain(LOCATOR);
+    expect(lines).not.toContain('git status');
+  });
+
+  it('lists the status and sandbox runs in the review header, and the hosts read only in the approval note', async () => {
+    const r = await drive({
+      scenario: scenario({ actFor: needsApproval }),
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      deepSend: scriptedSend([readRfc, answer([], 'PASS')]).send,
+    });
+    expect(r.out).toMatchObject({ ok: true, status: 'awaiting_approval' });
+    const line = 'Deep security pass: ran, 0 finding(s) added; sandbox runs: 0';
+    expect(r.broker.approvals[0]?.rationale).toContain(
+      `${line}; hosts (host:status): \`httpwg.org\`:read`,
+    );
+    expect(r.broker.approvals[0]?.request.action).toMatchObject({ type: 'pr.review.inline' });
+    const action = r.broker.approvals[0]?.request.action as { body?: string } | undefined;
+    // Model-chosen hosts never reach the public review.
+    expect(action?.body).toContain(`> ${line}\n`);
+    expect(action?.body).not.toContain('httpwg.org');
+  });
+
+  it('a loop that stops keeps pass 1, says why, and fails nothing', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const r = await drive({
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      deepSend: scriptedSend([{ error: new Error('boom') }]).send,
+    });
+    expect(r.out).toMatchObject({ ok: true, status: 'posted' });
+    expect(r.mail).toEqual([]);
+    expect(judgeUser(r)).toContain(P1_MARK);
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toContain(
+      'Deep security pass: stopped before it finished (error); the first pass stands',
+    );
+    const lines = [...log.mock.calls, ...warn.mock.calls].map((c) => String(c[0])).join('\n');
+    expect(lines).toContain('"why":"error"');
+    expect(lines).not.toContain('boom');
+  });
+
+  it('stops 10 minutes before the review cap, so a loop still running at 21 minutes leaves pass 1 to post', async () => {
+    let agent: CheatsheetReviewAgent | undefined;
+    let n = 0;
+    const r = await drive({
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      midRun: (a) => {
+        agent = a;
+        return Promise.resolve();
+      },
+      deepSend: () => {
+        n++;
+        // The review's clock: its row says it started 21 minutes ago, during the loop's first round.
+        const started = new Date(Date.now() - 21 * 60_000).toISOString();
+        (agent as unknown as Internals).sql`UPDATE reviews SET started_at = ${started}`;
+        return Promise.resolve(response(n === 1 ? readRfc : answer([added()]), n));
+      },
+    });
+    expect(n).toBe(1);
+    expect(r.out).toMatchObject({ ok: true, status: 'posted' });
+    expect(judgeUser(r)).toContain(P1_MARK);
+    expect(judgeUser(r)).not.toContain(P2_MARK);
+    expect(reviewActs(r)[0]?.body ?? '').toContain('the first pass stands');
+  });
+
+  it('stops between rounds once its row is taken (onWorkflowError), without a throw or a partial-review e-mail', async () => {
+    let agent: CheatsheetReviewAgent | undefined;
+    let n = 0;
+    const r = await drive({
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      midRun: (a) => {
+        agent = a;
+        return Promise.resolve();
+      },
+      deepSend: () => {
+        n++;
+        // The failed Workflow takes the row while the loop's first round is in flight.
+        (agent as unknown as Internals).sql`UPDATE reviews SET status = 'interrupted'`;
+        return Promise.resolve(response(readRfc, n));
+      },
+    });
+    expect(n).toBe(1);
+    expect(r.out).toMatchObject({ ok: false, status: 'interrupted' });
+    expect(r.mail).toEqual([]);
+    expect(reviewActs(r)).toEqual([]);
+  });
+
+  it('runs one deep loop per object: a review that finds it taken keeps pass 1 and says it was skipped', async () => {
+    let calls = 0;
+    const r = await drive({
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      midRun: (a) => {
+        (a as unknown as Internals).deepRunning = true;
+        return Promise.resolve();
+      },
+      deepSend: () => {
+        calls++;
+        return Promise.reject(new Error('must not run'));
+      },
+    });
+    await runInDurableObject(await stub(), (a: CheatsheetReviewAgent) => {
+      (a as unknown as Internals).deepRunning = false;
+      return Promise.resolve();
+    });
+    expect(calls).toBe(0);
+    expect(r.out).toMatchObject({ ok: true });
+    expect(reviewActs(r)[0]?.body ?? '').toContain(
+      'Deep security pass: skipped (another review was running)',
+    );
+  });
+
+  it('releases the deep loop after a run, so the next review runs it again', async () => {
+    const m = scriptedSend([answer([], 'PASS'), answer([], 'PASS')]);
+    const r = await drive({
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      deepSend: m.send,
+    });
+    const again = await drive({
+      scenario: scenario({ timeline: [labeledBy('mackowski', 502)] }),
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      deepSend: m.send,
+    });
+    expect(r.out).toMatchObject({ ok: true });
+    expect(again.out).toMatchObject({ ok: true });
+    expect(m.requests).toHaveLength(2);
+  });
+
   it('is skipped while halted, like every other side effect: no model call and no fetch', async () => {
     await testKillSwitch().halt('cheatsheet-review', 'test', 'tester');
     const fetched: string[] = [];
-    const r = await drive({ fetchImpl: serve(fetched), script: scripted(pass1(), undefined) });
+    const m = scriptedSend([readRfc]);
+    const r = await drive({ fetchImpl: serve(fetched), script: script(pass1()), deepSend: m.send });
     expect(r.out).toMatchObject({ ok: false, status: 'halted' });
     expect(fetched).toEqual([]);
     expect(r.models.calls).toEqual([]);
+    expect(m.requests).toEqual([]);
+  });
+
+  it('a kill switch thrown inside a model-call slot halts the whole review', async () => {
+    const m = scriptedSend([readRfc, answer([], 'PASS')]);
+    const r = await drive({
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      deepSend: async (req) => {
+        if (m.requests.length === 1)
+          await testKillSwitch().halt('cheatsheet-review', 'test', 'tester');
+        return m.send(req);
+      },
+    });
+    expect(r.out).toMatchObject({ ok: false, status: 'halted' });
+    expect(reviewActs(r)).toEqual([]);
   });
 });
 
@@ -2140,6 +2052,34 @@ describe('cheatsheet-review: link auditor statuses (#155)', () => {
       expect(linkReport(r)).toMatch(/"severity":"BLOCKER"[^}]*UNSUPPORTED[^}]*tried to instruct/);
       expect(r.rows[0]).toMatchObject({ verdict: 'REQUEST_CHANGES' });
       expect(reviewActs(r)[0]?.body ?? '').not.toContain(`<${URL_}>`);
+    },
+  );
+
+  it.each([
+    ['OK', 'UNSUPPORTED'],
+    ['UNSUPPORTED', 'OK'],
+  ])(
+    'a link answered %s then %s keeps the blocking answer (twelfth security review of #184)',
+    async (first, second) => {
+      const r = await drive({
+        scenario: sc(),
+        fetchImpl: html,
+        script: (role, req) =>
+          role.startsWith('security')
+            ? REPORT
+            : role === 'link-auditor'
+              ? JSON.stringify({
+                  links: [first, second].map((status) => ({
+                    url: URL_,
+                    status,
+                    reason: 'because',
+                  })),
+                })
+              : defaultScript(decisionJson({ mustFix: [], suggestions: [] }))(role, req),
+      });
+      expect(r.out).toMatchObject({ ok: true });
+      expect(linkReport(r)).toMatch(/"severity":"BLOCKER"[^}]*UNSUPPORTED/);
+      expect(r.rows[0]).toMatchObject({ verdict: 'REQUEST_CHANGES' });
     },
   );
 
@@ -2248,9 +2188,9 @@ describe('cheatsheet-review: link auditor statuses (#155)', () => {
   });
 });
 
-describe('cheatsheet-review: claims on pass-2 findings (security review of #155)', () => {
+describe('cheatsheet-review: claims on deep-pass findings (security review of #155, ADR 0027)', () => {
   const NIST = 'https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-190.pdf';
-  const RFC = 'https://www.rfc-editor.org/rfc/rfc9110.html';
+  const RFC = 'https://httpwg.org/specs/rfc9110.html';
   const PAGE_MARK = 'PAGE-MARK-9110';
   const LINE = `Keep secrets out of images ([NIST SP 800-190](${NIST})).`;
   const sc = (over: Partial<Scenario> = {}): Scenario =>
@@ -2310,18 +2250,26 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
         reason: 'Checked.',
       })),
     });
-  const scripted =
-    (p1: string, p2: string, verifier: (req: ChatRequest) => string, judge: string): Script =>
-    (role, req) =>
+  /** Pass 1 answers `p1`; the deep loop (ADR 0027) reads the RFC, then answers `p2`. */
+  const scripted = (
+    p1: string,
+    p2: string,
+    verifier: (req: ChatRequest) => string,
+    judge: string,
+  ): { script: Script; deepSend: (req: MessagesRequest) => Promise<MessagesResponse> } => ({
+    script: (role, req) =>
       role === 'claim-verifier'
         ? verifier(req)
         : role === 'security-reviewer'
-          ? req.system.includes('Second pass')
-            ? p2
-            : p1
+          ? p1
           : role === 'security-second-voice'
             ? REPORT
-            : defaultScript(judge)(role, req);
+            : defaultScript(judge)(role, req),
+    deepSend: scriptedSend([
+      { tool: 'fetch_url', input: { url: RFC } },
+      { answer: JSON.parse(p2) as unknown },
+    ]).send,
+  });
   const judgeItem = (severity: string, text = P1) =>
     decisionJson({
       mustFix: [{ dimension: 'Security', severity, file: SHEET, line: 3, text }],
@@ -2342,12 +2290,7 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
       scenario: sc(),
       fetchImpl: serve,
       toMarkdown: toMd,
-      script: scripted(
-        first([p1Finding()]),
-        second(many),
-        everyClaim('CONFIRMED'),
-        judgeItem('MAJOR'),
-      ),
+      ...scripted(first([p1Finding()]), second(many), everyClaim('CONFIRMED'), judgeItem('MAJOR')),
     });
     expect(r.out).toMatchObject({ ok: true });
     const verifier = r.models.calls.find((c) => c.role === 'claim-verifier');
@@ -2371,7 +2314,7 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
       scenario: sc(),
       fetchImpl: serve,
       toMarkdown: toMd,
-      script: scripted(
+      ...scripted(
         first([{ severity: 'MAJOR', file: SHEET, line: 3, problem: P1 }]),
         second([repeat]),
         everyClaim('REFUTED'),
@@ -2397,7 +2340,7 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
       scenario: sc(),
       fetchImpl: serve,
       toMarkdown: toMd,
-      script: scripted(
+      ...scripted(
         // Pass 1 says BLOCK with only a MAJOR finding (and no claim): nothing normalises that.
         first([{ severity: 'MAJOR', file: SHEET, line: 3, problem: P1 }], 'BLOCK'),
         second([added]),
@@ -2421,7 +2364,7 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
         scenario: sc(),
         fetchImpl: serve,
         toMarkdown: toMd,
-        script: scripted(
+        ...scripted(
           first([p1Finding('BLOCKER')], 'BLOCK'),
           JSON.stringify({
             verdict: 'PASS',
@@ -2455,7 +2398,7 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
       script: (role, req) =>
         role === 'security-second-voice'
           ? JSON.stringify({ verdict: 'PASS', findings: [], injectionSeen: true })
-          : inner(role, req),
+          : inner.script(role, req),
     });
     expect(body(r)).toMatch(/Must-fix before merge[\s\S]*\*\*BLOCKER\*\*[^\n]*PASS1-FINDING-MARK/);
   });
@@ -2473,7 +2416,7 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
               REPORT,
               everyClaim('CONFIRMED'),
               judgeItem('BLOCKER'),
-            )(role, req),
+            ).script(role, req),
     });
     expect(r.out).toMatchObject({ ok: true });
     expect(r.rows[0]).toMatchObject({ verdict: 'REQUEST_CHANGES' });
@@ -2492,7 +2435,7 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
       scenario: sc(),
       fetchImpl: serve,
       toMarkdown: toMd,
-      script: scripted(
+      ...scripted(
         first([{ severity: 'MINOR', file: SHEET, line: 9, problem: 'Unrelated wording.' }]),
         JSON.stringify({ verdict: 'CONCERNS', findings: [added] }),
         everyClaim('NOT-FOUND'),
@@ -2528,12 +2471,453 @@ describe('cheatsheet-review: claims on pass-2 findings (security review of #155)
               REPORT,
               everyClaim('CONFIRMED'),
               decisionJson({ verdict: 'MERGE', mustFix: [], suggestions: [] }),
-            )(role, req),
+            ).script(role, req),
     });
     expect(r.out).toMatchObject({ ok: true });
     expect(r.models.calls.some((c) => c.role === 'practicality-reviewer')).toBe(true);
     expect(fetched.filter((u) => u === RFC)).toEqual([]);
     expect(judgeUser(r)).not.toContain('sourceRequests');
     expect(judgeUser(r)).not.toContain('PRACTICALITY-ASK');
+  });
+});
+
+// ---- #161: link audit on recorded OWASP pull requests ----
+
+const recorded = import.meta.glob('./fixtures/cheatsheet-review/*-*.json', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+});
+const fixture = (name: string): PrFixture => {
+  const text = recorded[`./fixtures/cheatsheet-review/${name}.json`];
+  if (typeof text !== 'string') throw new Error(`no fixture ${name}`);
+  return JSON.parse(text) as PrFixture;
+};
+/** One recorded sheet as the scenario's only file, under the scenario's sheet name. */
+const fromFixture = (
+  f: PrFixture,
+  path: string,
+  opts: { process?: boolean; indexes?: boolean } = {},
+): Scenario => {
+  const file = f.files.find((x) => x.filename === path);
+  if (!file) throw new Error(`fixture #${f.number} has no ${path}`);
+  const index = f.files.find((x) => x.filename === 'Index.md');
+  return scenario({
+    files: [{ ...file, filename: SHEET }, ...(opts.process && index ? [index] : [])],
+    headText: f.atRef[path] ?? '',
+    pull: { title: f.pull.title, body: f.pull.body },
+    // The recorded sheet stands in as SHEET (Foo_Cheat_Sheet.md), which is not on master.
+    cheatsheets: [
+      ...f.cheatsheets.filter((c) => c.name !== path.split('/').pop()),
+      ...(opts.process ? [] : [{ name: 'Foo_Cheat_Sheet.md', type: 'file' }]),
+    ],
+    ...(opts.process
+      ? {
+          runs: f.runs,
+          failedLogs: f.failedLogs,
+          reviews: f.reviews,
+          comments: f.comments,
+          reviewComments: f.reviewComments,
+        }
+      : {}),
+    ...(opts.indexes ? { indexes: f.indexes } : {}),
+  });
+};
+const auditorUser = (r: Run) =>
+  r.models.calls.find((c) => c.role === 'link-auditor')?.req.user ?? '';
+/** A link auditor that answers `status` for every URL it was shown (it echoes the URL lines). */
+const auditAll =
+  (status: (url: string) => string): Script =>
+  (role, req) => {
+    if (role === 'link-auditor') {
+      const urls = [...req.user.matchAll(/^URL: (\S+)$/gm)].map((m) => m[1] ?? '');
+      return JSON.stringify({
+        links: urls.map((url) => ({ url, status: status(url), reason: 'because' })),
+      });
+    }
+    if (role.startsWith('security')) return REPORT;
+    return defaultScript(decisionJson({ mustFix: [], suggestions: [] }))(role, req);
+  };
+
+describe('cheatsheet-review: link audit on recorded OWASP pull requests (#161)', () => {
+  const SSDMR = 'cheatsheets/Server_Side_Document_and_Media_Rendering_Cheat_Sheet.md';
+
+  it('3038 round 4: the NVD links are read through the API, and four WRONG-PAGE on one host do not block', async () => {
+    const f = fixture('3038-7d8a810');
+    const fetched: string[] = [];
+    const r = await drive({
+      scenario: fromFixture(f, SSDMR),
+      fetchImpl: fixtureFetch(f, fetched),
+      // The round-4 answer: every NVD link WRONG-PAGE, everything else OK.
+      script: auditAll((url) =>
+        /(^|\.)nvd\.nist\.gov$/.test(new URL(url).hostname) ? 'WRONG-PAGE' : 'OK',
+      ),
+    });
+    expect(fetched).toContain(
+      'https://services.nvd.nist.gov/rest/json/cves/2.0?cveId=CVE-2022-35583',
+    );
+    expect(fetched).not.toContain('https://nvd.nist.gov/vuln/detail/CVE-2022-35583');
+    const user = auditorUser(r);
+    expect(user).toContain('wkhtmlTOpdf 0.12.6');
+    expect(user).not.toContain('NVD - Home');
+    // One host note instead of four blockers; the review is not held back by links.
+    expect(r.rows[0]).toMatchObject({ verdict: 'MERGE' });
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).not.toMatch(/\| new \| WRONG-PAGE \|/);
+    expect(body).toMatch(/all \d+ links on nvd\.nist\.gov came back WRONG-PAGE/);
+  });
+
+  it('a single WRONG-PAGE on a host still blocks: the host rule needs two or more links', async () => {
+    const f = fixture('3038-7d8a810');
+    const r = await drive({
+      scenario: fromFixture(f, SSDMR),
+      fetchImpl: fixtureFetch(f),
+      script: auditAll((url) =>
+        url === 'https://wkhtmltopdf.org/status.html' ? 'WRONG-PAGE' : 'OK',
+      ),
+    });
+    expect(r.rows[0]).toMatchObject({ verdict: 'REQUEST_CHANGES' });
+    expect(reviewActs(r)[0]?.body).toContain('WRONG-PAGE');
+  });
+
+  it('UNVERIFIED (the page did not show the cited part) is "verify manually", never a blocker', async () => {
+    const f = fixture('3038-7d8a810');
+    const r = await drive({
+      scenario: fromFixture(f, SSDMR),
+      fetchImpl: fixtureFetch(f),
+      script: auditAll((url) =>
+        url === 'https://pptr.dev/guides/network-interception' ? 'UNVERIFIED' : 'OK',
+      ),
+    });
+    expect(r.rows[0]).toMatchObject({ verdict: 'MERGE' });
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toContain(
+      '| `https://pptr.dev/guides/network-interception` | new | verify manually |',
+    );
+    expect(body).toMatch(/did not show the cited part; check it by hand/);
+    expect(body).not.toContain('<https://pptr.dev/guides/network-interception>');
+  });
+
+  it('3009 round 3: the NIST SP 800-190 PDF is read in the audit, downloaded once for audit and claim', async () => {
+    const f = fixture('3009-f407ba2');
+    const NIST = 'https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-190.pdf';
+    const path = f.files[0]?.filename ?? '';
+    const fetched: string[] = [];
+    const claimed = JSON.stringify({
+      verdict: 'CONCERNS',
+      findings: [
+        {
+          severity: 'MAJOR',
+          file: SHEET,
+          line: 1,
+          problem: 'The citation names the wrong section.',
+          claim: { text: 'Stale images are covered in 3.2.2.', sourceUrl: NIST, locator: '3.2.2' },
+        },
+      ],
+    });
+    const audit = auditAll(() => 'OK');
+    const r = await drive({
+      scenario: fromFixture(f, path),
+      fetchImpl: fixtureFetch(f, fetched),
+      toMarkdown: fixtureToMarkdown(f),
+      script: (role, req) => (role === 'security-reviewer' ? claimed : audit(role, req)),
+    });
+    expect(auditorUser(r)).toContain('Stale images in registries');
+    expect(fetched.filter((u) => u === NIST)).toHaveLength(1);
+    expect(reviewActs(r)[0]?.body ?? '').not.toMatch(
+      /NIST\.SP\.800-190\.pdf` \| new \| verify manually/,
+    );
+  });
+
+  it('a PDF that does not convert stays "verify manually"', async () => {
+    const f = fixture('3009-f407ba2');
+    const path = f.files[0]?.filename ?? '';
+    const r = await drive({
+      scenario: fromFixture(f, path),
+      fetchImpl: fixtureFetch(f),
+      script: auditAll(() => 'OK'),
+    });
+    expect(reviewActs(r)[0]?.body).toMatch(/NIST\.SP\.800-190\.pdf` \| new \| verify manually/);
+  });
+
+  it('a superseded NIST SP 800-63-3 PDF is STALE though it is read as a PDF (lean review of #184)', async () => {
+    const PDF = 'https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63b.pdf';
+    const LINE = `Use a password manager ([NIST SP 800-63B](${PDF})).`;
+    const r = await drive({
+      scenario: scenario({
+        files: [
+          {
+            filename: SHEET,
+            status: 'modified',
+            additions: 1,
+            deletions: 0,
+            patch: `@@ -1,3 +1,4 @@\n # Foo\n \n+${LINE}\n Intro text.`,
+          },
+        ],
+        headText: `# Foo\n\n${LINE}\nIntro text.\n`,
+      }),
+      fetchImpl: () =>
+        Promise.resolve(
+          new Response(new Uint8Array([37, 80, 68, 70]), {
+            headers: { 'content-type': 'application/pdf' },
+          }),
+        ),
+      toMarkdown: () =>
+        Promise.resolve({
+          format: 'markdown',
+          data: '# Digital Identity Guidelines\nPassword managers.',
+        }),
+      script: auditAll(() => 'OK'),
+    });
+    expect(reviewActs(r)[0]?.body ?? '').toContain(`| \`${PDF}\` | new | STALE |`);
+  });
+
+  it('2941 round 6: the deprecated MASTG test is STALE though the auditor said OK, and a suggestion that keeps it is refused', async () => {
+    const f = fixture('2941-287cc01');
+    const MASTG = 'https://mas.owasp.org/MASTG/tests/android/MASVS-STORAGE/MASTG-TEST-0011';
+    const path = f.files[0]?.filename ?? '';
+    const sc = fromFixture(f, path);
+    const lines = sc.headText.split('\n');
+    const at = lines.findIndex((l) =>
+      [...l.matchAll(/\]\(([^)\s]+)\)/g)].some((m) => m[1] === MASTG),
+    );
+    const line = at + 1;
+    // The round-6 shape: the sentence reworded for style, the outdated source kept as it was.
+    const reworded = (lines[at] ?? '').replace('For mobile', 'For mobile apps');
+    const audit = auditAll(() => 'OK');
+    const r = await drive({
+      scenario: sc,
+      fetchImpl: fixtureFetch(f),
+      script: (role, req) =>
+        role === 'judge'
+          ? decisionJson({
+              verdict: 'MERGE',
+              mustFix: [],
+              suggestions: [
+                {
+                  file: SHEET,
+                  line,
+                  replacement: reworded,
+                  rationale: 'style',
+                },
+              ],
+            })
+          : audit(role, req),
+    });
+    const user = auditorUser(r);
+    expect(outside(user)).toContain('Code note: the page marks itself deprecated.');
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toContain(`| \`${MASTG}\` | new | STALE |`);
+    expect(body).toMatch(/keeps a source the link audit found outdated/);
+    expect(reviewActs(r)[0]?.comments ?? []).toHaveLength(0);
+  });
+});
+
+describe('cheatsheet-review: process facts on recorded OWASP pull requests (#161 items 9, 16, 17)', () => {
+  const SSDMR = 'cheatsheets/Server_Side_Document_and_Media_Rendering_Cheat_Sheet.md';
+  const judgeUser = (r: Run) => r.models.calls.find((c) => c.role === 'judge')?.req.user ?? '';
+
+  it('3038 round 4: a failing Index Drift Check is a must-fix with its log, and keeps the review from MERGE', async () => {
+    const f = fixture('3038-7d8a810');
+    const r = await drive({
+      scenario: fromFixture(f, SSDMR, { process: true }),
+      fetchImpl: fixtureFetch(f),
+      // The judge says MERGE with nothing to fix, as in round 4.
+      script: auditAll(() => 'OK'),
+    });
+    expect(r.rows[0]).toMatchObject({ verdict: 'REQUEST_CHANGES' });
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toMatch(
+      /### Must-fix before merge\n\n1\. \*\*MAJOR\*\* `[^`]+` \(Scope & process\): CI check `Index Drift Check` fails/,
+    );
+    expect(body).toContain('```text\n');
+    expect(body).toContain('##[error]Index.md is out of date');
+    // Index.md says 140 while master already has 140 and the sheet is new: a nit.
+    expect(body).toMatch(/### Nits[\s\S]*Index\.md says \*\*140\*\* cheat sheets[\s\S]*says 141\./);
+    expect(body).toContain('(new):');
+    // The judge reads the log only as untrusted data.
+    expect(judgeUser(r)).toContain('<untrusted source="ci-log:45387371405"');
+    expect(judgeUser(r)).toContain('Findings made by code');
+  });
+
+  it("2976 round 7: randomstuff's open change request is under Scope & process", async () => {
+    const f = fixture('2976-817c013');
+    const r = await drive({
+      scenario: fromFixture(f, 'cheatsheets/HTTP_Request_Smuggling_Prevention_Cheat_Sheet.md', {
+        process: true,
+      }),
+      fetchImpl: fixtureFetch(f),
+      script: auditAll(() => 'OK'),
+    });
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toContain('Open change requests: `randomstuff` on 8da04a6.');
+    expect(body).toContain(
+      'CI at the head commit (latest run of each workflow): 6 passed, 0 failed.',
+    );
+  });
+
+  it('a CI read the broker refuses becomes a fact line, never a failed review', async () => {
+    const r = await drive({ scenario: scenario(), script: defaultScript(decisionJson()) });
+    expect(r.rows[0]?.status).toBe('posted');
+    expect(reviewActs(r)[0]?.body ?? '').toContain('CI: the workflow runs could not be read');
+  });
+});
+
+describe('cheatsheet-review: earlier requests from every reviewer (#161 items 16, 17b)', () => {
+  const outsiderReview = {
+    user: { login: 'outsider', type: 'User' },
+    author_association: 'CONTRIBUTOR',
+    state: 'COMMENTED',
+    body: 'Please add a section on X.',
+    submitted_at: '2026-10-29T09:00:00Z',
+  };
+  const maintainerReview = {
+    ...outsiderReview,
+    user: { login: 'maint', type: 'User' },
+    author_association: 'MEMBER',
+  };
+  // Every reviewer passes: only the open request can keep REQUEST_CHANGES from becoming MERGE.
+  const passing =
+    (judgeAnswer: string): Script =>
+    (role) =>
+      role === 'judge' ? judgeAnswer : role === 'link-auditor' ? LINKS_OK : REPORT;
+  const judge = (by: string) =>
+    decisionJson({
+      verdict: 'REQUEST_CHANGES',
+      mustFix: [],
+      earlierRequests: [
+        {
+          by,
+          request: 'Add a section on X.',
+          status: 'open',
+          evidence: 'no such section in the head',
+        },
+      ],
+    });
+
+  it("a non-maintainer's open request is shown and tracked but does not keep the review from MERGE", async () => {
+    const r = await drive({
+      scenario: scenario({ reviews: [outsiderReview] }),
+      script: passing(judge('outsider')),
+    });
+    expect(r.rows[0]).toMatchObject({ verdict: 'MERGE' });
+    expect(reviewActs(r)[0]?.body).toContain(
+      '- `outsider` (not a maintainer): Add a section on X. (**open**; no such section in the head)',
+    );
+  });
+
+  it("a maintainer's open request still does", async () => {
+    const r = await drive({
+      scenario: scenario({ reviews: [maintainerReview] }),
+      script: passing(judge('maint')),
+    });
+    expect(r.rows[0]).toMatchObject({ verdict: 'REQUEST_CHANGES' });
+  });
+
+  it('2982 round 8: an Index.md request marked addressed needs a refresh while the total is stale', async () => {
+    const f = fixture('2982-c74dea9');
+    const r = await drive({
+      scenario: fromFixture(f, 'cheatsheets/Secure_Application_Development_Cheat_Sheet.md', {
+        process: true,
+      }),
+      fetchImpl: fixtureFetch(f),
+      script: (role, req) =>
+        role === 'judge'
+          ? decisionJson({
+              mustFix: [],
+              earlierRequests: [
+                {
+                  by: 'mackowski',
+                  request: 'Update Index.md with the correct total.',
+                  status: 'addressed',
+                },
+              ],
+            })
+          : auditAll(() => 'OK')(role, req),
+    });
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toContain('Update Index.md with the correct total. (**needs refresh**)');
+    expect(body).toMatch(/Index\.md says \*\*140\*\* cheat sheets/);
+  });
+
+  it('a needs refresh status from the model is shown as unclear: only code sets it (second security review of #184)', async () => {
+    const r = await drive({
+      scenario: scenario({ reviews: [maintainerReview] }),
+      script: passing(
+        decisionJson({
+          mustFix: [],
+          earlierRequests: [
+            { by: 'maint', request: 'Add a section on X.', status: 'needs refresh' },
+          ],
+        }),
+      ),
+    });
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toContain('Add a section on X. (**unclear**');
+    expect(body).not.toContain('needs refresh');
+  });
+});
+
+describe("cheatsheet-review: the linked issue's resolution section (#161 item 20b)", () => {
+  it('reaches the reviewers and the judge in its own untrusted envelope', async () => {
+    const r = await drive({
+      scenario: scenario({
+        issues: {
+          4: issue({
+            body: '## Description\nlong\n\n## How should this be resolved?\nTRIM-7f3a: cut the examples.\n\n## Other\nx',
+          }),
+        },
+      }),
+    });
+    const users = r.models.calls
+      .filter((c) => c.role === 'judge' || c.role === 'practicality-reviewer')
+      .map((c) => c.req.user);
+    expect(users).toHaveLength(2);
+    for (const u of users) {
+      expect(u).toContain('<untrusted source="issue#4:resolution"');
+      expect(u).toContain('TRIM-7f3a: cut the examples.');
+    }
+  });
+});
+
+describe('cheatsheet-review: hub sheets are checked against the index files (#161 item 18)', () => {
+  const SAD = 'cheatsheets/Secure_Application_Development_Cheat_Sheet.md';
+  const indexReads = (r: Run) =>
+    r.broker.reads.filter((x) => x.resource === 'repo_index').map((x) => x.index);
+
+  it('2982 round 8: a sheet with 45 sheet links reads three indexes, and only the duplication checker sees them', async () => {
+    const f = fixture('2982-c74dea9');
+    const r = await drive({
+      scenario: fromFixture(f, SAD, { indexes: true }),
+      fetchImpl: fixtureFetch(f),
+      script: auditAll(() => 'OK'),
+    });
+    expect(indexReads(r)).toEqual(['IndexTopTen.md', 'IndexProactiveControls.md', 'IndexASVS.md']);
+    const user = (role: string) => r.models.calls.find((c) => c.role === role)?.req.user ?? '';
+    expect(user('duplication-checker')).toContain('<untrusted source="index:IndexTopTen.md"');
+    expect(user('duplication-checker')).toContain('Insecure_Direct_Object_Reference_Prevention');
+    expect(user('duplication-checker')).toContain('<untrusted source="index:IndexASVS.md"');
+    for (const role of ['security-reviewer', 'practicality-reviewer', 'judge'])
+      expect(user(role)).not.toContain('source="index:');
+  });
+
+  it('a sheet with few sheet links reads no index', async () => {
+    const r = await drive({ scenario: scenario({ indexes: { 'IndexTopTen.md': 'x' } }) });
+    expect(indexReads(r)).toEqual([]);
+  });
+
+  it('a failed index read is skipped, not fatal', async () => {
+    const f = fixture('2982-c74dea9');
+    const sc = fromFixture(f, SAD);
+    const r = await drive({
+      scenario: { ...sc, indexes: { 'IndexASVS.md': f.indexes['IndexASVS.md'] ?? '' } },
+      fetchImpl: fixtureFetch(f),
+      script: auditAll(() => 'OK'),
+    });
+    expect(indexReads(r)).toHaveLength(3);
+    const dup = r.models.calls.find((c) => c.role === 'duplication-checker')?.req.user ?? '';
+    expect(dup).toContain('source="index:IndexASVS.md"');
+    expect(dup).not.toContain('source="index:IndexTopTen.md"');
+    expect(r.rows[0]).toMatchObject({ verdict: 'MERGE' });
   });
 });

@@ -1,11 +1,21 @@
 #!/usr/bin/env bash
 # Bundles workers/agents/scripts/eval-backlog-runtime.ts (the runtime, the shipped agent.md files and the
-# policy) for Node, so the promptfoo provider runs exactly what the agent runs. Run from the repo
-# root before a backlog-review eval (evals.yml does).
+# policy), scripts/eval-review-replay.ts (cheatsheet-review's pipeline, #161) and
+# scripts/eval-review-deep.ts (its deep pass, ADR 0027) for Node, so the promptfoo providers run
+# exactly what the agents run. Run from the repo root before a backlog-review,
+# cheatsheet-review-replay or cheatsheet-review-deep eval (evals.yml does).
 set -euo pipefail
 cd "$(dirname "$0")/../workers/agents"
 pnpm exec esbuild scripts/eval-backlog-runtime.ts \
   --bundle --platform=node --format=esm --target=node22 \
   --loader:.md=text \
   --outfile=../../evals/output/backlog-runtime.mjs \
+  --log-level=warning
+pnpm exec esbuild scripts/eval-review-replay.ts \
+  --bundle --platform=node --format=esm --target=node22 \
+  --outfile=../../evals/output/review-replay.mjs \
+  --log-level=warning
+pnpm exec esbuild scripts/eval-review-deep.ts \
+  --bundle --platform=node --format=esm --target=node22 \
+  --outfile=../../evals/output/review-deep.mjs \
   --log-level=warning

@@ -86,6 +86,25 @@ describe('boundaryViolations (ADR 0022)', () => {
     );
   });
 
+  it('treats a wider or removed labelsToAdd as a widening (#161 item 3)', () => {
+    const b: Policy = {
+      ...ceiling,
+      agents: { x: { ...agent, labels: ['bug', 'own'], labelsToAdd: ['bug'] } },
+    };
+    const p = (over: Partial<AgentPolicy>): Policy => ({
+      ...ceiling,
+      agents: { x: { ...agent, labels: ['bug', 'own'], ...over } },
+    });
+    expect(boundaryViolations(b, p({ labelsToAdd: ['bug'] }))).toEqual([]);
+    // Without labelsToAdd every label in `labels` is addable, `own` included.
+    expect(boundaryViolations(b, p({}))).toContain(
+      'agents.x: label own not addable in the boundary',
+    );
+    expect(boundaryViolations(b, p({ labelsToAdd: ['own'] }))).toContain(
+      'agents.x: label own not addable in the boundary',
+    );
+  });
+
   it('treats hotl under a hitl boundary, a hidden trailer and dropped bundleOnly as widenings', () => {
     const strict: Policy = {
       ...ceiling,
@@ -95,6 +114,14 @@ describe('boundaryViolations (ADR 0022)', () => {
     const found = boundaryViolations(strict, loose);
     expect(found).toContain('agents.x: mode hotl is looser than hitl');
     expect(found).toContain('agents.x: bundleOnly off, boundary says on');
+  });
+
+  it('treats executesCode under a boundary without it as a widening (ADR 0027)', () => {
+    const t3 = withAgent({ tier: 'T3', executesCode: true });
+    expect(boundaryViolations(ceiling, t3)).toContain(
+      'agents.x: executesCode on, boundary says off (ADR 0027)',
+    );
+    expect(boundaryViolations(t3, ceiling)).toEqual([]);
   });
 
   it('treats a hidden trailer under a visible boundary as a widening', () => {

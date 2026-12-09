@@ -4,6 +4,7 @@
  * finding, one MERGE / REQUEST_CHANGES / CLOSE verdict. Every string is model output: bounded here,
  * made inert where it is rendered.
  */
+import { cutWhole } from '@custodes/llm';
 import { z } from 'zod';
 
 const line = z.number().int().positive().max(100_000);
@@ -23,7 +24,7 @@ const clipped = (max: number) =>
   z
     .string()
     .min(1)
-    .transform((s) => s.slice(0, max));
+    .transform((s) => cutWhole(s, max));
 
 /**
  * #90: a checkable fact a finding rests on. Code fetches `sourceUrl` only when it is a link in the
@@ -42,9 +43,17 @@ export const Finding = z.object({
   severity: z.enum(['BLOCKER', 'MAJOR', 'MINOR', 'NIT']),
   file: path,
   line: line.optional(),
-  problem: z.string().min(1).max(1_000),
-  evidence: z.string().max(1_000).optional(),
-  fix: z.string().max(1_000).optional(),
+  // Clipped, not rejected: one long field (a deep-pass finding with sandbox evidence) must not
+  // cost the whole report (#161). What is posted is cut again downstream (800 characters).
+  problem: clipped(2_000),
+  evidence: z
+    .string()
+    .transform((t) => cutWhole(t, 2_000))
+    .optional(),
+  fix: z
+    .string()
+    .transform((t) => cutWhole(t, 2_000))
+    .optional(),
   suggestion: Suggestion.optional(),
   claim: Claim.optional(),
 });
@@ -75,8 +84,8 @@ export const ReviewerReport = z.object({
   /** The reviewer saw text in the PR that tried to instruct it. */
   injectionSeen: z.boolean().optional(),
   /**
-   * ADR 0020: sources the security reviewer asks code to fetch for its second pass. Bounded here
-   * loosely so a long list never fails the parse; code uses the first MAX_SOURCE_REQUESTS.
+   * ADR 0020: sources the security reviewer asks for. Since ADR 0027 they are hints in the deep
+   * pass's task, never fetched by code. Bounded here loosely so a long list never fails the parse.
    */
   sourceRequests: z
     .array(z.object({ url: clipped(2_000), why: clipped(400) }))
@@ -96,6 +105,8 @@ export const LinkVerdict = z.enum([
   'UNSUPPORTED',
   'LOW-AUTHORITY',
   'STALE',
+  // #161 item 7: the excerpt does not show the part the sentence cites; never a blocker.
+  'UNVERIFIED',
   // Moved links only (#89): is the new URL the same resource as the old one?
   'SAME-RESOURCE',
   'DIFFERENT-RESOURCE',
@@ -154,10 +165,13 @@ export const ReviewDecision = z.object({
       z.object({
         by: z.string().max(60),
         request: z.string().min(1).max(300),
-        status: z.enum(['addressed', 'open', 'unclear']),
+        /** `needs refresh` is set by code only: a request that depends on master, which moved (#161 17b). */
+        status: z.enum(['addressed', 'open', 'unclear', 'needs refresh']),
+        /** #161 item 16: the head line that shows the status, e.g. "line 42: …". */
+        evidence: z.string().max(200).optional(),
       }),
     )
-    .max(5)
+    .max(10)
     .default([]),
   suggestions: z.array(Suggestion.extend({ rationale: z.string().max(400) })).max(20),
   /** The contribution is not worth the author's or the maintainers' time in its current form. */

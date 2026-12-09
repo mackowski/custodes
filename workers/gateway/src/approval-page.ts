@@ -5,6 +5,7 @@
  * linked or rendered as Markdown, and the page has no script. It cannot be framed (clickjacking).
  */
 import {
+  isReviewFirstBundle,
   numberOf,
   type ApprovalRequest,
   type BundleStep,
@@ -52,20 +53,27 @@ export function layout(title: string, body: string): string {
   return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(title)}</title><style>${STYLE}</style></head><body>${body}</body></html>`;
 }
 
+/** A review: its type, body and inline comments, escaped, exactly as they will be posted. */
+function reviewDetails(
+  a: Extract<ApprovalRequest['action'], { type: 'pr.review.inline' }>,
+): string {
+  const comments = a.comments
+    .map(
+      (c) =>
+        `<dt>${escapeHtml(c.path)}:${c.startLine !== undefined ? `${c.startLine}-` : ''}${c.line}</dt><dd><pre>${escapeHtml(c.body)}</pre></dd>`,
+    )
+    .join('');
+  return `<h2>Review body</h2><pre>${escapeHtml(a.body)}</pre>
+<h2>Inline comments (${a.comments.length})</h2>${comments ? `<dl>${comments}</dl>` : '<p class="note">None.</p>'}`;
+}
+
 function actionDetails(a: ApprovalRequest['action']): string {
   if (a.type === 'pr.review.inline') {
-    const comments = a.comments
-      .map(
-        (c) =>
-          `<dt>${escapeHtml(c.path)}:${c.startLine !== undefined ? `${c.startLine}-` : ''}${c.line}</dt><dd><pre>${escapeHtml(c.body)}</pre></dd>`,
-      )
-      .join('');
     return `<dl><dt>Repository</dt><dd>${escapeHtml(a.repo)}</dd>
 <dt>Pull request</dt><dd>#${a.pull} at commit <code>${escapeHtml(a.commitId)}</code></dd>
 <dt>Review type</dt><dd>${escapeHtml(a.event)}</dd></dl>
 <p class="note">If the author pushed since, the review still goes to this commit and GitHub marks its comments outdated; reject and label the pull request again for a fresh review. If the pull request was closed since, reject.</p>
-<h2>Review body</h2><pre>${escapeHtml(a.body)}</pre>
-<h2>Inline comments (${a.comments.length})</h2>${comments ? `<dl>${comments}</dl>` : '<p class="note">None.</p>'}`;
+${reviewDetails(a)}`;
   }
   return `<pre>${escapeHtml(JSON.stringify(a, null, 2))}</pre>`;
 }
@@ -103,9 +111,11 @@ function bundleStep(a: ApprovalRequest['action'], i: number): string {
       ].join('');
     case 'pr.ci.approve':
       return `<dt>${n} Approve the held CI runs</dt><dd>at commit ${escapeHtml(a.headSha.slice(0, 12))} (the broker checks that only cheat sheets in Markdown and the root Index.md changed)</dd>`;
+    case 'pr.review.inline':
+      // #161 item 3: cheatsheet-review's review, then WAITING_UPDATE.
+      return `<dt>${n} Post the review (${escapeHtml(a.event)}) at commit <code>${escapeHtml(a.commitId)}</code></dt><dd>${reviewDetails(a)}</dd>`;
     case 'pr.comment':
     case 'pr.review':
-    case 'pr.review.inline':
       // Never in a bundle (BUNDLE_ORDER does not list them); shown raw if it ever were.
       return `<dt>${n} ${escapeHtml(a.type)}</dt><dd><pre>${escapeHtml(JSON.stringify(a, null, 2))}</pre></dd>`;
   }
@@ -124,11 +134,16 @@ function bundleDetails(approval: ApprovalRequest): string {
   const what = pull ? 'pull request' : 'issue';
   const number = numberOf(a);
   const head = pull ? `, head commit <code>${escapeHtml(snap.headSha)}</code>` : '';
+  // #161 item 3: a bundle that starts with a review is checked like the review alone.
+  const checked =
+    isReviewFirstBundle(approval.agentId, b.actions) && pull
+      ? `<p class="note">The broker runs nothing if a commit was pushed since <code>${escapeHtml(snap.headSha)}</code> or the pull request was closed; new comments or labels do not stop it. It stops at the first step that fails: if the review fails, no label is added.</p>`
+      : `<p class="note">Proposed for the ${what} as it was: ${escapeHtml(snap.state)}, ${snap.comments} comment(s), labels ${escapeHtml(snap.labels.join(', ') || '(none)')}, assignees ${escapeHtml(snap.assignees.join(', ') || '(none)')}${head}. If any of that changed (or the ${what}, a comment${pull ? ' or a review' : ''} was edited${pull ? ', or a commit was pushed' : ''}), the broker runs nothing. It stops at the first step that fails; steps already done stay done, and the result page says which ran. Each comment carries the agent's attestation trailer, hidden or visible as its policy says.</p>`;
   return `<dl><dt>Repository</dt><dd>${escapeHtml(a.repo)}</dd>
 <dt>${pull ? 'Pull request' : 'Issue'}</dt><dd>#${number}</dd></dl>
 <h2>Runs in this order (${b.actions.length})</h2>
 <dl>${b.actions.map(bundleStep).join('')}</dl>
-<p class="note">Proposed for the ${what} as it was: ${escapeHtml(snap.state)}, ${snap.comments} comment(s), labels ${escapeHtml(snap.labels.join(', ') || '(none)')}, assignees ${escapeHtml(snap.assignees.join(', ') || '(none)')}${head}. If any of that changed (or the ${what}, a comment${pull ? ' or a review' : ''} was edited${pull ? ', or a commit was pushed' : ''}), the broker runs nothing. It stops at the first step that fails; steps already done stay done, and the result page says which ran. Each comment carries the agent's attestation trailer, hidden or visible as its policy says.</p>`;
+${checked}`;
 }
 
 /** The confirmation page: exactly what will be posted, and the two buttons while it is pending. */

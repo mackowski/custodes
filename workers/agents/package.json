@@ -13,10 +13,11 @@
     "preview": "wrangler versions upload"
   },
   "dependencies": {
+    "@cloudflare/sandbox": "1.0.3",
     "@custodes/core": "workspace:*",
     "@custodes/llm": "workspace:*",
     "@custodes/schema": "workspace:*",
-    "agents": "0.34.0",
+    "agents": "0.34.1",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -26,6 +27,6 @@
     "fast-check": "4.11.0",
     "typescript": "5.9.3",
     "vitest": "4.1.12",
-    "wrangler": "4.166.0"
+    "wrangler": "4.169.1"
   }
 }

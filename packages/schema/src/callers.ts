@@ -21,7 +21,7 @@ export type CallerName = z.infer<typeof CallerName>;
 export const CALLER_AGENTS: Readonly<Record<CallerName, readonly string[]>> = {
   'custodes-pr-gate': ['pr-gate'],
   'custodes-cheatsheet-review': ['cheatsheet-review'],
-  'custodes-triage': ['triage', 'implementation-check', 'proposal-review'],
+  'custodes-triage': ['triage', 'proposal-review'],
   'custodes-triage-apply': ['triage-apply'],
   'custodes-backlog-review': ['backlog-review'],
 };
@@ -107,7 +107,7 @@ export const AgentKeys = z
         .map((x) => x.kid);
       return new Set(kids).size === kids.length;
     },
-    { message: 'duplicate kid', path: ['callers'] },
+    { error: 'duplicate kid', path: ['callers'] },
   )
   .refine(
     (k) => {
@@ -115,7 +115,7 @@ export const AgentKeys = z
       const xs = [...Object.values(k.callers), ...Object.values(k.retired)].flat().map((x) => x.x);
       return new Set(xs).size === xs.length;
     },
-    { message: 'the same public key is pinned twice', path: ['callers'] },
+    { error: 'the same public key is pinned twice', path: ['callers'] },
   );
 export type AgentKeys = z.infer<typeof AgentKeys>;
 

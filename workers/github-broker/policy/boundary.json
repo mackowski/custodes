@@ -1,5 +1,5 @@
 {
-  "$comment": "Ceiling for policy.json (ADR 0022): CI fails when policy.json grants more than this file (an agent, repo, action, read resource or label it lacks; a higher tier, rate, TTL or pending cap; a looser mode; a dropped approval, bundleOnly or visible trailer). Widening it needs an ADR or issue in the PR. Owned by the operator (CODEOWNERS); with a second maintainer, the code-owners ruleset makes the operator's review required. Today it equals policy.json.",
+  "$comment": "Ceiling for policy.json (ADR 0022): CI fails when policy.json grants more than this file (an agent, repo, action, read resource or label it lacks; a higher tier, rate, TTL or pending cap; a looser mode; a dropped approval, bundleOnly or visible trailer; executesCode it lacks, ADR 0027). Widening it needs an ADR or issue in the PR. Owned by the operator (CODEOWNERS); with a second maintainer, the code-owners ruleset makes the operator's review required. Today it equals policy.json.",
   "version": 1,
   "agents": {
     "pr-gate": {
@@ -14,15 +14,18 @@
     "cheatsheet-review": {
       "tokenBinding": "PAT_CHEATSHEET_REVIEW",
       "mode": "hotl",
-      "tier": "T2",
+      "tier": "T3",
       "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
-      "actions": ["pr.review.inline", "issue.label.remove"],
+      "actions": ["pr.review.inline", "issue.label.remove", "issue.label.add"],
       "requiresApproval": [],
       "requiresApprovalOn": {
-        "OWASP/CheatSheetSeries": ["pr.review.inline"]
+        "OWASP/CheatSheetSeries": ["pr.review.inline", "issue.label.add"]
       },
       "rateLimitPerHour": 20,
-      "labels": ["custodes_cheatsheet_review"]
+      "labels": ["custodes_cheatsheet_review", "WAITING_UPDATE"],
+      "labelsToAdd": ["WAITING_UPDATE"],
+      "$comment_executesCode": "ADR 0027 (#161 decision A, 2026-12-07): deep mode runs PR and model code in a Cloudflare Sandbox (no egress, no credentials, ADR 0025), which makes the agent T3. No new GitHub grant.",
+      "executesCode": true
     },
     "triage-apply": {
       "tokenBinding": "PAT_TRIAGE_APPLY",
@@ -121,19 +124,6 @@
       "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox"],
       "resources": ["issues", "labels", "cheatsheets"]
     },
-    "implementation-check": {
-      "tokenBinding": "PAT_READONLY",
-      "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox"],
-      "resources": [
-        "issue",
-        "comments",
-        "timeline",
-        "pull",
-        "pull_files",
-        "cheatsheets",
-        "cheatsheet"
-      ]
-    },
     "proposal-review": {
       "tokenBinding": "PAT_READONLY",
       "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox"],
@@ -156,7 +146,11 @@
         "cheatsheets",
         "cheatsheet",
         "comments",
-        "pull_reviews"
+        "pull_reviews",
+        "pull_review_comments",
+        "pull_runs",
+        "pull_failed_logs",
+        "repo_index"
       ]
     },
     "triage-apply": {

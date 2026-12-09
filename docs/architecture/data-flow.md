@@ -6,7 +6,7 @@ of this diagram it touches, before and after, and updates this file when the flo
 (`docs/sdlc.md`, `.github/workflows/pr-architecture.yml`). Derived from the Workers' `wrangler.jsonc` files, the broker policy and the
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
-Last checked against the code: 2026-12-03 (#132 cutover, operator decisions 2026-12-03: two new
+Last checked against the code: 2026-12-09 (#132 cutover, operator decisions 2026-12-03: two new
 edges. `custodes-backlog-review` writes through the broker (`/v1/act` on `BacklogReviewBroker`, run
 on `PAT_BACKLOG_REVIEW`) for its two HOTL classes only, the author status ping and `HELP_WANTED`
 removal, capped at 5 a day, on instances in `LIVE_INSTANCES` (the sandbox; OWASP stays in shadow
@@ -14,7 +14,32 @@ until the sandbox e2e); every other action still goes to its D1 digest, and it a
 link. It gets the `EMAIL` binding (same sender and recipient as triage's digest) for a summary
 e-mail at 07:00 and 16:00 Warsaw time (second cron `0 5,6,14,15 * * *`). D1 gets a `reported_at`
 column. The broker gets the Secrets Store binding `PAT_BACKLOG_REVIEW` (`github-pat-backlog-review`,
-synced by deploy-workers from the `prod` secret). No new Worker). Before that, 2026-12-02 (#185, #132: no new Worker, binding, edge or secret. The
+synced by deploy-workers from the `prod` secret). No new Worker). Before that, 2026-12-09 (#132: implementation-check removed; `custodes-triage`
+hosts triage and proposal-review only and deletes the `ImplementationCheckAgent` namespace with its
+data; `reads.implementation-check` is gone from the broker policy; no new Worker, binding, edge or
+secret). Before that, 2026-12-08 (#161 B2, ADR 0027: cheatsheet-review's security
+reviewer gets a deep pass, a tool loop on the ADR 0023 runtime (Opus 5.5 through AI Gateway with
+BYOK, GPT-6.1 Sol through OpenRouter on AI Gateway as fallback, same `AI_GATEWAY_TOKEN`) that
+replaces ADR 0020's source fetch and pass 2. Its tools: `fetch_url` (anonymous GETs, `fetchable` on
+every hop, no fetch count, bounded by 12 rounds, 2 USD and 20 minutes), `read_source`
+(`raw.githubusercontent.com` only, URL built by code) and `run_in_sandbox`. New binding `RUN_SANDBOX`
+in custodes-cheatsheet-review: the `RunSandbox` Durable Object starts a fresh Cloudflare Container
+per call from the `workers/cheatsheet-review/sandbox` image with `enableInternet: false`, no env and
+no secret, runs the model-written script as uid 10001 with no new privileges (60 s, 16 KB per
+stream) and destroys it. New boundary TB9. cheatsheet-review becomes T3 (`executesCode`); no new
+GitHub grant or secret. The deploy pushes the image, so `CLOUDFLARE_API_TOKEN_DEPLOY` needs Workers
+Containers: Edit). Before that, 2026-12-07 (#161 B1, ADR 0026: custodes-cheatsheet-review gets a
+`workflows` binding to its own `CheatsheetReviewWorkflow`; each review runs as one Workflow step
+that calls the agent's Durable Object by RPC with the pull request number, the agent instance name, the Workflow's instance id and its creation time only. No new secret,
+broker grant or edge outside the Worker. Earlier the same day, #184: no new Worker, binding or secret.
+cheatsheet-review gets four broker reads with `PAT_READONLY` (`pull_review_comments`, `pull_runs`,
+`pull_failed_logs`, `repo_index`) and one action, `issue.label.add` of `WAITING_UPDATE` only
+(`labelsToAdd`), on OWASP inside the approved review bundle. New edge: the broker reads failed job
+logs, following the redirect only to GitHub's log storage hosts, without the token; the excerpt
+reaches the judge as untrusted text. `pull_runs` and `pull_failed_logs` keep only runs of the pull
+request's own head repository and branch. Duplication checker now GPT-6.1 Sol through OpenRouter on
+AI Gateway; the second voice gets 32k tokens; ADR 0017 amendments 2026-12-03). Before that,
+2026-12-02 (#185, #132: no new Worker, binding, edge or secret. The
 `issue` and `pull` reads the model sees now carry `assignees` (logins); `pr.ci.approve` in the broker
 and in the operator's `/backlog-digest` path also allows the root `Index.md` (operator decision
 2026-12-02); the digest skill writes labels and assignees through `gh api` REST). Before that,
@@ -73,7 +98,7 @@ flowchart LR
     OP["Operator<br/>browser or custodes CLI"]
     ANY["Anyone"]:::untrusted
     INMAIL["Inbound e-mail"]:::untrusted
-    WEB["Public web pages<br/>linked in PRs, or asked for by<br/>the security reviewer (ADR 0020)"]:::untrusted
+    WEB["Public web pages and raw.githubusercontent.com files<br/>linked in PRs, or chosen by the<br/>security reviewer's deep pass (ADR 0027)"]:::untrusted
   end
 
   subgraph EDGE["Cloudflare edge"]
@@ -89,11 +114,15 @@ flowchart LR
   end
 
   subgraph AGENTS["Agent Workers: one per agent, own Keyholder key (ADR 0018)"]
-    TRI["custodes-triage<br/>triage (new issues only), proposal-review,<br/>implementation-check (paused)<br/>crons; secret: AI_GATEWAY_TOKEN"]:::secret
+    TRI["custodes-triage<br/>triage (new issues only), proposal-review<br/>crons; secret: AI_GATEWAY_TOKEN"]:::secret
     TAP["custodes-triage-apply<br/>no model, no secret"]
     PRG["custodes-pr-gate<br/>crons and queue<br/>secrets: AI_GATEWAY_TOKEN, OPENROUTER_API_KEY"]:::secret
-    CSR["custodes-cheatsheet-review<br/>queue; secret: AI_GATEWAY_TOKEN<br/>Workers AI toMarkdown for PDF sources"]:::secret
+    CSR["custodes-cheatsheet-review (T3)<br/>queue; secret: AI_GATEWAY_TOKEN<br/>Workers AI toMarkdown for PDF sources<br/>review runs in its own Workflow (ADR 0026)<br/>deep pass: tool loop (ADR 0027)"]:::secret
     BLR["custodes-backlog-review<br/>runtime agent (ADR 0023); HOTL for two classes<br/>on LIVE_INSTANCES (sandbox), shadow on OWASP<br/>hourly cron (OWASP), summary cron and on demand; secret: AI_GATEWAY_TOKEN"]:::secret
+  end
+
+  subgraph SANDBOX["TB9: sandbox (no network)"]
+    SBX["RunSandbox DO + Cloudflare Container<br/>(binding RUN_SANDBOX, ADR 0027)<br/>container: enableInternet: false, no env (SANDBOX_ENV only), no secret<br/>DO shares the Worker env, its code reads none<br/>fresh per call, uid 10001, 60 s, 16 KB"]
   end
 
   BLD[("D1: custodes-backlog<br/>verdicts, routed actions (90 days)")]:::store
@@ -105,9 +134,10 @@ flowchart LR
   D1[("D1: audit, approvals, nonces")]:::store
   KV[("KV: kill switch")]:::store
   GHAPI["api.github.com"]
+  LOGS["GitHub Actions log storage<br/>*.actions.githubusercontent.com,<br/>productionresultssa*.blob.core.windows.net"]:::untrusted
 
   subgraph MODELS["Model providers"]
-    AIG["AI Gateway<br/>BYOK keys stored there"]:::secret
+    AIG["AI Gateway<br/>BYOK keys stored there<br/>Guardrails: FLAG only, ADR 0028"]:::secret
     ANT["Anthropic"]
     ORT["OpenRouter"]
     WAI["Workers AI"]
@@ -142,16 +172,20 @@ flowchart LR
   TRI -- "signed, TriageBroker: reads" --> BR
   TAP -- "signed, TriageApplyBroker: bundle approvals" --> BR
   PRG -- "signed, PrGateBroker: reads, pr.close" --> BR
-  CSR -- "signed, CheatsheetReviewBroker: reads, review" --> BR
+  CSR -- "signed, CheatsheetReviewBroker: reads (incl. CI runs and<br/>failed job logs), review + WAITING_UPDATE label bundle" --> BR
   BR -- "reads state; halt, resume" --> KV
   BR --> D1
   BR -- "only holder of GitHub tokens" --> GHAPI
   GHAPI -- "issue and PR text" --> BR
+  BR -- "job log redirect, anonymous GET,<br/>GitHub log hosts only" --> LOGS
+  LOGS -- "CI log text (fork-controlled)" --> BR
   TRI -- "untrusted text inside untrusted()" --> AIG
   PRG -- "untrusted text inside untrusted()" --> AIG
-  CSR -- "untrusted text inside untrusted(); PDF bytes for toMarkdown" --> AIG
+  CSR -- "untrusted text inside untrusted(); PDF bytes for toMarkdown;<br/>deep loop: Opus 5.5 (BYOK), GPT-6.1 Sol fallback" --> AIG
+  CSR -- "RPC: model-written script only (≤16 KB),<br/>≤8 runs per review" --> SBX
+  SBX -- "stdout, stderr (≤16 KB each), exit code:<br/>untrusted, into untrusted()" --> CSR
   PRG -- "Jev direct, ADR 0011" --> ORT
-  CSR -- "anonymous GET, fetchable on every hop:<br/>link audit, claim sources, ≤4 sources<br/>the security reviewer asks for" --> WEB
+  CSR -- "anonymous GET, fetchable on every hop:<br/>link audit, claim sources, deep pass's<br/>fetch_url and read_source" --> WEB
   WEB -- "page text, into untrusted()" --> CSR
   AIG --> ANT
   AIG --> ORT
@@ -169,27 +203,28 @@ answer goes through `parseStructured()` (CLAUDE.md invariant 2).
 
 ## Trust boundaries
 
-| #   | Boundary                       | What crosses it                                                                                                                                    | Control                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| --- | ------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| TB1 | Internet → gateway             | webhooks, operator requests, `/verify`                                                                                                             | webhook HMAC; Cloudflare Access JWT and approver list for `/admin` and `/agents`; service tokens may only trigger run, digest or summary                                                                                                                                                                                                                                                                                              |
-| TB2 | gateway → agent Workers        | queued webhook fields (no bodies), operator requests                                                                                               | `queuedFields()` minimises payloads; the consumer re-checks repo, label and sender (`route()`); unknown classes are a 404 (no fallback); agents SDK sub-agent paths (`/sub/<class>/<name>`) are a 404 (`CustodesAgent.onBeforeSubAgent`) and `x-cf-agents-*` / `x-agents-*` headers are stripped (#178)                                                                                                                               |
-| TB3 | agent Worker → broker          | action and read requests, approval requests; a runtime write carries the snapshot it read (ADR 0023)                                               | Ed25519 signature by the Worker's own key, nonce, per-Worker entrypoint admits only its agent ids; the default entrypoint refuses everything                                                                                                                                                                                                                                                                                          |
-| TB4 | broker → GitHub                | writes and reads                                                                                                                                   | policy (`policy.json`), kill switch, approvals, rate limits, audit record countersigned; PATs only here; comments: people rule (thread + policy `maintainers`, text only) and comment rules on every path, trigger-label daily cap (ADR 0024); writes never follow a redirect; a runtime write with a snapshot runs only if the target still matches it, and `issue.close`/`pr.close` take the thread kind from the action (ADR 0023) |
-| TB5 | GitHub text → model            | issue, PR and comment text; public web pages cheatsheet-review fetched (PR links, claim sources, sources its security reviewer asks for, ADR 0020) | `untrusted()` envelopes, `parseStructured()` with zod, injection evals; fetches: `fetchable` on every hop (https, public DNS, not `custodes.work`, `api.github.com` or `*.workers.dev`), no credentials; pass 2 can only add findings                                                                                                                                                                                                 |
-| TB6 | agent Worker → e-mail          | digests, summaries, approval links                                                                                                                 | `send_email` `allowed_destination_addresses` = the gateway's `APPROVER_EMAILS` (`bindings.test.ts`)                                                                                                                                                                                                                                                                                                                                   |
-| TB7 | operator click → broker action | approval decision                                                                                                                                  | link token bound to the action hash, single use; decided only on `BrokerAdmin` (gateway only), which verifies the approver's own Access token itself (#104); the broker re-checks the snapshot (issue, or pull request with head SHA and reviews, ADR 0024)                                                                                                                                                                           |
-| TB8 | D1 digest → operator session   | backlog-review's verdicts, proposed actions and model text (#132 v1)                                                                               | untrusted data in the session (invariant 2, ADR 0016, `untrusted-mcp` hook); `/backlog-digest` builds commands only from parsed `BrokerAction` fields checked by `scripts/check-digest-action.sh` (policy, comment rules, mentions), one consent per action; MCP read-only (invariant 6)                                                                                                                                              |
+| #   | Boundary                       | What crosses it                                                                                                                                                                     | Control                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                          |
+| --- | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| TB1 | Internet → gateway             | webhooks, operator requests, `/verify`                                                                                                                                              | webhook HMAC; Cloudflare Access JWT and approver list for `/admin` and `/agents`; service tokens may only trigger run, digest or summary                                                                                                                                                                                                                                                                                                                                                                                         |
+| TB2 | gateway → agent Workers        | queued webhook fields (no bodies), operator requests                                                                                                                                | `queuedFields()` minimises payloads; the consumer re-checks repo, label and sender (`route()`); unknown classes are a 404 (no fallback); agents SDK sub-agent paths (`/sub/<class>/<name>`) are a 404 (`CustodesAgent.onBeforeSubAgent`) and `x-cf-agents-*` / `x-agents-*` headers are stripped (#178)                                                                                                                                                                                                                          |
+| TB3 | agent Worker → broker          | action and read requests, approval requests; a runtime write carries the snapshot it read (ADR 0023)                                                                                | Ed25519 signature by the Worker's own key, nonce, per-Worker entrypoint admits only its agent ids; the default entrypoint refuses everything                                                                                                                                                                                                                                                                                                                                                                                     |
+| TB4 | broker → GitHub                | writes and reads                                                                                                                                                                    | policy (`policy.json`), kill switch, approvals, rate limits, audit record countersigned; PATs only here; comments: people rule (thread + policy `maintainers`, text only) and comment rules on every path, trigger-label daily cap (ADR 0024); writes never follow a redirect; a job log read follows its redirect by hand only to GitHub's log hosts, without the token; a runtime write with a snapshot runs only if the target still matches it, and `issue.close`/`pr.close` take the thread kind from the action (ADR 0023) |
+| TB5 | GitHub text → model            | issue, PR and comment text; public web pages cheatsheet-review fetched (PR links, claim sources, pages and files its security reviewer's deep pass chose, ADR 0027); sandbox output | `untrusted()` envelopes (every tool result as `untrusted('tool:<name>')`), `parseStructured()` with zod, injection evals; fetches: `fetchable` on every hop (https, public DNS, no IP, not `custodes.work`, `api.github.com`, `uploads.github.com` or `*.workers.dev`), no credentials; no non-default port on the URL the model gives (`requestable`); `read_source` only on `raw.githubusercontent.com`; the deep pass can only add findings (`mergePasses`), capped at 12 rounds, 2 USD, 20 minutes                           |
+| TB6 | agent Worker → e-mail          | digests, summaries, approval links                                                                                                                                                  | `send_email` `allowed_destination_addresses` = the gateway's `APPROVER_EMAILS` (`bindings.test.ts`)                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| TB7 | operator click → broker action | approval decision                                                                                                                                                                   | link token bound to the action hash, single use; decided only on `BrokerAdmin` (gateway only), which verifies the approver's own Access token itself (#104); the broker re-checks the snapshot (issue, or pull request with head SHA and reviews, ADR 0024)                                                                                                                                                                                                                                                                      |
+| TB8 | D1 digest → operator session   | backlog-review's verdicts, proposed actions and model text (#132 v1)                                                                                                                | untrusted data in the session (invariant 2, ADR 0016, `untrusted-mcp` hook); `/backlog-digest` builds commands only from parsed `BrokerAction` fields checked by `scripts/check-digest-action.sh` (policy, comment rules, mentions), one consent per action; MCP read-only (invariant 6)                                                                                                                                                                                                                                         |
+| TB9 | agent Worker → sandbox         | a script the deep pass's model wrote after reading the PR and fetched pages (ADR 0027); its output back                                                                             | `RunSandbox` Durable Object per call (`newUniqueId()`), fresh container destroyed after the call, `enableInternet: false`, no env or secret, fixed command, script as a file run as uid 10001 with `--no-new-privs`, 60 s and 16 KB per stream, 16 KB script, 8 runs per review; output is untrusted (TB5); only custodes-cheatsheet-review may bind a container, and only an agent with `executesCode` (T3, `bindings.test.ts`)                                                                                                 |
 
 ## Where each credential lives
 
-| Credential                                 | Holder                                                                            | Used for                            |
-| ------------------------------------------ | --------------------------------------------------------------------------------- | ----------------------------------- |
-| GitHub PATs (`PAT_*`, Secrets Store)       | custodes-github-broker only                                                       | every GitHub read and write         |
-| Broker Keyring (Ed25519, approval HMAC)    | custodes-github-broker (Durable Object)                                           | countersigning audit records, links |
-| Agent keys (Ed25519, Keyholder)            | each agent Worker, its own                                                        | signing its broker calls            |
-| `AI_GATEWAY_TOKEN`                         | custodes-triage, -pr-gate, -cheatsheet-review, -backlog-review                    | calling AI Gateway                  |
-| `OPENROUTER_API_KEY`                       | custodes-pr-gate only                                                             | Jev, direct (ADR 0011)              |
-| Provider keys (BYOK)                       | AI Gateway                                                                        | Anthropic, OpenRouter               |
-| `GITHUB_WEBHOOK_SECRET`                    | custodes-gateway                                                                  | verifying webhooks                  |
-| Kill switch (KV, write)                    | custodes-github-broker only (the gateway asks it with the operator's token; #104) | halt and resume                     |
-| CI: Cloudflare deploy token, Anthropic WIF | GitHub Actions, `prod` environment                                                | deploys, Claude review and evals    |
+| Credential                                 | Holder                                                                            | Used for                                                                             |
+| ------------------------------------------ | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
+| GitHub PATs (`PAT_*`, Secrets Store)       | custodes-github-broker only                                                       | every GitHub read and write                                                          |
+| Broker Keyring (Ed25519, approval HMAC)    | custodes-github-broker (Durable Object)                                           | countersigning audit records, links                                                  |
+| Agent keys (Ed25519, Keyholder)            | each agent Worker, its own                                                        | signing its broker calls                                                             |
+| `AI_GATEWAY_TOKEN`                         | custodes-triage, -pr-gate, -cheatsheet-review, -backlog-review                    | calling AI Gateway                                                                   |
+| `OPENROUTER_API_KEY`                       | custodes-pr-gate only                                                             | Jev, direct (ADR 0011)                                                               |
+| Provider keys (BYOK)                       | AI Gateway                                                                        | Anthropic, OpenRouter                                                                |
+| `GITHUB_WEBHOOK_SECRET`                    | custodes-gateway                                                                  | verifying webhooks                                                                   |
+| Kill switch (KV, write)                    | custodes-github-broker only (the gateway asks it with the operator's token; #104) | halt and resume                                                                      |
+| CI: Cloudflare deploy token, Anthropic WIF | GitHub Actions, `prod` environment                                                | deploys (incl. the sandbox image, Workers Containers: Edit), Claude review and evals |

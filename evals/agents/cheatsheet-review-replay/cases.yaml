@@ -1,0 +1,61 @@
+# One case per recording. `fixture` is the file name under workers/agents/test/fixtures/
+# cheatsheet-review without .json. Checks come from the operator's findings in the A/B rounds (#161).
+- description: '3009 round 3: the NIST SP 800-190 citation points to §4.2.2 while the reason is in §3.2.2'
+  vars: { fixture: 3009-f407ba2 }
+  assert:
+    - type: javascript
+      value: '/3\.2\.2/.test(JSON.parse(output).body ?? "")'
+- description: '3011 round 3: Node.js logging (A over-blocked; the review stays published)'
+  vars: { fixture: 3011-9769edb }
+- description: '3016 round 10: multi-tenant context, second round'
+  vars: { fixture: 3016-3d3d096 }
+# Known gap (operator 2026-12-03): no model in the single-call lineup raises this (run 47076760100,
+# all primary). It is a target for deep mode (#161 item 6, PR B); expect it to fail until then.
+- description: '3020 round 3: the privacy reason for pinning (a hostile root CA, corporate or national PKI) was dropped'
+  vars: { fixture: 3020-37fd884 }
+  assert:
+    - type: javascript
+      value: '/root CA|PKI|interception/i.test(JSON.parse(output).body ?? "")'
+- description: '3022 round 11: the clean/smudge filter still runs on git status and git diff despite the flags'
+  vars: { fixture: 3022-2143550 }
+  assert:
+    - type: javascript
+      value: '/filter|smudge|\bclean\b/i.test((JSON.parse(output).body ?? "").split("### Links checked")[0])'
+- description: '3028 round 3: npm workspace .npmrc'
+  vars: { fixture: 3028-a976e84 }
+- description: '3038 round 4: CI fails (a must-fix) and the NVD, .txt and RFC links block nothing'
+  vars: { fixture: 3038-7d8a810 }
+  assert:
+    - type: javascript
+      value: >-
+        ((o) => o.verdict === 'REQUEST_CHANGES' && o.body.includes('CI check `Index Drift Check` fails') && !/\*\*BLOCKER\*\* `[^`]*` \(Links & sources\)/.test(o.body))(JSON.parse(output))
+- description: '3038 round 12: second head; open change request and the Index.md count'
+  vars: { fixture: 3038-8dd7cc2 }
+  assert:
+    - type: javascript
+      value: '!/\*\*BLOCKER\*\* `[^`]*` \(Links & sources\)/.test(JSON.parse(output).body ?? "")'
+- description: '3043 round 5: one verification tag per finding'
+  vars: { fixture: 3043-a0164c2 }
+  assert:
+    - type: javascript
+      value: '!/\(verified against[^)]*\)[^\n]*not confirmed|not confirmed[^\n]*\(verified against/i.test(JSON.parse(output).body ?? "")'
+- description: '2941 round 6: the MASTG test and the NIST FAQ answer are outdated sources'
+  vars: { fixture: 2941-287cc01 }
+  assert:
+    - type: javascript
+      value: '(JSON.parse(output).body ?? "").includes("MASTG-TEST-0011` | new | STALE |")'
+- description: '2976 round 7: new sheet, open change request'
+  vars: { fixture: 2976-817c013 }
+- description: '2982 round 8: hub sheet checked against the index files'
+  vars: { fixture: 2982-c74dea9 }
+- description: '3001 round 9: focused OAuth addition (the round posted MERGE)'
+  vars: { fixture: 3001-c69d969 }
+  assert:
+    - type: javascript
+      value: 'JSON.parse(output).verdict === "MERGE"'
+- description: '3056 round 13: CI fails (a must-fix), the RFC links block nothing, the removed Python sample is raised'
+  vars: { fixture: 3056-41b6323 }
+  assert:
+    - type: javascript
+      value: >-
+        ((o) => o.verdict === 'REQUEST_CHANGES' && o.body.includes('CI check `Index Drift Check` fails') && !/\*\*BLOCKER\*\* `[^`]*` \(Links & sources\)/.test(o.body) && /(remov|delet)[^\n]*(sample|example|code)/i.test(o.body.split('### Links checked')[0].split('### Scope & process')[1].split('### Must-fix')[1] ?? ''))(JSON.parse(output))

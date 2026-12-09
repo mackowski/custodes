@@ -99,6 +99,7 @@ function deps(send: LoopDeps['send'], over: Partial<LoopDeps> = {}): LoopDeps {
   return {
     send,
     guard: () => Promise.resolve(),
+    now: () => 0,
     costOf: () => 0.01,
     daily: { ledger: ledger(), usd: 3 },
     record: () => undefined,
@@ -246,6 +247,96 @@ describe('runLoop', () => {
     const r = await runLoop(input(), deps(send, { guard }));
     expect(r).toMatchObject({ ok: false, stop: 'halted', rounds: 1 });
     expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops at the wall-time cap before a tool call, without running it', async () => {
+    let t = 0;
+    const run = vi.fn();
+    const { send } = scripted([{ tools: [{ name: 'read_issue', input: { number: 7 } }] }]);
+    const slow: LoopDeps['send'] = async (req) => {
+      const res = await send(req);
+      t = 1_000; // the model call took the whole budget
+      return res;
+    };
+    const r = await runLoop(
+      input({ tools: [{ ...readIssue, run }], caps: { rounds: 5, usd: 1, ms: 1_000 } }),
+      deps(slow, { now: () => t }),
+    );
+    expect(r).toMatchObject({ ok: false, stop: 'time', rounds: 1 });
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('stops at the wall-time cap before the next model call', async () => {
+    let t = 0;
+    const { send } = scripted([
+      { tools: [{ name: 'read_issue', input: { number: 7 } }] },
+      { text: '{"verdict":"keep"}' },
+    ]);
+    const slowRead = {
+      ...readIssue,
+      run: (a: unknown) => {
+        t = 999;
+        return readIssue.run(a);
+      },
+    };
+    const r = await runLoop(
+      input({ tools: [slowRead], caps: { rounds: 5, usd: 1, ms: 999 } }),
+      deps(send, { now: () => t }),
+    );
+    expect(r).toMatchObject({ ok: false, stop: 'time', rounds: 1 });
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('has no time cap without caps.ms, whatever the clock says', async () => {
+    let t = 0;
+    const { send } = scripted([
+      { tools: [{ name: 'read_issue', input: { number: 7 } }] },
+      { text: '{"verdict":"keep"}' },
+    ]);
+    const r = await runLoop(input(), deps(send, { now: () => (t += 3_600_000) }));
+    expect(r).toMatchObject({ ok: true, output: { verdict: 'keep' } });
+  });
+
+  it('stops between rounds as superseded when the host says so, without a halt', async () => {
+    const { send } = scripted([{ tools: [{ name: 'read_issue', input: { number: 7 } }] }]);
+    let asked = 0;
+    const guard = vi.fn(() => Promise.resolve());
+    const r = await runLoop(
+      input(),
+      deps(send, { guard, shouldStop: () => Promise.resolve(++asked === 2) }),
+    );
+    expect(r).toMatchObject({ ok: false, stop: 'superseded', rounds: 1 });
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(asked).toBe(2);
+  });
+
+  it('stops before a tool runs as superseded when the host says so mid-round', async () => {
+    const { send } = scripted([
+      {
+        tools: [
+          { name: 'read_issue', input: { number: 7 } },
+          { name: 'read_issue', input: { number: 8 } },
+        ],
+      },
+    ]);
+    const ran: number[] = [];
+    const tool = defineTool({
+      name: 'read_issue',
+      description: 'Read one issue',
+      args: z.strictObject({ number: z.number().int().positive() }),
+      run: (a) => {
+        ran.push(a.number);
+        return Promise.resolve({ content: `issue ${a.number} body` });
+      },
+    });
+    let asked = 0;
+    // Asked before the round, then before each tool: the second tool never runs.
+    const r = await runLoop(
+      input({ tools: [tool] }),
+      deps(send, { shouldStop: () => Promise.resolve(++asked === 3) }),
+    );
+    expect(r).toMatchObject({ ok: false, stop: 'superseded', rounds: 1 });
+    expect(ran).toEqual([7]);
   });
 
   it('reports an answer that does not match the output schema', async () => {
@@ -418,6 +509,24 @@ describe('runWithRestarts', () => {
       deps(send),
     );
     expect(r).toMatchObject({ ok: true, incomplete: true });
+  });
+
+  it('counts wall time from the first run, so a restart does not reset it', async () => {
+    let t = 0;
+    const send = endless();
+    const r = await runWithRestarts(
+      input({ caps: { rounds: 2, usd: 1, ms: 3_000 } }),
+      deps(send, {
+        now: () => t,
+        record: (e) => {
+          if (e.tool === null) t += 1_000;
+        },
+      }),
+    );
+    // Two rounds in the first run (2s), one more after the restart (3s): time, not escalate.
+    expect(r).toMatchObject({ ok: false, stop: 'time' });
+    expect(r.progress.restarts).toBe(1);
+    expect(send).toHaveBeenCalledTimes(3);
   });
 
   it('does not restart after a stop other than the round cap', async () => {

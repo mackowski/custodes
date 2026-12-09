@@ -26,6 +26,7 @@ overrides:
   undici: 7.30.1 # GHSA-3wwx-pv8p-q78v, GHSA-2m5v-pch6-74hx, GHSA-4qv8-2p9j-2685, GHSA-4w7w-5xrc-9h26, GHSA-55wc-3pg8-jfw6, GHSA-9fm3-97px-rjf6, GHSA-f72v-6w45-q472, GHSA-qrxm-fqhp-jwvm, GHSA-xjj6-f33q-929c (fixed in 7.30.1), via miniflare (wrangler, vitest-pool-workers); dev/test only
   vite: 8.3.3 # Dependabot vite alerts (fixed in 8.3.3), via vitest; dev/test only
   launch-editor: 2.14.2 # Dependabot launch-editor alerts (fixed in 2.14.2), via @changesets/cli and vite; dev only
-  minimatch: 11.0.8 # GHSA-g3hv-75wg-m249 (fixed in 11.0.1, no 10.x fix), Dependabot #35 + #36 (fixed in 11.0.8); via eslint and @typescript-eslint/typescript-estree, dev only
+  minimatch: 11.0.10 # GHSA-g3hv-75wg-m249 (fixed in 11.0.1, no 10.x fix), Dependabot #35 + #36 (fixed in 11.0.8), #38 GHSA-3924-r96c-gp9w (fixed in 11.0.10); via eslint and @typescript-eslint/typescript-estree, dev only
+  cross-spawn: 7.1.1 # Dependabot #34 GHSA-ghv9-86vm-4v8m, #39 GHSA-m6qr-m48x-3xhh, #40 GHSA-w3gc-668g-rf8f (fixed in 7.1.1); via eslint and agents > @modelcontextprotocol/client, dev/test only (in no Worker bundle, docs/security/worker-bundles.json)
   ws: 8.23.0 # Dependabot #37 (fixed in 8.23.0), via miniflare (wrangler, vitest-pool-workers), which pins ws 8.21.0 exactly; dev/test only
   '@cloudflare/vitest-pool-workers>zod': 4.6.7 # GHSA-mrhx-c7xc-m3w5 (fixed in 4.6.6); scoped so runtime zod stays under normal Dependabot bumps; @cloudflare/vitest-pool-workers pins 4.4.3, dev/test only

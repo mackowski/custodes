@@ -897,6 +897,7 @@ export async function runAgentTree(
         {
           send: (req) => port.send(req),
           guard: runGuard(store, runId, () => port.brokerGuard()),
+          now: () => now().getTime(),
           // Each run is priced at its own model's rates, not the root's (security review of #166, M1).
           // The agent's own model, or its declared fallback when that answered (withFallback names
           // it); never another model a response names (security review of #166, M1).

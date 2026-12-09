@@ -26,6 +26,7 @@ import {
   type SourceDoc,
 } from './links.js';
 import type { RoleOutcome } from './lineup.js';
+import { locate, pattern } from './locate.js';
 import { VERIFIER_PROMPT } from './prompts.js';
 import { runRole, type RunnerDeps } from './runner.js';
 import { isSheet, type ReviewerRole } from './scope.js';
@@ -62,6 +63,8 @@ export interface ClaimResult {
   /** `code`: a fixed phrase written by code. `verifier`: the model's sentence (rendered inert, never logged). */
   by: 'code' | 'verifier';
   reason: string;
+  /** ADR 0027: confirmed by code because the locator is verbatim in a sandbox run's output. */
+  reproduced?: true;
 }
 
 export interface ClaimDeps extends RunnerDeps {
@@ -126,53 +129,6 @@ export function citedSource(sourceUrl: string, sources: ReadonlySet<string>): st
   return undefined;
 }
 
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-
-/** The locator as a pattern: whitespace runs match any whitespace; a number never matches a longer one. */
-function pattern(locator: string): RegExp {
-  const body = locator.split(/\s+/).map(escape).join('\\s+');
-  // A number at either end never runs into a longer one ("5.1.1" vs "5.1.10" or "15.1.1", "page 12"
-  // vs "page 120"); a word at the end never runs into a numbered revision ("800-63B" vs "800-63B-4").
-  const before = /^\d/.test(locator) ? '(?<![\\w.])' : '';
-  const after = /\d$/.test(locator) ? '(?!\\w|\\.\\d|-\\d)' : /\w$/.test(locator) ? '(?!-\\d)' : '';
-  return new RegExp(`${before}${body}${after}`, 'giu');
-}
-
-/** A match at the start of a line (heading or list), on a line that is not a table-of-contents entry. */
-function headingLike(text: string, at: number): boolean {
-  const start = text.lastIndexOf('\n', at - 1) + 1;
-  const endAt = text.indexOf('\n', at);
-  const line = text.slice(start, endAt === -1 ? undefined : endAt);
-  return /^[\s#*>|-]*$/.test(text.slice(start, at)) && !/(\.\s?){4,}|…{2,}/.test(line);
-}
-
-/**
- * Where the locator is in the text, matched with whitespace normalised and case ignored: the literal
- * locator, else its leading section number ("§3.1.3", "Section 3.1.3 Embedded malware" → "3.1.3",
- * only numbers with a dot). Of several matches, the last one that starts a line and is not a
- * table-of-contents entry (the section itself, after the contents), else the first.
- */
-export function locate(text: string, locator: string): { at: number; length: number } | undefined {
-  const l = locator
-    .trim()
-    .replace(/^["'“”‘’]+|["'“”‘’]+$/g, '')
-    .trim();
-  if (l.length < 2) return undefined;
-  const candidates = [l];
-  const section = /^(?:§+\s*|section\s+|sec\.\s*)?(\d+(?:\.\d+)+)(?![\w.]|\.\d)/i.exec(l)?.[1];
-  if (section !== undefined && section !== l) candidates.push(section);
-  for (const c of candidates) {
-    // At most 500 matches are looked at: a short locator in a converted PDF can match very often.
-    const hits: RegExpExecArray[] = [];
-    for (const h of text.matchAll(pattern(c))) if (hits.push(h) >= 500) break;
-    const first = hits[0];
-    if (!first) continue;
-    const pick = hits.filter((h) => headingLike(text, h.index)).at(-1) ?? first;
-    return { at: pick.index, length: pick[0].length };
-  }
-  return undefined;
-}
-
 /** ±3,000 characters around the locator; without a match, the first 6,000 characters. */
 export function excerptFor(text: string, locator: string): { excerpt: string; found: boolean } {
   const hit = locate(text, locator);
@@ -206,15 +162,19 @@ export async function claimStage(
   fetched: ReadonlyMap<string, SourceDoc> = new Map(),
   /** ADR 0020: claims on findings pass 2 added, checked after every other claim. */
   late: (role: ReviewerRole, index: number) => boolean = () => false,
+  /** ADR 0027: claims code already settled (a sandbox run); kept as they are, never fetched. */
+  settled: readonly ClaimResult[] = [],
 ): Promise<ClaimStageResult> {
+  const isSettled = (role: ReviewerRole, index: number) =>
+    settled.some((r) => r.role === role && r.index === index);
   const claimed = reports.flatMap(({ role, report }) =>
     role === 'link-auditor'
       ? []
       : report.findings.flatMap((f, index) =>
-          f.claim ? [{ role, index, finding: f as ClaimedFinding }] : [],
+          f.claim && !isSettled(role, index) ? [{ role, index, finding: f as ClaimedFinding }] : [],
         ),
   );
-  const results: ClaimResult[] = [];
+  const results: ClaimResult[] = [...settled];
   if (claimed.length === 0) return { results, outcome: undefined, injectionSeen: false };
 
   const prSources = sourceUrls(snap);
@@ -257,8 +217,11 @@ export async function claimStage(
     const base = { role: c.role, index: c.index, finding: c.finding, host };
     let doc = docs.get(c.source);
     if (!doc) {
-      await deps.guard();
-      doc = await deps.limit(() => deps.fetchSource(c.source));
+      // The kill switch is checked inside the limiter slot (shared by reviews side by side, ADR 0026).
+      doc = await deps.limit(async () => {
+        await deps.guard();
+        return deps.fetchSource(c.source);
+      });
       docs.set(c.source, doc);
     }
     if (doc.kind === 'failed') {
@@ -457,7 +420,9 @@ export function mentions(text: string, f: ClaimedFinding, strict = false): boole
   const url = fold(f.claim.sourceUrl);
   if (/^https?:\/\/\S{8,}$/.test(url) && t.includes(url)) return true;
   const a = words(text);
-  const b = words(`${f.problem} ${f.claim.text}`);
+  // The first 1,000 characters, as before the cap was raised (#161): a longer problem must not make
+  // a judge sentence match it more easily.
+  const b = words(`${f.problem.slice(0, 1_000)} ${f.claim.text}`);
   const small = Math.min(a.size, b.size);
   if (small < 3) return false;
   const shared = [...a].filter((w) => b.has(w)).length;
@@ -489,6 +454,8 @@ export const UNCHECKED_NOTE = ' (claim not confirmed against its source)';
 
 /** The code-written mark on a confirmed finding. */
 export function verifiedNote(r: ClaimResult): string {
+  if (r.reproduced)
+    return ` (shown by a model-written sandbox script, ${inertText(r.finding.claim.locator, 80)})`;
   // Without "www.": inertMarkdown puts a www. host in a code span, which reads oddly inside an
   // author-facing note (OWASP PRs 2976, 3004). A bare host is not a link anyway.
   const host = r.host?.replace(/^www\./i, '') ?? 'its source';
@@ -549,7 +516,7 @@ export function withoutMachinery(d: ReviewDecision): { decision: ReviewDecision;
 export function enforceClaims(
   d: ReviewDecision,
   results: readonly ClaimResult[],
-): { decision: ReviewDecision; removed: number } {
+): { decision: ReviewDecision; removed: number; mixed: number } {
   const gone = results.filter((r) => r.verdict === 'REFUTED');
   const refuted = gone.map((r) => r.finding);
   const confirmed = results.filter((r) => r.verdict === 'CONFIRMED');
@@ -604,10 +571,23 @@ export function enforceClaims(
   // Confirmed findings: marked where the judge kept them. One the judge dropped stays dropped.
   // A kept NOT-FOUND finding carries its own caveat: it is no longer listed under "Claims to
   // verify manually", and an unchecked claim must not read as a checked one (#154 review).
+  // #161 item 14 (OWASP PR 3043): one claim confirmed against its source is the evidence; another
+  // claim on the same item that was only not found does not undo it. The author sees one tag; the
+  // operator's note counts the disagreement. A claim a sandbox script showed (ADR 0027) is weaker
+  // evidence: it never outweighs an unchecked claim, so the caveat stays.
+  let mixed = 0;
   const mark = (i: Item): Item => {
-    const r = confirmed.find((c) => refersTo(i, c.finding));
+    const r = confirmed.find((c) => !c.reproduced && refersTo(i, c.finding));
     const unchecked = notFound.some((c) => refersTo(i, c.finding));
-    const note = `${r ? verifiedNote(r) : ''}${unchecked ? UNCHECKED_NOTE : ''}`;
+    if (r && unchecked) mixed++;
+    const shown = unchecked ? undefined : confirmed.find((c) => refersTo(i, c.finding));
+    const note = r
+      ? verifiedNote(r)
+      : unchecked
+        ? UNCHECKED_NOTE
+        : shown
+          ? verifiedNote(shown)
+          : '';
     return note ? { ...i, text: `${i.text.slice(0, 800 - note.length)}${note}` } : i;
   };
   const marked = {
@@ -628,7 +608,15 @@ export function enforceClaims(
       ...(reply ? { replyToAuthor: reply } : {}),
     },
     removed,
+    mixed,
   };
+}
+
+/** #161 item 14: the operator's note when a confirmed claim outweighed a not-found one. */
+export function mixedClaimsNote(mixed: number): string {
+  return mixed > 0
+    ? `\n\n${mixed} finding(s) had one claim confirmed against its source and another the check could not find; the review shows them as verified.`
+    : '';
 }
 
 const logId = (r: ClaimResult) => `${r.role}#${r.index}`;

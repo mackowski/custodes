@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { executeTool, type Turn } from '@custodes/core';
-import { BrokerReadResponse, type BrokerReadRequest, type ReadQuery } from '@custodes/schema';
+import {
+  BrokerReadResponse,
+  FailedJobLog,
+  type BrokerReadRequest,
+  type ReadQuery,
+  type RepoIndexFile,
+} from '@custodes/schema';
 
 /** Timeline events we use: label changes and cross-references from pull requests. */
 export const TimelineEvent = z.looseObject({
@@ -46,6 +52,31 @@ export const PullReview = z.looseObject({
   author_association: z.string().optional(),
 });
 export type PullReview = z.infer<typeof PullReview>;
+
+/** An inline review comment (#161): author, role, place and the thread it answers. */
+export const ReviewComment = z.looseObject({
+  id: z.number().int(),
+  user: z.looseObject({ login: z.string(), type: z.string().optional() }).nullable(),
+  body: z.string().nullable().optional(),
+  author_association: z.string().optional(),
+  created_at: z.string(),
+  path: z.string().optional(),
+  line: z.number().int().nullable().optional(),
+  original_line: z.number().int().nullable().optional(),
+  in_reply_to_id: z.number().int().optional(),
+});
+export type ReviewComment = z.infer<typeof ReviewComment>;
+
+/** A workflow run as `pull_runs` returns it (#161): only the fields code decides on. */
+export const WorkflowRun = z.looseObject({
+  id: z.number().int(),
+  workflow_id: z.number().int(),
+  name: z.string().nullable().optional(),
+  status: z.string().nullable().optional(),
+  conclusion: z.string().nullable().optional(),
+  created_at: z.string().optional(),
+});
+export type WorkflowRun = z.infer<typeof WorkflowRun>;
 
 const ContentFile = z.looseObject({
   type: z.literal('file'),
@@ -145,7 +176,7 @@ export class BrokerGitHubReader {
     resource: BrokerReadRequest['resource'],
     query: ReadQuery,
     schema: T,
-    target: Pick<BrokerReadRequest, 'number' | 'file' | 'path' | 'ref'> = {},
+    target: Pick<BrokerReadRequest, 'number' | 'file' | 'path' | 'ref' | 'index'> = {},
   ): Promise<z.infer<T>> {
     const req: BrokerReadRequest = {
       agentId: this.agentId,
@@ -376,6 +407,43 @@ export class BrokerGitHubReader {
   /** A cheat sheet or draft (`cheatsheets/…` or `cheatsheets_draft/…`) at a commit. */
   async getFileAtRef(repo: string, path: string, ref: string): Promise<string> {
     const f = await this.read(repo, 'pull_file_at_ref', {}, ContentFile, { path, ref });
+    return decodeBase64(f.content);
+  }
+
+  /** Inline review comments, oldest first (first 100; #161). Bodies are untrusted. */
+  async listPullReviewComments(repo: string, number: number): Promise<ReviewComment[]> {
+    return this.read(repo, 'pull_review_comments', { per_page: 100 }, z.array(ReviewComment), {
+      number,
+    });
+  }
+
+  /** Workflow runs at a pull request's head (the broker reads the head itself; #161). */
+  async listPullRuns(repo: string, number: number): Promise<WorkflowRun[]> {
+    const r = await this.read(
+      repo,
+      'pull_runs',
+      {},
+      z.looseObject({ workflow_runs: z.array(WorkflowRun) }),
+      { number },
+    );
+    return r.workflow_runs;
+  }
+
+  /** Failed jobs of the latest runs at the head, with log excerpts (untrusted; #161). */
+  async listFailedLogs(repo: string, number: number): Promise<FailedJobLog[]> {
+    const r = await this.read(
+      repo,
+      'pull_failed_logs',
+      {},
+      z.object({ jobs: z.array(FailedJobLog) }),
+      { number },
+    );
+    return r.jobs;
+  }
+
+  /** One root index file on the default branch, e.g. `IndexASVS.md` (#161). */
+  async getRepoIndex(repo: string, index: RepoIndexFile): Promise<string> {
+    const f = await this.read(repo, 'repo_index', {}, ContentFile, { index });
     return decodeBase64(f.content);
   }
 

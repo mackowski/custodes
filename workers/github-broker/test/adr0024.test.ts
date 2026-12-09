@@ -152,7 +152,7 @@ function fakeGithub(t: Fake = {}, n = 7) {
         return Promise.resolve(
           Response.json({
             ...common,
-            head: { sha: t.head ?? SHA_A },
+            head: { sha: t.head ?? SHA_A, ref: 'fix', repo: { full_name: 'alice/fork' } },
             base: { ref: 'main', repo: { default_branch: 'main' } },
           }),
         );
@@ -171,6 +171,8 @@ function fakeGithub(t: Fake = {}, n = 7) {
               {
                 id: 41,
                 head_sha: t.head ?? SHA_A,
+                head_branch: 'fix',
+                head_repository: { full_name: 'alice/fork' },
                 event: 'pull_request',
                 status: 'completed',
                 conclusion: 'action_required',

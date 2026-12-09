@@ -24,21 +24,24 @@ export interface Casting {
  * Chosen from the one-off benchmark on 30 OWASP pull requests (scripts/benchmark/REPORT.md):
  * DeepSeek V4.1 Flash found more than V4 Pro without its Workers AI timeouts, and Sonnet found the
  * most practicality problems. Astra judges by the operator's preference: its lead over Sol was
- * within noise. The duplication checker was not measured (it needs repository-wide retrieval).
+ * within noise. The duplication checker was not in the benchmark; #161 picked it on its eval suite.
  */
 export const LINEUP: Readonly<Record<Role, Casting>> = {
   'scope-classifier': { primary: 'claudeHaiku', fallback: 'gptOss20b', max_tokens: 2_000 },
   'security-reviewer': { primary: 'claudeOpus', fallback: 'gptSol', max_tokens: 16_000 },
   // #79.6: at 'high' the reasoning used the whole budget on larger PRs (#2884); the benchmark
-  // found 'low' as good (7 hits each) and faster.
+  // found 'low' as good (7 hits each) and faster. #161 (ADR 0017 amendment 2026-12-03): 24k was cut
+  // on OWASP 3022 and 3038; 32k at ~145 tokens/s still ends inside Workers AI's ~235 s.
   'security-second-voice': {
     primary: 'deepseekFlash',
     fallback: 'deepseekFlashOpenRouter',
-    max_tokens: 24_000,
+    max_tokens: 32_000,
     effort: 'low',
   },
   'practicality-reviewer': { primary: 'claudeSonnet', fallback: 'museSpark', max_tokens: 8_000 },
-  'duplication-checker': { primary: 'museSpark', fallback: 'gptSol', max_tokens: 8_000 },
+  // #161: on the duplication eval (recorded OWASP rounds) Sol found 6/6, Muse Spark 4/6: Muse
+  // missed advice repeated inside the same sheet (3009, 3056) in two runs.
+  'duplication-checker': { primary: 'gptSol', fallback: 'museSpark', max_tokens: 8_000 },
   // Explicit: unset, Workers AI defaults DeepSeek to 'high' (same max_tokens risk as above).
   // #155: like the original OWASP command (a strong model reading most of each page); the old
   // primary is the fallback. `effort` applies to DeepSeek only (Anthropic ignores it).
@@ -58,6 +61,20 @@ export const LINEUP: Readonly<Record<Role, Casting>> = {
   'language-reviewer': { primary: 'gptLuna', fallback: 'claudeHaiku', max_tokens: 8_000 },
   judge: { primary: 'gptAstra', fallback: 'claudeSonnet', max_tokens: 8_000 },
 };
+
+/**
+ * OpenRouter's wait for one answer (#161, ADR 0017 amendment 2026-12-03): a fallback after a timeout
+ * or max_tokens runs with 1.5x the budget, 48k for the second voice, about 230 s at the ~210
+ * tokens/s AI Gateway logged. The eval replay uses the same value.
+ */
+export const OPENROUTER_TIMEOUT_MS = 300_000;
+
+/**
+ * The largest budget a Workers AI call can use up before the platform ends it (~235 s at the ~145
+ * tokens/s AI Gateway logged for DeepSeek V4.1 Flash; ADR 0017 amendment 2026-12-03). A same-model
+ * retry above it would only time out (lean review of #184).
+ */
+export const WORKERS_AI_MAX_TOKENS = 32_000;
 
 export const SECURITY_ROLES: readonly Role[] = ['security-reviewer', 'security-second-voice'];
 

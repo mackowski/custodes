@@ -156,6 +156,7 @@ export async function runItemReview(
     {
       send: (req) => gateway.messages(req),
       guard: () => Promise.resolve(),
+      now: Date.now,
       costOf: (u) => costOf(d.model, u),
       daily: {
         ledger: {

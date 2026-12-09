@@ -27,6 +27,7 @@ interface Fixture {
       actions: string[];
       requiresApprovalOn: Record<string, string[]>;
       labels?: string[];
+      executesCode?: boolean;
     }
   >;
   reads: Record<string, { tokenBinding: string; repos: string[]; resources: string[] }>;
@@ -97,6 +98,16 @@ describe('policy capability diff (ADR 0022)', () => {
 
   it('shows no label row for an agent without a label action', () => {
     expect([...grants(live)].some((l) => l.startsWith('pr-gate | label'))).toBe(false);
+  });
+
+  it('shows turning executesCode on as code execution and a tier change (ADR 0027)', () => {
+    const head = structuredClone(base);
+    head.agents['x']!.executesCode = true;
+    head.agents['x']!.tier = 'T3';
+    expect(capabilityDiff(base, head)).toEqual({
+      added: ['x | agent | tier=T3 mode=hotl token=PAT_X', 'x | executes code | sandbox'],
+      removed: ['x | agent | tier=T1 mode=hotl token=PAT_X'],
+    });
   });
 
   it('shows a new maintainer as an added grant (ADR 0024)', () => {

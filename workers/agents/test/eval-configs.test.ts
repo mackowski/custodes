@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import triageConfig from '../../../evals/agents/triage/promptfooconfig.yaml?raw';
-import implementationConfig from '../../../evals/agents/implementation-check/promptfooconfig.yaml?raw';
 import proposalConfig from '../../../evals/agents/proposal-review/promptfooconfig.yaml?raw';
 import minorConfig from '../../../evals/agents/pr-gate/promptfooconfig.yaml?raw';
 import approvalConfig from '../../../evals/agents/pr-gate-approval/promptfooconfig.yaml?raw';
@@ -25,12 +24,10 @@ describe('eval configs match what the agents send', () => {
     expect(triageConfig).toContain(`max_tokens: ${req.max_tokens}`);
   });
 
-  it('implementation-check and proposal-review: model and token budget', () => {
+  it('proposal-review: model and token budget', () => {
     const req = assessRequest('s', 'u', meta);
-    for (const config of [implementationConfig, proposalConfig]) {
-      expect(config).toContain(`model: ${req.model}`);
-      expect(config).toContain(`max_tokens: ${req.max_tokens}`);
-    }
+    expect(proposalConfig).toContain(`model: ${req.model}`);
+    expect(proposalConfig).toContain(`max_tokens: ${req.max_tokens}`);
   });
 
   it('pr-gate: the bands the assertions grade with', () => {

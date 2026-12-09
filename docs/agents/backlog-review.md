@@ -54,7 +54,7 @@ approval; otherwise the PR is `waiting_maintainer`. With no standing maintainer 
 longer than the re-ping wait (5 days) gets one comment pinging that maintainer, within the comment
 cooldown; never the operator's account (then `needsHuman`, no comment).
 
-**Failed checks** (operator decision 2026-12-01): `pull_runs` lists every run at the head. When the
+**Failed checks** (operator decision 2026-12-01): `pull_runs` lists every run at the head of the pull request's own head repository and branch (#184: a fork pushing the same commit does not count; a deleted head repository makes the read fail). When the
 newest run of a workflow (by `workflow_id`; cancelled and skipped runs left out) failed, the PR is `waiting_author`
 with `WAITING_UPDATE` and one comment naming the failed checks; no review label while a check fails.
 

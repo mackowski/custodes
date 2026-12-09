@@ -33,8 +33,8 @@ an agent's footer against the published keys.
 
 ### Agent Workers (`workers/<agent>`, code in `workers/agents`)
 
-Each agent runs in its own Worker (ADR 0018): `custodes-triage` (triage and its two read-only
-specialists), `custodes-triage-apply`, `custodes-pr-gate`, `custodes-cheatsheet-review` and
+Each agent runs in its own Worker (ADR 0018): `custodes-triage` (triage and its read-only
+specialist proposal-review), `custodes-triage-apply`, `custodes-pr-gate`, `custodes-cheatsheet-review` and
 `custodes-backlog-review`. Their
 code lives in `workers/agents/src`; each Worker bundles only its entry point (`src/<agent>-worker.ts`)
 and has only its own bindings and secrets. Each agent is a Durable Object with SQLite state and
@@ -51,7 +51,8 @@ empty since the tombstones were dropped, 2026-11-16).
 ### Agent runtime (ADR 0023)
 
 The first agents (triage, triage-apply, pr-gate, cheatsheet-review) are workflows and are not
-rewritten. Newer agents run on a shared runtime: a bounded model loop over read tools (`packages/llm`) and a dispatcher that
+rewritten; cheatsheet-review runs one part of its review, its security reviewer's deep pass, on the
+runtime's loop (ADR 0027, below). Newer agents run on a shared runtime: a bounded model loop over read tools (`packages/llm`) and a dispatcher that
 makes the policy decisions (`packages/core`).
 
 - **`agent.md`** declares an agent or role: JSON frontmatter (`tier`, `model`, `tools`, `agents`,
@@ -112,14 +113,20 @@ Mode says who approves; it is set per action class. What an agent may do at all 
 tier** (ADR 0021): T0 reads and reports, T1 acts on threads and state or writes code-computed
 content, T2 writes model-authored content into repository files, T3 executes code. Each tier names
 the controls an agent needs before it gets that capability, and an action class goes HOTL only with
-broker-enforced limits, evals and an agreement threshold in shadow. No agent is T3 yet; when one is,
-its code runs in Cloudflare Sandbox with no credentials and no egress, and the model loop stays in
-the agent Worker (ADR 0025).
+broker-enforced limits, evals and an agreement threshold in shadow. The first T3 agent is
+cheatsheet-review (ADR 0027, `executesCode` in the policy): its security reviewer's deep pass, a
+tool loop in the agent Worker, may run model-written scripts through `run_in_sandbox`. Each call gets
+a new `RunSandbox` Durable Object and a fresh Cloudflare Container started with no network, no env
+and no credential, destroyed after the call (ADR 0025). The loop also reads public pages
+(`fetch_url`) and public repository files from `raw.githubusercontent.com` (`read_source`),
+anonymously; its answer can only add findings to the review, which still goes through the broker.
 
 **Approvals** (ADR 0024, generalising ADR 0019). One approval link carries a **bundle** of actions on
 one issue or pull request, run in a fixed order with the closing action (`issue.close`, `pr.close`)
 last, bound to a snapshot of the target; the broker re-reads the target on approval and runs
-nothing if it changed. An agent comment may @-mention only the thread's people and the repository's
+nothing if it changed. One exception (#161): cheatsheet-review's bundle of its review followed by
+label adds is bound to the head commit and the open state only, as a review alone is, and its
+steps run only from the approval, never as direct calls. An agent comment may @-mention only the thread's people and the repository's
 `maintainers` from the policy. ADR 0024 also lets backlog-review hand a pull request to
 cheatsheet-review by adding its trigger label (at most 3 per repository per day, every OWASP review
 still waits for the operator); the grant is in code (`TRIGGER_LABEL_GRANTS`) and the label must

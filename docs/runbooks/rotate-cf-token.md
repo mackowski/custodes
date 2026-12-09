@@ -2,11 +2,11 @@
 
 Three tokens, stored as GitHub _Environment_ secrets (`ci` for plans and evals, `prod` for applies and deploys), never repository-wide:
 
-| Secret                            | Scope                                                                                                                                | Used by                                      |
-| --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN_DEPLOY`     | Workers Scripts: Edit; Workers KV/D1/Queues: Edit; Account Settings: Read                                                            | `deploy-workers.yml`                         |
-| `CLOUDFLARE_API_TOKEN_TERRAFORM`  | Access: Apps and Policies Edit; Email Routing Edit; DNS Edit; AI Gateway Edit; Secrets Store Edit; Workers KV/D1/Queues Edit         | `deploy-infra.yml`                           |
-| `CF_WORKERS_AI_EVAL_TOKEN` (`ci`) | Workers AI: Read and Edit (running a model needs both), the custodes account only, TTL 90 days. Can only run models and spend credit | `evals.yml` (Clef shadow provider, ADR 0015) |
+| Secret                            | Scope                                                                                                                                           | Used by                                      |
+| --------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN_DEPLOY`     | Workers Scripts: Edit; Workers KV/D1/Queues: Edit; Workers Containers: Edit (cheatsheet-review sandbox image, ADR 0027); Account Settings: Read | `deploy-workers.yml`                         |
+| `CLOUDFLARE_API_TOKEN_TERRAFORM`  | Access: Apps and Policies Edit; Email Routing Edit; DNS Edit; AI Gateway Edit; Secrets Store Edit; Workers KV/D1/Queues Edit                    | `deploy-infra.yml`                           |
+| `CF_WORKERS_AI_EVAL_TOKEN` (`ci`) | Workers AI: Read and Edit (running a model needs both), the custodes account only, TTL 90 days. Can only run models and spend credit            | `evals.yml` (Clef shadow provider, ADR 0015) |
 
 1. Create the new token in Cloudflare → My Profile → API Tokens with the exact scopes above and,
    if possible, an IP filter for GitHub's runner ranges and a TTL.

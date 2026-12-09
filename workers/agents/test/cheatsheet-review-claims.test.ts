@@ -3,7 +3,7 @@
  * Deterministic: fetch, toMarkdown and the model clients are injected.
  */
 import { linksNote } from '../src/agents/cheatsheet-review/pipeline.js';
-import { sourcesNote } from '../src/agents/cheatsheet-review/sources.js';
+import { deepSummary, type DeepLog } from '../src/agents/cheatsheet-review/deep.js';
 import { describe, expect, it } from 'vitest';
 import { AgentHaltedError } from '@custodes/core/agent';
 import type { ChatModel, ChatRequest, ReviewModel } from '@custodes/llm';
@@ -17,18 +17,19 @@ import {
   excerptFor,
   HEAD_CHARS,
   judgeClaims,
-  locate,
   MAX_CLAIMS,
   mentions,
   refutedNote,
   reportsForJudge,
   sourceUrls,
   UNCHECKED_NOTE,
+  mixedClaimsNote,
   withoutMachinery,
   type ClaimDeps,
   type ClaimedFinding,
   type ClaimResult,
 } from '../src/agents/cheatsheet-review/claims.js';
+import { locate } from '../src/agents/cheatsheet-review/locate.js';
 import { parsePatch } from '../src/agents/cheatsheet-review/diff.js';
 import {
   claimMessage,
@@ -960,19 +961,38 @@ describe('claims.enforceClaims: the judge cannot bring a removed finding back', 
     expect(JSON.stringify(out)).not.toContain('0.10.3');
   });
 
-  it('adds both marks when one item matches a CONFIRMED and a NOT-FOUND claim (#154 review)', () => {
+  it('shows only the evidence when one item matches a CONFIRMED and a NOT-FOUND claim (#161 item 14)', () => {
+    // #154 printed both marks; OWASP PR 3043 showed an author "verified" and "not confirmed" side
+    // by side. The confirmed claim is the evidence; the operator's note counts the disagreement.
     const d = decision({
       mustFix: [
         item('Section 3.1.3 of NIST SP 800-190 is embedded malware; cite 3.1.4.', { line: 3 }),
       ],
     });
-    const { decision: out } = enforceClaims(d, [
+    const { decision: out, mixed } = enforceClaims(d, [
       result('CONFIRMED', finding()),
       result('NOT-FOUND', finding()),
     ]);
-    expect(out.mustFix[0]?.text).toMatch(
-      /\(verified against nvlpubs\.nist\.gov, 3\.1\.3\) \(claim not confirmed against its source\)$/,
-    );
+    expect(out.mustFix[0]?.text).toMatch(/\(verified against nvlpubs\.nist\.gov, 3\.1\.3\)$/);
+    expect(out.mustFix[0]?.text).not.toContain(UNCHECKED_NOTE);
+    expect(mixed).toBe(1);
+    expect(mixedClaimsNote(mixed)).toContain('1 finding(s) had one claim confirmed');
+    expect(mixedClaimsNote(0)).toBe('');
+  });
+
+  it('keeps the unchecked caveat when the other claim on the item was only shown by a sandbox script (ADR 0027)', () => {
+    const d = decision({
+      mustFix: [
+        item('Section 3.1.3 of NIST SP 800-190 is embedded malware; cite 3.1.4.', { line: 3 }),
+      ],
+    });
+    const { decision: out, mixed } = enforceClaims(d, [
+      { ...result('CONFIRMED', finding()), host: 'sandbox', reproduced: true },
+      result('NOT-FOUND', finding()),
+    ]);
+    expect(out.mustFix[0]?.text.endsWith(UNCHECKED_NOTE)).toBe(true);
+    expect(out.mustFix[0]?.text).not.toContain('sandbox script');
+    expect(mixed).toBe(0);
   });
 
   it('keeps a NOT-FOUND finding where the judge put it, marked as not confirmed', () => {
@@ -1100,7 +1120,7 @@ describe('claims.enforceClaims: the judge cannot bring a removed finding back', 
 
   it('leaves the decision alone when there are no claims', () => {
     const d = decision({ mustFix: [item('Anything.')], replyToAuthor: 'Hi.\nThanks.' });
-    expect(enforceClaims(d, [])).toEqual({ decision: d, removed: 0 });
+    expect(enforceClaims(d, [])).toEqual({ decision: d, removed: 0, mixed: 0 });
   });
 
   it('mentions: locator, URL or most significant words; never a short generic sentence', () => {
@@ -1185,13 +1205,21 @@ describe('claims in the review, the logs and the approval note', () => {
       moved: false,
       status: 'broken (HTTP 404)',
     }));
-    const fetched = Array.from({ length: 4 }, (_, i) => ({
-      url: `https://x${i}`,
-      host: `${'s'.repeat(1_900)}${i}.example`,
-      status: 'read' as const,
-    }));
+    // ADR 0027: the deep pass's line, with many long hosts, stays within its own budget.
+    const deep: DeepLog = {
+      status: 'stopped',
+      why: 'superseded',
+      fetched: Array.from({ length: 90 }, (_, i) => ({
+        host: `${'s'.repeat(1_900)}${i}.example`,
+        status: 'read' as const,
+      })),
+      sandboxRuns: 8,
+      rounds: 12,
+      usd: 2,
+      added: 0,
+    };
     const header = `REQUEST_CHANGES, REQUEST_CHANGES, 20 inline suggestion(s); run ${'0'.repeat(36)}`;
-    const note = `${header}${refutedNote(ten)}${linksNote(checks)}${sourcesNote(fetched)}`;
+    const note = `${header}${refutedNote(ten)}${linksNote(checks)}\n\n${deepSummary(deep, { hosts: true })}`;
     expect(note.length).toBeLessThanOrEqual(4_000);
     expect(note).toContain('10 refuted claim(s)');
     expect(note).toMatch(/…and \d+ more refuted claim\(s\)/);

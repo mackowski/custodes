@@ -1,12 +1,12 @@
 import type { CustodesEnv } from '@custodes/core/agent';
 import type { TriageApplyAgent } from './agents/triage-apply.js';
 import type { TriageAgent } from './agents/triage.js';
-import type { ImplementationCheckAgent } from './agents/implementation-check.js';
 import type { ProposalReviewAgent } from './agents/proposal-review.js';
 import type { PrGateAgent } from './agents/pr-gate.js';
 import type { CheatsheetReviewAgent } from './agents/cheatsheet-review.js';
 import type { TriageApplyIntake } from './triage-apply-worker.js';
 import type { BacklogReviewAgent } from './agents/backlog-review.js';
+import type { RunSandbox } from './agents/cheatsheet-review/run-sandbox.js';
 
 /**
  * What the agent code may read from `env`, declared here by hand (ADR 0018). Every agent runs in
@@ -43,17 +43,20 @@ export interface AgentsEnv extends CustodesEnv {
    */
   OPENROUTER_API_KEY?: string;
   /**
-   * Agent classes. Each is bound only in its own Worker (triage and its two specialists in
+   * Agent classes. Each is bound only in its own Worker (triage and proposal-review in
    * custodes-triage, triage-apply in custodes-triage-apply, pr-gate in custodes-pr-gate,
    * cheatsheet-review in custodes-cheatsheet-review). Each entry point uses only its own; a missing
    * binding throws (fails closed). The tests bind all of them (`vitest.config.ts`).
    */
   TriageAgent: DurableObjectNamespace<TriageAgent>;
-  ImplementationCheckAgent: DurableObjectNamespace<ImplementationCheckAgent>;
   ProposalReviewAgent: DurableObjectNamespace<ProposalReviewAgent>;
   PrGateAgent: DurableObjectNamespace<PrGateAgent>;
   CheatsheetReviewAgent: DurableObjectNamespace<CheatsheetReviewAgent>;
   TriageApplyAgent?: DurableObjectNamespace<TriageApplyAgent>;
+  /** cheatsheet-review's review Workflow (ADR 0026); bound in custodes-cheatsheet-review only. */
+  CHEATSHEET_REVIEW_WORKFLOW?: Workflow;
+  /** run_in_sandbox's containers (#161 item 6, ADR 0025); bound in custodes-cheatsheet-review only. */
+  RUN_SANDBOX?: DurableObjectNamespace<RunSandbox>;
   /** backlog-review (#132 v1), bound in custodes-backlog-review only. */
   BacklogReviewAgent?: DurableObjectNamespace<BacklogReviewAgent>;
   /** backlog-review's digest (D1 `custodes-backlog`); bound in custodes-backlog-review only. */

@@ -62,6 +62,11 @@ export function mayAddTriggerLabel(agentId: string, label: string): boolean {
  */
 export const REVIEW_SANDBOX_REPO = 'mackowski/custodes-sandbox';
 
+/** The tier a policy entry must declare: its actions' highest, raised to T3 by `executesCode`. */
+function declaredTier(actions: readonly BrokerActionType[], executesCode: boolean): Tier {
+  return executesCode ? 'T3' : highestTier(actions);
+}
+
 const AgentPolicyObject = z
   .strictObject({
     /** Name of the Secrets Store binding that holds this agent's GitHub PAT. */
@@ -69,7 +74,8 @@ const AgentPolicyObject = z
     mode: AgentMode,
     /**
      * Declared trust tier (ADR 0021). Must equal the highest tier of `actions`
-     * (`ACTION_REGISTRY`), so granting a higher-tier action is a visible tier change.
+     * (`ACTION_REGISTRY`), or T3 with `executesCode`, so granting a higher-tier action or code
+     * execution is a visible tier change.
      */
     tier: Tier,
     repos: z.array(GitHubRepo).min(1),
@@ -93,6 +99,12 @@ const AgentPolicyObject = z
      */
     labels: z.array(z.string().min(1).max(50)).min(1).optional(),
     /**
+     * When set, `issue.label.add` may only name these (a subset of `labels`); `labels` still bounds
+     * `issue.label.remove`. Lets an agent that removes its own trigger label add another label
+     * without the trigger becoming addable (#161: cheatsheet-review adds `WAITING_UPDATE`).
+     */
+    labelsToAdd: z.array(z.string().min(1).max(50)).min(1).optional(),
+    /**
      * How long this agent's approval requests stay open; the broker default is 24 h. Longer is a
      * widening (invariant 4): triage-apply's 168 h follows ADR 0019 (a daily digest read weekly).
      */
@@ -111,24 +123,34 @@ const AgentPolicyObject = z
      * `true` → `false` is a widening (invariant 4).
      */
     bundleOnly: z.boolean().default(false),
+    /**
+     * The agent runs code that is not ours in a sandbox (ADR 0025, ADR 0027): raises its tier to T3.
+     * Not a GitHub grant (no `BrokerAction`); a CI test ties it to a `containers` entry in the
+     * agent's Worker. Only `true` or absent, so turning it on is a visible widening (invariant 4).
+     */
+    executesCode: z.literal(true).optional(),
   })
   .refine(
     (a) =>
       a.labels !== undefined ||
       !a.actions.some((t) => t === 'issue.label.add' || t === 'issue.label.remove'),
-    { message: 'a label action needs a labels allow-list', path: ['labels'] },
+    { error: 'a label action needs a labels allow-list', path: ['labels'] },
   )
+  .refine((a) => (a.labelsToAdd ?? []).every((l) => (a.labels ?? []).includes(l)), {
+    error: 'labelsToAdd must be a subset of labels',
+    path: ['labelsToAdd'],
+  })
   .refine((a) => a.trailer === 'visible' || (a.mode === 'hitl' && a.bundleOnly), {
     // A hidden trailer makes model-drafted text look like the operator's own words: only behind
     // an approval of the exact bundle (ADR 0019, Claude review of #106).
-    message: 'trailer "hidden" needs mode "hitl" and bundleOnly',
+    error: 'trailer "hidden" needs mode "hitl" and bundleOnly',
     path: ['trailer'],
   })
   .refine(
     (a) =>
       Object.values(a.requiresApprovalOn).every((list) => list.every((t) => a.actions.includes(t))),
     {
-      message: 'requiresApprovalOn may only name actions the agent has',
+      error: 'requiresApprovalOn may only name actions the agent has',
       path: ['requiresApprovalOn'],
     },
   )
@@ -140,12 +162,13 @@ const AgentPolicyObject = z
       ),
     {
       // ADR 0022 recorded risk; ADR 0024 makes "critical" mean "always behind an approval".
-      message: 'a critical action needs an approval on every repository (requiresApproval)',
+      error: 'a critical action needs an approval on every repository (requiresApproval)',
       path: ['requiresApproval'],
     },
   )
-  .refine((a) => a.tier === highestTier(a.actions), {
-    message: "tier must equal the highest tier of the agent's actions (ACTION_REGISTRY, ADR 0021)",
+  .refine((a) => a.tier === declaredTier(a.actions, a.executesCode === true), {
+    error:
+      "tier must equal the highest tier of the agent's actions (ACTION_REGISTRY, ADR 0021), or T3 when executesCode is true (ADR 0027)",
     path: ['tier'],
   });
 export const AgentPolicy = z.preprocess(withoutComments, AgentPolicyObject);
@@ -184,10 +207,12 @@ export const Policy = z.preprocess(
         Object.entries(p.agents).every(
           ([id, a]) =>
             !a.actions.includes('issue.label.add') ||
-            (a.labels ?? []).every((l) => !isTriggerLabel(l) || mayAddTriggerLabel(id, l)),
+            (a.labelsToAdd ?? a.labels ?? []).every(
+              (l) => !isTriggerLabel(l) || mayAddTriggerLabel(id, l),
+            ),
         ),
       {
-        message: 'a trigger label (AUTOMATION_TRIGGER_LABELS) needs a TRIGGER_LABEL_GRANTS entry',
+        error: 'a trigger label (AUTOMATION_TRIGGER_LABELS) needs a TRIGGER_LABEL_GRANTS entry',
         path: ['agents'],
       },
     )
@@ -197,7 +222,8 @@ export const Policy = z.preprocess(
         // except the sandbox, keeps the approval (security review of #143, finding 4).
         Object.entries(p.agents).every(([id, a]) => {
           if (!a.actions.includes('issue.label.add')) return true;
-          if (!(a.labels ?? []).some((l) => mayAddTriggerLabel(id, l))) return true;
+          if (!(a.labelsToAdd ?? a.labels ?? []).some((l) => mayAddTriggerLabel(id, l)))
+            return true;
           const review = p.agents['cheatsheet-review'];
           if (!review) return true;
           return a.repos
@@ -210,7 +236,7 @@ export const Policy = z.preprocess(
             );
         }),
       {
-        message:
+        error:
           "a trigger-label grant needs cheatsheet-review's approval on every shared repository but the sandbox (ADR 0024)",
         path: ['agents'],
       },

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
+import { CALLER_AGENTS, Policy } from '@custodes/schema';
 
 /**
  * Who may decide approvals and mint approval tokens is fixed by bindings (ADR 0017 amendment):
@@ -19,6 +20,9 @@ interface Bindings {
   durable_objects?: { bindings: { name: string; class_name: string; script_name?: string }[] };
   d1_databases?: { binding: string; database_id: string }[];
   kv_namespaces?: { binding: string; id: string }[];
+  workflows?: { binding: string; name: string; class_name: string; script_name?: string }[];
+  containers?: Record<string, unknown>[];
+  exports?: Record<string, { type?: string; container?: string }>;
   env?: Record<string, unknown>;
 }
 
@@ -205,6 +209,92 @@ describe('bindings that carry approval authority', () => {
     }
   });
 
+  it('let only custodes-cheatsheet-review bind a Workflow, its own review class (ADR 0026)', () => {
+    for (const w of workers) {
+      const b = readWrangler(w);
+      if (b.name === 'custodes-cheatsheet-review') continue;
+      expect(b.workflows ?? [], `${w} workflows`).toEqual([]);
+      // Workflow names are account-wide: no other Worker may declare one either.
+      const declared = Object.entries(
+        (b as { exports?: Record<string, { type?: string }> }).exports ?? {},
+      ).filter(([, e]) => e.type === 'workflow');
+      expect(declared, `${w} declares a Workflow`).toEqual([]);
+    }
+    // No script_name: the Workflow is this Worker's own class, which only calls its own agent.
+    expect(readWrangler('cheatsheet-review').workflows).toEqual([
+      {
+        binding: 'CHEATSHEET_REVIEW_WORKFLOW',
+        name: 'custodes-cheatsheet-review',
+        class_name: 'CheatsheetReviewWorkflow',
+      },
+    ]);
+  });
+
+  it('let only custodes-cheatsheet-review run a container, its offline sandbox (#161 item 6, ADR 0025)', () => {
+    for (const w of workers) {
+      const b = readWrangler(w);
+      if (b.name === 'custodes-cheatsheet-review') continue;
+      expect(b.containers ?? [], `${w} containers`).toEqual([]);
+      expect(
+        (b.durable_objects?.bindings ?? []).filter((d) => d.class_name === 'RunSandbox'),
+        `${w} binds RunSandbox`,
+      ).toEqual([]);
+      const withContainer = Object.entries(b.exports ?? {}).filter(
+        ([k, e]) => k === 'RunSandbox' || e.container !== undefined,
+      );
+      expect(withContainer, `${w} exports a container class`).toEqual([]);
+    }
+    const cs = readWrangler('cheatsheet-review');
+    // One image built from the repo's Dockerfile; the class starts it with enableInternet: false.
+    expect(cs.containers).toEqual([
+      {
+        name: 'custodes-cheatsheet-review-sandbox',
+        class_name: 'RunSandbox',
+        scheduling_policy: 'durable_object',
+        images: { base: { dockerfile: './sandbox/Dockerfile' } },
+      },
+    ]);
+    expect(Object.entries(cs.exports ?? {}).filter(([, e]) => e.container !== undefined)).toEqual([
+      [
+        'RunSandbox',
+        {
+          type: 'durable-object',
+          storage: 'sqlite',
+          container: 'custodes-cheatsheet-review-sandbox',
+        },
+      ],
+    ]);
+    expect(
+      (cs.durable_objects?.bindings ?? []).filter((d) => d.class_name === 'RunSandbox'),
+    ).toEqual([{ name: 'RUN_SANDBOX', class_name: 'RunSandbox' }]);
+  });
+
+  it('give a container exactly to the Workers whose agents have executesCode (ADR 0027)', () => {
+    // A container runs code that is not ours (T3): it must show in the policy and its capability
+    // diff, and an executesCode grant must not outlive the container it was for.
+    const policy = Policy.parse(
+      JSON.parse(readFileSync(new URL('github-broker/policy/policy.json', WORKERS), 'utf8')),
+    );
+    const executes = (id: string) =>
+      Object.hasOwn(policy.agents, id) && policy.agents[id]?.executesCode === true;
+    const withContainer = new Set<string>();
+    for (const w of workers) {
+      const b = readWrangler(w);
+      if ((b.containers ?? []).length === 0) continue;
+      withContainer.add(b.name ?? '');
+      const agents = Object.hasOwn(CALLER_AGENTS, b.name ?? '')
+        ? CALLER_AGENTS[b.name as keyof typeof CALLER_AGENTS]
+        : [];
+      expect(agents.length, `${w} runs a container but no agent`).toBeGreaterThan(0);
+      for (const id of agents) expect(executes(id), `${w}: ${id} lacks executesCode`).toBe(true);
+    }
+    for (const [id, a] of Object.entries(policy.agents)) {
+      if (!a.executesCode) continue;
+      const worker = Object.entries(CALLER_AGENTS).find(([, ids]) => ids.includes(id))?.[0];
+      expect(withContainer.has(worker ?? ''), `${id} has executesCode but no container`).toBe(true);
+    }
+  });
+
   it('let only custodes-triage bind the triage-apply intake (ADR 0019)', () => {
     for (const w of workers)
       for (const s of readWrangler(w).services ?? [])
@@ -282,7 +372,7 @@ describe('bindings that carry approval authority', () => {
       expect(shared[key], `custodes-agents has ${key}`).toBeUndefined();
     expect((shared['triggers'] as { crons?: unknown[] } | undefined)?.crons).toEqual([]);
     const exportsLive = Object.entries(
-      (shared['exports'] ?? {}) as Record<string, { state?: string }>,
+      (shared.exports ?? {}) as Record<string, { state?: string }>,
     ).filter(([, e]) => e.state === undefined);
     expect(exportsLive, 'a live Durable Object class in custodes-agents').toEqual([]);
     const index = readFileSync(new URL('agents/src/index.ts', WORKERS), 'utf8');

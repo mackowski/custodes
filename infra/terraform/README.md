@@ -8,7 +8,8 @@ Worker's `wrangler.jsonc` owns its own bindings and references the ids Terraform
 modules/
   access-app      Access application + policies + service token for the CLI/API
   email-routing   inbound rules: approve+*/reject+* → gateway, *@agents.<domain> → agents
-  ai-gateway      authenticated gateway with logging, rate/spend limits, guardrails
+  ai-gateway      authenticated gateway with logging, a rate limit and guardrails in FLAG mode
+                  (ADR 0028); no DLP, no spend limits
   dns             records for the gateway custom domain and email (MX/SPF/DKIM/DMARC)
   secrets-store   the account Secrets Store and one PAT entry *name* per agent (values synced by CI)
   data-stores     KV (kill switch), D1 (audit), Queues (one per agent consumer + DLQ)
@@ -48,6 +49,15 @@ Some resources depend on things Terraform cannot create or order:
 3. Deploy the Workers (CI). Routing rules reference `custodes-gateway` and `custodes-agents` by
    name and are rejected until the scripts exist.
 4. Set `email_rules_enabled = true` and apply again.
+
+## AI Gateway guardrails
+
+The guardrail actions per category are in `envs/prod/main.tf` (`guardrails_prompt`,
+`guardrails_response`), all `FLAG` (ADR 0028). Change them only here: the gateway API replaces the
+whole configuration on update, so a dashboard edit is undone by the next apply, and a dashboard or
+API update that leaves guardrails out deletes them. `BLOCK` needs an ADR and fails
+`packages/core/test/ai-gateway-guardrails.test.ts` until that test changes with it. Provider 5.25
+has no `s14` attribute, so S14 is not managed.
 
 ## Workflow
 
