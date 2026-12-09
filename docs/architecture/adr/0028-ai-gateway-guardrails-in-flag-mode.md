@@ -1,6 +1,6 @@
 # 0028. AI Gateway Guardrails in FLAG mode, managed by Terraform
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-08
 - Deciders: Jakub Maćkowski (decision on #136, 2026-12-08)
 
@@ -131,7 +131,7 @@ On or after 2026-12-22, and at least two weeks after the apply that turns guardr
 - Terraform owns the guardrails: the plan on a pull request shows any change, and a dashboard edit
   is undone by the next apply. The update is in place; only `id` and `account_id` force
   replacement.
-- Accepted risk (operator to confirm): a provider bump from Dependabot gets no plan on its pull
+- Accepted risk (operator, 2026-12-09): a provider bump from Dependabot gets no plan on its pull
   request, and the `prod` apply is approved before its plan runs. If a new provider renames the
   guardrail attributes, Terraform drops the keys and detection stops without an error.
 - S14 is not managed until the provider exposes it.
