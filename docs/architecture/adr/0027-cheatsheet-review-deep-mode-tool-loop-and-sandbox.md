@@ -1,6 +1,6 @@
 # 0027. cheatsheet-review deep mode: the security reviewer as a tool loop with a sandbox (T3)
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-08
 - Deciders: Jakub Maćkowski (decisions on #161, 2026-12-02 "Grill results" and 2026-12-07 "Deep mode (item 6): decisions")
 

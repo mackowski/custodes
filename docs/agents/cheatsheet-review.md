@@ -518,9 +518,9 @@ The label can also be removed from the repository's label list; nothing triggers
   controls can "refute" a true security finding. On OWASP the operator sees it in the
   refuted-claims note on the approval page; on the sandbox nobody does. The security-reviewer and security-second-voice share the Security dimension, so a refutation of one also removes the other's matching judge item; the other's report keeps its BLOCK, so the verdict is not promoted to MERGE, but the review event may become COMMENT. Owner: operator.
 
-### Deep mode (ADR 0027, proposed)
+### Deep mode (ADR 0027, accepted)
 
-Status: proposed with [ADR 0027](../architecture/adr/0027-cheatsheet-review-deep-mode-tool-loop-and-sandbox.md)
+Status: accepted with [ADR 0027](../architecture/adr/0027-cheatsheet-review-deep-mode-tool-loop-and-sandbox.md)
 (#161 item 6, PR B2). It covers only what deep mode adds to the model above, the agent runtime's
 model ([threat-model-agent-runtime.md](../architecture/threat-model-agent-runtime.md)) and ADR 0025. **Missing** marks a control B2 must build; **existing** cites where it is today.
 
