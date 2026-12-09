@@ -6,7 +6,7 @@
 | [0002](0002-github-broker-policy-enforcement-point.md)                   | GitHub broker as the single policy enforcement point                                     | accepted                        |
 | [0003](0003-per-agent-pat-with-attestation.md)                           | Per-agent fine-grained PATs with signed attestations                                     | accepted, amended by 0008, 0011 |
 | [0004](0004-hitl-hotl-model.md)                                          | Human-in-the-loop and human-on-the-loop primitives                                       | accepted                        |
-| [0005](0005-anthropic-via-ai-gateway.md)                                 | Anthropic models through Cloudflare AI Gateway (BYOK)                                    | accepted                        |
+| [0005](0005-anthropic-via-ai-gateway.md)                                 | Anthropic models through Cloudflare AI Gateway (BYOK)                                    | accepted, amended 2026-12-08    |
 | [0006](0006-polling-first-ingress.md)                                    | Polling-first ingress, webhooks optional                                                 | accepted                        |
 | [0007](0007-single-environment.md)                                       | Single environment; test repositories as the proving ground                              | accepted                        |
 | [0008](0008-broker-keyring-and-ci-managed-secrets.md)                    | Signing keys generated in the broker; all other secrets managed by CI                    | accepted                        |
@@ -29,5 +29,6 @@
 | [0025](0025-execution-sandbox-for-t3-agents.md)                          | Execution sandbox for T3 agents: Cloudflare Sandbox, no egress                           | accepted (2026-12-01)           |
 | [0026](0026-cheatsheet-review-runs-in-a-workflow.md)                     | cheatsheet-review runs its review in a Cloudflare Workflow                               | accepted (2026-12-08)           |
 | [0027](0027-cheatsheet-review-deep-mode-tool-loop-and-sandbox.md)        | cheatsheet-review deep mode: the security reviewer as a tool loop with a sandbox (T3)    | accepted (2026-12-09)           |
+| [0028](0028-ai-gateway-guardrails-in-flag-mode.md)                       | AI Gateway Guardrails in FLAG mode, managed by Terraform                                 | accepted (2026-12-09)           |
 
 Create new records with the `/adr` skill.
