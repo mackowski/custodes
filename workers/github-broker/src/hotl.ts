@@ -33,6 +33,9 @@ export async function hotlProblem(
   // Every other action of this agent needs an approval in its policy.
   if (a.type !== 'issue.comment' && a.type !== 'issue.label.remove') return null;
   if (snap === undefined) return 'hotl: a direct write needs the snapshot the agent read';
+  // Check-then-act: the counts below read audit rows written after GitHub is called. They hold
+  // because each agent instance runs one run at a time (`busy`) and the runtime runs tool calls in
+  // order; re-check if dispatch ever runs writes in parallel (security review of #188, Info).
   const audit = new AuditStore(env.AUDIT);
   const since = (ms: number) => new Date(now.getTime() - ms).toISOString();
 

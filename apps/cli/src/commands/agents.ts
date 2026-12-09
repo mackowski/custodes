@@ -65,7 +65,7 @@ export function agentsCommand(): Command {
     .option('--instance <name>', 'instance name', 'default')
     .option(
       '--step <step>',
-      'run (poll), digest (triage e-mail) or summary (pr-gate e-mail)',
+      'run (poll), digest (triage e-mail) or summary (pr-gate or backlog-review e-mail)',
       parseStep,
       'run',
     )

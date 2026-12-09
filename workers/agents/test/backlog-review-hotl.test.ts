@@ -67,6 +67,22 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
     expect(h(verdict, ping, busy)).toBeUndefined();
     const long = { ...ping, body: 'x'.repeat(STATUS_PING_MAX_CHARS + 1) };
     expect(h({ ...verdict, actions: [long] }, long)).toBeUndefined();
+    // One HOTL write per verdict: the label removal runs first and changes the item, so the ping
+    // would fail the broker's snapshot check (lean review of #188). The removal stays HOTL.
+    const removal = {
+      type: 'issue.label.remove' as const,
+      repo: REPO,
+      issue: 7,
+      labels: ['HELP_WANTED'],
+    };
+    const both: BacklogVerdict = { ...verdict, actions: [removal, ping] };
+    expect(h(both, ping)).toBeUndefined();
+    expect(h(both, removal)).toBe('help_wanted_removal');
+    // An e-mail address is not a mention (the same rule as the broker's, `mentionsIn`).
+    const mail = { ...ping, body: 'Any news? Reach me at a@jmanico.com' };
+    expect(h({ ...verdict, actions: [mail] }, mail, { ...ctx, maintainers: ['jmanico'] })).toBe(
+      'status_ping',
+    );
   });
 
   it('takes HELP_WANTED removal alone, and nothing else', () => {

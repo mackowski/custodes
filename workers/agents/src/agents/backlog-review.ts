@@ -362,10 +362,9 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
   }
 
   /**
-   * Stops and fallbacks since the last summary e-mail, in this Durable Object's SQLite: enum keys
-   * (`run:<stop>`, `child:<stop>`, `fallbacks`) and counts only.
+   * Every attempted HOTL write of this instance (its repository), kept for the comment and label
+   * cooldowns (the longest, 90 days).
    */
-  /** Every attempted HOTL write of this instance (its repository), kept for the label cooldown. */
   private hotlMarksTable(): void {
     this
       .sql`CREATE TABLE IF NOT EXISTS hotl_marks (issue INTEGER NOT NULL, type TEXT NOT NULL, at TEXT NOT NULL)`;
@@ -385,6 +384,10 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       WHERE type = ${type} AND at >= ${since.toISOString()}`.map((r) => r.issue);
   }
 
+  /**
+   * Stops and fallbacks since the last summary e-mail, in this Durable Object's SQLite: enum keys
+   * (`run:<stop>`, `child:<stop>`, `fallbacks`) and counts only.
+   */
   private countsTable(): void {
     this.sql`CREATE TABLE IF NOT EXISTS summary_counts (key TEXT PRIMARY KEY, n INTEGER NOT NULL)`;
   }

@@ -1,3 +1,4 @@
+import { mentionsIn } from '@custodes/core';
 import type { BacklogVerdict, BrokerAction, IssueSnapshot, PullSnapshot } from '@custodes/schema';
 
 /**
@@ -40,17 +41,15 @@ export interface HotlContext {
 /** Evidence types that mean a comment is about something else than a status question. */
 const NOT_A_PING = new Set(['merged_pr', 'unresolved_thread', 'ci_fail', 'review']);
 
-/** `@login` mentions in a comment body, lower-cased (GitHub logins: letters, digits, dashes). */
-const mentions = (body: string): string[] =>
-  [...body.matchAll(/@([a-z\d](?:[a-z\d-]{0,38}))/gi)].map((m) => (m[1] ?? '').toLowerCase());
-
 /**
  * The HOTL class of one action of one verdict, or undefined (digest).
  * - `status_ping`: the only comment of a `waiting_author` verdict whose evidence is the
  *   `last_activity` that made it due and nothing that marks a review, a failed check or a close,
  *   that mentions none of the repository's listed `maintainers` (a ping asks the author; the
  *   broker would let a maintainer be mentioned: security review r3 of #188).
- *   The item must also be quiet for STATUS_PING_QUIET_MS by the broker's read.
+ *   The item must also be quiet for STATUS_PING_QUIET_MS by the broker's read, and the verdict
+ *   must not also remove a label: one HOTL write per verdict, because the second write on the same
+ *   item fails the broker's snapshot check (lean review of #188).
  * - `help_wanted_removal`: removing `HELP_WANTED` alone from an assigned item (the broker's read),
  *   when the verdict does not also propose an
  *   assignment (that waits for the operator; removing the label first would hide an unassigned
@@ -74,11 +73,12 @@ export function hotlClass(
   const ping =
     v.state === 'waiting_author' &&
     v.actions.filter((x) => x.type === 'issue.comment').length === 1 &&
+    !v.actions.some((x) => x.type === 'issue.label.remove') &&
     v.evidence.some((e) => e.type === 'last_activity') &&
     !v.evidence.some((e) => NOT_A_PING.has(e.type)) &&
     a.body.length <= STATUS_PING_MAX_CHARS &&
     ctx.now.getTime() - Date.parse(ctx.snapshot.updatedAt) >= STATUS_PING_QUIET_MS &&
-    !mentions(a.body).some((m) => maintainers.some((x) => x.toLowerCase() === m));
+    !mentionsIn(a.body).some((m) => maintainers.some((x) => x.toLowerCase() === m.toLowerCase()));
   return ping ? 'status_ping' : undefined;
 }
 
