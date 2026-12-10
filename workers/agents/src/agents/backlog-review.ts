@@ -51,7 +51,7 @@ export { BACKLOG_REVIEW_MANIFEST };
  * docs/runbooks/backlog-review-cutover.md §3) after the sandbox e2e of HELP_WANTED removal. The
  * operator accepted going live before the sandbox status-ping run (due 2026-12-17) and before the
  * fallback model (FALLBACK_MODEL) passed the eval suite (security review of the fallback, #168 M1).
- * Fallback gate (`hotl` hook below): from the first fallback answer on, every HOTL action of the run goes to the digest (children answered by the primary before it may already have written).
+ * Fallback gate: see the `hotl` hook below and threat model §7.
  * A test pins the set; the broker's policy holds the matching grant.
  */
 export const LIVE_INSTANCES: ReadonlySet<string> = new Set([SANDBOX_INSTANCE, OWASP_INSTANCE]);

@@ -114,7 +114,7 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
   comment attempt per item per 5 days and one `HELP_WANTED` removal per item within the 90-day
   retention, whatever the broker answered (the cooldowns, checked in D1); no removal when the same
   verdict proposes an assignment; the broker's rate limit for the agent is 5 an hour. Over the tree or daily cap the action goes to the digest with `live = 'act'`;
-  one held by the cooldown or an incomplete read goes there with `live = 'approval'`.
+  one held by the cooldown, an incomplete read or the fallback gate goes there with `live = 'approval'`.
 - **Incomplete reads**: a child whose read failed or was clipped (40k) never acts directly.
 - **Kill switch**: checked before routing, before taking a slot, before every write and in `act()`.
 - **Self-trigger fix**: after a direct write, the verdict row stores the time after the write as
