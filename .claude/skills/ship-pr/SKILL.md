@@ -11,7 +11,9 @@ diagrams and the security notes this skill writes, so those must be exact, deriv
 and must show what changes. The section supplements, never replaces, review of the diff on the
 security paths CODEOWNERS lists (broker, policy, core, infra, workflows, `.claude/settings.json`,
 hooks): say in the section when the PR touches them. Every PR gets the section (`.github/workflows/pr-architecture.yml`
-fails without it); Dependabot PRs are the only exception.
+fails without it). The only exceptions: Dependabot PRs, and self-improvement drafts on a
+`custodes/self-improvement/*` branch, which `agent-pr-guard` limits to prompt, rule, page and
+eval-data files (ADR 0029).
 
 ## 1. Read the change
 

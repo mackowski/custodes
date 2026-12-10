@@ -149,8 +149,13 @@ export function lessonsProblems(tree: Tree): string[] {
   return problems;
 }
 
+export function isAgentBranch(headRef: string): boolean {
+  return headRef.toLowerCase().startsWith(SELF_IMPROVEMENT_BRANCH_PREFIX);
+}
+
 export function guard(headRef: string, changes: readonly Change[], tree: Tree): string[] {
-  const agent = headRef.startsWith(SELF_IMPROVEMENT_BRANCH_PREFIX);
+  // Case-insensitive, fail closed: a `Custodes/self-improvement/x` branch gets the strict rules too.
+  const agent = isAgentBranch(headRef);
   return [...(agent ? agentChangeProblems(changes, tree) : []), ...lessonsProblems(tree)];
 }
 
@@ -204,7 +209,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
     HEAD_SHA,
   ]).toString('utf8');
   const changes = parseNameStatus(diff);
-  const agent = HEAD_REF.startsWith(SELF_IMPROVEMENT_BRANCH_PREFIX);
+  const agent = isAgentBranch(HEAD_REF);
   const problems = guard(HEAD_REF, changes, gitTree(mergeBase, HEAD_SHA));
   console.log(
     `agent-pr-guard: ${agent ? 'agent branch' : 'not an agent branch'}, ${changes.length} changed file(s)`,

@@ -149,6 +149,14 @@ describe('agent-pr-guard: every pull request', () => {
     expect(guard('feat/133-self-improvement', [add('.github/workflows/ci.yml')], t)).toEqual([]);
   });
 
+  it('treats the agent prefix in any case as an agent branch (fail closed)', () => {
+    const t = tree({}, { '.github/workflows/ci.yml': 'x' });
+    for (const ref of ['Custodes/self-improvement/x', 'CUSTODES/SELF-IMPROVEMENT/x'])
+      expect(guard(ref, [add('.github/workflows/ci.yml')], t), ref).toEqual([
+        '".github/workflows/ci.yml": path_dot_segment',
+      ]);
+  });
+
   it('still validates every cases-lessons.yaml and its fixtures in the head tree', () => {
     expect(lessonsProblems(tree({}, { [CASES]: ONE, [FIXTURE]: vars }))).toEqual([]);
     expect(lessonsProblems(tree({}, { [CASES]: ONE }))).toEqual([
