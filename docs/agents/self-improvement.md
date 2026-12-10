@@ -136,8 +136,9 @@ Logs (`self-improvement.lessons`, `.draft`, `.run`, `cron`) carry ids, counts an
 
 ## How to halt: `custodes agents halt self-improvement --reason "..."`
 
-**Undo**: close the pull request and delete its branch. Nothing the agent writes runs or ships
-before the operator marks the draft ready and merges it. Review the diff on GitHub before marking it
+**Undo**: close the pull request and delete its branch. Nothing the agent writes runs with secrets
+or ships before the operator marks the draft ready and merges it (CI's `check` job runs its
+TypeScript on the draft without secrets). Review the diff on GitHub before marking it
 ready (ready runs the evals with eval secrets) and never check an agent branch out locally before
 merge.
 

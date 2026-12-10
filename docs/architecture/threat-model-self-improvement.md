@@ -192,6 +192,14 @@ render nested strings of object vars; re-check on any promptfoo bump); fork PRs 
 
 **Accepted risks** (owner: operator, ADR 0029)
 
+- **GitHub must honour `draft: true`** (T4): the broker deletes the branch when GitHub answers with a
+  pull request that is not a draft, but the `opened` event would already have queued `evals.yml` and
+  Claude review. Not reachable unless GitHub ignores the field.
+- **Other agents' label and state events look like the operator's** (S1): they carry no trailer, so a
+  lesson can cite one as `by mackowski`. Misattribution only; the operator sees it in the diff.
+- **Outcome event bodies are quoted line by line** in the model input (`lessons.ts` `eventLine`), so
+  a comment cannot forge another event's header and borrow a maintainer's name in the PR body
+  (security review pass 2 of #205, fixed).
 - **The operator's review of the diff is the main control** for weakened rules (T1), weak cases (T2)
   and model-written code that runs in CI and production (T4, E1). It is procedural: nothing in code
   forces the diff to be read before ready.

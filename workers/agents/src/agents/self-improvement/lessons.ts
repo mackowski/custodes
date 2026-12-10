@@ -1,3 +1,4 @@
+import { quoteBody } from '../specialists/thread.js';
 import { z } from 'zod';
 import { clip, untrusted } from '@custodes/llm';
 import { LessonSource } from '@custodes/schema';
@@ -50,7 +51,9 @@ function eventLine(e: OutcomeEvent): string {
   if (e.label !== null) parts.push(`label=${e.label}`);
   if (e.state !== null) parts.push(`state=${e.state}`);
   const head = parts.join(' ');
-  return e.body ? `${head}\n${clip(e.body, EVENT_BODY_CHARS)}` : head;
+  // Every body line is quoted, so a body cannot start a line that reads as another event's header
+  // (security review pass 2 of #205).
+  return e.body ? `${head}\n${quoteBody(clip(e.body, EVENT_BODY_CHARS))}` : head;
 }
 
 function threadBlock(t: ThreadInput): string {

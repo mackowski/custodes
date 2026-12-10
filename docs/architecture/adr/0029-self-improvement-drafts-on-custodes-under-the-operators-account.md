@@ -106,8 +106,9 @@ merge.
   **lapses** if the agent is ever granted a repository other than `mackowski/custodes`; then every
   T2 control applies.
 - **`hotl` from the first run.** Invariant 3 says new agents are `hitl` until evals pass. Here the
-  draft pull request is the human gate: nothing the agent writes runs or ships before the operator
-  marks it ready and merges it. An approval before opening the draft would add a second click with
+  draft pull request is the human gate: nothing the agent writes runs with secrets or ships before the
+  operator marks it ready and merges it (CI's `check` job runs its TypeScript on the draft without
+  secrets). An approval before opening the draft would add a second click with
   nothing more to review.
 
 ## Alternatives considered
