@@ -182,7 +182,7 @@ host process public issue text on every run, not only during an outage. When Ope
 (transport, 429, 5xx), the role runs on Sonnet 5.5 through AI Gateway BYOK.
 Fallback is only for provider outages, so issue text cannot pick the model. The run log counts
 fallbacks, and the fallback is evaluated report-only (2026-11-30: 30/34, no wrong verdict, 4 runtime
-stops) until it passes the suite. Until then, a run in which the fallback answered any call acts on nothing directly: its HOTL actions go to the digest (§7).
+stops) until it passes the suite. Until then, from the first fallback answer on, every HOTL action of the run goes to the digest (children answered by the primary before it may already have written) (§7).
 
 **Accepted risks** (owner: operator)
 
@@ -257,8 +257,7 @@ proves a real status ping (sandbox#186, due 2026-12-17) and the fallback model p
 suite (Sonnet 5.5, `shadow:sonnet-runtime`; security review of the fallback, #168 M1). Until the
 sandbox ping run passes, the first real status ping may land on OWASP; it stays inside the broker's
 class limits (C29), the caps and the kill switch, and the summary e-mail lists every write. The
-fallback gate is closed in code instead: a run in which the fallback answered any call routes every
-HOTL action to the digest (`backlog-review.ts`, `fallbacks > 0`; security review of the OWASP
+fallback gate is closed in code instead: from the first fallback answer on, every HOTL action of the run goes to the digest (children answered by the primary before it may already have written) (`backlog-review.ts`, `fallbacks > 0`; security review of the OWASP
 switch, 2026-12-10), so an unvalidated model never writes directly.
 The CI service token's `POST …/run` (the `sandbox-e2e` environment, which may also name
 `owasp-cheatsheetseries`) now starts live writes on OWASP too: no more than the hourly cron can (same

@@ -108,8 +108,7 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
   any of those without an approval. `pr.ci.approve` stays digest-only until the E4 hardening.
   Until the OWASP switch (2026-12-10) `requiresApprovalOn` also held `issue.comment` and
   `issue.label.remove` for OWASP; the switch removed it with the code change in one reviewed PR.
-- **Fallback**: a run in which the fallback model (Sonnet 5.5, not yet through the eval suite)
-  answered any call acts on nothing directly; its HOTL actions go to the digest.
+- **Fallback**: the fallback model (Sonnet 5.5) has not passed the eval suite, so from the first fallback answer on, every HOTL action of the run goes to the digest (children answered by the primary before it may already have written).
 - **Caps**: `MAX_HOTL_WRITES_PER_TREE` (10) and **5 HOTL writes a rolling day** per instance, so
   per repository (`HOTL_WRITES_PER_DAY`, counted in the instance's run store); at most one HOTL
   comment attempt per item per 5 days and one `HELP_WANTED` removal per item within the 90-day
@@ -231,7 +230,7 @@ with the pull request's number (`pr.comment` is retired).
 - `item-review`: 20 rounds, $0.30 per child ($0.15 until 2026-11-30, ADR 0023 update).
 - Shared by all runs: $3 per day, per instance. There is one instance per repository; any other
   instance name is refused.
-- Model: `openai/gpt-6.2-sol` through OpenRouter on AI Gateway (since #178, 2026-11-30: 34/34 on the suite; Sonnet 5.5 stopped 4 of 34 runs on runtime caps, with no wrong verdict). Fallback: `claude-sonnet-5-5` via AI Gateway (BYOK) when an OpenRouter call fails. Only on a provider outage (timeout, network, 429, 5xx). OpenRouter out of credit (402, which a single long request can also cause) stops the run with no fallback, never on a 4xx for the request itself or an unusable answer. Same list price; each answer, unusable ones included, is priced at the model that gave it. Report-only eval provider `shadow:sonnet-runtime`; passing the suite is a precondition for leaving shadow. `model-smoke` sends one Sol runtime request and one Sonnet 5.5 runtime request before every deploy; a rejected request, bad key or token, loop stop or unparseable answer fails the deploy, provider unavailability only warns (2026-12-01) (operator decisions on #132, 2026-11-26, and #178, 2026-11-30, without a grill).
+- Model: `openai/gpt-6.2-sol` through OpenRouter on AI Gateway (since #178, 2026-11-30: 34/34 on the suite; Sonnet 5.5 stopped 4 of 34 runs on runtime caps, with no wrong verdict). Fallback: `claude-sonnet-5-5` via AI Gateway (BYOK) when an OpenRouter call fails. Only on a provider outage (timeout, network, 429, 5xx). OpenRouter out of credit (402, which a single long request can also cause) stops the run with no fallback, never on a 4xx for the request itself or an unusable answer. Same list price; each answer, unusable ones included, is priced at the model that gave it. Report-only eval provider `shadow:sonnet-runtime`; passing the suite is the precondition for lifting the fallback gate (`fallbacks > 0` in `backlog-review.ts`). `model-smoke` sends one Sol runtime request and one Sonnet 5.5 runtime request before every deploy; a rejected request, bad key or token, loop stop or unparseable answer fails the deploy, provider unavailability only warns (2026-12-01) (operator decisions on #132, 2026-11-26, and #178, 2026-11-30, without a grill).
 
 ## Failure modes and what happens
 
