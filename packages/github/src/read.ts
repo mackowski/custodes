@@ -61,6 +61,9 @@ export function buildReadPath(
       const path = required(req.path).split('/').map(encodeURIComponent).join('/');
       return `/repos/${req.repo}/contents/${path}?ref=${required(req.ref)}`;
     }
+    // The default branch: no ref, so the caller cannot point it at an unmerged commit (#133).
+    case 'contents':
+      return `/repos/${req.repo}/contents/${required(req.path).split('/').map(encodeURIComponent).join('/')}`;
   }
 }
 

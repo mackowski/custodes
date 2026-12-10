@@ -25,6 +25,13 @@ from the GitHub token page into a GitHub Environment secret, and CI writes it in
    `mackowski`. Note `custodes-backlog-review`. Store it as `PAT_BACKLOG_REVIEW`; the deploy syncs
    it to `github-pat-backlog-review`.
 
+   **`self-improvement`** (ADR 0029): a **fine-grained** token on your account. Name
+   `custodes-self-improvement`, resource owner: `mackowski`, repository access: **only
+   `mackowski/custodes`**, permissions: **Contents: read and write** and **Pull requests: read and
+   write** (Metadata: read is added by GitHub); **no Workflows**, nothing else. Expiry ≤ 90 days.
+   Store it as `PAT_SELF_IMPROVEMENT`. The broker binds `github-pat-self-improvement`, so create the
+   secret before the first deploy that carries the binding.
+
 2. In the repository → Settings → Environments → `prod` → add or update the secret
    `PAT_<AGENT>` (upper-case, dashes become underscores: `PAT_PR_GATE`, `PAT_CHEATSHEET_REVIEW`).
 3. If this is a new agent, add one line to `.github/workflows/deploy-workers.yml` under

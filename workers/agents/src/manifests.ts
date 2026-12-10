@@ -60,3 +60,12 @@ export const BACKLOG_REVIEW_MANIFEST: AgentManifest = {
   mode: 'hotl',
   repos: ['mackowski/custodes-sandbox', 'OWASP/CheatSheetSeries'],
 };
+
+export const SELF_IMPROVEMENT_MANIFEST: AgentManifest = {
+  id: 'self-improvement',
+  version: '0.1.0',
+  description:
+    'Weekly: compares what the other agents proposed with what people did afterwards and opens at most one draft PR on Custodes with prompt fixes and eval cases, each lesson citing its proposal and outcome ids (ADR 0029).',
+  mode: 'hotl',
+  repos: ['mackowski/custodes'],
+};

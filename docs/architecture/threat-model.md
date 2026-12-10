@@ -4,6 +4,7 @@ Proposed change: [agent isolation (ADR 0018)](threat-model-agent-isolation.md).
 Proposed change: [generalised proposal approval and the review label handoff (ADR 0024)](threat-model-proposal-approval.md).
 Proposed change: [agent runtime (ADR 0023)](threat-model-agent-runtime.md).
 Proposed change: [cheatsheet-review deep mode, the first T3 agent (ADR 0027)](../agents/cheatsheet-review.md#deep-mode-adr-0027-accepted).
+Proposed change: [self-improvement, draft pull requests on Custodes itself (ADR 0029)](threat-model-self-improvement.md).
 
 ## Assets
 

@@ -28,8 +28,13 @@ const CHEATSHEET = [
 const JEV = ['packages/llm/src/jev.ts', 'packages/llm/src/clef.ts'];
 /** #90: builds the verifier's input and what the judge is told about claim verdicts. */
 const CLAIMS = `${AGENTS}cheatsheet-review/claims.ts`;
+/** #133: the fixed loader and assertion for cases-lessons.yaml and the contract they validate with. */
+const LESSONS = ['evals/lib/', 'packages/schema/src/self-improvement.ts'];
 
-/** Paths that can change what one suite's agent does. Its own `evals/agents/<suite>/` is implied. */
+/**
+ * Paths that can change what one suite's agent does. Its own `evals/agents/<suite>/` (cases.yaml and
+ * cases-lessons.yaml) and `evals/fixtures/<suite>/lessons/` (#133) are implied.
+ */
 export const SUITE_PATHS: Record<string, readonly string[]> = {
   // #132 v1: the role's agent.md and context, the runtime, the dispatcher and the eval provider.
   'backlog-review': [
@@ -45,16 +50,25 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
     'evals/build-runtime.sh',
     'evals/providers/backlog-runtime.mjs',
     'evals/fixtures/backlog-review/',
+    ...LESSONS,
   ],
-  triage: [`${AGENTS}triage/prompt.ts`, `${AGENTS}triage/model.ts`, `${AGENTS}triage/assess.ts`],
+  triage: [
+    `${AGENTS}triage/prompt.ts`,
+    `${AGENTS}triage/model.ts`,
+    `${AGENTS}triage/assess.ts`,
+    ...LESSONS,
+  ],
   'proposal-review': [
     `${AGENTS}specialists/proposal.ts`,
     // Builds the thread part of proposal-review's message.
     `${AGENTS}specialists/thread.ts`,
     `${AGENTS}specialists/select.ts`,
     `${AGENTS}specialists/model.ts`,
+    ...LESSONS,
   ],
-  'pr-gate': [`${AGENTS}pr-gate/minor.ts`, `${AGENTS}pr-gate/rules.ts`, ...JEV],
+  'pr-gate': [`${AGENTS}pr-gate/minor.ts`, `${AGENTS}pr-gate/rules.ts`, ...JEV, ...LESSONS],
+  // #133: both steps' prompts, request, message builders and their schemas.
+  'self-improvement': [`${AGENTS}self-improvement/`],
   'pr-gate-approval': [`${AGENTS}pr-gate/approval.ts`, `${AGENTS}pr-gate/rules.ts`, ...JEV],
   // #161: the duplication checker's and practicality reviewer's prompts.
   'cheatsheet-review-duplication': CHEATSHEET,
@@ -118,6 +132,7 @@ export const SHARED_PATHS: readonly string[] = [
  */
 export const PR_PROVIDERS: Record<string, readonly string[]> = {
   'backlog-review': ['sol-runtime'],
+  'self-improvement': ['gpt-6.2-sol'],
   triage: ['sonnet-via-gateway'],
   'proposal-review': ['opus-via-gateway'],
   'pr-gate': ['jev-1.14'],
@@ -143,7 +158,9 @@ export function selectSuites(changed: readonly string[], all: readonly string[])
     changed.some((f) => prefixes.some((p) => f === p || (p.endsWith('/') && f.startsWith(p))));
   const auto = all.filter((s) => !MANUAL_ONLY.includes(s));
   if (hit(SHARED_PATHS)) return auto;
-  return auto.filter((s) => hit([`evals/agents/${s}/`, ...(SUITE_PATHS[s] ?? [])]));
+  return auto.filter((s) =>
+    hit([`evals/agents/${s}/`, `evals/fixtures/${s}/lessons/`, ...(SUITE_PATHS[s] ?? [])]),
+  );
 }
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {

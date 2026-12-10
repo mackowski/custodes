@@ -1,6 +1,8 @@
 import {
   isTriggerLabel,
   mayAddTriggerLabel,
+  SELF_IMPROVEMENT_AGENT,
+  SELF_IMPROVEMENT_REPO,
   type AgentPolicy,
   type BrokerAction,
   type BrokerActionType,
@@ -55,6 +57,14 @@ export function actionDenial(
     return `action ${action.type} is retired`;
   if (!agent.repos.includes(action.repo)) return `repo ${action.repo} not allowed`;
   if (!agent.actions.includes(action.type)) return `action ${action.type} not allowed`;
+  // ADR 0029: model-authored files on Custodes itself, for this one agent on this one repository,
+  // whatever a policy lists. Pinned in code like TRIGGER_LABEL_GRANTS, so a policy edit alone
+  // cannot hand it to another agent or point it at another repository.
+  if (
+    action.type === 'pr.draft.create' &&
+    (agentId !== SELF_IMPROVEMENT_AGENT || action.repo !== SELF_IMPROVEMENT_REPO)
+  )
+    return `action ${action.type} is only for ${SELF_IMPROVEMENT_AGENT} on ${SELF_IMPROVEMENT_REPO}`;
   if (
     agent.labels !== undefined &&
     (action.type === 'issue.label.add' || action.type === 'issue.label.remove')

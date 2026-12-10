@@ -11,6 +11,7 @@ export const CallerName = z.enum([
   'custodes-triage',
   'custodes-triage-apply',
   'custodes-backlog-review',
+  'custodes-self-improvement',
 ]);
 export type CallerName = z.infer<typeof CallerName>;
 
@@ -24,6 +25,7 @@ export const CALLER_AGENTS: Readonly<Record<CallerName, readonly string[]>> = {
   'custodes-triage': ['triage', 'proposal-review'],
   'custodes-triage-apply': ['triage-apply'],
   'custodes-backlog-review': ['backlog-review'],
+  'custodes-self-improvement': ['self-improvement'],
 };
 
 const P = (1n << 255n) - 19n;

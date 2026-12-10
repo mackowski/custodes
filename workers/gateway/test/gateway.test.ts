@@ -325,11 +325,16 @@ describe('agentWorker: which Worker serves /agents/<class>/... (ADR 0018, cutove
   const PR_GATE = { which: 'pr-gate' } as unknown as Fetcher;
   const CHEATSHEET_REVIEW = { which: 'cheatsheet-review' } as unknown as Fetcher;
   const BACKLOG_REVIEW = { which: 'backlog-review' } as unknown as Fetcher;
+  const SELF_IMPROVEMENT = { which: 'self-improvement' } as unknown as Fetcher;
   const to = (path: string) =>
-    agentWorker({ TRIAGE, PR_GATE, CHEATSHEET_REVIEW, BACKLOG_REVIEW }, path);
+    agentWorker({ TRIAGE, PR_GATE, CHEATSHEET_REVIEW, BACKLOG_REVIEW, SELF_IMPROVEMENT }, path);
 
   it('sends backlog-review to custodes-backlog-review (#132)', () => {
     expect(to('/agents/backlog-review-agent/owasp-cheatsheetseries/run')).toBe(BACKLOG_REVIEW);
+  });
+
+  it('sends self-improvement to custodes-self-improvement (#133)', () => {
+    expect(to('/agents/self-improvement-agent/custodes/run')).toBe(SELF_IMPROVEMENT);
   });
 
   it('sends triage and proposal-review to custodes-triage', () => {
@@ -404,6 +409,15 @@ describe('service token on the admin API', () => {
       expect(agentWriteAllowed(svc, 'POST', path), path).toBe(false);
     expect(agentWriteAllowed(svc, 'GET', `${base}/comparisons`)).toBe(true);
     expect(agentWriteAllowed(human, 'POST', `${base}/verdict`)).toBe(true);
+  });
+  it('never lets a service token run self-improvement (it opens a PR on custodes); a person may', () => {
+    const run = '/agents/self-improvement-agent/custodes/run';
+    expect(agentWriteAllowed(svc, 'POST', run)).toBe(false);
+    expect(agentWriteAllowed(svc, 'POST', '//agents//self-improvement-agent/custodes/run')).toBe(
+      false,
+    );
+    expect(agentWriteAllowed(svc, 'GET', '/agents/self-improvement-agent/custodes')).toBe(true);
+    expect(agentWriteAllowed(human, 'POST', run)).toBe(true);
   });
   it('never lets a service token kill a run (ADR 0023); a person may', () => {
     const kill =

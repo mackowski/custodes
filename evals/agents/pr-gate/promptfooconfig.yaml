@@ -35,4 +35,10 @@ defaultTest:
         const got = skip ? 'skip' : close ? 'close' : 'flag';
         return exp.split('|').includes(got) ? true : { pass: false, score: 0, reason: `got ${got} (p=${o.p}, kind=${o.kind}), expected ${exp}` }; })(JSON.parse(output), context.vars.expect)
 
-tests: file://cases.yaml
+# cases-lessons.yaml (#133, ADR 0029): data-only cases self-improvement may append, run by the
+# fixed loader and assertion in evals/lib (evals/README.md).
+tests:
+  - file://cases.yaml
+  - path: file://../../lib/lessons.ts:lessonTests
+    config:
+      suite: pr-gate

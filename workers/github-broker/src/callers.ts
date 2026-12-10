@@ -19,6 +19,7 @@ export const CALLER_ENTRYPOINTS = {
   TriageBroker: 'custodes-triage',
   TriageApplyBroker: 'custodes-triage-apply',
   BacklogReviewBroker: 'custodes-backlog-review',
+  SelfImprovementBroker: 'custodes-self-improvement',
 } as const satisfies Record<string, CallerName>;
 
 /** What a verified request carries forward into the audit record. */

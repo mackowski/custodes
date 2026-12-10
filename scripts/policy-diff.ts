@@ -75,6 +75,8 @@ export function grants(policy: unknown): Set<string> {
     for (const repo of strings(r['repos']))
       for (const res of strings(r['resources']))
         out.add(`${cell(id)} | read | ${cell(repo)} ${cell(res)}`);
+    // /v1/history (#133): broker records of other agents.
+    for (const h of strings(r['history'])) out.add(`${cell(id)} | history | ${cell(h)}`);
   }
   return out;
 }

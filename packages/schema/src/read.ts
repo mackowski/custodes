@@ -1,10 +1,12 @@
 import { z } from 'zod';
 import { CommitSha } from './actions.js';
 import { AgentId, GitHubRepo } from './agent.js';
+import { contentsPathAllowed } from './self-improvement.js';
 
 /**
  * The only GitHub resources an agent may read through the broker. The broker builds the URL from
- * these fields; the only caller-supplied path is `pull_file_at_ref`'s, bound by `CheatSheetPath`.
+ * these fields; the only caller-supplied paths are `pull_file_at_ref`'s, bound by `CheatSheetPath`,
+ * and `contents`'s, bound by `contentsPathAllowed`.
  */
 export const ReadResource = z.enum([
   'issues',
@@ -61,6 +63,12 @@ export const ReadResource = z.enum([
   'pull_failed_logs',
   /** One root index file of the repository on its default branch (needs `index`, #161). */
   'repo_index',
+  /**
+   * One text file of `mackowski/custodes` on its default branch (needs `path`, #133): only paths
+   * `contentsPathAllowed` accepts, at most `CONTENTS_MAX_BYTES`; the broker refuses any other
+   * repository, a directory, a symlink and binary content.
+   */
+  'contents',
 ]);
 export type ReadResource = z.infer<typeof ReadResource>;
 
@@ -174,7 +182,8 @@ export const BrokerReadRequest = z
     query: ReadQuery.default({}),
     number: z.number().int().positive().max(1_000_000).optional(),
     file: CheatSheetFile.optional(),
-    path: CheatSheetPath.optional(),
+    /** `pull_file_at_ref`: a `CheatSheetPath`; `contents`: a path `contentsPathAllowed` accepts. */
+    path: z.string().min(1).max(255).optional(),
     ref: CommitSha.optional(),
     search: CheatSheetSearch.optional(),
     index: RepoIndexFile.optional(),
@@ -198,12 +207,20 @@ export const BrokerReadRequest = z
       ctx.addIssue({ code: 'custom', message: 'index is required for, and only for, repo_index' });
     const atRef = r.resource === 'pull_file_at_ref';
     const compare = r.resource === 'pull_compare';
-    if (atRef !== (r.path !== undefined) || (atRef || compare) !== (r.ref !== undefined))
+    const contents = r.resource === 'contents';
+    if (
+      (atRef || contents) !== (r.path !== undefined) ||
+      (atRef || compare) !== (r.ref !== undefined)
+    )
       ctx.addIssue({
         code: 'custom',
         message:
-          'path is required for, and only for, pull_file_at_ref; ref for pull_file_at_ref and pull_compare',
+          'path is required for, and only for, pull_file_at_ref and contents; ref for pull_file_at_ref and pull_compare',
       });
+    if (atRef && r.path !== undefined && !CheatSheetPath.safeParse(r.path).success)
+      ctx.addIssue({ code: 'custom', message: 'pull_file_at_ref reads a cheat sheet path only' });
+    if (contents && r.path !== undefined && !contentsPathAllowed(r.path))
+      ctx.addIssue({ code: 'custom', message: 'contents may not read this path' });
   });
 export type BrokerReadRequest = z.infer<typeof BrokerReadRequest>;
 

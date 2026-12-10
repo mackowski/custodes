@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { AgentId, AgentMode, GitHubRepo } from './agent.js';
 import { BrokerActionType, GitHubLogin } from './actions.js';
 import { ReadResource } from './read.js';
+import { SELF_IMPROVEMENT_REPO } from './self-improvement.js';
 import { ACTION_REGISTRY, Tier, highestTier } from './tiers.js';
 
 /**
@@ -166,6 +167,15 @@ const AgentPolicyObject = z
       path: ['requiresApproval'],
     },
   )
+  .refine(
+    (a) =>
+      !a.actions.includes('pr.draft.create') || a.repos.every((r) => r === SELF_IMPROVEMENT_REPO),
+    {
+      // ADR 0029: the exception to the T2 controls holds only on Custodes' own repository.
+      error: `pr.draft.create may only be granted on ${SELF_IMPROVEMENT_REPO} (ADR 0029)`,
+      path: ['repos'],
+    },
+  )
   .refine((a) => a.tier === declaredTier(a.actions, a.executesCode === true), {
     error:
       "tier must equal the highest tier of the agent's actions (ACTION_REGISTRY, ADR 0021), or T3 when executesCode is true (ADR 0027)",
@@ -183,6 +193,11 @@ export const ReadPolicy = z.preprocess(
     repos: z.array(GitHubRepo).min(1),
     /** The only resources this agent may read. Explicit, so a new resource is never granted by default. */
     resources: z.array(ReadResource).min(1),
+    /**
+     * Agents whose broker records (audit and approvals) this agent may read through `/v1/history`
+     * (#133, ADR 0029). Absent: none. Each id is a grant the boundary must also list (ADR 0022).
+     */
+    history: z.array(AgentId).min(1).optional(),
   }),
 );
 export type ReadPolicy = z.infer<typeof ReadPolicy>;

@@ -1,6 +1,7 @@
 /**
  * Must match `triggers.crons` in workers/triage/wrangler.jsonc and workers/pr-gate/wrangler.jsonc,
- * and CRON_BACKLOG_REVIEW in workers/backlog-review/wrangler.jsonc (bindings.test).
+ * CRON_BACKLOG_REVIEW in workers/backlog-review/wrangler.jsonc (bindings.test) and
+ * CRON_SELF_IMPROVEMENT in workers/self-improvement/wrangler.jsonc (self-improvement-worker.test).
  */
 export const CRON_TRIAGE_POLL = '17 */4 * * *';
 /** Daily, before the digest: fresh poll plus specialist reviews of everything the digest will show. */
@@ -13,3 +14,5 @@ export const CRON_BACKLOG_REVIEW = '41 * * * *';
  * each (CET and CEST); the agent sends only when the Warsaw hour is 7 or 16 (`isSummaryHour`).
  */
 export const CRON_BACKLOG_SUMMARY = '0 5,6,14,15 * * *';
+/** self-improvement (#133, ADR 0029): weekly, Monday 06:00 UTC. */
+export const CRON_SELF_IMPROVEMENT = '0 6 * * 1';

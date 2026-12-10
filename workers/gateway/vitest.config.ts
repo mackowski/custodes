@@ -34,6 +34,7 @@ export default defineConfig({
           stubWorker('custodes-pr-gate'),
           stubWorker('custodes-cheatsheet-review'),
           stubWorker('custodes-backlog-review'),
+          stubWorker('custodes-self-improvement'),
         ],
       },
     }),

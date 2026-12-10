@@ -116,6 +116,7 @@ function bundleStep(a: ApprovalRequest['action'], i: number): string {
       return `<dt>${n} Post the review (${escapeHtml(a.event)}) at commit <code>${escapeHtml(a.commitId)}</code></dt><dd>${reviewDetails(a)}</dd>`;
     case 'pr.comment':
     case 'pr.review':
+    case 'pr.draft.create':
       // Never in a bundle (BUNDLE_ORDER does not list them); shown raw if it ever were.
       return `<dt>${n} ${escapeHtml(a.type)}</dt><dd><pre>${escapeHtml(JSON.stringify(a, null, 2))}</pre></dd>`;
   }

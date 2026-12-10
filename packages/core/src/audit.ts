@@ -1,5 +1,6 @@
 import {
   CALLER_AGENTS,
+  numberOf,
   PINNED_AGENT_KEYS,
   verificationKeys,
   type AgentKeys,
@@ -56,7 +57,8 @@ const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
  * point somewhere else. Owner and repository compare case-insensitively, as GitHub's do.
  */
 export function githubUrlMatches(url: string, action: AuditRecord['action']): boolean {
-  const number = 'issue' in action ? action.issue : action.pull;
+  // pr.draft.create opens the pull request, so its number is GitHub's: any, in the action's repo.
+  const number = numberOf(action) ?? '\\d+';
   const re = new RegExp(
     `^https://github\\.com/(?:${escapeRe(action.repo)})/(?:issues|pull)/${number}` +
       `(?:#(?:issuecomment|pullrequestreview|discussion_r)-\\d+)?$`,

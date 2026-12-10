@@ -524,3 +524,84 @@ describe('labelsToAdd (#161 item 3)', () => {
     expect(withAgent({ labelsToAdd: undefined })).toBe(false);
   });
 });
+
+describe('pr.draft.create (#133, ADR 0029)', () => {
+  const load = (name: string) =>
+    PolicySchema.parse(
+      JSON.parse(
+        readFileSync(
+          new URL(`../../../workers/github-broker/policy/${name}`, import.meta.url),
+          'utf8',
+        ),
+      ),
+    );
+  const draft = (repo = 'mackowski/custodes'): BrokerRequest['action'] => ({
+    type: 'pr.draft.create',
+    repo,
+    title: 't',
+    body: 'b',
+    files: [{ path: 'docs/agents/a.md', content: 'x' }],
+  });
+
+  it('is granted to self-improvement alone, on mackowski/custodes alone, in policy and boundary', () => {
+    for (const name of ['policy.json', 'boundary.json']) {
+      const p = load(name);
+      const holders = Object.entries(p.agents)
+        .filter(([, a]) => a.actions.includes('pr.draft.create'))
+        .map(([id, a]) => [id, a.repos, a.mode, a.tier]);
+      expect(holders, name).toEqual([['self-improvement', ['mackowski/custodes'], 'hotl', 'T2']]);
+    }
+  });
+
+  it('lets self-improvement open a draft without an approval, on its repository only', () => {
+    const real = load('policy.json');
+    const req = { ...base, agentId: 'self-improvement' };
+    expect(evaluatePolicy(real, { ...req, action: draft() })).toEqual({
+      allow: true,
+      needsApproval: false,
+    });
+    expect(evaluatePolicy(real, { ...req, action: draft('OWASP/CheatSheetSeries') })).toMatchObject(
+      { allow: false },
+    );
+  });
+
+  it('refuses any other agent even when a policy grants it', () => {
+    const p: Policy = {
+      ...policy,
+      agents: {
+        triage: {
+          ...policy.agents['triage']!,
+          tier: 'T2',
+          repos: ['mackowski/custodes'],
+          actions: ['pr.draft.create'],
+          requiresApproval: [],
+          requiresApprovalOn: {},
+        },
+      },
+    };
+    expect(evaluatePolicy(p, { ...base, action: draft() })).toEqual({
+      allow: false,
+      code: 'policy_denied',
+      reason: 'action pr.draft.create is only for self-improvement on mackowski/custodes',
+    });
+  });
+
+  it('cannot be granted on another repository (policy schema)', () => {
+    const entry = {
+      tokenBinding: 'PAT_SELF_IMPROVEMENT',
+      mode: 'hotl',
+      tier: 'T2',
+      repos: ['mackowski/custodes', 'OWASP/CheatSheetSeries'],
+      actions: ['pr.draft.create'],
+    };
+    expect(
+      PolicySchema.safeParse({ version: 1, agents: { 'self-improvement': entry } }).success,
+    ).toBe(false);
+    expect(
+      PolicySchema.safeParse({
+        version: 1,
+        agents: { 'self-improvement': { ...entry, repos: ['mackowski/custodes'] } },
+      }).success,
+    ).toBe(true);
+  });
+});

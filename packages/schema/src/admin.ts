@@ -23,9 +23,9 @@ export const BUNDLE_ORDER = [
   'pr.close',
 ] as const;
 
-/** The issue or pull request number an action is about. */
-export function numberOf(a: BrokerAction): number {
-  return 'pull' in a ? a.pull : a.issue;
+/** The issue or pull request number an action is about; null for `pr.draft.create`, which opens one. */
+export function numberOf(a: BrokerAction): number | null {
+  return 'pull' in a ? a.pull : 'issue' in a ? a.issue : null;
 }
 
 /**

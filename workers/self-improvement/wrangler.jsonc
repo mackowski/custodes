@@ -1,0 +1,68 @@
+// custodes-self-improvement (#133, ADR 0029): self-improvement alone, in its own Worker from the
+// start (ADR 0018). Weekly, it opens at most one draft pull request on mackowski/custodes through
+// the broker's pr.draft.create; it holds no GitHub credential (PAT_SELF_IMPROVEMENT lives only in
+// the broker). Deployed by deploy-workers.yml; the broker refuses it until its key is pinned
+// (agent-key-pin.yml).
+{
+  "$schema": "../agents/node_modules/wrangler/config-schema.json",
+  "name": "custodes-self-improvement",
+  "main": "../agents/src/self-improvement-worker.ts",
+  "compatibility_date": "2026-08-15",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "traces": { "enabled": true, "head_sampling_rate": 1 },
+  },
+  "vars": {
+    "ENVIRONMENT": "prod",
+    "CALLER_NAME": "custodes-self-improvement",
+    "AI_GATEWAY_ACCOUNT_ID": "5f62912564df344533c9563904c77662",
+    "AI_GATEWAY_ID": "custodes",
+    "EMAIL_FROM": "custodes@custodes.work",
+    "EMAIL_DOMAIN": "custodes.work",
+    "OPERATOR_EMAIL": "jkb.mackowski@gmail.com",
+    "TRACE_PAYLOADS": "true",
+  },
+  // Secrets (set by deploy-workers with `wrangler secret put -c`): AI_GATEWAY_TOKEN
+  "durable_objects": {
+    "bindings": [
+      { "name": "SelfImprovementAgent", "class_name": "SelfImprovementAgent" },
+      { "name": "KEYHOLDER", "class_name": "Keyholder" },
+    ],
+  },
+  // A new Worker: classes are declared with `exports` from the first deploy (no migrations).
+  "exports": {
+    "SelfImprovementAgent": { "type": "durable-object", "storage": "sqlite" },
+    "Keyholder": { "type": "durable-object", "storage": "sqlite" },
+  },
+  // Weekly, Monday 06:00 UTC (ADR 0029): must equal CRON_SELF_IMPROVEMENT in
+  // ../agents/src/crons.ts (self-improvement-worker.test).
+  "triggers": { "crons": ["0 6 * * 1"] },
+  // backlog-review's digest, read only. D1 has no read-only binding: only ReadOnlyBacklog
+  // (agents/src/agents/self-improvement/store.ts) touches it and it runs SELECT statements only (a
+  // unit test checks the file). No migrations_dir: custodes-backlog-review owns the schema.
+  "d1_databases": [
+    {
+      "binding": "BACKLOG_READ",
+      "database_name": "custodes-backlog",
+      "database_id": "ca54ce4b-a3bf-4f83-9247-c204bb815e35",
+    },
+  ],
+  // Its own broker entrypoint: requests must be signed by KEYHOLDER, for self-improvement only.
+  "services": [
+    {
+      "binding": "BROKER",
+      "service": "custodes-github-broker",
+      "entrypoint": "SelfImprovementBroker",
+    },
+  ],
+  "send_email": [
+    {
+      "name": "EMAIL",
+      "allowed_destination_addresses": ["jkb.mackowski@gmail.com"],
+    },
+  ],
+}

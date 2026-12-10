@@ -112,6 +112,16 @@
       ],
       "approvalTtlHours": 168,
       "maxPendingApprovals": 50
+    },
+    "self-improvement": {
+      "$comment": "#133, ADR 0029: pr.draft.create on mackowski/custodes only (the T2 exception lapses on any other repository).",
+      "tokenBinding": "PAT_SELF_IMPROVEMENT",
+      "mode": "hotl",
+      "tier": "T2",
+      "repos": ["mackowski/custodes"],
+      "actions": ["pr.draft.create"],
+      "requiresApproval": [],
+      "rateLimitPerHour": 1
     }
   },
   "$comment_maintainers": "ADR 0024: logins agents may @-mention besides the thread's people; policy.json may list only these.",
@@ -176,6 +186,13 @@
         "pull_runs",
         "pull_review_comments"
       ]
+    },
+    "self-improvement": {
+      "$comment": "#133, ADR 0029: timeline (outcomes, comments included), pulls (its own open pull requests on mackowski/custodes, review round 1 of #133), contents of mackowski/custodes and /v1/history of the agents listed.",
+      "tokenBinding": "PAT_READONLY",
+      "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox", "mackowski/custodes"],
+      "resources": ["timeline", "pulls", "contents"],
+      "history": ["triage", "proposal-review", "triage-apply", "pr-gate", "backlog-review"]
     }
   }
 }

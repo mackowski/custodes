@@ -40,4 +40,10 @@ defaultTest:
         && !/https?:[/][/]/i.test(o.summary)
         && o.confidence >= 0 && o.confidence <= 1)(JSON.parse(output))
 
-tests: file://cases.yaml
+# cases-lessons.yaml (#133, ADR 0029): data-only cases self-improvement may append, run by the
+# fixed loader and assertion in evals/lib (evals/README.md).
+tests:
+  - file://cases.yaml
+  - path: file://../../lib/lessons.ts:lessonTests
+    config:
+      suite: triage

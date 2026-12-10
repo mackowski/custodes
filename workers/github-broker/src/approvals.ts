@@ -143,12 +143,9 @@ async function storeApproval(
   const approval = await store.create(request, rationale, actionHash, ttl, now, bundle);
   // A newer request for the same pull request or issue replaces the older ones. After the insert,
   // so two requests at once at worst reject each other (fail closed) instead of both staying live.
-  const superseded = await store.supersedePending(
-    req.agentId,
-    targetOf(req.action),
-    approval.id,
-    now,
-  );
+  const target = targetOf(req.action);
+  const superseded =
+    target === null ? 0 : await store.supersedePending(req.agentId, target, approval.id, now);
   const token = await keyring(env).approvalToken(
     { approvalId: approval.id, agentId: approval.agentId, actionHash },
     ttl,
@@ -181,7 +178,9 @@ export async function checkBundle(
 ): Promise<{ ok: true } | { ok: false; reason: string }> {
   const first = bundle.actions[0];
   if (!first) return { ok: false, reason: 'empty bundle' };
-  const { repo, number } = targetOf(first);
+  const target = targetOf(first);
+  if (target === null) return { ok: false, reason: 'not an issue or pull request action' };
+  const { repo, number } = target;
   const thread = isPullBundle(bundle)
     ? await readPullThread(env, agentId, runId, repo, number, fetchImpl)
     : await readIssueThread(env, agentId, runId, repo, number, fetchImpl);
@@ -220,9 +219,10 @@ export function checkPeopleAndText(
   return { ok: true };
 }
 
-/** What an action is about: one pull request or issue of one repository. */
-export function targetOf(action: BrokerRequest['action']): { repo: string; number: number } {
-  return { repo: action.repo, number: numberOf(action) };
+/** What an action is about: one pull request or issue of one repository; null for pr.draft.create. */
+export function targetOf(action: BrokerRequest['action']): { repo: string; number: number } | null {
+  const number = numberOf(action);
+  return number === null ? null : { repo: action.repo, number };
 }
 
 export type TokenLookup =
