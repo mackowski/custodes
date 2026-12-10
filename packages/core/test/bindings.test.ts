@@ -117,8 +117,11 @@ describe('bindings that carry approval authority', () => {
     const src = readFileSync(new URL('agents/src/crons.ts', WORKERS), 'utf8');
     const cron = /CRON_BACKLOG_REVIEW = '([^']+)'/.exec(src)?.[1];
     expect(cron).toBe('41 * * * *');
+    // The summary e-mail (#132 cutover): both UTC hours of 07:00 and 16:00 in Warsaw, never :41.
+    const summary = /CRON_BACKLOG_SUMMARY = '([^']+)'/.exec(src)?.[1];
+    expect(summary).toBe('0 5,6,14,15 * * *');
     const w = readWrangler('backlog-review') as Bindings & { triggers?: { crons?: string[] } };
-    expect(w.triggers?.crons).toEqual([cron]);
+    expect(w.triggers?.crons).toEqual([cron, summary]);
   });
 
   it('let only the broker bind the kill switch (a KV binding can also write; #104)', () => {
@@ -374,6 +377,32 @@ describe('bindings that carry approval authority', () => {
     expect(exportsLive, 'a live Durable Object class in custodes-agents').toEqual([]);
     const index = readFileSync(new URL('agents/src/index.ts', WORKERS), 'utf8');
     expect(index, 'custodes-agents exports a class').not.toMatch(/^export (\{|class)/m);
+  });
+
+  it("bind and sync every policy token in the broker (lean review of #188: a PAT the broker can't read)", () => {
+    const policy = JSON.parse(
+      readFileSync(new URL('github-broker/policy/policy.json', WORKERS), 'utf8'),
+    ) as {
+      agents: Record<string, { tokenBinding: string }>;
+      reads: Record<string, { tokenBinding: string }>;
+    };
+    const tokens = new Set(
+      [...Object.values(policy.agents), ...Object.values(policy.reads)].map((a) => a.tokenBinding),
+    );
+    const broker = readWrangler('github-broker') as Bindings & {
+      secrets_store_secrets?: { binding: string }[];
+    };
+    const bound = new Set((broker.secrets_store_secrets ?? []).map((s) => s.binding));
+    const deploy = readFileSync(
+      new URL('../.github/workflows/deploy-workers.yml', WORKERS),
+      'utf8',
+    );
+    for (const t of tokens) {
+      expect(bound.has(t), `${t} is not a broker binding`).toBe(true);
+      expect(deploy, `${t} is not synced by deploy-workers`).toContain(
+        `${t}: \${{ secrets.${t} }}`,
+      );
+    }
   });
 
   it('give every queue one consumer Worker', () => {

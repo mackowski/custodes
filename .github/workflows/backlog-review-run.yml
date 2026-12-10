@@ -1,9 +1,11 @@
 name: Backlog review run
-# One on-demand run of backlog-review (#132 v1, shadow) on one instance, through the
-# Access-protected gateway with the sandbox-e2e service token. The gateway lets a service token
-# only trigger run, digest or summary on /agents/* (TB1). Shadow: the run writes verdicts to the
-# D1 digest and nothing to GitHub. Read the digest with /backlog-digest in Claude Code.
+# One on-demand run of backlog-review (#132) on one instance, through the Access-protected gateway
+# with the sandbox-e2e service token. The gateway lets a service token only trigger run, digest or
+# summary on /agents/* (TB1). On OWASP (shadow) the run writes verdicts to the D1 digest and nothing
+# to GitHub; on the sandbox (LIVE_INSTANCES) its two HOTL classes go through the broker. Read the
+# digest with /backlog-digest in Claude Code.
 #   gh workflow run backlog-review-run.yml -f instance=custodes-sandbox
+# With -f step=summary it sends the summary e-mail now instead (#132 cutover, sandbox e2e).
 on:
   workflow_dispatch:
     inputs:
@@ -12,6 +14,11 @@ on:
         type: choice
         options: [custodes-sandbox, owasp-cheatsheetseries]
         default: custodes-sandbox
+      step:
+        description: 'run (a review) or summary (the summary e-mail now)'
+        type: choice
+        options: [run, summary]
+        default: run
 permissions: {}
 concurrency:
   group: backlog-review-run
@@ -30,18 +37,20 @@ jobs:
           CF_ACCESS_CLIENT_ID: ${{ secrets.CF_ACCESS_CLIENT_ID }}
           CF_ACCESS_CLIENT_SECRET: ${{ secrets.CF_ACCESS_CLIENT_SECRET }}
           INSTANCE: ${{ inputs.instance }}
+          STEP: ${{ inputs.step }}
         run: |
           for v in CF_ACCESS_CLIENT_ID CF_ACCESS_CLIENT_SECRET; do
             if [ -z "${!v}" ]; then echo "::error::$v is not set in the sandbox-e2e environment"; exit 1; fi
           done
           case "$INSTANCE" in custodes-sandbox|owasp-cheatsheetseries) ;; *) echo "::error::unknown instance"; exit 1 ;; esac
-          # The answer is ids, counts and enums only (BacklogRunResult). --max-redirs 0: Access
-          # answers a refused token with a redirect to its login page.
+          case "$STEP" in run|summary) ;; *) echo "::error::unknown step"; exit 1 ;; esac
+          # The answer is ids, counts and enums only (BacklogRunResult, or ok and detail for the
+          # summary). --max-redirs 0: Access answers a refused token with a redirect to its login page.
           code=$(curl --silent --show-error --max-redirs 0 --max-time 1080 -X POST \
             -o "$RUNNER_TEMP/result.json" -w '%{http_code}' \
             -H "CF-Access-Client-Id: $CF_ACCESS_CLIENT_ID" \
             -H "CF-Access-Client-Secret: $CF_ACCESS_CLIENT_SECRET" \
-            "https://custodes.work/agents/backlog-review-agent/$INSTANCE/run")
+            "https://custodes.work/agents/backlog-review-agent/$INSTANCE/$STEP")
           echo "HTTP $code"
           jq -c '{ok, detail, selected, rootRunId}' "$RUNNER_TEMP/result.json" | tee -a "$GITHUB_STEP_SUMMARY"
           [ "$code" = 200 ] && jq -e '.ok == true' "$RUNNER_TEMP/result.json" >/dev/null

@@ -1045,7 +1045,42 @@ describe('runAgentTree', () => {
     ]);
     const slot = vi.spyOn(store, 'takeHotlSlot');
     const r = await runAgentTree(p, agent(), {}, 'Review.', { shadow: false });
-    expect(slot).toHaveBeenCalledWith(r.rootRunId, MAX_HOTL_WRITES_PER_TREE);
+    expect(slot).toHaveBeenCalledWith(r.rootRunId, MAX_HOTL_WRITES_PER_TREE, undefined);
+  });
+
+  it('passes the daily HOTL cap and the digest route through (#132 cutover)', async () => {
+    const { p, store, acts, bundles } = port('hotl', [
+      toolUse('issue', { repo: REPO, number: 7 }, 0),
+      answer(JSON.stringify({ proposals: [proposalOn7] }), 1),
+    ]);
+    const slot = vi.spyOn(store, 'takeHotlSlot').mockReturnValue(false);
+    const r = await runAgentTree(p, agent(), {}, 'Review.', {
+      shadow: false,
+      approvals: 'digest',
+      hotlPerDay: 5,
+    });
+    expect(slot).toHaveBeenCalledWith(r.rootRunId, MAX_HOTL_WRITES_PER_TREE, 5);
+    // Over the cap: the digest, with no write and no approval request.
+    expect(acts).toEqual([]);
+    expect(bundles).toEqual([]);
+    expect(r.digest.map((d) => d.route)).toEqual(['digest']);
+  });
+
+  it('never acts on a proposal whose reads failed (security review of #178, r4)', async () => {
+    const { p, acts } = port('hotl', [
+      toolUse('issue', { repo: REPO, number: 7 }, 0),
+      toolUse('issue', { repo: REPO, number: 404 }, 1),
+      answer(JSON.stringify({ proposals: [proposalOn7] }), 2),
+    ]);
+    const read = p.read;
+    p.read = (runId, req) =>
+      req.number === 404 ? Promise.resolve({ ok: false, reason: 'not_found' }) : read(runId, req);
+    const r = await runAgentTree(p, agent(), {}, 'Review.', {
+      shadow: false,
+      approvals: 'digest',
+    });
+    expect(acts).toEqual([]);
+    expect(r.digest).toHaveLength(1);
   });
 
   it('a store that already spent the daily budget stops the tree before any model call', async () => {

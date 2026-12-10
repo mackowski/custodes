@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { commentProblem, mentionsIn } from '../src/comment-rules.js';
+import { commentProblem, mentionsIn, pingProblem } from '../src/comment-rules.js';
 
 const REPO = 'mackowski/custodes-sandbox';
 
@@ -34,5 +34,32 @@ describe('mentionsIn', () => {
       'alice',
       'Bob-1',
     ]);
+  });
+});
+
+describe('pingProblem', () => {
+  it('finds item references and link syntax, and lets a plain question through', () => {
+    for (const body of ['see #12', '(#3)', 'gh-7 too', 'GH-1', 'like mackowski/custodes-sandbox#5'])
+      expect(pingProblem(body)).toBe('item_reference');
+    for (const body of [
+      '[update](//evil.example/x)',
+      '<a href=//evil.example>x</a>',
+      '![](//evil.example/p.png)',
+      'see //evil.example',
+      'mail a@evil.example',
+    ])
+      expect(pingProblem(body)).toBe('link_syntax');
+    for (const body of [
+      'Any news on this?',
+      'C# code',
+      '# heading',
+      'step #a',
+      'abcGH-1',
+      'hi @alice',
+      '@alice any news?',
+      '(@alice)',
+      'Hi @alice,',
+    ])
+      expect(pingProblem(body)).toBeNull();
   });
 });

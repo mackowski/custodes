@@ -394,6 +394,28 @@ describe('runLoop', () => {
     expect(r.progress.calls[0]?.resultHash).toBe(createHash('sha256').update(huge).digest('hex'));
   });
 
+  it('marks a run incomplete when a read was clipped, and only then (#132 cutover)', async () => {
+    const withResult = async (content: string) => {
+      const tool = defineTool({
+        name: 'read_issue',
+        description: 'x',
+        args: z.strictObject({ number: z.number() }),
+        run: () => Promise.resolve({ content }),
+      });
+      const { send } = scripted([
+        { tools: [{ name: 'read_issue', input: { number: 7 } }] },
+        { text: '{"verdict":"keep"}' },
+      ]);
+      return runLoop(input({ tools: [tool] }), deps(send));
+    };
+    expect(await withResult('x'.repeat(MAX_TOOL_RESULT_CHARS + 1))).toMatchObject({
+      incomplete: true,
+    });
+    expect(await withResult('x'.repeat(MAX_TOOL_RESULT_CHARS))).toMatchObject({
+      incomplete: false,
+    });
+  });
+
   it('records one event per model turn and per tool call', async () => {
     const record = vi.fn();
     const { send } = scripted([
@@ -464,6 +486,29 @@ describe('runWithRestarts', () => {
       deps(send, { costOf: () => 0.02 }),
     );
     expect(r).toMatchObject({ ok: false, stop: 'budget' });
+  });
+
+  it('keeps a run incomplete across a restart when an earlier attempt had a failed read (security review r3 of #188)', async () => {
+    const tool = defineTool({
+      name: 'read_issue',
+      description: 'x',
+      args: z.strictObject({ number: z.number() }),
+      // Issue 1 fails; every other read is fine.
+      run: (a) =>
+        Promise.resolve(a.number === 1 ? { content: 'error', failed: true } : { content: 'ok' }),
+    });
+    const { send } = scripted([
+      { tools: [{ name: 'read_issue', input: { number: 1 } }] },
+      { tools: [{ name: 'read_issue', input: { number: 2 } }] },
+      // The restart reads only a fine item, then answers.
+      { tools: [{ name: 'read_issue', input: { number: 3 } }] },
+      { text: '{"verdict":"keep"}' },
+    ]);
+    const r = await runWithRestarts(
+      input({ tools: [tool], caps: { rounds: 2, usd: 1 } }),
+      deps(send),
+    );
+    expect(r).toMatchObject({ ok: true, incomplete: true });
   });
 
   it('counts wall time from the first run, so a restart does not reset it', async () => {

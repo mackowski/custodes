@@ -62,6 +62,17 @@ export function selectPulls(
 }
 
 /**
+ * Whether the item changed after the stored time: later, not just different, because after the
+ * agent's own write the row keeps the time after that write (#132 cutover, self-trigger fix). A
+ * time that does not parse counts as a change when it differs.
+ */
+export function changedSince(stored: string, current: string): boolean {
+  const s = Date.parse(stored);
+  const c = Date.parse(current);
+  return Number.isFinite(s) && Number.isFinite(c) ? c > s : stored !== current;
+}
+
+/**
  * One rule for both kinds: never reviewed, changed since the last verdict, or a verdict at least
  * 72 hours old; never-reviewed first, then the oldest verdict, then the lowest number; at most `max`.
  */
@@ -75,7 +86,8 @@ function dueNumbers(
     const v = last.get(i.number);
     if (!v) return true;
     return (
-      v.issueUpdatedAt !== i.updated_at || now.getTime() - Date.parse(v.at) >= VERDICT_MAX_AGE_MS
+      changedSince(v.issueUpdatedAt, i.updated_at) ||
+      now.getTime() - Date.parse(v.at) >= VERDICT_MAX_AGE_MS
     );
   });
   const age = (n: number) => {

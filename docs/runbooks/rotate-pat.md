@@ -21,6 +21,10 @@ from the GitHub token page into a GitHub Environment secret, and CI writes it in
    lists OWASP and the sandbox, and OWASP allows no fine-grained PAT). Note `custodes-triage-apply`.
    Store it as `PAT_TRIAGE_APPLY`.
 
+   **`backlog-review`** (#132 cutover): a classic `public_repo` token exactly as for `pr-gate`, as
+   `mackowski`. Note `custodes-backlog-review`. Store it as `PAT_BACKLOG_REVIEW`; the deploy syncs
+   it to `github-pat-backlog-review`.
+
 2. In the repository → Settings → Environments → `prod` → add or update the secret
    `PAT_<AGENT>` (upper-case, dashes become underscores: `PAT_PR_GATE`, `PAT_CHEATSHEET_REVIEW`).
 3. If this is a new agent, add one line to `.github/workflows/deploy-workers.yml` under

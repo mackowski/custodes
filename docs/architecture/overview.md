@@ -75,9 +75,12 @@ makes the policy decisions (`packages/core`).
   lists events with `custodes runs` through the Access-protected `/agents/*` route.
 
 **backlog-review** (`docs/agents/backlog-review.md`) is the first agent on the runtime. It reviews
-the open issues of the backlog and runs in **shadow**: every proposed action goes only to the D1
-digest `custodes-backlog`, which the operator reads in Claude Code with `/backlog-digest` and acts on
-by hand. It runs hourly on OWASP/CheatSheetSeries (cron `41 * * * *`, since 2026-12-01) and on demand.
+the open issues of the backlog. On OWASP it runs in **shadow**: every proposed action goes only to
+the D1 digest `custodes-backlog`, which the operator reads in Claude Code with `/backlog-digest` and
+acts on by hand. On a live instance (the sandbox since the #132 cutover) two classes run through the
+broker without the operator (the author status ping and `HELP_WANTED` removal, at most 5 a day) and
+everything else stays in the digest; a summary e-mail at 07:00 and 16:00 Warsaw time lists them. It
+runs hourly on OWASP/CheatSheetSeries (cron `41 * * * *`, since 2026-12-01) and on demand.
 
 ### workers/github-broker
 
