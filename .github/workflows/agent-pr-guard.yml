@@ -36,19 +36,40 @@ jobs:
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: git fetch --no-tags --quiet origin "$HEAD_SHA"
+      # Bootstrap: the pull request that adds the guard has a base without it. Only a non-agent
+      # branch may pass that way; an agent branch with no guard in its base fails.
+      - name: Guard present in the base
+        id: present
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if [ -f scripts/agent-pr-guard.ts ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$HEAD_REF" == custodes/self-improvement/* ]]; then
+            echo "::error::agent branch but the base has no agent-pr-guard"
+            exit 1
+          else
+            echo "::notice::the base has no agent-pr-guard yet (bootstrap); skipped"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.present.outputs.run == 'true'
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.present.outputs.run == 'true'
         with:
           node-version-file: .node-version
           cache: pnpm
       # The base branch's lockfile and dependencies: zod for the shared schema, esbuild to bundle.
       - run: pnpm install --frozen-lockfile
+        if: steps.present.outputs.run == 'true'
       - name: Bundle the guard from the base checkout
+        if: steps.present.outputs.run == 'true'
         run: >-
           pnpm --filter ./workers/agents exec esbuild ../../scripts/agent-pr-guard.ts
           --bundle --platform=node --format=esm --target=node22
           --outfile="$RUNNER_TEMP/agent-pr-guard.mjs" --log-level=warning
       - name: Guard
+        if: steps.present.outputs.run == 'true'
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
