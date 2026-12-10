@@ -12,6 +12,7 @@ export { CheatsheetReviewWorkflow } from '../src/agents/cheatsheet-review/workfl
 export { RunSandbox } from '../src/agents/cheatsheet-review/run-sandbox.js';
 export { TriageApplyAgent } from '../src/agents/triage-apply.js';
 export { BacklogReviewAgent } from '../src/agents/backlog-review.js';
+export { SelfImprovementAgent } from '../src/agents/self-improvement.js';
 export { KeyAdmin, Keyholder } from '@custodes/core/keyholder';
 
 export default {

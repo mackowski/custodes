@@ -56,6 +56,15 @@
       "service": "custodes-backlog-review",
       "entrypoint": "KeyAdmin",
     },
+    // self-improvement (#133, ADR 0029), a new Worker deployed before the gateway:
+    // /agents/self-improvement-agent/custodes/* (manual runs, run kill and events behind Access)
+    // and its keys.
+    { "binding": "SELF_IMPROVEMENT", "service": "custodes-self-improvement" },
+    {
+      "binding": "KEYS_SELF_IMPROVEMENT",
+      "service": "custodes-self-improvement",
+      "entrypoint": "KeyAdmin",
+    },
   ],
   // Pull request events go to each agent's own queue: custodes-inbound-pr-gate and
   // custodes-inbound-cheatsheet-review (its trigger label). Each consumer ignores what is not for it.

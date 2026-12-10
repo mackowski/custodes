@@ -17,7 +17,8 @@ GitHub (target repos)         Email (Cloudflare Email Service)         Operator 
 ┌──────────▼──── one Worker per agent (ADR 0018) ──────┐  ┌▼──────── workers/github-broker ─────────────┐
 │ custodes-triage · custodes-triage-apply ·            │  │ policy.json · kill switch · approvals (D1)   │
 │ custodes-pr-gate · custodes-cheatsheet-review ·      │──▶ per-agent entrypoint: signature + nonce     │
-│ custodes-backlog-review (runtime, ADR 0023)          │  │                                              │
+│ custodes-backlog-review (runtime, ADR 0023) ·        │  │                                              │
+│ custodes-self-improvement (drafts, ADR 0029)         │  │                                              │
 │ Durable Object per instance (Agents SDK)             │  │ PATs (Secrets Store) · rate limit            │
 │ own Keyholder key signs every broker call            │  │ audit log (D1) · Ed25519 attestation         │
 │ LLM via AI Gateway · guard() · e-mail to operators   │  │ → api.github.com (the only place)            │
@@ -35,7 +36,7 @@ an agent's footer against the published keys.
 
 Each agent runs in its own Worker (ADR 0018): `custodes-triage` (triage and its read-only
 specialist proposal-review), `custodes-triage-apply`, `custodes-pr-gate`, `custodes-cheatsheet-review` and
-`custodes-backlog-review`. Their
+`custodes-backlog-review` and `custodes-self-improvement`. Their
 code lives in `workers/agents/src`; each Worker bundles only its entry point (`src/<agent>-worker.ts`)
 and has only its own bindings and secrets. Each agent is a Durable Object with SQLite state and
 scheduling, built on the Cloudflare Agents SDK through the `CustodesAgent` base class. Agents
@@ -78,6 +79,15 @@ makes the policy decisions (`packages/core`).
 the open issues of the backlog and runs in **shadow**: every proposed action goes only to the D1
 digest `custodes-backlog`, which the operator reads in Claude Code with `/backlog-digest` and acts on
 by hand. It runs hourly on OWASP/CheatSheetSeries (cron `41 * * * *`, since 2026-12-01) and on demand.
+
+**self-improvement** (`docs/agents/self-improvement.md`, ADR 0029) improves Custodes itself. Weekly
+(Monday 06:00 UTC) it compares what the other agents proposed 7 to 60 days ago (broker `/v1/history`
+and backlog-review's verdicts, read from D1 with SELECT only) with what people did afterwards
+(timeline and comments through `/v1/read`). Code keeps a lesson only when its proposal id and
+outcome event id were in the model's input. If one survives, it opens at most one **draft** pull
+request on `mackowski/custodes` through `pr.draft.create` (prompt fixes plus data-only lesson cases
+in `cases-lessons.yaml`), checked by the broker's path allowlist and by CI's `agent-pr-guard`. The
+operator reads the diff, marks it ready and merges. It e-mails the operator after every run.
 
 ### workers/github-broker
 

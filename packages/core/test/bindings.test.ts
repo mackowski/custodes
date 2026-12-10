@@ -52,6 +52,7 @@ const owner: Record<string, string> = {
   TriageBroker: 'custodes-triage',
   TriageApplyBroker: 'custodes-triage-apply',
   BacklogReviewBroker: 'custodes-backlog-review',
+  SelfImprovementBroker: 'custodes-self-improvement',
 };
 const workers = readdirSync(WORKERS, { withFileTypes: true })
   .filter((d) => d.isDirectory())
@@ -96,7 +97,7 @@ describe('bindings that carry approval authority', () => {
     }
   });
 
-  it('let only custodes-backlog-review bind the digest D1 custodes-backlog (#132; review of #167, I2)', () => {
+  it('let only custodes-backlog-review bind the digest D1 custodes-backlog, and custodes-self-improvement read it (#132, #133)', () => {
     // Wrangler binds by id; the name is a label. Match either (final security pass of #168).
     const backlogId = readWrangler('backlog-review').d1_databases?.find(
       (d) => d.binding === 'BACKLOG',
@@ -108,7 +109,13 @@ describe('bindings that carry approval authority', () => {
           d.database_id === backlogId ||
           (d as { database_name?: string }).database_name === 'custodes-backlog',
       );
-      expect(binds.length, w).toBe(w === 'backlog-review' ? 1 : 0);
+      expect(binds.length, w).toBe(w === 'backlog-review' || w === 'self-improvement' ? 1 : 0);
+      // self-improvement reads it (#133): its own binding name and no migrations. D1 has no
+      // read-only binding; ReadOnlyBacklog runs SELECT only (workers/agents self-improvement tests).
+      if (w === 'self-improvement') {
+        expect(binds[0]?.binding).toBe('BACKLOG_READ');
+        expect((binds[0] as { migrations_dir?: string }).migrations_dir).toBeUndefined();
+      }
     }
   });
 

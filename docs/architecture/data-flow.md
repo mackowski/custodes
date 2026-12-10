@@ -6,7 +6,13 @@ of this diagram it touches, before and after, and updates this file when the flo
 (`docs/sdlc.md`, `.github/workflows/pr-architecture.yml`). Derived from the Workers' `wrangler.jsonc` files, the broker policy and the
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
-Last checked against the code: 2026-12-09 (#132: implementation-check removed; `custodes-triage`
+Last checked against the code: 2026-12-10 (#133, ADR 0029, broker side: new signed entrypoint
+`SelfImprovementBroker` for `custodes-self-improvement`; new broker route `/v1/history` (audit and
+approval rows of the agents in the reader's `history` grant, ids, statuses and action JSON only); new
+read resource `contents` (text files of `mackowski/custodes` on its default branch, paths bounded by
+`contentsPathAllowed`); new action `pr.draft.create` (draft pull requests on `mackowski/custodes`
+only, branch `custodes/self-improvement/<runId>`, one `createCommitOnBranch`) with the new
+fine-grained secret `PAT_SELF_IMPROVEMENT`). Before that, 2026-12-09 (#132: implementation-check removed; `custodes-triage`
 hosts triage and proposal-review only and deletes the `ImplementationCheckAgent` namespace with its
 data; `reads.implementation-check` is gone from the broker policy; no new Worker, binding, edge or
 secret). Before that, 2026-12-08 (#161 B2, ADR 0027: cheatsheet-review's security
@@ -111,6 +117,7 @@ flowchart LR
     PRG["custodes-pr-gate<br/>crons and queue<br/>secrets: AI_GATEWAY_TOKEN, OPENROUTER_API_KEY"]:::secret
     CSR["custodes-cheatsheet-review (T3)<br/>queue; secret: AI_GATEWAY_TOKEN<br/>Workers AI toMarkdown for PDF sources<br/>review runs in its own Workflow (ADR 0026)<br/>deep pass: tool loop (ADR 0027)"]:::secret
     BLR["custodes-backlog-review<br/>runtime agent (ADR 0023), shadow<br/>hourly cron (OWASP) and on demand; secret: AI_GATEWAY_TOKEN"]:::secret
+    SIM["custodes-self-improvement (T2, ADR 0029)<br/>weekly cron; secret: AI_GATEWAY_TOKEN"]:::secret
   end
 
   subgraph SANDBOX["TB9: sandbox (no network)"]
@@ -160,6 +167,7 @@ flowchart LR
   BR -- "Access team keys (certs)" --> ACCESS
   TRI -- "RPC TriageApplyIntake: proposals" --> TAP
   TRI -- "signed, TriageBroker: reads" --> BR
+  SIM -- "signed, SelfImprovementBroker: reads (outcomes; contents of<br/>mackowski/custodes), /v1/history, pr.draft.create<br/>(draft PR on mackowski/custodes only)" --> BR
   TAP -- "signed, TriageApplyBroker: bundle approvals" --> BR
   PRG -- "signed, PrGateBroker: reads, pr.close" --> BR
   CSR -- "signed, CheatsheetReviewBroker: reads (incl. CI runs and<br/>failed job logs), review + WAITING_UPDATE label bundle" --> BR
@@ -207,14 +215,14 @@ answer goes through `parseStructured()` (CLAUDE.md invariant 2).
 
 ## Where each credential lives
 
-| Credential                                 | Holder                                                                            | Used for                                                                             |
-| ------------------------------------------ | --------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| GitHub PATs (`PAT_*`, Secrets Store)       | custodes-github-broker only                                                       | every GitHub read and write                                                          |
-| Broker Keyring (Ed25519, approval HMAC)    | custodes-github-broker (Durable Object)                                           | countersigning audit records, links                                                  |
-| Agent keys (Ed25519, Keyholder)            | each agent Worker, its own                                                        | signing its broker calls                                                             |
-| `AI_GATEWAY_TOKEN`                         | custodes-triage, -pr-gate, -cheatsheet-review, -backlog-review                    | calling AI Gateway                                                                   |
-| `OPENROUTER_API_KEY`                       | custodes-pr-gate only                                                             | Jev, direct (ADR 0011)                                                               |
-| Provider keys (BYOK)                       | AI Gateway                                                                        | Anthropic, OpenRouter                                                                |
-| `GITHUB_WEBHOOK_SECRET`                    | custodes-gateway                                                                  | verifying webhooks                                                                   |
-| Kill switch (KV, write)                    | custodes-github-broker only (the gateway asks it with the operator's token; #104) | halt and resume                                                                      |
-| CI: Cloudflare deploy token, Anthropic WIF | GitHub Actions, `prod` environment                                                | deploys (incl. the sandbox image, Workers Containers: Edit), Claude review and evals |
+| Credential                                 | Holder                                                                            | Used for                                                                                       |
+| ------------------------------------------ | --------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| GitHub PATs (`PAT_*`, Secrets Store)       | custodes-github-broker only                                                       | every GitHub read and write; `PAT_SELF_IMPROVEMENT` is fine-grained, `mackowski/custodes` only |
+| Broker Keyring (Ed25519, approval HMAC)    | custodes-github-broker (Durable Object)                                           | countersigning audit records, links                                                            |
+| Agent keys (Ed25519, Keyholder)            | each agent Worker, its own                                                        | signing its broker calls                                                                       |
+| `AI_GATEWAY_TOKEN`                         | custodes-triage, -pr-gate, -cheatsheet-review, -backlog-review                    | calling AI Gateway                                                                             |
+| `OPENROUTER_API_KEY`                       | custodes-pr-gate only                                                             | Jev, direct (ADR 0011)                                                                         |
+| Provider keys (BYOK)                       | AI Gateway                                                                        | Anthropic, OpenRouter                                                                          |
+| `GITHUB_WEBHOOK_SECRET`                    | custodes-gateway                                                                  | verifying webhooks                                                                             |
+| Kill switch (KV, write)                    | custodes-github-broker only (the gateway asks it with the operator's token; #104) | halt and resume                                                                                |
+| CI: Cloudflare deploy token, Anthropic WIF | GitHub Actions, `prod` environment                                                | deploys (incl. the sandbox image, Workers Containers: Edit), Claude review and evals           |

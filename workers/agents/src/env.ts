@@ -7,6 +7,7 @@ import type { CheatsheetReviewAgent } from './agents/cheatsheet-review.js';
 import type { TriageApplyIntake } from './triage-apply-worker.js';
 import type { BacklogReviewAgent } from './agents/backlog-review.js';
 import type { RunSandbox } from './agents/cheatsheet-review/run-sandbox.js';
+import type { SelfImprovementAgent } from './agents/self-improvement.js';
 
 /**
  * What the agent code may read from `env`, declared here by hand (ADR 0018). Every agent runs in
@@ -61,6 +62,14 @@ export interface AgentsEnv extends CustodesEnv {
   BacklogReviewAgent?: DurableObjectNamespace<BacklogReviewAgent>;
   /** backlog-review's digest (D1 `custodes-backlog`); bound in custodes-backlog-review only. */
   BACKLOG?: D1Database;
+  /** self-improvement (#133, ADR 0029), bound in custodes-self-improvement only. */
+  SelfImprovementAgent?: DurableObjectNamespace<SelfImprovementAgent>;
+  /**
+   * backlog-review's digest (D1 `custodes-backlog`) as self-improvement reads it; bound in
+   * custodes-self-improvement only. D1 has no read-only binding: only `ReadOnlyBacklog` touches it,
+   * and it runs SELECT statements only.
+   */
+  BACKLOG_READ?: D1Database;
   /** triage's RPC to triage-apply (ADR 0019); bound in custodes-triage only. */
   TRIAGE_APPLY?: Service<TriageApplyIntake>;
 }

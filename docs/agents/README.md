@@ -10,6 +10,7 @@ One page per agent. Create pages with `/new-agent`; the template is below.
 | [cheatsheet-review](cheatsheet-review.md) | T3 (ADR 0027) | hotl     | OWASP/CheatSheetSeries, sandbox | pr.review.inline, issue.label.add (WAITING_UPDATE), issue.label.remove (trigger label) | active |
 | [triage-apply](triage-apply.md)           | T1            | hitl     | OWASP/CheatSheetSeries, sandbox | issue.assign, issue.label.add/remove, issue.comment (one approval per issue, ADR 0019) | active |
 | [backlog-review](backlog-review.md)       | T1            | hitl     | OWASP/CheatSheetSeries, sandbox | issue and pull request actions, digest only (shadow, #132 v2)                          | shadow |
+| [self-improvement](self-improvement.md)   | T2 (ADR 0029) | hotl     | mackowski/custodes              | pr.draft.create (draft PRs only, at most 1 a week)                                     | new    |
 
 ## Template
 

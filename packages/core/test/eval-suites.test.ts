@@ -70,6 +70,17 @@ describe('eval suite selection', () => {
     expect(deep).toContain('- file://../cheatsheet-review-deep-injection/cases.yaml');
   });
 
+  it('runs a suite for its lesson cases and fixtures, and the lesson suites for the interpreter (#133)', () => {
+    for (const s of ['triage', 'pr-gate', 'proposal-review', 'backlog-review']) {
+      expect(selectSuites([`evals/agents/${s}/cases-lessons.yaml`], all)).toEqual([s]);
+      expect(selectSuites([`evals/fixtures/${s}/lessons/verdict-1.json`], all)).toEqual([s]);
+    }
+    const lessonSuites = ['backlog-review', 'pr-gate', 'proposal-review', 'triage'];
+    // arrayContaining: the self-improvement suite may select on its own contract too.
+    for (const f of ['evals/lib/cases-lessons.ts', 'packages/schema/src/self-improvement.ts'])
+      expect(selectSuites([f], all), f).toEqual(expect.arrayContaining(lessonSuites));
+  });
+
   it('gives a new shared security case to both security voices', () => {
     expect(selectSuites(['evals/agents/cheatsheet-review-security/cases.yaml'], all)).toEqual([
       'cheatsheet-review-security',

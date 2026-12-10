@@ -325,11 +325,16 @@ describe('agentWorker: which Worker serves /agents/<class>/... (ADR 0018, cutove
   const PR_GATE = { which: 'pr-gate' } as unknown as Fetcher;
   const CHEATSHEET_REVIEW = { which: 'cheatsheet-review' } as unknown as Fetcher;
   const BACKLOG_REVIEW = { which: 'backlog-review' } as unknown as Fetcher;
+  const SELF_IMPROVEMENT = { which: 'self-improvement' } as unknown as Fetcher;
   const to = (path: string) =>
-    agentWorker({ TRIAGE, PR_GATE, CHEATSHEET_REVIEW, BACKLOG_REVIEW }, path);
+    agentWorker({ TRIAGE, PR_GATE, CHEATSHEET_REVIEW, BACKLOG_REVIEW, SELF_IMPROVEMENT }, path);
 
   it('sends backlog-review to custodes-backlog-review (#132)', () => {
     expect(to('/agents/backlog-review-agent/owasp-cheatsheetseries/run')).toBe(BACKLOG_REVIEW);
+  });
+
+  it('sends self-improvement to custodes-self-improvement (#133)', () => {
+    expect(to('/agents/self-improvement-agent/custodes/run')).toBe(SELF_IMPROVEMENT);
   });
 
   it('sends triage and proposal-review to custodes-triage', () => {
