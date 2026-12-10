@@ -219,6 +219,11 @@ async function inAgent(
                 ok: true,
                 data: { path: PROMPT, sha: 'abc', text: 'old prompt\n' },
               });
+            if (r === 'contents' && body['path'] === 'evals/agents/triage/cases.yaml')
+              return Response.json({
+                ok: true,
+                data: { path: body['path'], sha: 'def', text: '- description: a\n' },
+              });
             return Response.json({
               ok: false,
               code: 'github_error',

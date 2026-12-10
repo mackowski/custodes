@@ -4,7 +4,7 @@
 - Repositories: mackowski/custodes only (`SELF_IMPROVEMENT_REPO`; the ADR 0029 exception lapses anywhere else)
 - Worker: `custodes-self-improvement` (`workers/self-improvement/wrangler.jsonc`, entry `workers/agents/src/self-improvement-worker.ts`)
 - Class: `workers/agents/src/agents/self-improvement.ts`, logic in `workers/agents/src/agents/self-improvement/` · Policy: `workers/github-broker/policy/policy.json#agents.self-improvement`
-- Decisions: #133 (grill of 2026-12-09) · ADR 0029
+- Decisions: #133 (grill of 2026-12-09) · ADR 0029 · Threat model: [threat-model-self-improvement.md](../architecture/threat-model-self-improvement.md)
 
 ## Purpose
 
@@ -57,8 +57,8 @@ with `untrusted()`; both model answers go through `parseStructured()` with zod s
    writes each case's `source`, fixture path and the cases-lessons.yaml lines (append-only, with the
    CI loader's `formatLessonCase`); fixture vars and template syntax checked with the loader's own
    `fixtureVarsProblem` and `templateProblem`; `draftPathProblem`, `existingFileProblem`,
-   `CasesLessonsFile`, the suite case limit (`suiteCaseLimit`, counted on cases-lessons.yaml; CI
-   counts cases.yaml too) and the size caps (12 files, 100 KB a file, 300 KB in all).
+   `CasesLessonsFile`, the suite case limit (`suiteCaseLimit`, cases.yaml and cases-lessons.yaml
+   together; an unreadable cases.yaml means no case) and the size caps (12 files, 100 KB a file, 300 KB in all).
 5. Title and body are code-built plain text (ids, agent names, `<repo> issue <n>`); model text in
    the body is made inert (no links, mentions, `#` references or character references) and the
    whole body is checked with the broker's `commentProblem` and `mentionsIn` first.
@@ -119,12 +119,13 @@ merge.
 - The triage, proposal-review and pr-gate suites test a copy of each prompt (`system.txt`), which the
   agent may not write; a prompt change for them fails the prompt-equality unit test until the
   operator updates `system.txt` in the same pull request. backlog-review's `agent.md` has no copy.
-- The suite case limit counts `cases.yaml`, which the `contents` read does not serve; the agent
-  checks `cases-lessons.yaml` alone and CI checks the total.
+- The prompt copies stay out of the agent's reach on purpose (operator decision 2026-12-10): letting
+  it write `system.txt` would need template checks in the broker and the guard.
 - Feedback notes are found by date (the read serves files, not directory listings): notes written
   more than a day after a verdict are missed.
 
 ## Threat model
 
-See ADR 0029, "Security considerations" (persistent prompt poisoning, reward hacking, CI secrets,
-its own controls). Run `/threat-model self-improvement` before ready.
+See [threat-model-self-improvement.md](../architecture/threat-model-self-improvement.md) and ADR 0029,
+"Security considerations" (persistent prompt poisoning, reward hacking, CI secrets via eval data and
+agent code, path escapes, open-PR spam, history leakage, D1 read-only, kill switch).

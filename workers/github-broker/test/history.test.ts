@@ -258,6 +258,8 @@ describe('contents read (#133)', () => {
     'evals/agents/triage/cases-lessons.yaml',
     'evals/agents/self-improvement/cases-lessons.yaml',
     'evals/fixtures/backlog-review/feedback/2026-12-02.jsonl',
+    // Read only, to count it against the suite limit (operator decision 2026-12-10).
+    'evals/agents/triage/cases.yaml',
   ])('accepts %s', (path) => {
     expect(contents(path).success).toBe(true);
   });
@@ -268,7 +270,8 @@ describe('contents read (#133)', () => {
     'workers/github-broker/policy/policy.json',
     'packages/core/src/policy-eval.ts',
     'evals/providers/anthropic.mjs',
-    'evals/agents/triage/cases.yaml',
+    'evals/agents/triage/cases.yml',
+    'evals/agents/triage/promptfooconfig.yaml',
     'evals/fixtures/backlog-review/feedback/last-review.json',
     'evals/fixtures/backlog-review/feedback/../../../../CLAUDE.jsonl',
     'workers/agents/src/agents/self-improvement/prompt.ts',

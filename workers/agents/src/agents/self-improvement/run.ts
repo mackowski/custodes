@@ -42,6 +42,7 @@ import {
   type Window,
 } from './proposals.js';
 import type { VerdictRow } from './store.js';
+import { countTopLevelItems } from '../../../../../evals/lib/cases-lessons.js';
 import { casesLessonsPath, FEEDBACK_DIR, SUITE_FILES, SUITE_OF_AGENT, SUITES } from './suites.js';
 
 /** The agent's daily model budget in USD (ADR 0029). */
@@ -211,7 +212,12 @@ export async function runSelfImprovement(d: RunDeps): Promise<RunOutcome> {
     buildDraftMessage(kept, given, lessonCases),
     (t) => parseStructured(DraftAnswer, t),
   );
-  const built = buildDraft(draft, kept, given, lessonCases, d.runId);
+  const suiteCases = new Map<string, number>();
+  for (const s of suites) {
+    const text = await d.file(`evals/agents/${s}/cases.yaml`);
+    if (text !== null) suiteCases.set(s, countTopLevelItems(text));
+  }
+  const built = buildDraft(draft, kept, given, lessonCases, d.runId, suiteCases);
   d.log({
     event: 'self-improvement.draft',
     runId: d.runId,

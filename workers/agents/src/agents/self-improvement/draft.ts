@@ -69,6 +69,7 @@ export type DraftRefusal =
   | 'invalid_case'
   | 'prompt_change_without_case'
   | 'too_many_cases'
+  | 'cases_unreadable'
   | 'too_many_files'
   | 'file_too_large'
   | 'too_large'
@@ -98,6 +99,8 @@ export function buildDraft(
   given: readonly GivenFile[],
   casesLessons: ReadonlyMap<string, string | null>,
   runId: string,
+  /** Cases in each suite's cases.yaml; a suite missing here could not be read and gets no case. */
+  suiteCases: ReadonlyMap<string, number>,
 ): DraftResult {
   if (answer.changes.length === 0 && answer.cases.length === 0)
     return { ok: false, code: 'empty_draft' };
@@ -151,10 +154,11 @@ export function buildDraft(
 
   for (const [suite, lines] of newLines) {
     const current = casesLessons.get(suite) ?? null;
-    // The suite's limit counts cases.yaml too, which the agent cannot read (contentsPathAllowed):
-    // this checks cases-lessons.yaml against it, and CI checks the whole suite.
-    const existingCases = current === null ? 0 : countTopLevelItems(current);
-    if (existingCases + lines.length > suiteCaseLimit(suite))
+    // The suite's limit counts cases.yaml and cases-lessons.yaml together (CI checks it again).
+    const handWritten = suiteCases.get(suite);
+    if (handWritten === undefined) return { ok: false, code: 'cases_unreadable' };
+    const existingCases = handWritten + (current === null ? 0 : countTopLevelItems(current));
+    if (existingCases + lines.length >= suiteCaseLimit(suite))
       return { ok: false, code: 'too_many_cases' };
     const prefix = current ?? CASES_LESSONS_HEADER;
     const next = `${prefix}${prefix.endsWith('\n') || prefix === '' ? '' : '\n'}${lines.join('')}`;

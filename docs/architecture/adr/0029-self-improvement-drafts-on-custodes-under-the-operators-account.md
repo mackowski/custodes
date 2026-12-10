@@ -74,7 +74,8 @@ days ago; ids already cited in a `cases-lessons.yaml` are skipped.
 
 **Run.** Weekly cron, Monday 06:00 UTC, `usdPerDay` 1, model Sol with backlog-review's fallback. One
 e-mail to `OPERATOR_EMAIL` every run: the PR link and lesson count, or "no lessons" with the number
-of proposals checked and the window, or the failure code. Own Worker `workers/self-improvement`
+of proposals checked and the window, or the failure code. A halted agent sends nothing: the kill
+switch stops every side effect, e-mail included (operator decision 2026-12-10). Own Worker `workers/self-improvement`
 (ADR 0018), kill switch `halt:self-improvement`. Undo: close the pull request and delete the branch.
 
 **Review rule.** The operator reads the agent's diff on GitHub before marking it ready (ready runs

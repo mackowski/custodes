@@ -57,6 +57,10 @@ import {
 const NOW = new Date('2026-12-14T06:00:00.000Z');
 const W = windowOf(NOW);
 const RUN = '11111111-2222-4333-8444-555555555555';
+/** cases.yaml counts per suite as run.ts reads them. */
+const CASES: ReadonlyMap<string, number> = new Map(
+  ['triage', 'pr-gate', 'proposal-review', 'backlog-review'].map((s) => [s, 10]),
+);
 const OWASP = 'OWASP/CheatSheetSeries';
 const P1 = 'aaaaaaaa-0000-4000-8000-000000000001';
 const P2 = 'aaaaaaaa-0000-4000-8000-000000000002';
@@ -323,7 +327,7 @@ const existing =
 
 describe('draft checks before the broker', () => {
   it('builds the fixture, the change and the appended cases-lessons.yaml', () => {
-    const r = buildDraft(draft(), [lesson()], given, new Map([['triage', existing]]), RUN);
+    const r = buildDraft(draft(), [lesson()], given, new Map([['triage', existing]]), RUN, CASES);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const paths = r.files.map((f) => f.path);
@@ -350,12 +354,12 @@ describe('draft checks before the broker', () => {
   });
 
   it('starts a new cases-lessons.yaml with the header', () => {
-    const r = buildDraft(draft(), [lesson()], given, new Map([['triage', null]]), RUN);
+    const r = buildDraft(draft(), [lesson()], given, new Map([['triage', null]]), RUN, CASES);
     expect(r.ok && r.files[2]!.content.startsWith(CASES_LESSONS_HEADER)).toBe(true);
   });
 
   it('refuses a prompt change without a new case of its suite', () => {
-    expect(buildDraft(draft({ cases: [] }), [lesson()], given, new Map(), RUN)).toEqual({
+    expect(buildDraft(draft({ cases: [] }), [lesson()], given, new Map(), RUN, CASES)).toEqual({
       ok: false,
       code: 'prompt_change_without_case',
     });
@@ -368,6 +372,7 @@ describe('draft checks before the broker', () => {
         given,
         new Map(),
         RUN,
+        CASES,
       ),
     ).toEqual({ ok: false, code: 'prompt_change_without_case' });
   });
@@ -382,6 +387,7 @@ describe('draft checks before the broker', () => {
       given,
       new Map(),
       RUN,
+      CASES,
     );
     expect(r.ok).toBe(true);
   });
@@ -405,7 +411,7 @@ describe('draft checks before the broker', () => {
     ['invalid_case', draft({ cases: [aCase({ description: 'file://evil.js' })] })],
     ['empty_draft', draft({ changes: [], cases: [] })],
   ])('refuses %s', (code, d) => {
-    expect(buildDraft(d, [lesson()], given, new Map(), RUN)).toEqual({ ok: false, code });
+    expect(buildDraft(d, [lesson()], given, new Map(), RUN, CASES)).toEqual({ ok: false, code });
   });
 
   it('refuses a given file the broker would refuse, with its path code', () => {
@@ -416,16 +422,33 @@ describe('draft checks before the broker', () => {
       [...given, { path: own, suite: 'triage', content: 'old' }],
       new Map(),
       RUN,
+      CASES,
     );
     expect(r).toEqual({ ok: false, code: 'path:path_denied' });
   });
 
-  it('refuses a cases file that is full, and drafts over the total size', () => {
-    const full = Array.from({ length: suiteCaseLimit('triage') }, () => '- {}\n').join('');
-    expect(buildDraft(draft(), [lesson()], given, new Map([['triage', full]]), RUN)).toEqual({
+  it('counts cases.yaml in the suite limit and refuses when it could not be read', () => {
+    const hand = new Map([['triage', suiteCaseLimit('triage') - 1]]);
+    expect(buildDraft(draft(), [lesson()], given, new Map([['triage', null]]), RUN, hand)).toEqual({
       ok: false,
       code: 'too_many_cases',
     });
+    expect(
+      buildDraft(draft(), [lesson()], given, new Map([['triage', null]]), RUN, new Map()),
+    ).toEqual({
+      ok: false,
+      code: 'cases_unreadable',
+    });
+  });
+
+  it('refuses a cases file that is full, and drafts over the total size', () => {
+    const full = Array.from({ length: suiteCaseLimit('triage') }, () => '- {}\n').join('');
+    expect(buildDraft(draft(), [lesson()], given, new Map([['triage', full]]), RUN, CASES)).toEqual(
+      {
+        ok: false,
+        code: 'too_many_cases',
+      },
+    );
     const big = 'x'.repeat(90_000);
     const files = ['a', 'b', 'c', 'd'].map((n) => ({
       path: `workers/agents/src/agents/triage/${n}.ts`,
@@ -438,6 +461,7 @@ describe('draft checks before the broker', () => {
       files,
       new Map(),
       RUN,
+      CASES,
     );
     expect(r).toEqual({ ok: false, code: 'too_large' });
   });
@@ -514,6 +538,7 @@ function fakeDeps(opts: {
   const answers = [...(opts.answers ?? [])];
   const files: Record<string, string> = {
     [PROMPT]: given[0]!.content,
+    'evals/agents/triage/cases.yaml': '- description: a\n- description: b\n',
     ...(opts.files ?? {}),
   };
   const deps: RunDeps = {

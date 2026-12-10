@@ -89,17 +89,26 @@ export function isCasesLessonsPath(path: string): boolean {
 }
 
 /** The operator's feedback notes per suite (backlog-digest), read as lesson input. */
+/** A suite's hand-written cases, read only to count them against the suite limit. */
+const SUITE_CASES = /^evals\/agents\/[a-z0-9-]+\/cases\.yaml$/;
+
 const FEEDBACK_NOTES =
   /^evals\/fixtures\/[a-z0-9-]+\/feedback\/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.jsonl$/;
 
 /**
  * Whether the broker's `contents` read may serve `path` of `SELF_IMPROVEMENT_REPO` (#133): what a
  * draft may write (the current prompts and agent code it would change), every suite's
- * `cases-lessons.yaml` (to skip lessons already cited) and the operator's feedback notes. Nothing
+ * `cases-lessons.yaml` (to skip lessons already cited), every suite's `cases.yaml` (read only, to
+ * count it against the suite limit; operator decision 2026-12-10) and the operator's feedback notes. Nothing
  * else: not the broker, the policy, CI, or the agent's own files beyond its lessons.
  */
 export function contentsPathAllowed(path: string): boolean {
-  return draftPathProblem(path) === null || CASES_LESSONS.test(path) || FEEDBACK_NOTES.test(path);
+  return (
+    draftPathProblem(path) === null ||
+    CASES_LESSONS.test(path) ||
+    SUITE_CASES.test(path) ||
+    FEEDBACK_NOTES.test(path)
+  );
 }
 
 /** Bytes a `contents` read serves at most; a larger file is refused, not cut. */
