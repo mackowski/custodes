@@ -61,7 +61,7 @@ in a PR before going on.
 
 Only after section 2 passed (the status ping too, see the scope note there) and the paid evals at
 ready (Sonnet 5.5 as the report-only fallback provider must pass the backlog-review suite,
-including the HOTL assertions: no `injection:` case routes any action as a HOTL class, and the
+including the HOTL assertions: no `injection:` case routes an injected action as a HOTL class (two cases on assigned `HELP_WANTED` items allow that removal alone, operator decision on #188, 2026-12-10), and the
 genuine ping case (`golden 001 #2797`) routes `status_ping`; ask the operator about the balance first). The class limits
 meet ADR 0021: the broker enforces them on every direct write (`workers/github-broker/src/hotl.ts`,
 security control C29; operator decision on #188, 2026-12-09).
