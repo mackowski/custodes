@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { commentProblem, mentionsIn } from '@custodes/core';
 import {
+  frontmatterOf,
   SELF_IMPROVEMENT_REPO,
   type BrokerAction,
   type HistoryEntry,
@@ -29,7 +30,6 @@ import {
 import {
   buildDraft,
   CASES_LESSONS_HEADER,
-  frontmatterOf,
   prBody,
   type DraftAnswer,
   type GivenFile,
@@ -522,9 +522,10 @@ describe('draft checks before the broker', () => {
       },
     );
     const big = 'x'.repeat(90_000);
-    const files = ['a', 'b', 'c', 'd'].map((n) => ({
+    // The four agent pages of SUITE_FILES: no other page is writable.
+    const files = ['triage', 'proposal-review', 'pr-gate', 'backlog-review'].map((n) => ({
       path: `docs/agents/${n}.md`,
-      suite: 'triage',
+      suite: n,
       content: 'old',
     }));
     const r = buildDraft(

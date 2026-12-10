@@ -38,6 +38,11 @@ const MAIN: Record<string, Node> = {
   'evals/agents/triage/cases-lessons.yaml': { mode: 0o100644, type: 'blob', text: '- a: 1\n' },
   'evals/agents/triage/cases.yaml': { mode: 0o100644, type: 'blob', text: '[]\n' },
   'evals/fixtures/triage/lessons/old.json': { mode: 0o100644, type: 'blob', text: '{}' },
+  'workers/agents/src/agents/backlog-review/item-review/agent.md': {
+    mode: 0o100644,
+    type: 'blob',
+    text: '---\n{"tools":["issue"]}\n---\nBody\n',
+  },
 };
 
 function entriesOf(tree: Record<string, Node>, dir: string) {
@@ -218,7 +223,7 @@ describe('draftProblem: paths (#133, ADR 0029)', () => {
     ['docs/agents/sub/page.md', 'path_not_allowed'],
     ['docs/agents/triage.txt', 'path_not_allowed'],
   ])('refuses %s (%s), before any GitHub call', async (path, code) => {
-    const { r, calls } = await check(draft([file('docs/agents/ok.md'), file(path)]));
+    const { r, calls } = await check(draft([file('docs/agents/triage.md'), file(path)]));
     expect(r).toEqual({ ok: false, code: 'policy_denied', reason: `${code} at files[1]` });
     expect(calls).toEqual([]);
   });
@@ -242,7 +247,7 @@ describe('draftProblem: paths (#133, ADR 0029)', () => {
     'workers/agents/src/agents/pr-gate': { mode: 0o160000, type: 'commit' },
     'workers/agents/src/agents/specialists': BLOB,
     'docs/agents/triage.md/inner.md': BLOB,
-    'docs/agents/logo.md': { mode: 0o100644, type: 'blob', binary: true },
+    'docs/agents/pr-gate.md': { mode: 0o100644, type: 'blob', binary: true },
   };
 
   it('refuses a symlink or a submodule on main, at the file or on the way to it', async () => {
@@ -269,15 +274,27 @@ describe('draftProblem: paths (#133, ADR 0029)', () => {
     expect(await reasonOf(draft([file('docs/agents/triage.md')]), t)).toBe(
       'not_a_file at files[0]',
     );
-    expect(await reasonOf(draft([file('docs/agents/logo.md')]), t)).toBe(
+    expect(await reasonOf(draft([file('docs/agents/pr-gate.md')]), t)).toBe(
       'existing_file_unreadable at files[0]',
     );
   });
 
-  it('refuses a repeated path', async () => {
-    expect(await reasonOf(draft([file('docs/agents/a.md'), file('docs/agents/a.md')]))).toBe(
-      'duplicate_path at files[1]',
+  it("refuses a change to an agent.md's frontmatter, CRLF included; its body may change", async () => {
+    const md = 'workers/agents/src/agents/backlog-review/item-review/agent.md';
+    const old = '---\n{"tools":["issue"]}\n---\nBody\n';
+    expect(await reasonOf(draft([file(md, old.replace('"issue"', '"issue","pr"'))]))).toBe(
+      'frontmatter_changed at files[0]',
     );
+    expect(await reasonOf(draft([file(md, old.replace(/\n/g, '\r\n'))]))).toBe(
+      'frontmatter_changed at files[0]',
+    );
+    expect(await reasonOf(draft([file(md, old.replace('Body', 'Better body'))]))).toBeNull();
+  });
+
+  it('refuses a repeated path', async () => {
+    expect(
+      await reasonOf(draft([file('docs/agents/triage.md'), file('docs/agents/triage.md')])),
+    ).toBe('duplicate_path at files[1]');
   });
 });
 
@@ -285,28 +302,32 @@ describe('draftProblem: caps and repository', () => {
   it('counts UTF-8 bytes per file and in total', async () => {
     // 'ż' is two bytes: under the cap in characters, over it in bytes.
     const wide = 'ż'.repeat(DRAFT_MAX_FILE_BYTES / 2 + 1);
-    expect(await reasonOf(draft([file('docs/agents/a.md', wide)]))).toBe(
+    expect(await reasonOf(draft([file('docs/agents/triage.md', wide)]))).toBe(
       'file_too_large at files[0]',
     );
     const near = 'x'.repeat(DRAFT_MAX_FILE_BYTES);
-    const four = ['a', 'b', 'c', 'd'].map((n) => file(`docs/agents/${n}.md`, near));
+    const four = ['a', 'b', 'c', 'd'].map((n) =>
+      file(`evals/fixtures/triage/lessons/${n}.json`, near),
+    );
     expect(await reasonOf(draft(four))).toBe('draft_too_large');
     expect(await reasonOf(draft(four.slice(0, 3)))).toBeNull();
   });
 
   it('refuses more files than DRAFT_MAX_FILES', async () => {
-    const many = Array.from({ length: DRAFT_MAX_FILES + 1 }, (_, i) => file(`docs/agents/${i}.md`));
+    const many = Array.from({ length: DRAFT_MAX_FILES + 1 }, (_, i) =>
+      file(`evals/fixtures/triage/lessons/${i}.json`),
+    );
     expect(await reasonOf(draft(many))).toBe('too_many_files');
   });
 
   it('refuses a second open self-improvement pull request, counting only its own branches', async () => {
     const open = ['custodes/self-improvement/1'];
-    const { r, calls } = await check(draft([file('docs/agents/a.md')]), { openHeads: open });
+    const { r, calls } = await check(draft([file('docs/agents/triage.md')]), { openHeads: open });
     expect(r).toEqual({ ok: false, code: 'policy_denied', reason: 'open_pr_limit' });
     expect(calls.map((c) => c.path)).toEqual([`/repos/${REPO}/pulls`]);
     // Other branches and fork pull requests with an agent-like branch name do not count.
     expect(
-      await reasonOf(draft([file('docs/agents/a.md')]), {
+      await reasonOf(draft([file('docs/agents/triage.md')]), {
         openHeads: ['feat/x', 'dependabot/npm/y'],
         forkHeads: ['custodes/self-improvement/1', 'custodes/self-improvement/2'],
       }),
@@ -315,17 +336,19 @@ describe('draftProblem: caps and repository', () => {
 
   it('refuses any other repository and any @mention', async () => {
     expect(
-      await reasonOf(draft([file('docs/agents/a.md')], { repo: 'mackowski/custodes-sandbox' })),
+      await reasonOf(
+        draft([file('docs/agents/triage.md')], { repo: 'mackowski/custodes-sandbox' }),
+      ),
     ).toBe('wrong_repo');
-    expect(await reasonOf(draft([file('docs/agents/a.md')], { body: 'thanks @jmanico' }))).toBe(
-      'mention',
-    );
+    expect(
+      await reasonOf(draft([file('docs/agents/triage.md')], { body: 'thanks @jmanico' })),
+    ).toBe('mention');
   });
 
   it('reports a failed read as github_error with status and path only', async () => {
     const failing = (() =>
       Promise.resolve(new Response('token detail', { status: 401 }))) as typeof fetch;
-    const r = await draftProblem(api(failing), draft([file('docs/agents/a.md')]));
+    const r = await draftProblem(api(failing), draft([file('docs/agents/triage.md')]));
     expect(r).toEqual({
       ok: false,
       code: 'github_error',
@@ -349,7 +372,7 @@ const testEnv = {
   PAT_SELF_IMPROVEMENT: { get: () => Promise.resolve('si-token') },
   PAT_READONLY: { get: () => Promise.resolve('ro-token') },
 };
-/** Each executed draft counts against 2/h: every test that reaches GitHub gets its own hour. */
+/** Each executed draft counts against 1/h: every test that reaches GitHub gets its own hour. */
 const hour = (n: number) => new Date(Date.UTC(2026, 11, 1, n));
 
 afterEach(() => {
@@ -406,7 +429,7 @@ describe('act() with pr.draft.create', () => {
     const gh = fakeGitHub();
     vi.spyOn(globalThis, 'fetch').mockImplementation(gh.fetchImpl);
     // The action has no draft field; the broker never reads one and hard-codes draft: true.
-    const sneaky = { ...draft([file('docs/agents/a.md')]), draft: false } as Draft;
+    const sneaky = { ...draft([file('docs/agents/triage.md')]), draft: false } as Draft;
     const res = await act(testEnv, request(sneaky), hour(3));
     expect(res.ok).toBe(true);
     const pull = gh.calls.find((c) => c.method === 'POST' && c.path === `/repos/${REPO}/pulls`);
@@ -416,7 +439,7 @@ describe('act() with pr.draft.create', () => {
   it('deletes the branch when the commit fails, and records the failure without GitHub text', async () => {
     const gh = fakeGitHub({ commitFails: true });
     vi.spyOn(globalThis, 'fetch').mockImplementation(gh.fetchImpl);
-    const res = await act(testEnv, request(draft([file('docs/agents/a.md')])), hour(5));
+    const res = await act(testEnv, request(draft([file('docs/agents/triage.md')])), hour(5));
     expect(res).toMatchObject({ ok: false, code: 'github_error' });
     const tail = gh.calls.slice(-1)[0];
     expect(`${tail?.method} ${tail?.path}`).toBe(
@@ -434,7 +457,7 @@ describe('act() with pr.draft.create', () => {
   it('deletes the branch when GitHub opens the pull request as ready', async () => {
     const gh = fakeGitHub({ draftAnswer: false });
     vi.spyOn(globalThis, 'fetch').mockImplementation(gh.fetchImpl);
-    const res = await act(testEnv, request(draft([file('docs/agents/a.md')])), hour(7));
+    const res = await act(testEnv, request(draft([file('docs/agents/triage.md')])), hour(7));
     expect(res).toMatchObject({ ok: false, code: 'github_error' });
     expect(gh.calls.at(-1)?.method).toBe('DELETE');
   });
@@ -454,7 +477,7 @@ describe('act() with pr.draft.create', () => {
   it('refuses a link or another repository in the title or body, and a snapshot', async () => {
     const gh = fakeGitHub();
     vi.spyOn(globalThis, 'fetch').mockImplementation(gh.fetchImpl);
-    const files = [file('docs/agents/a.md')];
+    const files = [file('docs/agents/triage.md')];
     expect(
       await act(testEnv, request(draft(files, { body: 'see https://example.com' })), hour(11)),
     ).toMatchObject({ ok: false, reason: 'comment refused: link' });
@@ -487,7 +510,7 @@ describe('act() with pr.draft.create', () => {
   it('refuses pr.draft.create for any other agent, whatever its policy', async () => {
     const res = await act(
       { ...testEnv, PAT_PR_GATE: { get: () => Promise.resolve('x') } },
-      request(draft([file('docs/agents/a.md')]), { agentId: 'pr-gate' }),
+      request(draft([file('docs/agents/triage.md')]), { agentId: 'pr-gate' }),
       hour(13),
     );
     expect(res).toMatchObject({ ok: false, code: 'policy_denied' });

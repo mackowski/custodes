@@ -46,15 +46,15 @@ granted only on `mackowski/custodes`. The broker:
    named prompt and rule files of each lesson suite (triage `triage/prompt.ts`, proposal-review
    `specialists/proposal.ts`, pr-gate `pr-gate/minor.ts`, backlog-review `item-review/agent.md`,
    `context/backlog-rules.md` and `context/operator-preferences.md`, under
-   `workers/agents/src/agents/`), a lesson suite's `evals/agents/<suite>/cases-lessons.yaml`, new
-   files under `evals/fixtures/<suite>/lessons/`, and `docs/agents/*.md` except the agent's own page
-   and the supervisor's (#135). Everything else is refused: `.github/`, `.claude/`, `CLAUDE.md`,
+   `workers/agents/src/agents/`) and the suite's page (`docs/agents/<suite>.md`), a lesson suite's
+   `evals/agents/<suite>/cases-lessons.yaml` and new files under `evals/fixtures/<suite>/lessons/`
+   (no other agent page; CI security review of #205). Everything else is refused: `.github/`, `.claude/`, `CLAUDE.md`,
    `infra/`, `scripts/`, `packages/`, `evals/lib/`, `evals/providers/`, `promptfooconfig.yaml`,
    `cases.yaml`, the broker, every other file of the agents (their TypeScript and its `.js`
    siblings), the agent's own files and the supervisor's. Dot segments and unusual characters are
-   refused before the list is consulted. The agent's own code also refuses a change to the
+   refused before the list is consulted;
+2. keeps `cases-lessons.yaml` append-only and lesson fixtures new, and refuses a change to the
    frontmatter of an `agent.md` (its tools, model and tier are not lessons);
-2. keeps `cases-lessons.yaml` append-only and lesson fixtures new;
 3. caps the number of files and the bytes per file and in total;
 4. refuses when one `custodes/self-improvement/*` pull request of the repository itself is already
    open (fork pull requests are not counted); the agent checks the same before any model call and

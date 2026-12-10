@@ -23,9 +23,10 @@ The files a draft may write are one explicit list (`SUITE_FILES` and `draftPathP
 `packages/schema/src/self-improvement.ts`; operator decision 2026-12-10), shared by the broker,
 `agent-pr-guard` and the agent: per suite its prompt and rule files (`triage/prompt.ts`,
 `specialists/proposal.ts`, `pr-gate/minor.ts`, backlog-review's `item-review/agent.md`,
-`context/backlog-rules.md` and `context/operator-preferences.md`), the suite's
-`cases-lessons.yaml`, new fixtures under `evals/fixtures/<suite>/lessons/`, and `docs/agents/*.md`
-except this page and the supervisor's. Nothing else.
+`context/backlog-rules.md` and `context/operator-preferences.md`) and its page
+(`docs/agents/triage.md`, `proposal-review.md`, `pr-gate.md`, `backlog-review.md`), the suite's
+`cases-lessons.yaml` and new fixtures under `evals/fixtures/<suite>/lessons/`. Nothing else: no
+other agent page, this one included.
 
 ## Inputs (all untrusted)
 

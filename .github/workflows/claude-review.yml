@@ -45,22 +45,31 @@ jobs:
           # token out of the runner's files, where a review session could read it.
           persist-credentials: false
       # The security review is skipped only when every changed file is documentation: anything under
-      # docs/, or Markdown outside dot-directories (.claude/ skills and agents are prompts) other than
-      # CLAUDE.md. evals/ is not documentation: its providers run in CI with the gateway token. Any
-      # other file, or a failed listing, runs the review.
+      # docs/, or Markdown outside dot-directories (.claude/ skills and agents are prompts) and
+      # workers/ (bundled agent prompts) other than CLAUDE.md. evals/ is not documentation: its
+      # providers run in CI with the gateway token. Any other file, or a failed listing, runs the
+      # review. A self-improvement draft (ADR 0029) always
+      # gets it: its pages are model-written and sessions read them (CI security review of #205).
       - name: Security review scope
         id: scope
         env:
           GH_TOKEN: ${{ github.token }}
           PR: ${{ github.event.pull_request.number }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
         run: |
           set -o pipefail
+          if [[ "$HEAD_REF" == custodes/self-improvement/* ]]; then
+            echo "self-improvement draft: security review: true"
+            echo "security=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
           if ! files=$(gh api --paginate "repos/$GITHUB_REPOSITORY/pulls/$PR/files" --jq '.[].filename'); then
             echo "security=true" >> "$GITHUB_OUTPUT"; exit 0
           fi
           other=$(grep -v -E '^docs/' <<<"$files" | grep -v -E '^[^.][^/]*(/[^.][^/]*)*\.md$' | grep -c . || true)
           claude_md=$(grep -c -E '(^|/)CLAUDE\.md$' <<<"$files" || true)
-          if [ "$other" -gt 0 ] || [ "$claude_md" -gt 0 ]; then security=true; else security=false; fi
+          # Markdown under workers/ is not documentation: agent.md and context files are bundled prompts.
+          prompt_md=$(grep -c -E '^workers/' <<<"$files" || true)
+          if [ "$other" -gt 0 ] || [ "$claude_md" -gt 0 ] || [ "$prompt_md" -gt 0 ]; then security=true; else security=false; fi
           echo "changed files: $(grep -c . <<<"$files"), security review: $security"
           echo "security=$security" >> "$GITHUB_OUTPUT"
       - name: Code review

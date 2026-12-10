@@ -5,7 +5,7 @@
 // write (draftPathProblem), added or modified only (no deletion, rename, copy or type change), a
 // plain file (mode 100644, so no symlink, submodule or executable), UTF-8, within the draft size
 // caps, and pass existingFileProblem against the merge base (lesson fixtures new, cases-lessons.yaml
-// append-only). On every pull request, every cases-lessons.yaml in the head tree must pass the fixed
+// append-only, an agent.md's frontmatter unchanged). On every pull request, every cases-lessons.yaml in the head tree must pass the fixed
 // interpreter's checks (evals/lib/cases-lessons.ts). So a broker bug, or a manual push to an agent
 // branch, still fails a required check.
 //

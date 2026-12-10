@@ -71,6 +71,9 @@ describe('agent-pr-guard: an agent branch', () => {
       'workers/agents/src/agents/backlog-review/run.ts',
       'workers/agents/src/agents/triage/prompt.js',
       'docs/agents/self-improvement.md',
+      // Agent pages beyond SUITE_FILES: an explicit list, no prefix (CI security review of #205).
+      'docs/agents/cheatsheet-review.md',
+      'docs/agents/new-agent.md',
     ]) {
       const problems = agentChangeProblems([add(path)], tree({}, { [path]: 'x' }));
       expect(problems, path).toHaveLength(1);
@@ -107,6 +110,15 @@ describe('agent-pr-guard: an agent branch', () => {
     expect(agentChangeProblems([mod(FIXTURE)], fixture)).toEqual([`"${FIXTURE}": fixture_exists`]);
   });
 
+  it("refuses a change to an agent.md's frontmatter; its body may change", () => {
+    const md = 'workers/agents/src/agents/backlog-review/item-review/agent.md';
+    const base = '---\ntools: [read]\n---\nbody\n';
+    const body = tree({ [md]: base }, { [md]: base.replace('body', 'better body') });
+    expect(agentChangeProblems([mod(md)], body)).toEqual([]);
+    const tools = tree({ [md]: base }, { [md]: base.replace('[read]', '[read, act]') });
+    expect(agentChangeProblems([mod(md)], tools)).toEqual([`"${md}": frontmatter_changed`]);
+  });
+
   it('enforces the draft size caps and UTF-8', () => {
     const big = 'x'.repeat(DRAFT_MAX_FILE_BYTES + 1);
     expect(agentChangeProblems([add(PROMPT)], tree({}, { [PROMPT]: big }))).toContain(
@@ -116,7 +128,7 @@ describe('agent-pr-guard: an agent branch', () => {
     expect(agentChangeProblems([add(PROMPT)], tree({}, { [PROMPT]: latin1 }))).toEqual([
       `"${PROMPT}": not UTF-8`,
     ]);
-    const many = Array.from({ length: 13 }, (_, i) => `docs/agents/n${i}.md`);
+    const many = Array.from({ length: 13 }, (_, i) => `evals/fixtures/triage/lessons/n${i}.json`);
     expect(
       agentChangeProblems(many.map(add), tree({}, Object.fromEntries(many.map((p) => [p, 'x'])))),
     ).toContain('more than 12 files');

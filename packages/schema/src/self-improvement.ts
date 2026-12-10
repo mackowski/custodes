@@ -38,7 +38,7 @@ export const SUITE_FILES: Readonly<Record<string, readonly string[]>> = {
   'proposal-review': [`${A}specialists/proposal.ts`, 'docs/agents/proposal-review.md'],
   'pr-gate': [`${A}pr-gate/minor.ts`, 'docs/agents/pr-gate.md'],
   'backlog-review': [
-    // Its frontmatter (tools, model, tier) is refused in the agent's code (`frontmatter_changed`).
+    // Its frontmatter (tools, model, tier) may not change (`existingFileProblem`).
     `${A}backlog-review/item-review/agent.md`,
     `${A}backlog-review/context/backlog-rules.md`,
     `${A}backlog-review/context/operator-preferences.md`,
@@ -55,20 +55,26 @@ const ALLOWED_FILES: ReadonlySet<string> = new Set(Object.values(SUITE_FILES).fl
 const CASES_LESSONS = /^evals\/agents\/([a-z0-9-]+)\/cases-lessons\.yaml$/;
 /** New fixtures for those cases; existing fixture files are out of reach. */
 const LESSON_FIXTURE = /^evals\/fixtures\/([a-z0-9-]+)\/lessons\/[A-Za-z0-9_.-]+\.json$/;
-/** An agent page; the agent's own and the supervisor's (#135) are refused. */
-const AGENT_DOC = /^docs\/agents\/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.md$/;
-const DENIED_DOCS: ReadonlySet<string> = new Set([
-  'docs/agents/self-improvement.md',
-  'docs/agents/supervisor.md',
-]);
+/** A sub-agent definition (`agent.md`): its frontmatter holds tools, model and tier. */
+const AGENT_MD = /(^|\/)agent\.md$/;
+
+/**
+ * The frontmatter of a markdown file: from an opening `---` line up to and including the closing
+ * one; '' when there is none. An opening line without a closing one makes the whole file count,
+ * so any change to it is refused (fail closed).
+ */
+export function frontmatterOf(text: string): string {
+  if (!/^---\r?\n/.test(text)) return '';
+  const m = /\r?\n---[ \t]*(\r?\n|$)/.exec(text.slice(3));
+  return m === null ? text : text.slice(0, 3 + m.index + m[0].length);
+}
 
 const SAFE_PATH = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/;
 
 /**
  * Why `path` may not be written by a self-improvement draft, or null when it may. Only: the files
- * of `SUITE_FILES`, a lesson suite's `cases-lessons.yaml`, a new fixture under
- * `evals/fixtures/<lesson suite>/lessons/`, and `docs/agents/*.md` but the agent's own page and
- * the supervisor's. Pure: whether the file already exists is checked separately
+ * of `SUITE_FILES` (an explicit list, no prefix: its agent pages included), a lesson suite's
+ * `cases-lessons.yaml` and a new fixture under `evals/fixtures/<lesson suite>/lessons/`. Pure: whether the file already exists is checked separately
  * (`existingFileProblem`).
  */
 export function draftPathProblem(path: string): string | null {
@@ -79,14 +85,14 @@ export function draftPathProblem(path: string): string | null {
   if (ALLOWED_FILES.has(path)) return null;
   const suite = CASES_LESSONS.exec(path)?.[1] ?? LESSON_FIXTURE.exec(path)?.[1];
   if (suite !== undefined) return LESSON_SUITE_NAMES.includes(suite) ? null : 'path_not_allowed';
-  if (AGENT_DOC.test(path) && !DENIED_DOCS.has(path)) return null;
   return 'path_not_allowed';
 }
 
 /**
  * Why writing `next` over `current` (null: the file does not exist on `main`) is refused, or null.
  * Lesson fixtures must be new files; `cases-lessons.yaml` is append-only, so cases already on `main`
- * cannot be edited or deleted by the agent (only the operator retires cases).
+ * cannot be edited or deleted by the agent (only the operator retires cases); an `agent.md` keeps its
+ * frontmatter byte for byte (its tools, model and tier are not lessons; a new one has none to keep).
  */
 export function existingFileProblem(
   path: string,
@@ -94,6 +100,8 @@ export function existingFileProblem(
   next: string,
 ): string | null {
   if (LESSON_FIXTURE.test(path)) return current === null ? null : 'fixture_exists';
+  if (AGENT_MD.test(path) && current !== null && frontmatterOf(next) !== frontmatterOf(current))
+    return 'frontmatter_changed';
   if (CASES_LESSONS.test(path)) {
     if (current === null) return null;
     return next.startsWith(current) && next.length > current.length

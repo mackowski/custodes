@@ -121,7 +121,7 @@
       "repos": ["mackowski/custodes"],
       "actions": ["pr.draft.create"],
       "requiresApproval": [],
-      "rateLimitPerHour": 2
+      "rateLimitPerHour": 1
     }
   },
   "$comment_maintainers": "ADR 0024: logins agents may @-mention besides the thread's people; policy.json may list only these.",

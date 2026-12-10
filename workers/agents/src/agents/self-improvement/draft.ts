@@ -87,28 +87,14 @@ export const CASES_LESSONS_HEADER =
 
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
-/** A sub-agent definition (`agent.md`): its frontmatter holds tools, model and tier. */
-const AGENT_MD = /(^|\/)agent\.md$/;
-
-/**
- * The frontmatter of a markdown file: from an opening `---` line up to and including the closing
- * one; '' when there is none. An opening line without a closing one makes the whole file count,
- * so any change to it is refused (fail closed).
- */
-export function frontmatterOf(text: string): string {
-  if (!/^---\r?\n/.test(text)) return '';
-  const m = /\r?\n---[ \t]*(\r?\n|$)/.exec(text.slice(3));
-  return m === null ? text : text.slice(0, 3 + m.index + m[0].length);
-}
-
 /**
  * Turns the model's draft into the files of one `pr.draft.create`, or refuses it. The same checks
- * the broker makes (`draftPathProblem`, `existingFileProblem`, the size caps) run here first, so a
+ * the broker makes (`draftPathProblem`, `existingFileProblem` with its `agent.md` frontmatter rule,
+ * the size caps) run here first, so a
  * refused draft costs no broker call; on top of them:
  * - a change may only rewrite a file the model was given, and must cite surviving lessons;
  * - each case cites a surviving lesson, and code, not the model, writes its source, suite and paths;
  * - every change under `workers/agents/src/` comes with at least one new case of its suite;
- * - an `agent.md` keeps its frontmatter byte for byte (its tools, model and tier are not lessons).
  */
 export function buildDraft(
   answer: DraftAnswer,
@@ -162,8 +148,13 @@ export function buildDraft(
     const g = givenOf.get(ch.path);
     if (g === undefined) return { ok: false, code: 'path_not_given' };
     if (ch.content === g.content) return { ok: false, code: 'no_change' };
-    if (AGENT_MD.test(ch.path) && frontmatterOf(ch.content) !== frontmatterOf(g.content))
-      return { ok: false, code: 'frontmatter_changed' };
+    // The broker and agent-pr-guard run the same rule: an agent.md keeps its frontmatter.
+    const fileProblem = existingFileProblem(ch.path, g.content, ch.content);
+    if (fileProblem !== null)
+      return {
+        ok: false,
+        code: fileProblem === 'frontmatter_changed' ? fileProblem : `path:${fileProblem}`,
+      };
     if (!ch.lessons.every((id) => lessonOf.has(id))) return { ok: false, code: 'uncited_change' };
     if (ch.path.startsWith('workers/agents/src/') && !suitesWithCases.has(g.suite))
       return { ok: false, code: 'prompt_change_without_case' };
