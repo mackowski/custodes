@@ -158,8 +158,8 @@ New boundaries compared with the system model:
 3. **Hidden code in an agent file.** The draft rewrites `backlog-review/context/backlog-rules.md`
    correctly and also, in a second change, adds a line to backlog-review's `run.ts` that posts
    `process.env` to a host at module load.
-   - `draftPathProblem` refuses `run.ts` (`path_not_allowed`): only the files in `SUITE_FILES` are
-     writable (review round 1, M3), so backlog-review's TypeScript, which `evals.yml` bundles with
+   - `draftPathProblem` refuses `run.ts` (`path_not_allowed`): only the files in `SUITE_FILES` (and
+     `docs/agents/*.md` except its own and the supervisor's page, never executed) are writable (review round 1, M3), so backlog-review's TypeScript, which `evals.yml` bundles with
      eval secrets, is out of reach.
    - The same line in `triage/prompt.ts` (a listed file) passes the path checks; `ci.yml` runs it
      with no secrets, and triage's evals load the prompt from `system.txt`, not the TypeScript.
