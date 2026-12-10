@@ -50,8 +50,8 @@ const NOT_A_PING = new Set(['merged_pr', 'unresolved_thread', 'ci_fail', 'review
  *   reference or link syntax (`pingProblem`: security review of #188).
  *   The item must also be quiet for STATUS_PING_QUIET_MS by the broker's read.
  * - `help_wanted_removal`: removing `HELP_WANTED` alone from an assigned item (the broker's read),
- *   when the verdict has no status ping (one HOTL write per verdict, because the second write on
- *   the same item fails the broker's snapshot check: lean review of #188; the ping goes first,
+ *   when the verdict has no status ping (one HOTL write per verdict, because a second direct write
+ *   carries no snapshot and the broker refuses it: lean review of #188; the ping goes first,
  *   operator decision 2026-12-10, and the removal waits in the digest) and does not also propose an
  *   assignment (that waits for the operator; removing the label first would hide an unassigned
  *   issue from volunteers: security review r2 of #188, L1).
@@ -63,6 +63,7 @@ export function hotlClass(
 ): HotlClass | undefined {
   if (a.type === 'issue.label.remove')
     return a.labels.length === 1 &&
+      v.actions.filter((x) => x.type === 'issue.label.remove').length === 1 &&
       a.labels[0]?.toLowerCase() === 'help_wanted' &&
       !v.actions.some((x) => x.type === 'issue.assign' || x.type === 'issue.unassign') &&
       !v.actions.some((x) => x.type === 'issue.comment' && isStatusPing(v, x, ctx)) &&

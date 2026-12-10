@@ -97,8 +97,8 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
     least 5 days old;
   - **HELP_WANTED removal**: `issue.label.remove` of `HELP_WANTED` alone, on an item the broker
     read as assigned and carrying the label, when the verdict proposes no assignment or unassignment
-    and no status ping. One HOTL write per verdict, because a second write on the same item fails
-    the broker's snapshot check: the ping goes first and the removal waits in the digest (operator
+    and no status ping. One HOTL write per verdict, because a second direct write carries no
+    snapshot and the broker refuses it: the ping goes first and the removal waits in the digest (operator
     decision on #188, 2026-12-10).
 - **Everything else** goes to the digest (`approvals: 'digest'` in the runtime). The agent never
   asks the broker for an approval link and sends no approval e-mail; the operator acts in

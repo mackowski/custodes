@@ -67,8 +67,8 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
     expect(h(verdict, ping, busy)).toBeUndefined();
     const long = { ...ping, body: 'x'.repeat(STATUS_PING_MAX_CHARS + 1) };
     expect(h({ ...verdict, actions: [long] }, long)).toBeUndefined();
-    // One HOTL write per verdict: a second write on the same item fails the broker's snapshot
-    // check (lean review of #188). The ping goes first, the removal waits in the digest (operator
+    // One HOTL write per verdict: a second direct write carries no snapshot and the broker
+    // refuses it (lean review of #188). The ping goes first, the removal waits in the digest (operator
     // decision 2026-12-10, after the ready evals of #188).
     const removal = {
       type: 'issue.label.remove' as const,
@@ -83,6 +83,11 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
     const notQuiet = { ...ctx, snapshot: { ...ctx.snapshot, updatedAt: ctx.now.toISOString() } };
     expect(h(both, ping, notQuiet)).toBeUndefined();
     expect(h(both, removal, notQuiet)).toBe('help_wanted_removal');
+    // Two comments: neither is a ping, so the removal is the only HOTL write (pass 6, N1).
+    const twoComments = { ...verdict, actions: [removal, ping, { ...ping, body: 'two' }] };
+    expect(h(twoComments, removal)).toBe('help_wanted_removal');
+    // Two removals: neither is HOTL (pass 6).
+    expect(h({ ...verdict, actions: [removal, removal] }, removal)).toBeUndefined();
     // No reference to another issue or PR (security review of #188, L1).
     const cites = { ...ping, body: 'Any news? Related: #2797 #2801' };
     expect(h({ ...verdict, actions: [cites] }, cites)).toBeUndefined();
@@ -101,7 +106,7 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
       labels,
     });
     // No status ping in the verdict (a ping goes first, see the class test above).
-    const alone: BacklogVerdict = { ...verdict, actions: [] };
+    const alone: BacklogVerdict = { ...verdict, actions: [remove(['HELP_WANTED'])] };
     expect(h(alone, remove(['HELP_WANTED']))).toBe('help_wanted_removal');
     expect(h(alone, remove(['WAITING_UPDATE']))).toBeUndefined();
     // Only from an assigned item, by the broker's read (security review r4 of #188).
