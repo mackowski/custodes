@@ -703,7 +703,8 @@ describe('backlog-review (#132 v1)', () => {
     expect(await rows()).toEqual([]);
   });
 
-  it('falls back to Sonnet through AI Gateway when OpenRouter fails, and records the verdict (#132, #178)', async () => {
+  it('falls back to Sonnet through AI Gateway when OpenRouter fails, records the verdict and acts on nothing (#132, #178)', async () => {
+    actOk = true;
     const script = [
       toolUse(0, 'delegate', {
         role: 'item-review',
@@ -722,15 +723,18 @@ describe('backlog-review (#132 v1)', () => {
         return Promise.resolve(new Response('{"error":{"code":503}}', { status: 503 }));
       return Promise.resolve(Response.json(script[n++]));
     }) as typeof fetch;
-    await inAgent([issue], [], async (agent) => {
+    await inAgent([issue], [], async (agent, calls) => {
       (agent as unknown as { modelFetch: typeof fetch }).modelFetch = fetchImpl;
       expect(await agent.review({ kind: 'manual' }, NOW)).toMatchObject({ ok: true, selected: 1 });
+      // The unevaluated fallback answered: the status ping goes to the digest, not the broker.
+      expect(calls.writes).toEqual([]);
     });
     // Every call tried the primary first, then answered from Sonnet.
     expect(urls.filter((u) => u.includes('/openrouter/'))).toHaveLength(4);
     expect(urls.filter((u) => u.includes('/anthropic/'))).toHaveLength(4);
     const [v] = await rows();
     expect(v).toMatchObject({ issue: 7, status: 'ok', state: 'waiting_author' });
+    expect((await actionRows())[0]).toMatchObject({ route: 'digest' });
   });
 
   it('lists open issues from 2000, not the epoch: GitHub returns nothing for since=1970 (first OWASP run)', async () => {

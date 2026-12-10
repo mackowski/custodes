@@ -51,6 +51,7 @@ export { BACKLOG_REVIEW_MANIFEST };
  * docs/runbooks/backlog-review-cutover.md §3) after the sandbox e2e of HELP_WANTED removal. The
  * operator accepted going live before the sandbox status-ping run (due 2026-12-17) and before the
  * fallback model (FALLBACK_MODEL) passed the eval suite (security review of the fallback, #168 M1).
+ * A run in which the fallback answered acts on nothing directly (`hotl` hook below).
  * A test pins the set; the broker's policy holds the matching grant.
  */
 export const LIVE_INSTANCES: ReadonlySet<string> = new Set([SANDBOX_INSTANCE, OWASP_INSTANCE]);
@@ -254,6 +255,11 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         raiseNeedsHuman: raisesToHuman,
         // The HOTL classes, from typed fields only; one HOTL comment per item per cooldown.
         hotl: (v, a, snapshot) => {
+          // The fallback model has not passed the eval suite (#168 M1): once any call of this run
+          // was answered by it, nothing acts directly; the HOTL actions go to the digest
+          // (security review of the OWASP switch, 2026-12-10). `fallbacks` counts before the
+          // fallback's answer returns, so this fails safe.
+          if (fallbacks > 0) return false;
           const c = hotlClass(v, a, {
             snapshot,
             now,

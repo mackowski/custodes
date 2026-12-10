@@ -106,8 +106,10 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
 - **Policy**: `mode: hotl` with `issue.label.add`, `issue.assign`, `issue.unassign`, `issue.close`,
   `pr.close` and `pr.ci.approve` in `requiresApproval` (policy and boundary), so the broker refuses
   any of those without an approval. `pr.ci.approve` stays digest-only until the E4 hardening.
-  On OWASP `requiresApprovalOn` also holds `issue.comment` and `issue.label.remove` until the
-  OWASP switch, so live writes there need both the code switch and a reviewed policy change.
+  Until the OWASP switch (2026-12-10) `requiresApprovalOn` also held `issue.comment` and
+  `issue.label.remove` for OWASP; the switch removed it with the code change in one reviewed PR.
+- **Fallback**: a run in which the fallback model (Sonnet 5.5, not yet through the eval suite)
+  answered any call acts on nothing directly; its HOTL actions go to the digest.
 - **Caps**: `MAX_HOTL_WRITES_PER_TREE` (10) and **5 HOTL writes a rolling day** per instance, so
   per repository (`HOTL_WRITES_PER_DAY`, counted in the instance's run store); at most one HOTL
   comment attempt per item per 5 days and one `HELP_WANTED` removal per item within the 90-day
@@ -138,14 +140,14 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
   at most once in 5 days, or a removal of `HELP_WANTED` alone from an assigned item carrying it at
   most once in 90 days, and any direct write past 5 a rolling day per repository (security control
   C29). The agent's checks run first; the broker's hold if they are wrong.
-- **Going live on OWASP**: after the sandbox e2e (`docs/runbooks/backlog-review-cutover.md`) and
-  the paid evals with the Sonnet fallback (at ready), add `OWASP_INSTANCE` to `LIVE_INSTANCES` and
-  remove the OWASP entry from `requiresApprovalOn` (policy and boundary) in one reviewed PR
-  (runbook §3; the class limits meet ADR 0021 through the broker check above).
+- **Live on OWASP since 2026-12-10** (operator decision on #132; runbook §3): `OWASP_INSTANCE` is in
+  `LIVE_INSTANCES` and the OWASP entry is gone from `requiresApprovalOn` (policy and boundary). It
+  went live after the sandbox e2e of the HELP_WANTED removal, before the sandbox status-ping run
+  (sandbox#186, from 2026-12-17) and the Sonnet suite (accepted risk, threat model §7).
 
 ## How a run works
 
-1. **Selector** (code only, no model). It runs hourly from the cron `41 * * * *` (`CRON_BACKLOG_REVIEW`, switched on by operator decision on #132, 2026-12-01) for every real instance in `instances.ts` (today `owasp-cheatsheetseries`; the sandbox runs on demand only), and on demand through the gateway. An unattended run on OWASP is still shadow, stops at `guard()` while the agent is halted, and shares the $3/day tree budget (`usdPerDay` in `agent.md`). It lists open issues and drops
+1. **Selector** (code only, no model). It runs hourly from the cron `41 * * * *` (`CRON_BACKLOG_REVIEW`, switched on by operator decision on #132, 2026-12-01) for every real instance in `instances.ts` (today `owasp-cheatsheetseries`; the sandbox runs on demand only), and on demand through the gateway. An unattended run on OWASP is live for the two HOTL classes (digest for the rest), stops at `guard()` while the agent is halted, and shares the $3/day tree budget (`usdPerDay` in `agent.md`). It lists open issues and drops
    pull requests and triage's new issues (`isNewIssue`). It keeps an issue if it changed since its
    last verdict, or if that verdict is at least 72 hours old. Never-reviewed issues come first, then
    the oldest verdict, at most 20 per run. Pull requests (v2) are listed with the `pulls` read and

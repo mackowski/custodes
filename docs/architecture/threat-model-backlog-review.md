@@ -13,12 +13,12 @@ This file covers only what backlog-review v1 adds on top of those three.
 ## 1. Scope and assets
 
 backlog-review is the first agent on the runtime (ADR 0023). It has its own Worker and key
-(ADR 0018) and runs in **shadow**:
+(ADR 0018). It ran in **shadow** until the #132 cutover (sandbox) and 2026-12-10 (OWASP); for live instances see §7:
 
 - An hourly cron (`41 * * * *`, on since 2026-12-01) runs a code-only selector (no model). The
-  runs are unattended, but nothing about them is new authority: digest only for every action outside the two HOTL classes (§7 for live instances, OWASP since 2026-12-10),
-  `hitl` in the policy, `guard()` (kill switch) before any read or model call, and the $3/day tree
-  budget. It lists the open issues in
+  runs are unattended. Since 2026-12-10 they make live HOTL writes on OWASP within §7's limits;
+  every other action goes to the digest only. `guard()` (kill switch) runs before any read or model
+  call, and the $3/day tree budget holds. It lists the open issues in
   `OWASP/CheatSheetSeries` that fall outside triage's new-issue stream. It keeps an issue only if
   its `updated_at` changed since its last verdict, or if that verdict is at least 72 hours old.
 - If the list is not empty, an orchestrator run delegates one issue to each `item-review` child.
@@ -182,7 +182,7 @@ host process public issue text on every run, not only during an outage. When Ope
 (transport, 429, 5xx), the role runs on Sonnet 5.5 through AI Gateway BYOK.
 Fallback is only for provider outages, so issue text cannot pick the model. The run log counts
 fallbacks, and the fallback is evaluated report-only (2026-11-30: 30/34, no wrong verdict, 4 runtime
-stops) until it passes the suite, which is required before leaving shadow.
+stops) until it passes the suite. Until then, a run in which the fallback answered any call acts on nothing directly: its HOTL actions go to the digest (§7).
 
 **Accepted risks** (owner: operator)
 
@@ -206,10 +206,10 @@ what was done.
 **Layers, from outside in.**
 
 1. Policy: `mode: hotl` with every other action in `requiresApproval` (and in `boundary.json`), so
-   the broker refuses any other write without an approval. Until the OWASP switch the policy also
-   holds `issue.comment` and `issue.label.remove` in `requiresApprovalOn` for OWASP (security
-   review of #188, M1), so OWASP goes live only with a reviewed policy change, not by code alone
-   (a test over the live policy pins both). The broker also enforces the class limits of layers 2
+   the broker refuses any other write without an approval. Until the OWASP switch (2026-12-10) the
+   policy also held `issue.comment` and `issue.label.remove` in `requiresApprovalOn` for OWASP
+   (security review of #188, M1), so OWASP went live only with a reviewed policy change, not by
+   code alone; a test over the live policy now pins both actions as direct on both repositories. The broker also enforces the class limits of layers 2
    and 4 on every direct write (`workers/github-broker/src/hotl.ts`, ADR 0021; operator decision on
    #188, 2026-12-09): ping at most 600 characters, no listed maintainer mentioned, target quiet for
    5 days and one ping per item per 5 days; `HELP_WANTED` alone, from an assigned item carrying it,
@@ -254,10 +254,15 @@ what was done.
 **Accepted at the OWASP switch (operator decision on #132, 2026-12-10).** OWASP went live after the sandbox e2e of the
 `HELP_WANTED` removal (#132, 2026-12-10) but before two gates of the runbook: the sandbox run that
 proves a real status ping (sandbox#186, due 2026-12-17) and the fallback model passing the eval
-suite (Sonnet 5.5, `shadow:sonnet-runtime`; security review of the fallback, #168 M1). Until both
-pass, the first real status ping may land on OWASP, and a failover to the fallback (OpenRouter down
-or out of credit) writes with an unvalidated model. Both stay inside the broker's class limits (C29),
-the caps and the kill switch; the summary e-mail lists every write.
+suite (Sonnet 5.5, `shadow:sonnet-runtime`; security review of the fallback, #168 M1). Until the
+sandbox ping run passes, the first real status ping may land on OWASP; it stays inside the broker's
+class limits (C29), the caps and the kill switch, and the summary e-mail lists every write. The
+fallback gate is closed in code instead: a run in which the fallback answered any call routes every
+HOTL action to the digest (`backlog-review.ts`, `fallbacks > 0`; security review of the OWASP
+switch, 2026-12-10), so an unvalidated model never writes directly.
+The CI service token's `POST …/run` (the `sandbox-e2e` environment, which may also name
+`owasp-cheatsheetseries`) now starts live writes on OWASP too: no more than the hourly cron can (same
+selector, caps and broker limits).
 
 **Accepted.** Two summary crons fire per send hour (05 and 06, 14 and 15 UTC); the agent sends only
 at 07 and 16 Warsaw time, judged by the cron's scheduled time, so the second cron of a pair is a

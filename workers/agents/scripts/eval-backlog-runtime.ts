@@ -206,8 +206,8 @@ export async function runItemReview(
             type: r.action.type,
             route: r.route,
             ...(r.live ? { live: r.live } : {}),
-            // The agent's HOTL class, whatever the policy holds (OWASP's requiresApprovalOn
-            // makes `live` approval): what would act once the repository is live (r7 of #188).
+            // The agent's HOTL class, whatever the policy holds: what acts on a live repository
+            // (r7 of #188).
             hotl:
               hotlClass(verdict, r.action, {
                 snapshot: r.snapshot,
