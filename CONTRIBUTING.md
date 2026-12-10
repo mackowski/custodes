@@ -8,7 +8,8 @@ skills in `.claude/skills/`, then reviewed by humans and by automated review. Re
 
 1. Every change goes through a pull request. No direct pushes to `main`: a repository ruleset
    requires a PR and green `check`, `codeql`, `gitleaks`, `dependency-review`, `semgrep`,
-   `terraform-scan` and `agent-pr-guard`, and blocks force pushes and deletion.
+   `terraform-scan` and `agent-pr-guard` (#133: added to the ruleset by the operator after #205
+   merges), and blocks force pushes and deletion.
 2. Every new agent gets a threat-model section (`/threat-model <agent>`), a policy entry, a docs
    page, evals, and tests. The `/new-agent` skill scaffolds all of them.
 3. Agents never receive credentials. If your change needs a token inside `workers/agents`, stop and

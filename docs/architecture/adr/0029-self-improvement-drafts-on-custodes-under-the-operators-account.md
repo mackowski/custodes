@@ -18,8 +18,9 @@ Three facts shape the decision:
 - The target is the operator's own repository, `mackowski/custodes`, not OWASP. Every change it
   proposes is a pull request that only the operator can mark ready and merge (the `main` ruleset
   requires a PR and green checks; ADR 0022 makes the operator the code owner of the policy).
-- Every PAT today is a classic `public_repo` token on the operator's account (ADR 0003, ADR 0011),
-  which reaches OWASP with admin rights. A new classic token for an agent that writes files would
+- Every agent write PAT today is a classic `public_repo` token on the operator's account (ADR 0003,
+  ADR 0011), which reaches OWASP with admin rights; only the shared read token `PAT_READONLY` is
+  fine-grained (public repositories, read-only). A new classic token for an agent that writes files would
   widen that risk.
 - `evals/` is executable code (`evals/providers/*.mjs`, `type: javascript` assertions,
   `evals/select-suites.ts`) and `evals.yml` runs it with eval secrets when a PR is marked ready. An
@@ -67,7 +68,8 @@ No follow-up commits, no ready, no merge in v1.
 
 **A second layer in CI.** Job `agent-pr-guard` fails any pull request whose head branch starts with
 `custodes/self-improvement/` and that touches a path outside the allowlist, so a broker bug or a
-manual push to such a branch is caught by a required check.
+manual push to such a branch is caught by a check (required once the operator adds it to the
+`main` ruleset after merge).
 
 **Eval cases are data.** The agent adds cases only to a new `evals/agents/<suite>/cases-lessons.yaml`
 per suite: `vars`, a fixture path under `evals/fixtures/<suite>/lessons/` and a declarative `expect`

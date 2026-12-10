@@ -144,7 +144,8 @@ merge.
 
 ## Known limits
 
-- The triage, proposal-review and pr-gate suites test a copy of each prompt (`system.txt`), which the
+- The triage, proposal-review and pr-gate suites test a copy of each prompt (`system.txt`; for
+  pr-gate `evals/agents/pr-gate/questions.json`), which the
   agent may not write; a prompt change for them fails the prompt-equality unit test. `agent-pr-guard`
   refuses `system.txt` on an agent branch, so the operator recreates the needed `system.txt` change
   on a branch of their own (GitHub web editor), never in a local checkout of the agent branch.
