@@ -83,11 +83,9 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
     expect(h({ ...verdict, actions: [cites] }, cites)).toBeUndefined();
     const linked = { ...ping, body: 'Any news? [update](//evil.example/x)' };
     expect(h({ ...verdict, actions: [linked] }, linked)).toBeUndefined();
-    // An e-mail address is not a mention (the same rule as the broker's, `mentionsIn`).
+    // An e-mail address is autolinked as `mailto:` (security review of #188, pass 4, L2).
     const mail = { ...ping, body: 'Any news? Reach me at a@jmanico.com' };
-    expect(h({ ...verdict, actions: [mail] }, mail, { ...ctx, maintainers: ['jmanico'] })).toBe(
-      'status_ping',
-    );
+    expect(h({ ...verdict, actions: [mail] }, mail)).toBeUndefined();
   });
 
   it('takes HELP_WANTED removal alone, and nothing else', () => {

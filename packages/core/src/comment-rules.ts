@@ -58,9 +58,10 @@ export function mentionsIn(body: string): string[] {
  * - `#N` or `GH-N`: GitHub links it and puts a "mentioned this" event on that item; any `#` before
  *   a digit counts, so `owner/repo#N` of the same repository is caught too;
  * - `[`, `]`, `<`, `>` or `//`: Markdown or HTML links, images and scheme-relative URLs, which
- *   `commentProblem`'s `https?:` and `www.` test does not see.
+ *   `commentProblem`'s `https?:` and `www.` test does not see;
+ * - `@` after a name character: an e-mail address, which GitHub autolinks as `mailto:` (pass 4).
  */
 export function pingProblem(body: string): 'item_reference' | 'link_syntax' | null {
   if (/#\d|(?<![A-Za-z0-9])GH-\d/i.test(body)) return 'item_reference';
-  return /[<>[\]]|\/\//.test(body) ? 'link_syntax' : null;
+  return /[<>[\]]|\/\/|[\w.%+-]@/.test(body) ? 'link_syntax' : null;
 }

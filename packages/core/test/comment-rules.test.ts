@@ -46,9 +46,10 @@ describe('pingProblem', () => {
       '<a href=//evil.example>x</a>',
       '![](//evil.example/p.png)',
       'see //evil.example',
+      'mail a@evil.example',
     ])
       expect(pingProblem(body)).toBe('link_syntax');
-    for (const body of ['Any news on this?', 'C# code', '# heading', 'step #a', 'abcGH-1'])
+    for (const body of ['Any news on this?', 'C# code', '# heading', 'step #a', 'abcGH-1', 'hi @alice'])
       expect(pingProblem(body)).toBeNull();
   });
 });
