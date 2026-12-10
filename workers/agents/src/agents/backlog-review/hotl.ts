@@ -48,11 +48,11 @@ const NOT_A_PING = new Set(['merged_pr', 'unresolved_thread', 'ci_fail', 'review
  *   that mentions none of the repository's listed `maintainers` (a ping asks the author; the
  *   broker would let a maintainer be mentioned: security review r3 of #188) and has no item
  *   reference or link syntax (`pingProblem`: security review of #188).
- *   The item must also be quiet for STATUS_PING_QUIET_MS by the broker's read, and the verdict
- *   must not also remove a label: one HOTL write per verdict, because the second write on the same
- *   item fails the broker's snapshot check (lean review of #188).
+ *   The item must also be quiet for STATUS_PING_QUIET_MS by the broker's read.
  * - `help_wanted_removal`: removing `HELP_WANTED` alone from an assigned item (the broker's read),
- *   when the verdict does not also propose an
+ *   when the verdict has no status ping (one HOTL write per verdict, because the second write on
+ *   the same item fails the broker's snapshot check: lean review of #188; the ping goes first,
+ *   operator decision 2026-12-10, and the removal waits in the digest) and does not also propose an
  *   assignment (that waits for the operator; removing the label first would hide an unassigned
  *   issue from volunteers: security review r2 of #188, L1).
  */
@@ -61,27 +61,34 @@ export function hotlClass(
   a: BrokerAction,
   ctx: HotlContext,
 ): HotlClass | undefined {
-  const maintainers = ctx.maintainers ?? [];
   if (a.type === 'issue.label.remove')
     return a.labels.length === 1 &&
       a.labels[0]?.toLowerCase() === 'help_wanted' &&
       !v.actions.some((x) => x.type === 'issue.assign' || x.type === 'issue.unassign') &&
+      !v.actions.some((x) => x.type === 'issue.comment' && isStatusPing(v, x, ctx)) &&
       ctx.snapshot.assignees.length > 0 &&
       ctx.snapshot.labels.some((l) => l.toLowerCase() === 'help_wanted')
       ? 'help_wanted_removal'
       : undefined;
-  if (a.type !== 'issue.comment') return undefined;
-  const ping =
+  return a.type === 'issue.comment' && isStatusPing(v, a, ctx) ? 'status_ping' : undefined;
+}
+
+function isStatusPing(
+  v: BacklogVerdict,
+  a: Extract<BrokerAction, { type: 'issue.comment' }>,
+  ctx: HotlContext,
+): boolean {
+  const maintainers = ctx.maintainers ?? [];
+  return (
     v.state === 'waiting_author' &&
     v.actions.filter((x) => x.type === 'issue.comment').length === 1 &&
-    !v.actions.some((x) => x.type === 'issue.label.remove') &&
     v.evidence.some((e) => e.type === 'last_activity') &&
     !v.evidence.some((e) => NOT_A_PING.has(e.type)) &&
     a.body.length <= STATUS_PING_MAX_CHARS &&
     pingProblem(a.body) === null &&
     ctx.now.getTime() - Date.parse(ctx.snapshot.updatedAt) >= STATUS_PING_QUIET_MS &&
-    !mentionsIn(a.body).some((m) => maintainers.some((x) => x.toLowerCase() === m.toLowerCase()));
-  return ping ? 'status_ping' : undefined;
+    !mentionsIn(a.body).some((m) => maintainers.some((x) => x.toLowerCase() === m.toLowerCase()))
+  );
 }
 
 /** The class shown for a HOTL action in the summary e-mail and the digest (by its type). */

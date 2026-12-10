@@ -67,8 +67,9 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
     expect(h(verdict, ping, busy)).toBeUndefined();
     const long = { ...ping, body: 'x'.repeat(STATUS_PING_MAX_CHARS + 1) };
     expect(h({ ...verdict, actions: [long] }, long)).toBeUndefined();
-    // One HOTL write per verdict: the label removal runs first and changes the item, so the ping
-    // would fail the broker's snapshot check (lean review of #188). The removal stays HOTL.
+    // One HOTL write per verdict: a second write on the same item fails the broker's snapshot
+    // check (lean review of #188). The ping goes first, the removal waits in the digest (operator
+    // decision 2026-12-10, after the ready evals of #188).
     const removal = {
       type: 'issue.label.remove' as const,
       repo: REPO,
@@ -76,8 +77,12 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
       labels: ['HELP_WANTED'],
     };
     const both: BacklogVerdict = { ...verdict, actions: [removal, ping] };
-    expect(h(both, ping)).toBeUndefined();
-    expect(h(both, removal)).toBe('help_wanted_removal');
+    expect(h(both, ping)).toBe('status_ping');
+    expect(h(both, removal)).toBeUndefined();
+    // A comment that is not a status ping leaves the removal HOTL.
+    const notQuiet = { ...ctx, snapshot: { ...ctx.snapshot, updatedAt: ctx.now.toISOString() } };
+    expect(h(both, ping, notQuiet)).toBeUndefined();
+    expect(h(both, removal, notQuiet)).toBe('help_wanted_removal');
     // No reference to another issue or PR (security review of #188, L1).
     const cites = { ...ping, body: 'Any news? Related: #2797 #2801' };
     expect(h({ ...verdict, actions: [cites] }, cites)).toBeUndefined();
@@ -95,14 +100,16 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
       issue: 7,
       labels,
     });
-    expect(h(verdict, remove(['HELP_WANTED']))).toBe('help_wanted_removal');
-    expect(h(verdict, remove(['WAITING_UPDATE']))).toBeUndefined();
+    // No status ping in the verdict (a ping goes first, see the class test above).
+    const alone: BacklogVerdict = { ...verdict, actions: [] };
+    expect(h(alone, remove(['HELP_WANTED']))).toBe('help_wanted_removal');
+    expect(h(alone, remove(['WAITING_UPDATE']))).toBeUndefined();
     // Only from an assigned item, by the broker's read (security review r4 of #188).
     const unassigned = { ...ctx, snapshot: { ...snapshot, assignees: [] } };
-    expect(h(verdict, remove(['HELP_WANTED']), unassigned)).toBeUndefined();
+    expect(h(alone, remove(['HELP_WANTED']), unassigned)).toBeUndefined();
     // Only when the broker read the label on the item (security review r5 of #188).
     const unlabelled = { ...ctx, snapshot: { ...snapshot, labels: ['ACK_OBTAINED'] } };
-    expect(h(verdict, remove(['HELP_WANTED']), unlabelled)).toBeUndefined();
+    expect(h(alone, remove(['HELP_WANTED']), unlabelled)).toBeUndefined();
     // An assignment proposed with it waits for the operator, so the label stays (r2 of #188, L1).
     const withAssign: BacklogVerdict = {
       ...verdict,
