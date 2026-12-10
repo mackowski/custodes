@@ -45,6 +45,14 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
 
   it('refuses any other comment', () => {
     expect(h({ ...verdict, state: 'waiting_maintainer' }, ping)).toBeUndefined();
+    // Issues only: a pull request's waiting_author comment may name a failed check or open review
+    // points (security review of #207, pass 3; operator decision 2026-12-10).
+    expect(h({ ...verdict, target: { ...verdict.target, kind: 'pull' } }, ping)).toBeUndefined();
+    const pullSnap = {
+      ...ctx,
+      snapshot: { ...snapshot, headSha: 'a'.repeat(40), reviewsDigest: '0'.repeat(64) },
+    };
+    expect(h(verdict, ping, pullSnap)).toBeUndefined();
     expect(h({ ...verdict, evidence: [] }, ping)).toBeUndefined();
     // A light re-review's open points or a failed check: waiting_author, but not a ping.
     for (const type of ['review', 'ci_fail', 'unresolved_thread', 'merged_pr'] as const)

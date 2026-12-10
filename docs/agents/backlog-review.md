@@ -90,7 +90,7 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
 
 - **HOTL classes** (`backlog-review/hotl.ts:hotlClass`, code from typed fields and the broker's
   read, never free text; the enums are model-chosen):
-  - **status ping**: the single `issue.comment` of a `waiting_author` verdict whose evidence holds
+  - **status ping** (issues only; a pull request's comment goes to the digest, #207): the single `issue.comment` of a `waiting_author` verdict whose evidence holds
     `last_activity` and no `review`, `ci_fail`, `unresolved_thread` or `merged_pr` (so a light
     re-review's open points or a failed-check comment are not pings), at most 600 characters,
     mentioning no listed maintainer and with no item reference (`#N`), link syntax or e-mail address, on an item whose `updated_at` (the broker's read) is at

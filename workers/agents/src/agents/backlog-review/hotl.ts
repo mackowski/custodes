@@ -81,6 +81,10 @@ function isStatusPing(
 ): boolean {
   const maintainers = ctx.maintainers ?? [];
   return (
+    // Issues only (security review of #207, pass 3; operator decision 2026-12-10, option a): on a
+    // pull request a waiting_author comment can name a failed check or list open review points.
+    v.target.kind === 'issue' &&
+    !('headSha' in ctx.snapshot) &&
     v.state === 'waiting_author' &&
     v.actions.filter((x) => x.type === 'issue.comment').length === 1 &&
     v.evidence.some((e) => e.type === 'last_activity') &&
