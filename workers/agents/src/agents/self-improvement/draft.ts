@@ -249,7 +249,7 @@ export function plainThread(thread: string): string {
 
 /**
  * Model text in the PR body: one line, and nothing the comment rules refuse (links, mentions,
- * `#N` references, character references, HTML comment markers) or that breaks out of a code span.
+ * `#N` references, character references, angle brackets, so no HTML comment marker) or that breaks out of a code span.
  */
 function inert(s: string): string {
   return inertText(s, 300)
@@ -257,7 +257,7 @@ function inert(s: string): string {
     .replace(/@/g, '(at)')
     .replace(/#/g, 'no. ')
     .replace(/&/g, 'and')
-    .replace(/<!--|-->/g, '')
+    .replace(/[<>]/g, '')
     .replace(/`/g, "'");
 }
 

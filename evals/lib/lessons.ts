@@ -12,7 +12,7 @@
 // `context.config` (dist/src/evaluator-*.js: runAssertionInternal). The cases are data; the only code
 // is this file and cases-lessons.ts, which self-improvement cannot write (evals/lib/ is outside its
 // allowlist).
-import { lstatSync, readFileSync } from 'node:fs';
+import { closeSync, constants, fstatSync, openSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { LessonExpectation } from '../../packages/schema/src/self-improvement.js';
 import { gradeLesson, lessonsFileProblems } from './cases-lessons.js';
@@ -23,13 +23,23 @@ const SELF = fileURLToPath(import.meta.url);
 /** A file's text, or null when absent. Symlinks are refused (a fixture must be a plain file). */
 function readPlain(root: string, path: string): string | null {
   const abs = `${root}${path}`;
+  // One descriptor for the check and the read (no check-then-read race); O_NOFOLLOW refuses a
+  // symlink at the last component with ELOOP.
+  let fd: number;
   try {
-    if (!lstatSync(abs).isFile()) throw new Error(`not a plain file: ${path}`);
+    fd = openSync(abs, constants.O_RDONLY | constants.O_NOFOLLOW);
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    const code = (e as NodeJS.ErrnoException).code;
+    if (code === 'ENOENT') return null;
+    if (code === 'ELOOP') throw new Error(`not a plain file: ${path}`, { cause: e });
     throw e;
   }
-  return readFileSync(abs, 'utf8');
+  try {
+    if (!fstatSync(fd).isFile()) throw new Error(`not a plain file: ${path}`);
+    return readFileSync(fd, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
 }
 
 interface LessonTest {
