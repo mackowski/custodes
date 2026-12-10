@@ -95,7 +95,7 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
     re-review's open points or a failed-check comment are not pings), at most 600 characters,
     mentioning no listed maintainer and with no item reference (`#N`), link syntax or e-mail address, on an item whose `updated_at` (the broker's read) is at
     least 5 days old;
-  - **HELP_WANTED removal**: `issue.label.remove` of `HELP_WANTED` alone, on an item the broker
+  - **HELP_WANTED removal**: `issue.label.remove` of `HELP_WANTED` alone, on an issue (never a pull request, #207) the broker
     read as assigned and carrying the label, when the verdict proposes no assignment or unassignment
     and no status ping. One HOTL write per verdict, because a second direct write carries no
     snapshot and the broker refuses it: the ping goes first and the removal waits in the digest (operator
@@ -134,9 +134,9 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
   `bundleOnly` (ADR 0019), so an unreviewed comment is marked as an agent's (accepted by the
   operator on #188, 2026-12-09).
 - **The broker enforces the class limits too** (ADR 0021; operator decision on #188, 2026-12-09):
-  `workers/github-broker/src/hotl.ts` refuses a direct write that is not a ping of at most 600
+  `workers/github-broker/src/hotl.ts` refuses a direct write on a pull request (#207) and one that is not a ping of at most 600
   characters without a listed maintainer, an item reference, link syntax or an e-mail address, on a target quiet for 5 days by its own read and pinged
-  at most once in 5 days, or a removal of `HELP_WANTED` alone from an assigned item carrying it at
+  at most once in 5 days, or a removal of `HELP_WANTED` alone from an assigned issue carrying it at
   most once in 90 days, and any direct write past 5 a rolling day per repository (security control
   C29). The agent's checks run first; the broker's hold if they are wrong.
 - **Live on OWASP since 2026-12-10** (operator decision on #132; runbook §3): `OWASP_INSTANCE` is in

@@ -148,7 +148,7 @@ describe('status ping limits in the broker', () => {
     expect(writes).toEqual([]);
   });
 
-  it('refuses a ping on a pull request (issues only, security review of #207)', async () => {
+  it('refuses a direct write on a pull request (issues only, security review of #207)', async () => {
     const now = nextNow();
     const req: BrokerRequest = {
       agentId: 'backlog-review',
@@ -167,7 +167,10 @@ describe('status ping limits in the broker', () => {
         reviewsDigest: '0'.repeat(64),
       },
     };
-    expect(await hotlProblem(testEnv, req, now)).toBe('hotl: a status ping goes on issues only');
+    expect(await hotlProblem(testEnv, req, now)).toBe('hotl: direct writes go on issues only');
+    // HELP_WANTED removal too (security review of #207, pass 4).
+    const removal = { ...req, action: removeLabels(1, ['HELP_WANTED']) };
+    expect(await hotlProblem(testEnv, removal, now)).toBe('hotl: direct writes go on issues only');
   });
 
   it('refuses a ping on a closed item', async () => {

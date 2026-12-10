@@ -117,6 +117,9 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
     const alone: BacklogVerdict = { ...verdict, actions: [remove(['HELP_WANTED'])] };
     expect(h(alone, remove(['HELP_WANTED']))).toBe('help_wanted_removal');
     expect(h(alone, remove(['WAITING_UPDATE']))).toBeUndefined();
+    // Issues only (security review of #207, pass 4).
+    const onPull: BacklogVerdict = { ...alone, target: { ...alone.target, kind: 'pull' } };
+    expect(h(onPull, remove(['HELP_WANTED']))).toBeUndefined();
     // Only from an assigned item, by the broker's read (security review r4 of #188).
     const unassigned = { ...ctx, snapshot: { ...snapshot, assignees: [] } };
     expect(h(alone, remove(['HELP_WANTED']), unassigned)).toBeUndefined();

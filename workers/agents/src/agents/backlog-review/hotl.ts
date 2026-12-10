@@ -42,7 +42,8 @@ export interface HotlContext {
 const NOT_A_PING = new Set(['merged_pr', 'unresolved_thread', 'ci_fail', 'review']);
 
 /**
- * The HOTL class of one action of one verdict, or undefined (digest).
+ * The HOTL class of one action of one verdict, or undefined (digest). Issues only for both classes
+ * (security review of #207, passes 3 and 4): every pull-request action goes to the digest.
  * - `status_ping`: the only comment of a `waiting_author` verdict whose evidence is the
  *   `last_activity` that made it due and nothing that marks a review, a failed check or a close,
  *   that mentions none of the repository's listed `maintainers` (a ping asks the author; the
@@ -62,7 +63,10 @@ export function hotlClass(
   ctx: HotlContext,
 ): HotlClass | undefined {
   if (a.type === 'issue.label.remove')
-    return a.labels.length === 1 &&
+    // Issues only (security review of #207, pass 4): no designed pull-request move.
+    return v.target.kind === 'issue' &&
+      !('headSha' in ctx.snapshot) &&
+      a.labels.length === 1 &&
       v.actions.filter((x) => x.type === 'issue.label.remove').length === 1 &&
       a.labels[0]?.toLowerCase() === 'help_wanted' &&
       !v.actions.some((x) => x.type === 'issue.assign' || x.type === 'issue.unassign') &&

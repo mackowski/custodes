@@ -866,6 +866,30 @@ describe('security-review fixes (ADR 0024)', () => {
   });
 
   describe('issue.close never reaches a pull request', () => {
+    it('refuses a direct comment sent with an issue snapshot on a pull request number (#207, N1)', async () => {
+      const gh = fakeGithub({ pull: true });
+      const r = await act(
+        testEnv,
+        {
+          ...request(comment('Any update on this?')),
+          snapshot: {
+            state: 'open',
+            labels: [],
+            assignees: [],
+            comments: 0,
+            updatedAt: '2020-01-01T00:00:00Z',
+            commentsDigest: '0'.repeat(64),
+          },
+        },
+        nextNow(),
+      );
+      expect(r).toMatchObject({
+        ok: false,
+        code: 'policy_denied',
+        reason: 'cannot check the thread: not an issue',
+      });
+      expect(gh.writes).toEqual([]);
+    });
     it('is refused on a pull request number even with no mentions, and writes nothing', async () => {
       const gh = fakeGithub({ pull: true });
       const r = await act(testEnv, request(close('Closing, thanks.')), nextNow());

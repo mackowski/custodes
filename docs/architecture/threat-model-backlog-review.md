@@ -212,7 +212,7 @@ what was done.
    code alone; a test over the live policy now pins both actions as direct on both repositories. The broker also enforces the class limits of layers 2
    and 4 on every direct write (`workers/github-broker/src/hotl.ts`, ADR 0021; operator decision on
    #188, 2026-12-09): ping on issues only, at most 600 characters, no listed maintainer mentioned, target quiet for
-   5 days and one ping per item per 5 days; `HELP_WANTED` alone, from an assigned item carrying it,
+   5 days and one ping per item per 5 days; `HELP_WANTED` alone, from an assigned issue carrying it (both classes issues only, #207),
    once per item per 90 days; 5 direct writes a rolling day per repository. It reads the target
    itself (the snapshot must equal its read) and counts from its own audit, so a bug in the
    agent's code cannot widen the classes.
@@ -222,7 +222,7 @@ what was done.
    failed check, a thread or a merged PR, at most 600 characters, mentioning no listed maintainer
    (`policy.maintainers`), on an item quiet for 5 days by the broker's read (`updated_at` of the
    snapshot, not the model's evidence); a label removal only of
-   `HELP_WANTED` alone, from an item the broker read as assigned. The class enums are chosen by the
+   `HELP_WANTED` alone, from an issue (never a pull request) the broker read as assigned. The class enums are chosen by the
    model, so an injection can choose them (H1); the checks on the broker's read cannot be. The
    broker repeats these checks (layer 1).
    `needsHuman` (model or code, `raisesToHuman`) still raises.

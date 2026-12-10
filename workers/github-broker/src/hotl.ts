@@ -33,6 +33,11 @@ export async function hotlProblem(
   // Every other action of this agent needs an approval in its policy.
   if (a.type !== 'issue.comment' && a.type !== 'issue.label.remove') return null;
   if (snap === undefined) return 'hotl: a direct write needs the snapshot the agent read';
+  // Issues only, for both classes: on a pull request a waiting_author comment can name a failed
+  // check (contributor text) or list open review points, which the class cannot tell from a status
+  // question, and HELP_WANTED removal is no designed pull-request move (security review of #207,
+  // passes 3 and 4; operator decision 2026-12-10, option a).
+  if ('headSha' in snap) return 'hotl: direct writes go on issues only';
   // Check-then-act: the counts below read audit rows written after GitHub is called. They hold
   // because each agent instance runs one run at a time (`busy`) and the runtime runs tool calls in
   // order; re-check if dispatch ever runs writes in parallel (security review of #188, Info).
@@ -40,10 +45,6 @@ export async function hotlProblem(
   const since = (ms: number) => new Date(now.getTime() - ms).toISOString();
 
   if (a.type === 'issue.comment') {
-    // Issues only: on a pull request a waiting_author comment can name a failed check (contributor
-    // text) or list open review points, which the class cannot tell from a status question
-    // (security review of #207, pass 3; operator decision 2026-12-10, option a).
-    if ('headSha' in snap) return 'hotl: a status ping goes on issues only';
     if (a.body.length > PING_MAX_CHARS)
       return `hotl: status ping over ${PING_MAX_CHARS} characters`;
     const maintainers = (policy.maintainers[a.repo] ?? []).map((m) => m.toLowerCase());
