@@ -1,6 +1,6 @@
 # backlog-review
 
-- Tier: **T1** (ADR 0021) · Version: 0.4.0 · Mode: **hotl** for two action classes, every other
+- Tier: **T1** (ADR 0021) · Version: 0.5.0 · Mode: **hotl** for two action classes, every other
   action in `requiresApproval` (digest); **shadow per instance** in code (`LIVE_INSTANCES`: the
   sandbox and OWASP are live, OWASP since 2026-12-10, see [HOTL cutover](#hotl-cutover-132-decisions-2026-12-03))
 - Repositories: OWASP/CheatSheetSeries (hourly cron `41 * * * *`, summary cron `0 5,6,14,15 * * *` and on demand) and mackowski/custodes-sandbox (on demand only)
