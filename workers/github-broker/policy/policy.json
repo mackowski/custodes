@@ -189,18 +189,11 @@
       ]
     },
     "self-improvement": {
-      "$comment": "#133, ADR 0029: issue, comments and timeline give each proposal's outcome (OWASP and the sandbox, where the other agents act); pull for pull request outcomes; contents reads Custodes' own prompts, agent code, cases-lessons.yaml and the operator's feedback notes on the default branch (contentsPathAllowed, mackowski/custodes only, text only). history: the broker's audit and approval records of these agents through /v1/history (ids, types, statuses and action JSON only).",
+      "$comment": "#133, ADR 0029: timeline gives each proposal's outcome, comments included (OWASP and the sandbox, where the other agents act); pulls counts the agent's own open pull requests on mackowski/custodes before any model call (review round 1 of #133: at most one open; the grant covers the other two repositories too, public pull request lists, read-only); contents reads the prompt and rule files the agent may change, every suite's cases-lessons.yaml and cases.yaml and the operator's feedback notes on the default branch (contentsPathAllowed, mackowski/custodes only, text only). history: the broker's audit and approval records of these agents through /v1/history (ids, types, statuses and action JSON only). No issue, comments or pull reads and no cheatsheet-review history (least privilege, review round 1 of #133).",
       "tokenBinding": "PAT_READONLY",
       "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox", "mackowski/custodes"],
-      "resources": ["issue", "comments", "timeline", "pull", "contents"],
-      "history": [
-        "triage",
-        "proposal-review",
-        "triage-apply",
-        "pr-gate",
-        "cheatsheet-review",
-        "backlog-review"
-      ]
+      "resources": ["timeline", "pulls", "contents"],
+      "history": ["triage", "proposal-review", "triage-apply", "pr-gate", "backlog-review"]
     }
   }
 }

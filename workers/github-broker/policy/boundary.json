@@ -178,18 +178,11 @@
       ]
     },
     "self-improvement": {
-      "$comment": "#133, ADR 0029: contents of mackowski/custodes and /v1/history of the agents listed.",
+      "$comment": "#133, ADR 0029: timeline (outcomes, comments included), pulls (its own open pull requests on mackowski/custodes, review round 1 of #133), contents of mackowski/custodes and /v1/history of the agents listed.",
       "tokenBinding": "PAT_READONLY",
       "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox", "mackowski/custodes"],
-      "resources": ["issue", "comments", "timeline", "pull", "contents"],
-      "history": [
-        "triage",
-        "proposal-review",
-        "triage-apply",
-        "pr-gate",
-        "cheatsheet-review",
-        "backlog-review"
-      ]
+      "resources": ["timeline", "pulls", "contents"],
+      "history": ["triage", "proposal-review", "triage-apply", "pr-gate", "backlog-review"]
     }
   }
 }

@@ -34,15 +34,20 @@ export class ReadOnlyBacklog {
       .all<T>();
   }
 
-  /** Verdicts (not stopped children) recorded between `since` and `until`, oldest first. */
+  /**
+   * Verdicts (not stopped children) recorded between `since` and `until`, newest first (the agent
+   * keeps the latest per issue). `action` is stored as JSON text: `json()` nests it as an object,
+   * not as a string inside the string.
+   */
   async verdicts(since: string, until: string): Promise<VerdictRow[]> {
     const { results } = await this.select<VerdictRow>(
       `SELECT v.id, v.repo, v.issue, v.at, v.state, v.confidence, v.needs_human, v.reason,
-         (SELECT json_group_array(json_object('action', a.action, 'route', a.route, 'live', a.live))
+         (SELECT json_group_array(
+                   json_object('action', json(a.action), 'route', a.route, 'live', a.live))
             FROM verdict_actions a WHERE a.verdict_id = v.id) AS actions
        FROM verdicts v
        WHERE v.status = 'ok' AND v.at >= ? AND v.at <= ?
-       ORDER BY v.at LIMIT ?`,
+       ORDER BY v.at DESC LIMIT ?`,
       since,
       until,
       MAX_VERDICTS,

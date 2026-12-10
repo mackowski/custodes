@@ -2,6 +2,7 @@ import { z } from 'zod';
 import {
   BrokerReadResponse,
   HistoryResponse,
+  SELF_IMPROVEMENT_BRANCH_PREFIX,
   SELF_IMPROVEMENT_REPO,
   type HistoryEntry,
   type HistoryRequest,
@@ -24,6 +25,8 @@ export class SelfImprovementError extends Error {
 export interface OutcomeEvent {
   /** GitHub's id of the timeline event or comment, as a decimal string. */
   id: string;
+  /** The comment's or review's `html_url`, when GitHub gives one. */
+  url: string | null;
   /** Timeline `event` (labeled, closed, reopened, ...) or `comment`. */
   kind: string;
   actor: string | null;
@@ -49,13 +52,15 @@ const TimelineItem = z.looseObject({
   state: z.string().optional(),
   body: z.string().nullable().optional(),
   author_association: z.string().optional(),
+  html_url: z.string().optional(),
 });
-const CommentItem = z.looseObject({
-  id: z.number().int(),
-  user: Login,
-  created_at: z.string(),
-  body: z.string().nullable().optional(),
-  author_association: z.string().optional(),
+const PullItem = z.looseObject({
+  head: z
+    .looseObject({
+      ref: z.string(),
+      repo: z.looseObject({ full_name: z.string() }).nullable().optional(),
+    })
+    .optional(),
 });
 const HistoryDenial = z.object({ ok: z.literal(false), code: z.string().regex(/^[a-z_]{1,40}$/) });
 
@@ -64,13 +69,24 @@ const ContentsText = z.looseObject({ path: z.string(), sha: z.string(), text: z.
 
 /** History pages read per run at most: 10 × HISTORY_PAGE entries. */
 const MAX_HISTORY_PAGES = 10;
-/** Timeline pages (of 100) read per thread: the outcome of a proposal is rarely later than that. */
-const MAX_TIMELINE_PAGES = 3;
+/**
+ * Timeline pages (of 100) read per thread. The timeline carries the comments too (`commented`), so
+ * a long thread is followed past its oldest 100 events; the outcome is rarely later than this.
+ */
+const MAX_TIMELINE_PAGES = 5;
+/** Open pull request pages (of 100) of mackowski/custodes read for the open-PR check. */
+const MAX_PULL_PAGES = 3;
+
+/**
+ * An agent's trailer (packages/github trailers): a comment carrying it was written by a Custodes
+ * agent, not a person, so it is no outcome. Checked on the full body, before any clipping.
+ */
+const AGENT_TRAILER = /Custodes-Agent:/i;
 
 /**
  * self-improvement's client of the broker (#133): `/v1/history` for what the other agents proposed,
- * and `/v1/read` for outcomes (`timeline`, `comments`) and for files of mackowski/custodes
- * (`contents`). The agent holds no credential (invariant 1); the broker checks every read against
+ * and `/v1/read` for outcomes (`timeline`, comments included), the open pull requests of
+ * mackowski/custodes (`pulls`) and its files (`contents`). The agent holds no credential (invariant 1); the broker checks every read against
  * the read policy.
  */
 export class SelfImprovementBrokerClient {
@@ -152,8 +168,11 @@ export class SelfImprovementBrokerClient {
       if (!items.success) throw new SelfImprovementError('read_timeline_invalid');
       for (const t of items.data) {
         if (t.id === undefined) continue;
+        // Another agent's comment, whoever posted it, is not a person's outcome (review round 1).
+        if (typeof t.body === 'string' && AGENT_TRAILER.test(t.body)) continue;
         out.push({
           id: String(t.id),
+          url: t.html_url ?? null,
           kind: t.event === 'commented' ? 'comment' : (t.event ?? 'unknown'),
           actor: t.actor?.login ?? t.user?.login ?? null,
           association: t.author_association ?? null,
@@ -168,20 +187,30 @@ export class SelfImprovementBrokerClient {
     return out;
   }
 
-  async comments(repo: string, number: number): Promise<OutcomeEvent[]> {
-    const data = await this.read({ repo, resource: 'comments', number, query: { per_page: 100 } });
-    const items = z.array(CommentItem).safeParse(data ?? []);
-    if (!items.success) throw new SelfImprovementError('read_comments_invalid');
-    return items.data.map((c) => ({
-      id: String(c.id),
-      kind: 'comment',
-      actor: c.user?.login ?? null,
-      association: c.author_association ?? null,
-      at: c.created_at,
-      label: null,
-      state: null,
-      body: c.body ?? null,
-    }));
+  /**
+   * How many self-improvement pull requests are open on mackowski/custodes: head branch under the
+   * agent's prefix, in the repository itself (a fork's branch of the same name is not counted).
+   * More open pull requests than the pages read is an error, not a guess.
+   */
+  async openAgentPulls(): Promise<number> {
+    let n = 0;
+    for (let page = 1; page <= MAX_PULL_PAGES; page++) {
+      const data = await this.read({
+        repo: SELF_IMPROVEMENT_REPO,
+        resource: 'pulls',
+        query: { state: 'open', per_page: 100, page },
+      });
+      const items = z.array(PullItem).safeParse(data ?? []);
+      if (!items.success) throw new SelfImprovementError('read_pulls_invalid');
+      for (const p of items.data)
+        if (
+          p.head?.ref.startsWith(SELF_IMPROVEMENT_BRANCH_PREFIX) === true &&
+          p.head.repo?.full_name === SELF_IMPROVEMENT_REPO
+        )
+          n++;
+      if (items.data.length < 100) return n;
+    }
+    throw new SelfImprovementError('read_pulls_too_many');
   }
 
   /**

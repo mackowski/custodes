@@ -276,6 +276,9 @@ describe('contents read (#133)', () => {
     'evals/fixtures/backlog-review/feedback/../../../../CLAUDE.jsonl',
     'workers/agents/src/agents/self-improvement/prompt.ts',
     'workers/agents/wrangler.jsonc',
+    // Only the listed prompt files of each suite, not the agents' other code (security M3).
+    'workers/agents/src/agents/triage/run.ts',
+    'workers/agents/src/agents/backlog-review/run.ts',
   ])('refuses %s in the schema', (path) => {
     expect(contents(path).success).toBe(false);
   });

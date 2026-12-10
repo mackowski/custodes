@@ -15,53 +15,72 @@ export const SELF_IMPROVEMENT_REPO = 'mackowski/custodes';
 /** Every branch the broker creates for the agent starts with this; CI guards by it. */
 export const SELF_IMPROVEMENT_BRANCH_PREFIX = 'custodes/self-improvement/';
 
-/** At most this many agent pull requests open at once; the broker refuses a third. */
-export const SELF_IMPROVEMENT_MAX_OPEN_PRS = 2;
+/**
+ * At most this many agent pull requests open at once: the agent checks before any model call and
+ * the broker refuses a second (review round 1 of #133).
+ */
+export const SELF_IMPROVEMENT_MAX_OPEN_PRS = 1;
 
 export const DRAFT_MAX_FILES = 12;
 export const DRAFT_MAX_FILE_BYTES = 100_000;
 export const DRAFT_MAX_TOTAL_BYTES = 300_000;
 
-/** The data-only eval case file the agent may append to, one per suite. */
-const CASES_LESSONS = /^evals\/agents\/[a-z0-9-]+\/cases-lessons\.yaml$/;
-/** New fixtures for those cases; existing fixture files are out of reach. */
-const LESSON_FIXTURE = /^evals\/fixtures\/[a-z0-9-]+\/lessons\/[A-Za-z0-9_.-]+\.json$/;
-
-/** Prefixes the agent may write under (ADR 0029). Everything else is refused. */
-const ALLOWED_PREFIXES = ['workers/agents/src/', 'docs/agents/'] as const;
+const A = 'workers/agents/src/agents/';
 
 /**
- * Refused even inside the allowlist: the agent's own files and the supervisor's (#135), and the
- * agents Worker's wiring (registry, manifests, crons, dispatch, env, entry points), which holds every
- * agent's mode, budget and schedule rather than its rules.
+ * The eval suites self-improvement writes lessons to, and the only prompt and rule files it may
+ * rewrite for each (#133, ADR 0029; operator decision 2026-12-10: an explicit list, not a prefix).
+ * The broker (`draftPathProblem`), CI (`agent-pr-guard`) and the agent all read this one list.
+ * evals/lib/cases-lessons.ts `LESSON_SUITES` must name the same suites (tested).
  */
-const DENIED_INSIDE = [
-  /^workers\/agents\/src\/agents\/self-improvement(\/|\.ts$|-)/,
-  /^workers\/agents\/src\/agents\/supervisor(\/|\.ts$|-)/,
-  /^workers\/agents\/src\/[^/]+\.ts$/,
-  /^docs\/agents\/self-improvement\.md$/,
-  /^docs\/agents\/supervisor\.md$/,
-  /(^|\/)(package\.json|wrangler\.jsonc|\.npmrc|pnpm-lock\.yaml|promptfooconfig\.yaml)$/,
-] as const;
+export const SUITE_FILES: Readonly<Record<string, readonly string[]>> = {
+  triage: [`${A}triage/prompt.ts`, 'docs/agents/triage.md'],
+  'proposal-review': [`${A}specialists/proposal.ts`, 'docs/agents/proposal-review.md'],
+  'pr-gate': [`${A}pr-gate/minor.ts`, 'docs/agents/pr-gate.md'],
+  'backlog-review': [
+    // Its frontmatter (tools, model, tier) is refused in the agent's code (`frontmatter_changed`).
+    `${A}backlog-review/item-review/agent.md`,
+    `${A}backlog-review/context/backlog-rules.md`,
+    `${A}backlog-review/context/operator-preferences.md`,
+    'docs/agents/backlog-review.md',
+  ],
+};
+
+/** The lesson suites, in `SUITE_FILES` order. */
+export const LESSON_SUITE_NAMES: readonly string[] = Object.keys(SUITE_FILES);
+
+const ALLOWED_FILES: ReadonlySet<string> = new Set(Object.values(SUITE_FILES).flat());
+
+/** The data-only eval case file of a suite (any name: the guard checks every one it finds). */
+const CASES_LESSONS = /^evals\/agents\/([a-z0-9-]+)\/cases-lessons\.yaml$/;
+/** New fixtures for those cases; existing fixture files are out of reach. */
+const LESSON_FIXTURE = /^evals\/fixtures\/([a-z0-9-]+)\/lessons\/[A-Za-z0-9_.-]+\.json$/;
+/** An agent page; the agent's own and the supervisor's (#135) are refused. */
+const AGENT_DOC = /^docs\/agents\/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.md$/;
+const DENIED_DOCS: ReadonlySet<string> = new Set([
+  'docs/agents/self-improvement.md',
+  'docs/agents/supervisor.md',
+]);
 
 const SAFE_PATH = /^[A-Za-z0-9_.-]+(\/[A-Za-z0-9_.-]+)*$/;
 
 /**
- * Why `path` may not be written by a self-improvement draft, or null when it may. Pure: whether the
- * file already exists is checked separately (`existingFileProblem`).
+ * Why `path` may not be written by a self-improvement draft, or null when it may. Only: the files
+ * of `SUITE_FILES`, a lesson suite's `cases-lessons.yaml`, a new fixture under
+ * `evals/fixtures/<lesson suite>/lessons/`, and `docs/agents/*.md` but the agent's own page and
+ * the supervisor's. Pure: whether the file already exists is checked separately
+ * (`existingFileProblem`).
  */
 export function draftPathProblem(path: string): string | null {
   if (path.length === 0 || path.length > 255) return 'path_length';
   if (!SAFE_PATH.test(path)) return 'path_characters';
   if (path.split('/').some((s) => s === '.' || s === '..' || s.startsWith('.')))
     return 'path_dot_segment';
-  if (CASES_LESSONS.test(path))
-    return path.startsWith('evals/agents/self-improvement') ? 'own_files' : null;
-  if (LESSON_FIXTURE.test(path))
-    return path.startsWith('evals/fixtures/self-improvement') ? 'own_files' : null;
-  if (!ALLOWED_PREFIXES.some((p) => path.startsWith(p))) return 'path_not_allowed';
-  if (DENIED_INSIDE.some((re) => re.test(path))) return 'path_denied';
-  return null;
+  if (ALLOWED_FILES.has(path)) return null;
+  const suite = CASES_LESSONS.exec(path)?.[1] ?? LESSON_FIXTURE.exec(path)?.[1];
+  if (suite !== undefined) return LESSON_SUITE_NAMES.includes(suite) ? null : 'path_not_allowed';
+  if (AGENT_DOC.test(path) && !DENIED_DOCS.has(path)) return null;
+  return 'path_not_allowed';
 }
 
 /**
@@ -88,16 +107,16 @@ export function isCasesLessonsPath(path: string): boolean {
   return CASES_LESSONS.test(path);
 }
 
-/** The operator's feedback notes per suite (backlog-digest), read as lesson input. */
 /** A suite's hand-written cases, read only to count them against the suite limit. */
 const SUITE_CASES = /^evals\/agents\/[a-z0-9-]+\/cases\.yaml$/;
 
+/** The operator's feedback notes per suite (backlog-digest), read as lesson input. */
 const FEEDBACK_NOTES =
   /^evals\/fixtures\/[a-z0-9-]+\/feedback\/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.jsonl$/;
 
 /**
  * Whether the broker's `contents` read may serve `path` of `SELF_IMPROVEMENT_REPO` (#133): what a
- * draft may write (the current prompts and agent code it would change), every suite's
+ * draft may write (the current prompts and rules it would change), every suite's
  * `cases-lessons.yaml` (to skip lessons already cited), every suite's `cases.yaml` (read only, to
  * count it against the suite limit; operator decision 2026-12-10) and the operator's feedback notes. Nothing
  * else: not the broker, the policy, CI, or the agent's own files beyond its lessons.

@@ -13,6 +13,7 @@ import {
   type DraftFile,
 } from '@custodes/schema';
 import type { Lesson } from './lessons.js';
+import { INJECTION_WARNING } from './mail.js';
 import type { Window } from './proposals.js';
 import {
   countTopLevelItems,
@@ -73,6 +74,7 @@ export type DraftRefusal =
   | 'too_many_files'
   | 'file_too_large'
   | 'too_large'
+  | 'frontmatter_changed'
   | `path:${string}`;
 
 export type DraftResult =
@@ -85,13 +87,28 @@ export const CASES_LESSONS_HEADER =
 
 const bytes = (s: string) => new TextEncoder().encode(s).length;
 
+/** A sub-agent definition (`agent.md`): its frontmatter holds tools, model and tier. */
+const AGENT_MD = /(^|\/)agent\.md$/;
+
+/**
+ * The frontmatter of a markdown file: from an opening `---` line up to and including the closing
+ * one; '' when there is none. An opening line without a closing one makes the whole file count,
+ * so any change to it is refused (fail closed).
+ */
+export function frontmatterOf(text: string): string {
+  if (!/^---\r?\n/.test(text)) return '';
+  const m = /\r?\n---[ \t]*(\r?\n|$)/.exec(text.slice(3));
+  return m === null ? text : text.slice(0, 3 + m.index + m[0].length);
+}
+
 /**
  * Turns the model's draft into the files of one `pr.draft.create`, or refuses it. The same checks
  * the broker makes (`draftPathProblem`, `existingFileProblem`, the size caps) run here first, so a
  * refused draft costs no broker call; on top of them:
  * - a change may only rewrite a file the model was given, and must cite surviving lessons;
  * - each case cites a surviving lesson, and code, not the model, writes its source, suite and paths;
- * - every change under `workers/agents/src/` comes with at least one new case of its suite.
+ * - every change under `workers/agents/src/` comes with at least one new case of its suite;
+ * - an `agent.md` keeps its frontmatter byte for byte (its tools, model and tier are not lessons).
  */
 export function buildDraft(
   answer: DraftAnswer,
@@ -145,6 +162,8 @@ export function buildDraft(
     const g = givenOf.get(ch.path);
     if (g === undefined) return { ok: false, code: 'path_not_given' };
     if (ch.content === g.content) return { ok: false, code: 'no_change' };
+    if (AGENT_MD.test(ch.path) && frontmatterOf(ch.content) !== frontmatterOf(g.content))
+      return { ok: false, code: 'frontmatter_changed' };
     if (!ch.lessons.every((id) => lessonOf.has(id))) return { ok: false, code: 'uncited_change' };
     if (ch.path.startsWith('workers/agents/src/') && !suitesWithCases.has(g.suite))
       return { ok: false, code: 'prompt_change_without_case' };
@@ -242,31 +261,46 @@ function inert(s: string): string {
     .replace(/`/g, "'");
 }
 
+/** A GitHub login as plain text (no `@`, so nobody is notified), or `unknown`. */
+function login(actor: string | null): string {
+  return actor !== null && /^[A-Za-z0-9-]{1,39}(\[bot\])?$/.test(actor) ? actor : 'unknown';
+}
+
+/** GitHub's author association (OWNER, MEMBER, NONE, ...), or `unknown` (label and close events). */
+function association(a: string | null): string {
+  return a !== null && /^[A-Z_]{1,30}$/.test(a) ? a : 'unknown';
+}
+
 /** The pull request's title: code-written, no model text. */
 export function prTitle(lessons: number, w: Window): string {
   return `self-improvement: ${String(lessons)} lesson(s) from proposals ${w.since.slice(0, 10)} to ${w.until.slice(0, 10)}`;
 }
 
 /**
- * The pull request's body: every lesson with its cited ids, then the files. Plain text only (no
- * links, mentions or cross-references), as the broker's comment rules require; ids identify the
- * proposal (broker audit or approval, or backlog-review verdict) and the GitHub event or comment.
+ * The pull request's body: every lesson with its cited ids and who wrote the outcome (any author
+ * may be cited; operator decision 2026-12-10, so the reviewer sees whose word became a lesson),
+ * then the files. Plain text only (no links, mentions or cross-references), as the broker's comment
+ * rules require; ids identify the proposal (broker audit or approval, or backlog-review verdict)
+ * and the GitHub event or comment. `injection`: one code-written warning line on top.
  */
 export function prBody(
   lessons: readonly Lesson[],
   files: readonly DraftFile[],
   w: Window,
   runId: string,
+  injection = false,
 ): string {
   const ls = lessons
     .map(
       (l, i) =>
         `${String(i + 1)}. ${l.proposal.agentId} proposal \`${l.proposal.id}\` (${l.proposal.actionType}) on ` +
-        `${plainThread(l.thread)}; outcome ${l.event.kind} \`${l.event.id}\`\n   > ${inert(l.mismatch)}`,
+        `${plainThread(l.thread)}; outcome ${l.event.kind} \`${l.event.id}\` by ${login(l.event.actor)} ` +
+        `(${association(l.event.association)})\n   > ${inert(l.mismatch)}`,
     )
     .join('\n');
   const fs = files.map((f) => `- \`${f.path}\``).join('\n');
   return [
+    ...(injection ? [INJECTION_WARNING, ''] : []),
     `Draft by the Custodes agent \`self-improvement\` (ADR 0029), run \`${runId}\`, from proposals made between ${w.since} and ${w.until}.`,
     '',
     'Review the diff on GitHub before marking this ready (ready runs the evals with eval secrets), and do not check this branch out locally before merge. Close the pull request and delete the branch to undo.',

@@ -31,7 +31,7 @@ label and runs on `workflow_dispatch` (`-f suites=... -f providers=...`).
 Rules: never weaken an assertion to make a case pass; never delete an injection case; keep each
 agent's suite under 60 cases so it can run on every pull request (`cases.yaml` and
 `cases-lessons.yaml` together; `pnpm check` enforces it for suites with lessons). backlog-review
-may have up to 90 (`SUITE_CASE_LIMIT_OVERRIDES`, operator decision 2026-12-10).
+may have fewer than 90 (`SUITE_CASE_LIMIT_OVERRIDES`, operator decision 2026-12-10).
 
 ## Lesson cases (`cases-lessons.yaml`, #133, ADR 0029)
 

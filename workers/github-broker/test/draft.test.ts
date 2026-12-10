@@ -38,10 +38,6 @@ const MAIN: Record<string, Node> = {
   'evals/agents/triage/cases-lessons.yaml': { mode: 0o100644, type: 'blob', text: '- a: 1\n' },
   'evals/agents/triage/cases.yaml': { mode: 0o100644, type: 'blob', text: '[]\n' },
   'evals/fixtures/triage/lessons/old.json': { mode: 0o100644, type: 'blob', text: '{}' },
-  'workers/agents/src/agents/link.ts': { mode: 0o120000, type: 'blob', text: '../x' },
-  'docs/agents/linked': { mode: 0o120000, type: 'blob', text: '../../packages' },
-  'workers/agents/src/agents/vendored': { mode: 0o160000, type: 'commit' },
-  'docs/agents/logo.md': { mode: 0o100644, type: 'blob', binary: true },
 };
 
 function entriesOf(tree: Record<string, Node>, dir: string) {
@@ -64,6 +60,8 @@ function entriesOf(tree: Record<string, Node>, dir: string) {
 interface FakeOptions {
   tree?: Record<string, Node>;
   openHeads?: string[];
+  /** Open pull requests from forks, by head ref: never counted. */
+  forkHeads?: string[];
   commitFails?: boolean;
   draftAnswer?: boolean;
 }
@@ -80,7 +78,16 @@ function fakeGitHub(o: FakeOptions = {}) {
       : undefined;
     calls.push({ method, path: url.pathname, ...(body !== undefined ? { body } : {}) });
     if (method === 'GET' && url.pathname === `/repos/${REPO}/pulls`)
-      return Promise.resolve(Response.json((o.openHeads ?? []).map((ref) => ({ head: { ref } }))));
+      return Promise.resolve(
+        Response.json([
+          ...(o.openHeads ?? []).map((ref) => ({ head: { ref, repo: { full_name: REPO } } })),
+          ...(o.forkHeads ?? []).map((ref) => ({
+            head: { ref, repo: { full_name: 'x/custodes' } },
+          })),
+          // A pull request whose fork was deleted has no head repository.
+          { head: { ref: 'custodes/self-improvement/gone', repo: null } },
+        ]),
+      );
     if (method === 'POST' && url.pathname === '/graphql') {
       const query = String(body?.['query']);
       const vars = (body?.['variables'] ?? {}) as Record<string, unknown>;
@@ -153,7 +160,7 @@ const reasonOf = async (action: Draft, o: FakeOptions = {}) => {
 };
 
 describe('draftProblem: paths (#133, ADR 0029)', () => {
-  it('accepts agent code, agent docs, an append to cases-lessons.yaml and a new lesson fixture', async () => {
+  it('accepts listed prompt files, agent docs, an append to cases-lessons.yaml and a new lesson fixture', async () => {
     const { r, calls } = await check(
       draft([
         file('workers/agents/src/agents/triage/prompt.ts', 'new\n'),
@@ -181,27 +188,35 @@ describe('draftProblem: paths (#133, ADR 0029)', () => {
     ['workers/github-broker/src/act.ts', 'path_not_allowed'],
     ['workers/github-broker/policy/policy.json', 'path_not_allowed'],
     ['workers/agents/wrangler.jsonc', 'path_not_allowed'],
-    ['workers/agents/src/agents/triage/wrangler.jsonc', 'path_denied'],
+    ['workers/agents/src/agents/triage/wrangler.jsonc', 'path_not_allowed'],
     ['package.json', 'path_not_allowed'],
-    ['workers/agents/src/agents/x/package.json', 'path_denied'],
+    ['workers/agents/src/agents/x/package.json', 'path_not_allowed'],
     ['pnpm-lock.yaml', 'path_not_allowed'],
-    ['workers/agents/src/agents/x/pnpm-lock.yaml', 'path_denied'],
+    ['workers/agents/src/agents/x/pnpm-lock.yaml', 'path_not_allowed'],
     ['.npmrc', 'path_dot_segment'],
     ['workers/agents/src/agents/x/.npmrc', 'path_dot_segment'],
     ['evals/providers/x.mjs', 'path_not_allowed'],
     ['evals/agents/triage/promptfooconfig.yaml', 'path_not_allowed'],
     ['evals/agents/triage/cases.yaml', 'path_not_allowed'],
-    ['workers/agents/src/agents/self-improvement.ts', 'path_denied'],
-    ['workers/agents/src/agents/self-improvement/prompt.ts', 'path_denied'],
-    ['workers/agents/src/agents/self-improvement-lessons.ts', 'path_denied'],
-    ['docs/agents/self-improvement.md', 'path_denied'],
-    ['evals/agents/self-improvement/cases-lessons.yaml', 'own_files'],
-    ['evals/fixtures/self-improvement/lessons/x.json', 'own_files'],
-    ['workers/agents/src/agents/supervisor.ts', 'path_denied'],
-    ['workers/agents/src/agents/supervisor/rules.ts', 'path_denied'],
-    ['docs/agents/supervisor.md', 'path_denied'],
-    ['workers/agents/src/registry.ts', 'path_denied'],
-    ['workers/agents/src/manifests.ts', 'path_denied'],
+    ['workers/agents/src/agents/self-improvement.ts', 'path_not_allowed'],
+    ['workers/agents/src/agents/self-improvement/prompt.ts', 'path_not_allowed'],
+    ['workers/agents/src/agents/self-improvement-lessons.ts', 'path_not_allowed'],
+    ['docs/agents/self-improvement.md', 'path_not_allowed'],
+    ['evals/agents/self-improvement/cases-lessons.yaml', 'path_not_allowed'],
+    ['evals/fixtures/self-improvement/lessons/x.json', 'path_not_allowed'],
+    ['evals/agents/cheatsheet-review/cases-lessons.yaml', 'path_not_allowed'],
+    ['workers/agents/src/agents/supervisor.ts', 'path_not_allowed'],
+    ['workers/agents/src/agents/supervisor/rules.ts', 'path_not_allowed'],
+    ['docs/agents/supervisor.md', 'path_not_allowed'],
+    ['workers/agents/src/registry.ts', 'path_not_allowed'],
+    ['workers/agents/src/manifests.ts', 'path_not_allowed'],
+    // Next to the listed files: other code of the same agents is out of reach (security M3).
+    ['workers/agents/src/agents/triage/run.ts', 'path_not_allowed'],
+    ['workers/agents/src/agents/triage/prompt.js', 'path_not_allowed'],
+    ['workers/agents/src/agents/backlog-review/run.ts', 'path_not_allowed'],
+    ['workers/agents/src/agents/backlog-review/context/new.md', 'path_not_allowed'],
+    ['docs/agents/sub/page.md', 'path_not_allowed'],
+    ['docs/agents/triage.txt', 'path_not_allowed'],
   ])('refuses %s (%s), before any GitHub call', async (path, code) => {
     const { r, calls } = await check(draft([file('docs/agents/ok.md'), file(path)]));
     expect(r).toEqual({ ok: false, code: 'policy_denied', reason: `${code} at files[1]` });
@@ -219,24 +234,42 @@ describe('draftProblem: paths (#133, ADR 0029)', () => {
       ).toBe('cases_not_append_only at files[0]');
   });
 
+  // Trees with a symlink, a submodule or a file where a listed path needs a directory.
+  const BLOB = { mode: 0o100644, type: 'blob' as const, text: 'old\n' };
+  const odd: Record<string, Node> = {
+    'workers/agents/src/agents/triage/prompt.ts': { mode: 0o120000, type: 'blob', text: '../x' },
+    'workers/agents/src/agents/backlog-review': { mode: 0o120000, type: 'blob', text: '../x' },
+    'workers/agents/src/agents/pr-gate': { mode: 0o160000, type: 'commit' },
+    'workers/agents/src/agents/specialists': BLOB,
+    'docs/agents/triage.md/inner.md': BLOB,
+    'docs/agents/logo.md': { mode: 0o100644, type: 'blob', binary: true },
+  };
+
   it('refuses a symlink or a submodule on main, at the file or on the way to it', async () => {
-    expect(await reasonOf(draft([file('workers/agents/src/agents/link.ts')]))).toBe(
+    const t = { tree: odd };
+    expect(await reasonOf(draft([file('workers/agents/src/agents/triage/prompt.ts')]), t)).toBe(
       'symlink at files[0]',
     );
-    expect(await reasonOf(draft([file('docs/agents/linked/core.md')]))).toBe('symlink at files[0]');
-    expect(await reasonOf(draft([file('workers/agents/src/agents/vendored/x.ts')]))).toBe(
+    expect(
+      await reasonOf(
+        draft([file('workers/agents/src/agents/backlog-review/context/backlog-rules.md')]),
+        t,
+      ),
+    ).toBe('symlink at files[0]');
+    expect(await reasonOf(draft([file('workers/agents/src/agents/pr-gate/minor.ts')]), t)).toBe(
       'submodule at files[0]',
     );
   });
 
   it('refuses a path under an existing file, a directory and binary content', async () => {
-    expect(await reasonOf(draft([file('workers/agents/src/agents/triage/prompt.ts/x.ts')]))).toBe(
-      'path_conflict at files[0]',
-    );
-    expect(await reasonOf(draft([file('workers/agents/src/agents/triage')]))).toBe(
+    const t = { tree: odd };
+    expect(
+      await reasonOf(draft([file('workers/agents/src/agents/specialists/proposal.ts')]), t),
+    ).toBe('path_conflict at files[0]');
+    expect(await reasonOf(draft([file('docs/agents/triage.md')]), t)).toBe(
       'not_a_file at files[0]',
     );
-    expect(await reasonOf(draft([file('docs/agents/logo.md')]))).toBe(
+    expect(await reasonOf(draft([file('docs/agents/logo.md')]), t)).toBe(
       'existing_file_unreadable at files[0]',
     );
   });
@@ -266,14 +299,16 @@ describe('draftProblem: caps and repository', () => {
     expect(await reasonOf(draft(many))).toBe('too_many_files');
   });
 
-  it('refuses a third open self-improvement pull request, counting only its branches', async () => {
-    const open = ['custodes/self-improvement/1', 'custodes/self-improvement/2'];
+  it('refuses a second open self-improvement pull request, counting only its own branches', async () => {
+    const open = ['custodes/self-improvement/1'];
     const { r, calls } = await check(draft([file('docs/agents/a.md')]), { openHeads: open });
     expect(r).toEqual({ ok: false, code: 'policy_denied', reason: 'open_pr_limit' });
     expect(calls.map((c) => c.path)).toEqual([`/repos/${REPO}/pulls`]);
+    // Other branches and fork pull requests with an agent-like branch name do not count.
     expect(
       await reasonOf(draft([file('docs/agents/a.md')]), {
-        openHeads: ['custodes/self-improvement/1', 'feat/x', 'dependabot/npm/y'],
+        openHeads: ['feat/x', 'dependabot/npm/y'],
+        forkHeads: ['custodes/self-improvement/1', 'custodes/self-improvement/2'],
       }),
     ).toBeNull();
   });

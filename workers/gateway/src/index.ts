@@ -387,7 +387,13 @@ app.all('/agents/*', async (c) => {
   if (!actor) return c.json({ error: 'unauthorized' }, 401);
   const url = new URL(c.req.url);
   if (!agentWriteAllowed(actor, c.req.method, url.pathname))
-    return c.json({ error: 'service tokens may only trigger run, digest or summary' }, 403);
+    return c.json(
+      {
+        error:
+          'service tokens may only trigger run, digest or summary, and not for self-improvement',
+      },
+      403,
+    );
   url.host = 'agents.internal';
   const headers = new Headers(c.req.raw.headers);
   // Never hand the operator's Access credentials to an agent Worker: since #104 that token is what

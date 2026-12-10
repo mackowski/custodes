@@ -1,4 +1,5 @@
 import type { HistoryEntry } from '@custodes/schema';
+import { parseCasesLessons } from '../../../../../evals/lib/cases-lessons.js';
 import type { VerdictRow } from './store.js';
 import { SUITE_OF_AGENT } from './suites.js';
 
@@ -6,7 +7,7 @@ import { SUITE_OF_AGENT } from './suites.js';
 export const WINDOW_MIN_DAYS = 7;
 /** Older ones are past the broker's history window. */
 export const WINDOW_MAX_DAYS = 60;
-/** Proposals checked per run at most, oldest first; the rest wait for next week's run. */
+/** Proposals checked per run at most, newest first; the rest wait for next week's run. */
 export const MAX_PROPOSALS = 80;
 
 const DAY_MS = 86_400_000;
@@ -33,7 +34,7 @@ export interface Proposal {
   suite: string;
   at: string;
   actionType: string;
-  /** audit: allowed; approval: pending | approved | rejected | expired; verdict: its state. */
+  /** audit: allowed; approval: pending | rejected | expired; verdict: its state. */
   status: string;
   repo: string;
   number: number;
@@ -41,6 +42,8 @@ export interface Proposal {
   thread: string;
   /** The action (and verdict) as JSON: model text of the other agent, untrusted. */
   detail: string;
+  /** What the executed action made on GitHub (audit), e.g. its own comment: never an outcome. */
+  githubUrl: string | null;
 }
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -67,9 +70,10 @@ function targetOf(action: unknown): { repo: string; number: number } | null {
 }
 
 /**
- * Proposals from the broker's history: executed actions (`audit`, allowed) and every approval
- * request, of the agents self-improvement covers, inside the window. Denied and halted records did
- * nothing on GitHub, so they have no outcome to compare.
+ * Proposals from the broker's history: executed actions (`audit`, allowed) and the approval requests
+ * that were not approved (pending, rejected, expired), of the agents self-improvement covers, inside
+ * the window. Denied and halted records did nothing on GitHub, so they have no outcome to compare;
+ * an approved request is executed and its audit record already carries it.
  */
 export function proposalsFromHistory(entries: readonly HistoryEntry[], w: Window): Proposal[] {
   const out: Proposal[] = [];
@@ -77,6 +81,7 @@ export function proposalsFromHistory(entries: readonly HistoryEntry[], w: Window
     const suite = Object.hasOwn(SUITE_OF_AGENT, e.agentId) ? SUITE_OF_AGENT[e.agentId] : undefined;
     if (suite === undefined || !inWindow(e.at, w)) continue;
     if (e.kind === 'audit' && e.status !== 'allowed') continue;
+    if (e.kind === 'approval' && e.status === 'approved') continue;
     const target = targetOf(e.action);
     if (target === null) continue;
     out.push({
@@ -90,6 +95,7 @@ export function proposalsFromHistory(entries: readonly HistoryEntry[], w: Window
       ...target,
       thread: threadOf(target.repo, target.number),
       detail: JSON.stringify(e.action),
+      githubUrl: e.githubUrl ?? null,
     });
   }
   return out;
@@ -125,6 +131,7 @@ export function proposalsFromVerdicts(rows: readonly VerdictRow[], w: Window): P
         reason: r.reason,
         actions,
       }),
+      githubUrl: null,
     });
   }
   return out;
@@ -132,23 +139,46 @@ export function proposalsFromVerdicts(rows: readonly VerdictRow[], w: Window): P
 
 /**
  * Proposal ids already cited in a `cases-lessons.yaml` (`source.proposal`): a lesson is taught once
- * (no state of the agent's own; ADR 0029). Read from the text, whichever YAML style the file uses.
+ * (no state of the agent's own; ADR 0029). Read with the fixed interpreter's parser; a file it
+ * cannot parse gives no ids (CI refuses that file anyway).
  */
 export function citedProposalIds(casesLessons: readonly (string | null)[]): Set<string> {
   const out = new Set<string>();
-  const re = /["']?proposal["']?\s*:\s*["']?([0-9a-f-]{36}|verdict:\d{1,12})\b/g;
   for (const text of casesLessons) {
     if (text === null) continue;
-    for (const m of text.matchAll(re)) if (m[1] !== undefined) out.add(m[1]);
+    let items: unknown[];
+    try {
+      items = parseCasesLessons(text);
+    } catch {
+      continue;
+    }
+    for (const item of items) {
+      const source = (item as { source?: unknown }).source;
+      const id = (source as { proposal?: unknown } | null | undefined)?.proposal;
+      if (typeof id === 'string') out.add(id);
+    }
   }
   return out;
 }
 
-/** The proposals to check this run: not cited before, oldest first, at most MAX_PROPOSALS. */
+/**
+ * The proposals to check this run: not cited before, newest first (the latest proposals are the
+ * agents' current behaviour), only the latest backlog-review verdict per issue (an older verdict on
+ * the same issue was superseded, even when the latest is already cited), at most MAX_PROPOSALS.
+ */
 export function selectProposals(all: readonly Proposal[], cited: ReadonlySet<string>): Proposal[] {
   const seen = new Set<string>();
-  return all
-    .filter((p) => !cited.has(p.id) && !seen.has(p.id) && seen.add(p.id))
-    .sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id < b.id ? -1 : 1))
+  const verdictThreads = new Set<string>();
+  return [...all]
+    .sort((a, b) => (a.at > b.at ? -1 : a.at < b.at ? 1 : a.id < b.id ? -1 : 1))
+    .filter((p) => {
+      if (seen.has(p.id)) return false;
+      seen.add(p.id);
+      if (p.source !== 'verdict') return true;
+      if (verdictThreads.has(p.thread)) return false;
+      verdictThreads.add(p.thread);
+      return true;
+    })
+    .filter((p) => !cited.has(p.id))
     .slice(0, MAX_PROPOSALS);
 }

@@ -83,10 +83,10 @@ by hand. It runs hourly on OWASP/CheatSheetSeries (cron `41 * * * *`, since 2026
 **self-improvement** (`docs/agents/self-improvement.md`, ADR 0029) improves Custodes itself. Weekly
 (Monday 06:00 UTC) it compares what the other agents proposed 7 to 60 days ago (broker `/v1/history`
 and backlog-review's verdicts, read from D1 with SELECT only) with what people did afterwards
-(timeline and comments through `/v1/read`). Code keeps a lesson only when its proposal id and
+(the timeline, comments included, through `/v1/read`). Code keeps a lesson only when its proposal id and
 outcome event id were in the model's input. If one survives, it opens at most one **draft** pull
 request on `mackowski/custodes` through `pr.draft.create` (prompt fixes plus data-only lesson cases
-in `cases-lessons.yaml`), checked by the broker's path allowlist and by CI's `agent-pr-guard`. The
+in `cases-lessons.yaml`), checked by the broker's explicit path allowlist (named prompt and rule files only) and by CI's `agent-pr-guard`. The
 operator reads the diff, marks it ready and merges. It e-mails the operator after every run.
 
 ### workers/github-broker

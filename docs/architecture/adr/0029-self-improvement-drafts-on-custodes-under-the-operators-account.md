@@ -40,14 +40,24 @@ operator creates it by hand and CI puts it in the Secrets Store. A leak cannot r
 **One broker action, `pr.draft.create`** {files: [{path, content}], title, body}, risk `high`,
 granted only on `mackowski/custodes`. The broker:
 
-1. checks every path against a code allowlist: `workers/agents/src/**`,
-   `evals/agents/*/cases-lessons.yaml`, `evals/fixtures/**`, `docs/agents/**`;
-2. always refuses, whatever the allowlist says: `.github/`, `.claude/`, `CLAUDE.md`, `infra/`,
-   `scripts/`, `packages/`, `workers/github-broker/`, any `wrangler.jsonc`, any `package.json`, lock
-   files, `.npmrc`, `evals/providers/`, `promptfooconfig.yaml`, an existing `cases.yaml`, the agent's
-   own files and the supervisor's (#135);
+1. checks every path against an explicit allowlist in code (`SUITE_FILES` and `draftPathProblem` in
+   `packages/schema/src/self-improvement.ts`; operator decision 2026-12-10, review round 1): the
+   named prompt and rule files of each lesson suite (triage `triage/prompt.ts`, proposal-review
+   `specialists/proposal.ts`, pr-gate `pr-gate/minor.ts`, backlog-review `item-review/agent.md`,
+   `context/backlog-rules.md` and `context/operator-preferences.md`, under
+   `workers/agents/src/agents/`), a lesson suite's `evals/agents/<suite>/cases-lessons.yaml`, new
+   files under `evals/fixtures/<suite>/lessons/`, and `docs/agents/*.md` except the agent's own page
+   and the supervisor's (#135). Everything else is refused: `.github/`, `.claude/`, `CLAUDE.md`,
+   `infra/`, `scripts/`, `packages/`, `evals/lib/`, `evals/providers/`, `promptfooconfig.yaml`,
+   `cases.yaml`, the broker, every other file of the agents (their TypeScript and its `.js`
+   siblings), the agent's own files and the supervisor's. Dot segments and unusual characters are
+   refused before the list is consulted. The agent's own code also refuses a change to the
+   frontmatter of an `agent.md` (its tools, model and tier are not lessons);
+2. keeps `cases-lessons.yaml` append-only and lesson fixtures new;
 3. caps the number of files and the bytes per file and in total;
-4. refuses when two `custodes/self-improvement/*` pull requests are already open;
+4. refuses when one `custodes/self-improvement/*` pull request of the repository itself is already
+   open (fork pull requests are not counted); the agent checks the same before any model call and
+   then sends only the e-mail (`open_pr`);
 5. creates branch `custodes/self-improvement/<runId>` from the head of `main`, commits all files in
    one `createCommitOnBranch` call with a `Custodes-Agent:` trailer, and opens the pull request with
    `draft: true` set by the broker (the action has no draft field). On any failure after the branch
@@ -67,10 +77,15 @@ Existing cases are out of the agent's reach, and only the operator retires cases
 
 **Lessons must cite a human-linked source.** A lesson is a mismatch between a proposal (broker
 `audit` and `approvals` through a new read route `/v1/history`, and backlog-review `verdicts` read
-from D1 `custodes-backlog`) and its outcome (the `timeline` and `comments` of the issue or pull
-request through `/v1/read`). Code checks that each lesson cites a proposal id and a timeline event id
+from D1 `custodes-backlog`) and its outcome (the `timeline` of the issue or pull
+request through `/v1/read`; the timeline carries the comments, and comments carrying another agent's
+`Custodes-Agent:` trailer are dropped). Code checks that each lesson cites a proposal id and a timeline event id
 present in the agent's input; a lesson without them is dropped. Proposals are taken from 7 to 60
-days ago; ids already cited in a `cases-lessons.yaml` are skipped.
+days ago, newest first, with only the latest backlog-review verdict per issue; ids already cited in
+a `cases-lessons.yaml` are skipped. Any author's event may be cited; the pull request body names the
+author and association of each cited outcome. A rejected approval as an outcome on its own is not in
+v1 (operator decision 2026-12-10): a lesson needs a GitHub event after the proposal; a rejection
+without a comment on the thread is not a lesson.
 
 **Run.** Weekly cron, Monday 06:00 UTC, `usdPerDay` 1, model Sol with backlog-review's fallback. One
 e-mail to `OPERATOR_EMAIL` every run: the PR link and lesson count, or "no lessons" with the number
@@ -100,9 +115,10 @@ merge.
 - Stage (a) alone for a month first: the operator wants pull requests now; a draft PR shows the
   lesson and its fix together, and a wrong one is closed with one click.
 - A sandbox copy of Custodes first: the merge is already the gate.
-- The narrow allowlist from the issue (prompt files only): leaves triage, pr-gate and proposal-review
-  out of reach, whose rules live in TypeScript. The broad allowlist, the always-refused list, the CI
-  guard and the diff review before ready cover the code paths.
+- The broad allowlist of the grill (`workers/agents/src/**` with an always-refused list): reached
+  backlog-review TypeScript that `evals.yml` runs with eval secrets on ready, and `.js` siblings of
+  refused `.ts` files (security review round 1). Replaced by the explicit list, which still reaches
+  the TypeScript files that hold triage's, pr-gate's and proposal-review's prompts.
 - `hitl` with an approval before the draft opens: a second gate with nothing new to review.
 - A classic `public_repo` PAT: reaches OWASP with admin rights.
 - Waiting for #141, #137 and #135: they protect third parties from model-authored content; here the
@@ -121,8 +137,9 @@ merge.
   entry, a `/v1/history` read route on the broker and a `contents` read on `mackowski/custodes`.
 - `evals/` gets a second case format (`cases-lessons.yaml`) and one fixed assertion. Suite size
   limits must count both files.
-- The agent can change agent TypeScript under `workers/agents/src/`, not only prompts. A bad change
-  is caught by review, CI and evals on ready, not by the broker.
+- The agent can change three named TypeScript prompt files, not only markdown prompts. A bad change
+  is caught by review, CI and evals on ready, not by the broker. A new prompt file for a suite needs
+  a schema change (`SUITE_FILES`) by a person.
 - Readiness of these PRs starts the paid CI like any other PR; the operator decides per PR.
 
 ## Security considerations
@@ -142,5 +159,10 @@ merge.
   The operator never runs an agent branch locally before merge.
 - **Its own controls.** The agent cannot change its own files, the supervisor's, the broker, the
   policy, `packages/` or CI.
+- **Private inputs in a public pull request (accepted risk, L3).** The history the agent reads holds
+  rejected, expired and pending approvals and denied audit rows, and the D1 digest holds
+  backlog-review's verdict reasons; the model can copy any of it into the public draft pull request.
+  Accepted by the operator 2026-12-10: rejected proposals are the lessons this ADR is about. The
+  control is the operator's review of the diff before ready.
 - **Auditability.** Every pull request is attributed by the broker's signed attestation, its
   `Custodes-Agent:` commit trailer and the branch prefix.

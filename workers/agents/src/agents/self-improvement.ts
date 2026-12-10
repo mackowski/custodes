@@ -33,7 +33,7 @@ function codeOf(err: unknown): string {
  * proposal undone or corrected by a person) and opens at most one draft pull request on
  * mackowski/custodes with prompt fixes and lesson eval cases, through the broker's
  * `pr.draft.create`. T2, `hotl`: the draft is the human gate; the operator marks it ready and merges.
- * Every input is read through the broker (history, timeline, comments, contents) or from D1
+ * Every input is read through the broker (history, timeline, pulls, contents) or from D1
  * read-only; the agent holds no GitHub credential (invariant 1).
  */
 export class SelfImprovementAgent extends CustodesAgent<AgentsEnv> {
@@ -101,7 +101,7 @@ export class SelfImprovementAgent extends CustodesAgent<AgentsEnv> {
         history: (agentId, since, until) => client.history(agentId, since, until),
         verdicts: (since, until) => backlog.verdicts(since, until),
         timeline: (repo, n) => client.timeline(repo, n),
-        comments: (repo, n) => client.comments(repo, n),
+        openAgentPulls: () => client.openAgentPulls(),
         file: (path) => client.file(path),
         send: this.send(),
         spentToday: () => this.spentToday(now),
@@ -124,7 +124,10 @@ export class SelfImprovementAgent extends CustodesAgent<AgentsEnv> {
         outcome: outcome.kind,
         ...(outcome.kind === 'failed' ? { code: outcome.code } : {}),
         ...(outcome.kind === 'pr' ? { lessons: outcome.lessons } : {}),
-        ...(outcome.kind !== 'failed' ? { proposals: outcome.proposals } : {}),
+        ...(outcome.kind === 'pr' || outcome.kind === 'no_lessons'
+          ? { proposals: outcome.proposals }
+          : {}),
+        ...(outcome.injectionDetected ? { injectionDetected: true } : {}),
       }),
     );
     await this.mail(outcome, window, runId);

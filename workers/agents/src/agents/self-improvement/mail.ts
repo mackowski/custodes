@@ -1,10 +1,20 @@
 import type { Window } from './proposals.js';
 
 /** How one weekly run ended; the e-mail and the run log say it with ids and counts only. */
-export type RunOutcome =
+export type RunOutcome = (
   | { kind: 'pr'; url: string | null; lessons: number; proposals: number }
   | { kind: 'no_lessons'; proposals: number }
-  | { kind: 'failed'; code: string };
+  | { kind: 'failed'; code: string }
+  /** An earlier agent pull request is still open: nothing read beyond that, no model call. */
+  | { kind: 'open_pr' }
+) & {
+  /** Either model step said its input held instructions: a warning line, never a refusal. */
+  injectionDetected?: true;
+};
+
+/** The code-written warning the PR body and the e-mail carry when `injectionDetected` is set. */
+export const INJECTION_WARNING =
+  'Warning: the model reported instructions inside its input (injectionDetected). Read the diff and every cited lesson with extra care.';
 
 /**
  * The weekly e-mail to the operator (ADR 0029), sent after every run: the pull request link and the
@@ -17,7 +27,8 @@ export function weeklyMail(
   runId: string,
 ): { subject: string; text: string } {
   const window = `${w.since.slice(0, 10)} to ${w.until.slice(0, 10)}`;
-  const footer = `\n\nRun ${runId}. Proposals made ${window}. Halt: custodes agents halt self-improvement --reason "..."`;
+  const warning = outcome.injectionDetected ? `\n\n${INJECTION_WARNING}` : '';
+  const footer = `${warning}\n\nRun ${runId}. Proposals made ${window}. Halt: custodes agents halt self-improvement --reason "..."`;
   switch (outcome.kind) {
     case 'pr':
       return {
@@ -32,6 +43,14 @@ export function weeklyMail(
       return {
         subject: 'Custodes self-improvement: no lessons this week',
         text: `No lessons: ${String(outcome.proposals)} proposal(s) checked.${footer}`,
+      };
+    case 'open_pr':
+      return {
+        subject: 'Custodes self-improvement: skipped, a draft PR is still open (open_pr)',
+        text:
+          'An earlier self-improvement pull request is still open on mackowski/custodes (code open_pr). ' +
+          'Merge or close it; the next run starts again. No model call was made and no pull request was opened.' +
+          footer,
       };
     case 'failed':
       return {

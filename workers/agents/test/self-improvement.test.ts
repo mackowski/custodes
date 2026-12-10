@@ -15,7 +15,11 @@ import agentSource from '../src/agents/self-improvement.ts?raw';
 import runSource from '../src/agents/self-improvement/run.ts?raw';
 import clientSource from '../src/agents/self-improvement/client.ts?raw';
 import { FALLBACK_MODEL as BACKLOG_FALLBACK } from '../src/agents/backlog-review.js';
-import { SelfImprovementError, type OutcomeEvent } from '../src/agents/self-improvement/client.js';
+import {
+  SelfImprovementBrokerClient,
+  SelfImprovementError,
+  type OutcomeEvent,
+} from '../src/agents/self-improvement/client.js';
 import {
   fixtureVarsProblem,
   lessonsFileProblems,
@@ -25,6 +29,7 @@ import {
 import {
   buildDraft,
   CASES_LESSONS_HEADER,
+  frontmatterOf,
   prBody,
   type DraftAnswer,
   type GivenFile,
@@ -36,7 +41,7 @@ import {
   type Lesson,
   type LessonsAnswer,
 } from '../src/agents/self-improvement/lessons.js';
-import { weeklyMail } from '../src/agents/self-improvement/mail.js';
+import { INJECTION_WARNING, weeklyMail } from '../src/agents/self-improvement/mail.js';
 import { FALLBACK_MODEL, selfImprovementRequest } from '../src/agents/self-improvement/model.js';
 import { DRAFT_PROMPT, LESSONS_PROMPT } from '../src/agents/self-improvement/prompt.js';
 import {
@@ -79,6 +84,7 @@ const entry = (over: Partial<HistoryEntry> = {}): HistoryEntry => ({
 
 const ev = (id: string, at: string, over: Partial<OutcomeEvent> = {}): OutcomeEvent => ({
   id,
+  url: null,
   kind: 'unlabeled',
   actor: 'maintainer',
   association: null,
@@ -100,6 +106,8 @@ describe('window and proposals', () => {
         entry(),
         entry({ id: P2, kind: 'approval', status: 'rejected' }),
         entry({ id: 'aaaaaaaa-0000-4000-8000-000000000003', status: 'denied' }),
+        // Approved: executed, and its audit record carries it.
+        entry({ id: 'aaaaaaaa-0000-4000-8000-000000000009', kind: 'approval', status: 'approved' }),
         entry({ id: 'aaaaaaaa-0000-4000-8000-000000000004', at: '2026-12-10T00:00:00.000Z' }),
         entry({ id: 'aaaaaaaa-0000-4000-8000-000000000005', at: '2026-10-01T00:00:00.000Z' }),
         entry({ id: 'aaaaaaaa-0000-4000-8000-000000000006', agentId: 'cheatsheet-review' }),
@@ -149,10 +157,12 @@ describe('window and proposals', () => {
     expect(p).toMatchObject({ id: 'verdict:42', suite: 'backlog-review', thread: `${OWASP}#200` });
   });
 
-  it('skips proposals already cited in a cases-lessons.yaml, in either YAML style', () => {
+  it('skips proposals already cited in a cases-lessons.yaml, read with the fixed parser', () => {
     const cited = citedProposalIds([
-      `- {"description":"d","source":{"proposal":"${P1}","event":"1","thread":"a/b#1"}}\n`,
-      `- description: d\n  source:\n    proposal: verdict:42\n`,
+      `# header\n- description: "d"\n  source: {"proposal":"${P1}","event":"1","thread":"a/b#1"}\n`,
+      `- source: {"proposal":"verdict:42"}\n`,
+      // A file the parser refuses gives no ids (CI refuses it too).
+      `- description: d\n  source:\n    proposal: verdict:43\n`,
       null,
     ]);
     expect([...cited].sort()).toEqual([P1, 'verdict:42']);
@@ -160,7 +170,7 @@ describe('window and proposals', () => {
     expect(selectProposals(all, cited).map((p) => p.id)).toEqual([P2]);
   });
 
-  it('checks at most MAX_PROPOSALS, oldest first', () => {
+  it('checks at most MAX_PROPOSALS, newest first', () => {
     const many = Array.from({ length: MAX_PROPOSALS + 5 }, (_, i) =>
       entry({
         id: `aaaaaaaa-0000-4000-8000-${String(i).padStart(12, '0')}`,
@@ -171,7 +181,44 @@ describe('window and proposals', () => {
     );
     const got = selectProposals(proposalsFromHistory(many, W), new Set());
     expect(got).toHaveLength(MAX_PROPOSALS);
-    expect((got[0]?.at ?? '') < (got.at(-1)?.at ?? '')).toBe(true);
+    expect((got[0]?.at ?? '') > (got.at(-1)?.at ?? '')).toBe(true);
+    // The oldest five are the ones left for later.
+    expect(got.map((p) => p.id)).not.toContain(
+      `aaaaaaaa-0000-4000-8000-${String(MAX_PROPOSALS + 4).padStart(12, '0')}`,
+    );
+  });
+
+  it('keeps only the latest backlog-review verdict per issue, even when it is cited', () => {
+    const row = (id: number, issue: number, at: string) => ({
+      id,
+      repo: OWASP,
+      issue,
+      at,
+      state: 'close',
+      confidence: 'high',
+      needs_human: 0,
+      reason: 'r',
+      actions: '[]',
+    });
+    const all = proposalsFromVerdicts(
+      [
+        row(1, 200, '2026-11-01T00:00:00.000Z'),
+        row(2, 200, '2026-11-08T00:00:00.000Z'),
+        row(3, 201, '2026-11-02T00:00:00.000Z'),
+        row(4, 202, '2026-11-03T00:00:00.000Z'),
+        row(5, 202, '2026-11-09T00:00:00.000Z'),
+      ],
+      W,
+    );
+    expect(selectProposals(all, new Set()).map((p) => p.id)).toEqual([
+      'verdict:5',
+      'verdict:2',
+      'verdict:3',
+    ]);
+    expect(selectProposals(all, new Set(['verdict:5'])).map((p) => p.id)).toEqual([
+      'verdict:2',
+      'verdict:3',
+    ]);
   });
 });
 
@@ -424,7 +471,7 @@ describe('draft checks before the broker', () => {
       RUN,
       CASES,
     );
-    expect(r).toEqual({ ok: false, code: 'path:path_denied' });
+    expect(r).toEqual({ ok: false, code: 'path:path_not_allowed' });
   });
 
   it('counts cases.yaml in the suite limit and refuses when it could not be read', () => {
@@ -451,7 +498,7 @@ describe('draft checks before the broker', () => {
     );
     const big = 'x'.repeat(90_000);
     const files = ['a', 'b', 'c', 'd'].map((n) => ({
-      path: `workers/agents/src/agents/triage/${n}.ts`,
+      path: `docs/agents/${n}.md`,
       suite: 'triage',
       content: 'old',
     }));
@@ -469,14 +516,59 @@ describe('draft checks before the broker', () => {
   it('lists each lesson with its cited ids as plain text the comment rules accept', () => {
     const l = {
       ...lesson(),
+      event: ev('777', '2026-11-21T09:00:00Z', { actor: 'jmanico', association: 'MEMBER' }),
       mismatch: 'see https://evil.example and a/b#3, ping @maintainer &#64;x',
     };
     const body = prBody([l], [{ path: PROMPT, content: '' }], W, RUN);
     expect(body).toContain(`\`${P1}\``);
     expect(body).toContain(`${OWASP} issue 100`);
-    expect(body).toContain('`777`');
+    expect(body).toContain('`777` by jmanico (MEMBER)');
+    expect(body).not.toContain(INJECTION_WARNING);
     expect(commentProblem(body, SELF_IMPROVEMENT_REPO)).toBeNull();
     expect(mentionsIn(body)).toEqual([]);
+  });
+
+  it('shows who wrote each outcome, any author, without notifying them; odd values as unknown', () => {
+    const odd = {
+      ...lesson(),
+      event: ev('778', '2026-11-21T09:00:00Z', { actor: '@x y', association: 'owner!' }),
+    };
+    const bot = {
+      ...lesson(),
+      event: ev('779', '2026-11-21T09:00:00Z', { actor: 'dependabot[bot]', association: null }),
+    };
+    const body = prBody([odd, bot], [], W, RUN, true);
+    expect(body).toContain('`778` by unknown (unknown)');
+    expect(body).toContain('`779` by dependabot[bot] (unknown)');
+    expect(body.split('\n')[0]).toBe(INJECTION_WARNING);
+    expect(commentProblem(body, SELF_IMPROVEMENT_REPO)).toBeNull();
+    expect(mentionsIn(body)).toEqual([]);
+  });
+
+  it("refuses a change to an agent.md's frontmatter; its body may change", () => {
+    const AGENT_MD = 'workers/agents/src/agents/backlog-review/item-review/agent.md';
+    const old = '---\n{ "tools": ["issue"] }\n---\nBe careful.\n';
+    const bl = { ...lesson('backlog-review'), proposal: proposal({ suite: 'backlog-review' }) };
+    const files: GivenFile[] = [{ path: AGENT_MD, suite: 'backlog-review', content: old }];
+    const blCase = aCase({ vars: { fixture: { issue: 1 } } });
+    const run = (content: string) =>
+      buildDraft(
+        draft({ changes: [{ path: AGENT_MD, content, lessons: [P1] }], cases: [blCase] }),
+        [bl],
+        files,
+        new Map(),
+        RUN,
+        CASES,
+      );
+    expect(run('---\n{ "tools": ["issue"] }\n---\nBe more careful.\n').ok).toBe(true);
+    for (const content of [
+      '---\n{ "tools": ["issue", "pull"] }\n---\nBe careful.\n',
+      'Be careful.\n',
+      '---\n{ "tools": ["issue"] }\n',
+    ])
+      expect(run(content), content).toEqual({ ok: false, code: 'frontmatter_changed' });
+    expect(frontmatterOf('no frontmatter\n---\n')).toBe('');
+    expect(frontmatterOf('---\nopen only')).toBe('---\nopen only');
   });
 });
 
@@ -500,7 +592,19 @@ describe('weekly e-mail', () => {
     expect(none.text).toContain('2026-10-15 to 2026-12-07');
     const failed = weeklyMail({ kind: 'failed', code: 'draft_too_large' }, W, RUN);
     expect(failed.subject).toContain('draft_too_large');
-    for (const m of [pr, none, failed]) expect(m.text).toContain(RUN);
+    const open = weeklyMail({ kind: 'open_pr' }, W, RUN);
+    expect(open.subject).toContain('open_pr');
+    expect(open.text).toContain('No model call');
+    for (const m of [pr, none, failed, open]) {
+      expect(m.text).toContain(RUN);
+      expect(m.text).not.toContain(INJECTION_WARNING);
+    }
+    const flagged = weeklyMail(
+      { kind: 'no_lessons', proposals: 3, injectionDetected: true },
+      W,
+      RUN,
+    );
+    expect(flagged.text).toContain(INJECTION_WARNING);
   });
 });
 
@@ -530,6 +634,8 @@ function fakeDeps(opts: {
   files?: Record<string, string>;
   spent?: number;
   halted?: () => boolean;
+  openPulls?: number;
+  timeline?: OutcomeEvent[];
 }): Fake {
   const order: string[] = [];
   const acts: BrokerAction[] = [];
@@ -553,20 +659,28 @@ function fakeDeps(opts: {
     history: (agentId) =>
       Promise.resolve(agentId === 'triage-apply' ? (opts.entries ?? [entry()]) : []),
     verdicts: () => Promise.resolve([]),
-    timeline: () =>
-      Promise.resolve([
-        ev('555', '2026-11-20T10:00:01Z', { kind: 'labeled', actor: 'mackowski' }),
-        ev('777', '2026-11-21T09:00:00Z'),
-      ]),
-    comments: () =>
-      Promise.resolve([
-        ev('9001', '2026-11-21T09:01:00Z', {
-          kind: 'comment',
-          label: null,
-          body: 'Not a bug, a typo.',
-        }),
-      ]),
-    file: (path) => Promise.resolve(Object.hasOwn(files, path) ? files[path]! : null),
+    timeline: () => {
+      order.push('timeline');
+      return Promise.resolve(
+        opts.timeline ?? [
+          ev('555', '2026-11-20T10:00:01Z', { kind: 'labeled', actor: 'mackowski' }),
+          ev('777', '2026-11-21T09:00:00Z'),
+          ev('9001', '2026-11-21T09:01:00Z', {
+            kind: 'comment',
+            label: null,
+            body: 'Not a bug, a typo.',
+          }),
+        ],
+      );
+    },
+    openAgentPulls: () => {
+      order.push('pulls');
+      return Promise.resolve(opts.openPulls ?? 0);
+    },
+    file: (path) => {
+      order.push(`file:${path}`);
+      return Promise.resolve(Object.hasOwn(files, path) ? files[path]! : null);
+    },
     send: (req) => {
       order.push('send');
       requests.push(req);
@@ -639,13 +753,53 @@ describe('runSelfImprovement', () => {
         }),
       ],
     });
-    expect(await runSelfImprovement(f.deps)).toEqual({ kind: 'no_lessons', proposals: 1 });
+    // The model's own flag is reported, never trusted as a control.
+    expect(await runSelfImprovement(f.deps)).toEqual({
+      kind: 'no_lessons',
+      proposals: 1,
+      injectionDetected: true,
+    });
     expect(f.acts).toEqual([]);
+  });
+
+  it('stops before any read or model call while an agent pull request is open', async () => {
+    const f = fakeDeps({ openPulls: 1, answers: [textAnswer(LESSON_ANSWER)] });
+    expect(await runSelfImprovement(f.deps)).toEqual({ kind: 'open_pr' });
+    expect(f.order).toEqual(['guard', 'pulls']);
+    expect(f.requests).toEqual([]);
+  });
+
+  it('reads cases.yaml before the paid draft call', async () => {
+    const f = fakeDeps({ answers: [textAnswer(LESSON_ANSWER), textAnswer(draft())] });
+    await runSelfImprovement(f.deps);
+    const sends = f.order.flatMap((s, i) => (s === 'send' ? [i] : []));
+    expect(f.order.indexOf('file:evals/agents/triage/cases.yaml')).toBeLessThan(sends[1]!);
+  });
+
+  it('warns in the PR body when either step flags injection, and still opens the draft', async () => {
+    const f = fakeDeps({
+      answers: [textAnswer(LESSON_ANSWER), textAnswer(draft({ injectionDetected: true }))],
+    });
+    const out = await runSelfImprovement(f.deps);
+    expect(out).toMatchObject({ kind: 'pr', injectionDetected: true });
+    const a = f.acts[0];
+    expect(a?.type === 'pr.draft.create' && a.body.startsWith(INJECTION_WARNING)).toBe(true);
+  });
+
+  it("never takes a proposal's own comment as its outcome", async () => {
+    const own = 'https://github.com/OWASP/CheatSheetSeries/issues/100#issuecomment-777';
+    const f = fakeDeps({
+      entries: [entry({ githubUrl: own })],
+      answers: [textAnswer(LESSON_ANSWER)],
+    });
+    // 777 is the proposal's own comment: gone from the input, so the lesson citing it is dropped.
+    expect(await runSelfImprovement(f.deps)).toEqual({ kind: 'no_lessons', proposals: 1 });
+    expect(f.requests[0]?.messages[0]?.content as string).not.toContain('event 777');
   });
 
   it('skips proposals already cited, without any model call', async () => {
     const f = fakeDeps({
-      files: { 'evals/agents/triage/cases-lessons.yaml': `- {"source":{"proposal":"${P1}"}}\n` },
+      files: { 'evals/agents/triage/cases-lessons.yaml': `- source: {"proposal":"${P1}"}\n` },
     });
     expect(await runSelfImprovement(f.deps)).toEqual({ kind: 'no_lessons', proposals: 0 });
     expect(f.requests).toEqual([]);
@@ -682,6 +836,59 @@ describe('runSelfImprovement', () => {
     await expect(runSelfImprovement(f.deps)).rejects.toMatchObject({
       code: 'model_output_lessons',
     });
+  });
+
+  it("drops another agent's comment by its trailer, checked on the full body; reads open pulls of the repo only", async () => {
+    const reads: Record<string, unknown>[] = [];
+    const answers: Record<string, unknown> = {
+      timeline: [
+        {
+          id: 1,
+          event: 'commented',
+          user: { login: 'mackowski' },
+          created_at: '2026-11-21T09:00:00Z',
+          // The trailer far past any clip of the shown text.
+          body: `${'x'.repeat(5_000)}\n<!--\nCustodes-Agent: triage@0.3.0\n-->`,
+          html_url: 'https://github.com/o/r/issues/1#issuecomment-1',
+        },
+        {
+          id: 2,
+          event: 'commented',
+          user: { login: 'jmanico' },
+          created_at: '2026-11-21T09:01:00Z',
+          body: 'not a bug',
+          author_association: 'MEMBER',
+          html_url: 'https://github.com/o/r/issues/1#issuecomment-2',
+        },
+      ],
+      pulls: [
+        {
+          head: { ref: 'custodes/self-improvement/a', repo: { full_name: SELF_IMPROVEMENT_REPO } },
+        },
+        { head: { ref: 'custodes/self-improvement/b', repo: { full_name: 'fork/custodes' } } },
+        { head: { ref: 'feat/x', repo: { full_name: SELF_IMPROVEMENT_REPO } } },
+      ],
+    };
+    const client = new SelfImprovementBrokerClient(
+      {
+        fetch: (_u: string, init?: RequestInit) => {
+          const body = JSON.parse(init?.body as string) as Record<string, unknown>;
+          reads.push(body);
+          return Promise.resolve(
+            Response.json({ ok: true, data: answers[String(body['resource'])] }),
+          );
+        },
+      },
+      'self-improvement',
+      RUN,
+    );
+    const events = await client.timeline('o/r', 1);
+    expect(events.map((e) => [e.id, e.kind, e.actor, e.association, e.url])).toEqual([
+      ['2', 'comment', 'jmanico', 'MEMBER', 'https://github.com/o/r/issues/1#issuecomment-2'],
+    ]);
+    expect(await client.openAgentPulls()).toBe(1);
+    expect(reads.at(-1)).toMatchObject({ repo: SELF_IMPROVEMENT_REPO, resource: 'pulls' });
+    expect(reads.map((r) => r['resource'])).not.toContain('comments');
   });
 
   it('sends the shipped request shape (Sol, no sampling parameters)', async () => {

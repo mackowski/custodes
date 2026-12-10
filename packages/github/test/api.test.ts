@@ -551,3 +551,22 @@ describe('pr.draft.create (#133)', () => {
     expect(String(err)).not.toContain('SECRET-BODY');
   });
 });
+
+describe('openPullHeads', () => {
+  it("counts only pull requests whose head branch is in the repository, not a fork's", async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(
+        Response.json([
+          { head: { ref: 'custodes/self-improvement/a', repo: { full_name: 'o/r' } } },
+          { head: { ref: 'custodes/self-improvement/b', repo: { full_name: 'fork/r' } } },
+          { head: { ref: 'custodes/self-improvement/c', repo: null } },
+          { head: { ref: 'feat/x', repo: { full_name: 'o/r' } } },
+        ]),
+      ),
+    );
+    await expect(new GitHubRest(id, fetchMock).openPullHeads('o/r')).resolves.toEqual([
+      'custodes/self-improvement/a',
+      'feat/x',
+    ]);
+  });
+});

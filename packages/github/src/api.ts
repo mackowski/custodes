@@ -215,16 +215,21 @@ export class GitHubRest {
     };
   }
 
-  /** Head refs of the repository's open pull requests, at most `MAX_OPEN_PULL_PAGES` pages. */
+  /**
+   * Head refs of the repository's open pull requests whose head branch is in the repository itself,
+   * at most `MAX_OPEN_PULL_PAGES` pages. A fork's pull request is not counted: anyone can open one
+   * from a branch of the same name (review round 1 of #133).
+   */
   async openPullHeads(repo: string): Promise<string[]> {
     const out: string[] = [];
     for (let page = 1; page <= MAX_OPEN_PULL_PAGES; page++) {
-      const list = await this.call<{ head?: { ref?: unknown } }[]>(
-        'GET',
-        `/repos/${repo}/pulls?state=open&per_page=100&page=${String(page)}`,
-      );
+      const list = await this.call<
+        { head?: { ref?: unknown; repo?: { full_name?: unknown } | null } }[]
+      >('GET', `/repos/${repo}/pulls?state=open&per_page=100&page=${String(page)}`);
       if (!Array.isArray(list)) throw new GitHubApiError(502, `/repos/${repo}/pulls`, 'bad shape');
-      for (const p of list) if (typeof p.head?.ref === 'string') out.push(p.head.ref);
+      for (const p of list)
+        if (typeof p.head?.ref === 'string' && p.head.repo?.full_name === repo)
+          out.push(p.head.ref);
       if (list.length < 100) return out;
     }
     // More open pull requests than we page through: unknown, so the caller must refuse.

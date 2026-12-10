@@ -63,7 +63,9 @@ export function suiteOfCasesPath(path: string): string | null {
  * promptfoo renders every string var as a Nunjucks template (with `env` = process.env, and Nunjucks
  * is not a sandbox) and loads a var that starts with `file://` (running .js/.ts/.py) or `package:`.
  * Checked in promptfoo 0.123.1, dist/src/evaluatorHelpers-*.js (renderPrompt). Data must not reach
- * either path, so strings that promptfoo may template or load are refused.
+ * either path, so strings that promptfoo may template or load are refused. Strings nested in an
+ * object var (backlog-review's `fixture`) are not rendered there, so they are not scanned; re-check
+ * on any promptfoo bump (review round 1 of #133).
  */
 export function templateProblem(s: string): string | null {
   if (/\{\{|\{%|\{#/.test(s)) return 'template_syntax';

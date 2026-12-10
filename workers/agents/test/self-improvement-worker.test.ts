@@ -101,8 +101,9 @@ describe('ReadOnlyBacklog', () => {
       '2026-12-01T00:00:00.000Z',
     );
     expect(rows).toHaveLength(1);
+    // The stored action JSON is nested as an object, not a string inside the string.
     expect(JSON.parse(rows[0]?.actions ?? '[]')).toEqual([
-      { action: '{}', route: 'digest', live: 'act' },
+      { action: {}, route: 'digest', live: 'act' },
     ]);
     const select = (
       new ReadOnlyBacklog(DB()) as unknown as { select(sql: string): Promise<unknown> }
@@ -153,6 +154,8 @@ async function inAgent(
     calls: string[],
     mail: { subject: string; text: string }[],
   ) => Promise<void>,
+  /** The open pull requests of mackowski/custodes the `pulls` read answers. */
+  pulls: unknown[] = [],
 ): Promise<void> {
   const stub = await getAgentByName(testEnv.SelfImprovementAgent!, SELF_IMPROVEMENT_INSTANCE);
   await runInDurableObject(stub, async (agent: SelfImprovementAgent) => {
@@ -213,7 +216,7 @@ async function inAgent(
                   },
                 ],
               });
-            if (r === 'comments') return Response.json({ ok: true, data: [] });
+            if (r === 'pulls') return Response.json({ ok: true, data: pulls });
             if (r === 'contents' && body['path'] === PROMPT)
               return Response.json({
                 ok: true,
@@ -291,6 +294,21 @@ describe('SelfImprovementAgent', () => {
       expect(calls).not.toContain('act');
       expect(mail[0]?.subject).toContain('model_output_lessons');
     });
+  });
+
+  it('stops before any model call while an agent pull request is open, and e-mails open_pr', async () => {
+    const open = [
+      { head: { ref: 'custodes/self-improvement/x', repo: { full_name: 'mackowski/custodes' } } },
+    ];
+    await inAgent(
+      [lessonAnswer, draftAnswer],
+      async (agent, calls, mail) => {
+        expect(await agent.improve({ kind: 'manual' }, NOW)).toEqual({ kind: 'open_pr' });
+        expect(calls.filter((c) => c !== 'state')).toEqual(['read:pulls']);
+        expect(mail[0]?.subject).toContain('open_pr');
+      },
+      open,
+    );
   });
 
   it('halted: no read, no model call, no act, no e-mail', async () => {

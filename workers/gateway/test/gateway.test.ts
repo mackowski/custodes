@@ -410,6 +410,15 @@ describe('service token on the admin API', () => {
     expect(agentWriteAllowed(svc, 'GET', `${base}/comparisons`)).toBe(true);
     expect(agentWriteAllowed(human, 'POST', `${base}/verdict`)).toBe(true);
   });
+  it('never lets a service token run self-improvement (it opens a PR on custodes); a person may', () => {
+    const run = '/agents/self-improvement-agent/custodes/run';
+    expect(agentWriteAllowed(svc, 'POST', run)).toBe(false);
+    expect(agentWriteAllowed(svc, 'POST', '//agents//self-improvement-agent/custodes/run')).toBe(
+      false,
+    );
+    expect(agentWriteAllowed(svc, 'GET', '/agents/self-improvement-agent/custodes')).toBe(true);
+    expect(agentWriteAllowed(human, 'POST', run)).toBe(true);
+  });
   it('never lets a service token kill a run (ADR 0023); a person may', () => {
     const kill =
       '/agents/pr-gate-agent/custodes-sandbox/runs/9d7c1e9e-2b1a-4b6e-9a2e-1f7d1c2b3a44/kill';

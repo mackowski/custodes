@@ -1,7 +1,9 @@
+import { LESSON_SUITE_NAMES, SUITE_FILES } from '@custodes/schema';
+
 /**
- * Which agents self-improvement learns about, the eval suite each one's lessons go to, and the files
- * it may rewrite for that suite (#133, ADR 0029). The broker's path allowlist is wider; this list is
- * what the agent reads and offers to the model, and code refuses a change to any other file.
+ * Which agents self-improvement learns about and the eval suite each one's lessons go to (#133,
+ * ADR 0029). The files it may rewrite per suite are `SUITE_FILES` in the schema, the same list the
+ * broker and CI allow, and code refuses a change to any other file.
  *
  * shortcut: cheatsheet-review is not covered in v1 (its rules are split over many reviewer roles and
  * suites, and its outcome is a merged or closed pull request, not a correction of one proposal). Add
@@ -16,22 +18,8 @@ export const SUITE_OF_AGENT: Readonly<Record<string, string>> = {
   'backlog-review': 'backlog-review',
 };
 
-const A = 'workers/agents/src/agents/';
-
-/** Files the model may rewrite per suite: the prompt and rules each suite's agent runs on. */
-export const SUITE_FILES: Readonly<Record<string, readonly string[]>> = {
-  triage: [`${A}triage/prompt.ts`, 'docs/agents/triage.md'],
-  'proposal-review': [`${A}specialists/proposal.ts`, 'docs/agents/proposal-review.md'],
-  'pr-gate': [`${A}pr-gate/minor.ts`, 'docs/agents/pr-gate.md'],
-  'backlog-review': [
-    `${A}backlog-review/item-review/agent.md`,
-    `${A}backlog-review/context/backlog-rules.md`,
-    `${A}backlog-review/context/operator-preferences.md`,
-    'docs/agents/backlog-review.md',
-  ],
-};
-
-export const SUITES: readonly string[] = Object.keys(SUITE_FILES);
+export { SUITE_FILES };
+export const SUITES: readonly string[] = LESSON_SUITE_NAMES;
 
 /** The data-only case file the agent appends to (ADR 0029). */
 export function casesLessonsPath(suite: string): string {

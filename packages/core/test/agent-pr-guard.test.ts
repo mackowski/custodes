@@ -66,12 +66,15 @@ describe('agent-pr-guard: an agent branch', () => {
       'workers/agents/src/agents/self-improvement/prompt.ts',
       'workers/agents/src/registry.ts',
       'evals/agents/self-improvement/cases-lessons.yaml',
+      // Next to the listed prompt files: the agents' other code is out of reach (security M3).
+      'workers/agents/src/agents/triage/run.ts',
+      'workers/agents/src/agents/backlog-review/run.ts',
+      'workers/agents/src/agents/triage/prompt.js',
+      'docs/agents/self-improvement.md',
     ]) {
       const problems = agentChangeProblems([add(path)], tree({}, { [path]: 'x' }));
       expect(problems, path).toHaveLength(1);
-      expect(problems[0], path).toMatch(
-        /: (path_not_allowed|path_denied|path_dot_segment|own_files)$/,
-      );
+      expect(problems[0], path).toMatch(/: (path_not_allowed|path_dot_segment)$/);
     }
   });
 

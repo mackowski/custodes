@@ -7,6 +7,7 @@ import {
   type MessagesResponse,
 } from '@custodes/llm';
 import {
+  SELF_IMPROVEMENT_MAX_OPEN_PRS,
   SELF_IMPROVEMENT_REPO,
   type BrokerAction,
   type BrokerResponse,
@@ -60,8 +61,10 @@ export interface RunDeps {
   /** One agent's broker records; null when the read policy grants no history of it. */
   history(agentId: string, since: string, until: string): Promise<HistoryEntry[] | null>;
   verdicts(since: string, until: string): Promise<VerdictRow[]>;
+  /** The thread's timeline, comments included, without other agents' comments. */
   timeline(repo: string, number: number): Promise<OutcomeEvent[]>;
-  comments(repo: string, number: number): Promise<OutcomeEvent[]>;
+  /** Open self-improvement pull requests on mackowski/custodes (fork pull requests not counted). */
+  openAgentPulls(): Promise<number>;
   file(path: string): Promise<string | null>;
   send(req: MessagesRequest): Promise<MessagesResponse>;
   spentToday(): Promise<number>;
@@ -105,18 +108,31 @@ async function ask<T>(
   }
 }
 
-/** Groups proposals by thread (oldest proposal first) and reads each thread's outcome. */
+/** The anchor before the GitHub id at the end of a comment or review link (`#issuecomment-123`). */
+const OWN_ANCHOR = /#(?:issuecomment|pullrequestreview|discussion_r)-/;
+
+/**
+ * Groups proposals by thread (newest thread first, each thread's proposals oldest first) and reads
+ * each thread's outcome. What a proposal itself made on GitHub (its own comment or review, by link
+ * or id) is never its outcome.
+ */
 async function threadsOf(d: RunDeps, proposals: readonly Proposal[]): Promise<ThreadInput[]> {
   const byThread = new Map<string, Proposal[]>();
-  for (const p of proposals) byThread.set(p.thread, [...(byThread.get(p.thread) ?? []), p]);
+  for (const p of proposals) byThread.set(p.thread, [p, ...(byThread.get(p.thread) ?? [])]);
   const out: ThreadInput[] = [];
   for (const [thread, ps] of [...byThread].slice(0, MAX_THREADS)) {
     const first = ps[0];
     if (first === undefined) continue;
-    const events = [
-      ...(await d.timeline(first.repo, first.number)),
-      ...(await d.comments(first.repo, first.number)),
-    ];
+    const own = new Set<string>();
+    for (const p of ps)
+      if (p.githubUrl !== null) {
+        own.add(p.githubUrl);
+        const id = p.githubUrl.split(OWN_ANCHOR)[1];
+        if (id !== undefined && /^\d{1,20}$/.test(id)) own.add(id);
+      }
+    const events = (await d.timeline(first.repo, first.number)).filter(
+      (e) => !own.has(e.id) && (e.url === null || !own.has(e.url)),
+    );
     out.push({ thread, proposals: ps, events: outcomeEvents(events, first.at) });
   }
   return out;
@@ -151,9 +167,10 @@ async function feedbackOf(
 
 /**
  * One weekly run of self-improvement (#133, ADR 0029):
+ * 0. if an agent pull request is still open, stop: no model call (`open_pr`);
  * 1. proposals of the other agents from 7 to 60 days ago (broker history, backlog-review verdicts),
  *    minus those already cited in a cases-lessons.yaml;
- * 2. each thread's outcome (timeline and comments) and the operator's feedback notes;
+ * 2. each thread's outcome (its timeline, comments included) and the operator's feedback notes;
  * 3. the lessons step, then the citation filter in code;
  * 4. if a lesson survives: the files it may change, the draft step, the draft checks in code, and
  *    one `pr.draft.create` through the broker.
@@ -161,6 +178,8 @@ async function feedbackOf(
  */
 export async function runSelfImprovement(d: RunDeps): Promise<RunOutcome> {
   await d.guard();
+  // The broker refuses a draft past the cap too; checked here first so no model call is paid for.
+  if ((await d.openAgentPulls()) >= SELF_IMPROVEMENT_MAX_OPEN_PRS) return { kind: 'open_pr' };
   const w = d.window;
   const casesLessons = new Map<string, string | null>();
   for (const suite of SUITES) casesLessons.set(suite, await d.file(casesLessonsPath(suite)));
@@ -195,7 +214,11 @@ export async function runSelfImprovement(d: RunDeps): Promise<RunOutcome> {
     dropped,
     injectionDetected: answer.injectionDetected,
   });
-  if (kept.length === 0) return { kind: 'no_lessons', proposals: checked };
+  // A warning only (code-written line in the PR body and the e-mail); the citation filter and
+  // the draft checks are the controls, not the model's own flag.
+  let injection = answer.injectionDetected;
+  const flag = () => (injection ? { injectionDetected: true as const } : {});
+  if (kept.length === 0) return { kind: 'no_lessons', proposals: checked, ...flag() };
 
   const given: GivenFile[] = [];
   const suites = [...new Set(kept.map((l) => l.proposal.suite))];
@@ -205,6 +228,12 @@ export async function runSelfImprovement(d: RunDeps): Promise<RunOutcome> {
       if (content !== null) given.push({ path, suite, content });
     }
   const lessonCases = new Map(suites.map((s) => [s, casesLessons.get(s) ?? null]));
+  // Read before the paid draft call: an unreadable cases.yaml refuses every case anyway.
+  const suiteCases = new Map<string, number>();
+  for (const s of suites) {
+    const text = await d.file(`evals/agents/${s}/cases.yaml`);
+    if (text !== null) suiteCases.set(s, countTopLevelItems(text));
+  }
   const draft = await ask(
     d,
     'draft',
@@ -212,11 +241,7 @@ export async function runSelfImprovement(d: RunDeps): Promise<RunOutcome> {
     buildDraftMessage(kept, given, lessonCases),
     (t) => parseStructured(DraftAnswer, t),
   );
-  const suiteCases = new Map<string, number>();
-  for (const s of suites) {
-    const text = await d.file(`evals/agents/${s}/cases.yaml`);
-    if (text !== null) suiteCases.set(s, countTopLevelItems(text));
-  }
+  injection ||= draft.injectionDetected;
   const built = buildDraft(draft, kept, given, lessonCases, d.runId, suiteCases);
   d.log({
     event: 'self-improvement.draft',
@@ -225,17 +250,17 @@ export async function runSelfImprovement(d: RunDeps): Promise<RunOutcome> {
     ...(built.ok ? { files: built.files.length, cases: built.cases } : { code: built.code }),
     injectionDetected: draft.injectionDetected,
   });
-  if (!built.ok) return { kind: 'failed', code: `draft_${built.code}` };
+  if (!built.ok) return { kind: 'failed', code: `draft_${built.code}`, ...flag() };
 
   const title = prTitle(kept.length, w);
-  const body = prBody(kept, built.files, w, d.runId);
+  const body = prBody(kept, built.files, w, d.runId, injection);
   // The broker's comment rules again, before the call (no links, mentions or cross-references).
   if (
     [title, body].some(
       (t) => commentProblem(t, SELF_IMPROVEMENT_REPO) !== null || mentionsIn(t).length > 0,
     )
   )
-    return { kind: 'failed', code: 'draft_body_rules' };
+    return { kind: 'failed', code: 'draft_body_rules', ...flag() };
   await d.guard();
   const res = await d.act({
     type: 'pr.draft.create',
@@ -244,11 +269,12 @@ export async function runSelfImprovement(d: RunDeps): Promise<RunOutcome> {
     body,
     files: built.files,
   });
-  if (!res.ok) return { kind: 'failed', code: `broker_${res.code}` };
+  if (!res.ok) return { kind: 'failed', code: `broker_${res.code}`, ...flag() };
   return {
     kind: 'pr',
     url: res.githubUrl ?? null,
     lessons: kept.length,
     proposals: checked,
+    ...flag(),
   };
 }

@@ -27,6 +27,7 @@ import {
 import { checkLesson, lessonTests } from '../../../evals/lib/lessons.js';
 import {
   draftPathProblem,
+  LESSON_SUITE_NAMES,
   type LessonCase,
   type LessonExpectation,
 } from '../../schema/src/self-improvement.js';
@@ -96,6 +97,10 @@ describe('cases-lessons.yaml in this repository', () => {
       expect(draftPathProblem(p), p).toBe('path_not_allowed');
     expect(draftPathProblem('evals/agents/triage/cases-lessons.yaml')).toBeNull();
     expect(draftPathProblem('evals/fixtures/triage/lessons/a.json')).toBeNull();
+  });
+
+  it("names the same lesson suites as the schema's allowlist (SUITE_FILES)", () => {
+    expect(Object.keys(LESSON_SUITES).sort()).toEqual([...LESSON_SUITE_NAMES].sort());
   });
 
   it('counts hand-written cases the way the files are written', () => {

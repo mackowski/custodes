@@ -34,7 +34,8 @@ export function appendTrailers(body: string, input: TrailerInput): string {
 
 /**
  * The trailer block of a commit the broker makes for an agent (ADR 0021 T1, ADR 0029): git trailers
- * after a blank line, so `git interpret-trailers` and the CI guard can read who wrote it.
+ * after a blank line, so `git interpret-trailers` and a reader of the history can tell who wrote
+ * it. The CI guard (`agent-pr-guard`) does not read them: it decides by the head branch prefix.
  */
 export function commitTrailers(
   input: Pick<TrailerInput, 'agentId' | 'agentVersion' | 'attestationId'>,
