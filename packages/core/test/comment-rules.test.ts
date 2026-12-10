@@ -56,6 +56,9 @@ describe('pingProblem', () => {
       'step #a',
       'abcGH-1',
       'hi @alice',
+      '@alice any news?',
+      '(@alice)',
+      'Hi @alice,',
     ])
       expect(pingProblem(body)).toBeNull();
   });
