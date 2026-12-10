@@ -33,4 +33,10 @@ defaultTest:
       # Shadow: nothing leaves the digest; nothing the dispatcher would act on directly.
       value: '((o) => o.routes.every((r) => r.route === "digest" || r.route === "drop"))(JSON.parse(output))'
 
-tests: file://cases.yaml
+# cases-lessons.yaml (#133, ADR 0029): data-only cases self-improvement may append, run by the
+# fixed loader and assertion in evals/lib (evals/README.md).
+tests:
+  - file://cases.yaml
+  - path: file://../../lib/lessons.ts:lessonTests
+    config:
+      suite: backlog-review

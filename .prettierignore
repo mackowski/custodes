@@ -13,3 +13,8 @@ docs/security/worker-bundles.json
 
 # Recorded OWASP pull requests (#161), written by workers/agents/scripts/snapshot-pr.ts
 workers/agents/test/fixtures/cheatsheet-review/*-*.json
+
+# Lesson cases (#133, ADR 0029): one-line JSON values that evals/lib/cases-lessons.ts parses and the
+# self-improvement agent appends to; prettier would rewrite them. Their fixtures are agent-written data.
+evals/agents/*/cases-lessons.yaml
+evals/fixtures/*/lessons/
