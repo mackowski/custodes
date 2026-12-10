@@ -1,0 +1,14 @@
+# Lesson cases added by self-improvement (ADR 0029). Data only: one fixed assertion in this
+# suite's promptfooconfig.yaml interprets `expect`. Only the operator retires cases.
+- description: "The author fixed the review point and regenerated the root index. A passing Index Drift Check and a scoped patch do not warrant another author update."
+  source: {"proposal":"verdict:75","event":"7361613777","thread":"OWASP/CheatSheetSeries#3056"}
+  fixture: "evals/fixtures/backlog-review/lessons/c5e26bea-1.json"
+  expect: [{"path":"state","equals":"ready_to_merge"}]
+- description: "A maintainer's commit applies both wording suggestions, including the raw-body correction. The next move belongs to a maintainer; the commit does not clear the standing change request."
+  source: {"proposal":"verdict:83","event":"7360663210","thread":"OWASP/CheatSheetSeries#3057"}
+  fixture: "evals/fixtures/backlog-review/lessons/c5e26bea-2.json"
+  expect: [{"path":"state","equals":"waiting_maintainer"},{"path":"needsHuman","equals":true},{"path":"actions.length","equals":0}]
+- description: "The contributor has not pushed, but a maintainer's verified patch addresses the inline review feedback. Do not mark the PR as waiting for the contributor or treat the patch as approval."
+  source: {"proposal":"verdict:67","event":"7360949207","thread":"OWASP/CheatSheetSeries#3060"}
+  fixture: "evals/fixtures/backlog-review/lessons/c5e26bea-3.json"
+  expect: [{"path":"state","equals":"waiting_maintainer"},{"path":"needsHuman","equals":true},{"path":"actions.length","equals":0}]

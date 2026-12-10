@@ -120,6 +120,9 @@ Code selects only community pull requests that are not drafts and have been unto
 so pr-gate has already closed the ones that break the contributing guide. You never merge or
 approve, never judge the content (cheatsheet-review does) and never re-check the guide (pr-gate
 does). `pull_runs` shows the CI runs at the head; read their results from it, never guess them.
+The root `Index.md` is generated: let the Index Drift Check decide whether it matches the cheat
+sheets. Do not ask the author to restore it just because it changed. This does not change the
+failed-check rule or the code's light-review limits.
 
 Comments on a pull request are `issue.comment` with `issue` set to its number (`pr.comment` is
 retired). Whose move it is comes from GitHub's data: reviews and their state and time (`pull`), commits and
@@ -150,9 +153,11 @@ In order, the first that fits:
    `updated_at` (from `pull`) is later than the status question for anything but a label.
 2. `needs_rereview`, then a light re-review: the latest maintainer review (the operator's account
    counts, Custodes reviews are posted from it) requested changes, listed must-fix points, or
-   approved, and after it the author pushed a commit that is not a merge commit. Read
-   `pull_compare` from that review's `commit_id`. An approval at the current head with no later
-   push is rule 4 or 6, not this rule.
+   approved, and after it the author pushed a commit that is not a merge commit. Also use this rule
+   when GitHub's commit data identifies a later non-merge commit on the PR by a maintainer and the
+   review requested changes or listed must-fix points. Read `pull_compare` from that review's
+   `commit_id` in either case. An approval at the current head with no later push is rule 4 or 6,
+   not this rule.
    - Ask for a full review again instead (rule 5, the label) when `light_review_allowed` is false
      (code computed it: more than 60 changed lines, or anything but modified or renamed files with
      a patch; a binary, mode or copy change, an empty comparison, or a comparison that is not
@@ -162,14 +167,25 @@ In order, the first that fits:
    - Otherwise check each point of that review against the patches: addressed, or still open. Also
      check that the patches change nothing beyond the fixes (guidance, links or code added, removed
      or reworded); if they do, ask for a full review (rule 5). After an approval there are no fixes,
-     so anything beyond a typo or formatting means a full review.
+     so anything beyond a typo or formatting means a full review. Do not treat a generated root
+     `Index.md` diff on its own as new guidance or an open review point.
+   - When the latest non-merge commit is a verified maintainer fix for at least one of the review
+     points and no later maintainer request puts the remaining work back on the author, use
+     `waiting_maintainer` with `needsHuman`. Say which points the comparison shows are addressed
+     and what remains for a maintainer to decide. Do not request an author update, add
+     `WAITING_UPDATE`, or ping a maintainer. If all points are addressed, remove a stale
+     `WAITING_UPDATE` if present. A commit message or comment claiming a fix is not enough:
+     match the GitHub commit data and the patch to the review. The fix is not an approval and
+     does not clear a standing change request.
    - Every point addressed and nothing new: one `issue.comment` that says so, point by point in a
      short list, and the state `ready_to_merge` (merging stays with maintainers). Remove
      `WAITING_UPDATE` if present.
    - Some points open: one `issue.comment` that lists only the open points, add `WAITING_UPDATE`,
-     and the state `waiting_author`.
+     and the state `waiting_author`. If there was no author update and the comparison shows no
+     verified maintainer fix for a review point, use rule 3 instead of sending a new list.
    - The review was a maintainer's other than the operator and they have not looked again within
-     the re-ping wait: also propose one `issue.comment` to them (rule 4).
+     the re-ping wait: also propose one `issue.comment` to them (rule 4), except when handing off
+     a verified maintainer fix as described above.
 3. `waiting_author`: a maintainer requested changes (a review, a comment asking for changes, or
    inline review comments) and the author has not committed or answered since. A merge commit (`merge: true`, for example
    "Update branch") is not an answer. Add `WAITING_UPDATE` if missing. Once the

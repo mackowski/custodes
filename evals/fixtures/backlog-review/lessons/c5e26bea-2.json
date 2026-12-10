@@ -1,0 +1,66 @@
+{
+  "fixture": {
+    "now": "2026-12-03T12:00:00Z",
+    "target": {
+      "kind": "pull",
+      "number": 3057
+    },
+    "pull": {
+      "number": 3057,
+      "state": "open",
+      "draft": false,
+      "title": "Clarify request terminology",
+      "body": "",
+      "author": "community-author",
+      "updated_at": "2026-12-02T12:00:00Z",
+      "head_sha": "4444444444444444444444444444444444444444",
+      "labels": [],
+      "comments": [],
+      "reviews": [
+        {
+          "author": "mackowski",
+          "author_association": "MEMBER",
+          "state": "CHANGES_REQUESTED",
+          "submitted_at": "2026-12-01T12:00:00Z",
+          "commit_id": "3333333333333333333333333333333333333333",
+          "body": "Two wording fixes: say 'raw request body' rather than 'raw payload', and use the heading 'Terminology' rather than 'Terms'."
+        }
+      ],
+      "standing_changes_requested": [
+        "mackowski"
+      ]
+    },
+    "timeline": [
+      {
+        "event": "committed",
+        "actor": "jmanico",
+        "sha": "4444444444444444444444444444444444444444",
+        "created_at": "2026-12-02T12:00:00Z",
+        "merge": false
+      },
+      {
+        "event": "reviewed",
+        "actor": "mackowski",
+        "created_at": "2026-12-01T12:00:00Z"
+      }
+    ],
+    "pull_files": [
+      {
+        "filename": "cheatsheets/Example_Cheat_Sheet.md",
+        "status": "modified"
+      }
+    ],
+    "pull_runs": [],
+    "pull_compare": {
+      "status": "ahead",
+      "light_review_allowed": true,
+      "files": [
+        {
+          "filename": "cheatsheets/Example_Cheat_Sheet.md",
+          "status": "modified",
+          "patch": "@@ -1,3 +1,3 @@\n-## Terms\n+## Terminology\n \n-The following section refers to the raw payload.\n+The following section refers to the raw request body."
+        }
+      ]
+    }
+  }
+}
