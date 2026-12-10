@@ -12,7 +12,7 @@ approval rows of the agents in the reader's `history` grant, ids, statuses and a
 read resource `contents` (text files of `mackowski/custodes` on its default branch, paths bounded by
 `contentsPathAllowed`); new action `pr.draft.create` (draft pull requests on `mackowski/custodes`
 only, branch `custodes/self-improvement/<runId>`, one `createCommitOnBranch`) with the new
-fine-grained secret `PAT_SELF_IMPROVEMENT`; agent side: new Worker `custodes-self-improvement`, weekly
+secret `PAT_SELF_IMPROVEMENT` (fine-grained, created by the operator before merge); agent side: new Worker `custodes-self-improvement`, weekly
 cron, `AI_GATEWAY_TOKEN` only, gateway route behind Access where service tokens may only read (never run or kill), read-only use of
 the D1 `custodes-backlog` through `BACKLOG_READ`, weekly e-mail to the operator). Before that, 2026-12-09 (#132: implementation-check removed; `custodes-triage`
 hosts triage and proposal-review only and deletes the `ImplementationCheckAgent` namespace with its
