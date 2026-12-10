@@ -8,6 +8,7 @@ export const WORKERS: Readonly<Record<string, string>> = {
   triage: 'custodes-triage',
   'triage-apply': 'custodes-triage-apply',
   'backlog-review': 'custodes-backlog-review',
+  'self-improvement': 'custodes-self-improvement',
   'pr-gate': 'custodes-pr-gate',
   'cheatsheet-review': 'custodes-cheatsheet-review',
 };

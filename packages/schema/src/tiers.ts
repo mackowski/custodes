@@ -39,6 +39,8 @@ export const ACTION_REGISTRY: Readonly<Record<BrokerActionType, ActionEntry>> = 
   'pr.ci.approve': { tier: 'T1', risk: 'high' },
   // Model-authored suggestion blocks a maintainer can commit with one click.
   'pr.review.inline': { tier: 'T2', risk: 'high' },
+  // Model-authored files in a draft pull request on Custodes itself (ADR 0029); the operator merges.
+  'pr.draft.create': { tier: 'T2', risk: 'high' },
   // Retired (never executed); kept so old audit records parse. pr.review could approve.
   'pr.comment': { tier: 'T1', risk: 'medium' },
   'pr.review': { tier: 'T1', risk: 'critical' },

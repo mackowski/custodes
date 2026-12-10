@@ -1,6 +1,6 @@
 # 0021. Trust tiers for agents
 
-- Status: accepted (amended 2026-12-01, 2026-12-08)
+- Status: accepted (amended 2026-12-01, 2026-12-08, 2026-12-10)
 - Date: 2026-11-23
 - Deciders: Jakub Maćkowski
 
@@ -140,3 +140,11 @@ already enforces actions, so it does not check tiers per request.
   (no broker action executes code); cheatsheet-review is T3 since deep mode (#161).
 - cheatsheet-review's exception covers T3 and the supervisor control (#135) for its deep loop while
   `requiresApprovalOn` stays on OWASP, and lapses with it.
+
+## Amendment, 2026-12-10: self-improvement on Custodes' own repository (ADR 0029)
+
+- self-improvement (#133) is T2 and opens draft pull requests on `mackowski/custodes` only, under
+  the operator's account with a fine-grained token limited to that repository. For that repository
+  it runs without a bot identity (#141), a garak baseline (#137) or the supervisor (#135); the
+  broker's path allowlist and size caps are its content constraints and the operator's merge is its
+  review gate. The exception lapses if the agent is granted any other repository.

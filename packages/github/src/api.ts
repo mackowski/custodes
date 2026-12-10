@@ -126,6 +126,203 @@ export class GitHubRest {
   approveRun(repo: string, runId: number) {
     return this.call<unknown>('POST', `/repos/${repo}/actions/runs/${String(runId)}/approve`);
   }
+
+  /**
+   * One GraphQL call. GitHub answers errors with 200 and an `errors` list: that throws too, with
+   * the first error's type only (its message can quote the request).
+   */
+  async graphql<T>(query: string, variables: Record<string, unknown>): Promise<T> {
+    const r = await this.call<{ data?: T | null; errors?: { type?: unknown }[] }>(
+      'POST',
+      '/graphql',
+      { query, variables },
+    );
+    if (r.errors !== undefined && r.errors.length > 0) {
+      const type = r.errors[0]?.type;
+      throw new GitHubApiError(
+        422,
+        '/graphql',
+        typeof type === 'string' ? type.slice(0, 40) : 'graphql error',
+      );
+    }
+    if (r.data === undefined || r.data === null)
+      throw new GitHubApiError(502, '/graphql', 'no data');
+    return r.data;
+  }
+
+  /** The default branch's name and head commit (#133). */
+  async defaultBranchHead(repo: string): Promise<{ name: string; oid: string }> {
+    const [owner, name] = repo.split('/');
+    const d = await this.graphql<{
+      repository: { defaultBranchRef: { name: string; target: { oid: string } } | null } | null;
+    }>(
+      'query($owner:String!,$name:String!){repository(owner:$owner,name:$name){defaultBranchRef{name target{oid}}}}',
+      { owner, name },
+    );
+    const ref = d.repository?.defaultBranchRef;
+    if (!ref || typeof ref.name !== 'string' || !/^[0-9a-f]{40}$/.test(ref.target.oid))
+      throw new GitHubApiError(502, '/graphql', 'no default branch');
+    return { name: ref.name, oid: ref.target.oid };
+  }
+
+  /**
+   * At commit `oid`, the entries of each directory in `dirs` ('' is the root) and each file in
+   * `files` as text, in one GraphQL call (#133). A path that does not exist there is null.
+   */
+  async treeAt(
+    repo: string,
+    oid: string,
+    dirs: readonly string[],
+    files: readonly string[],
+  ): Promise<{
+    dirs: (TreeEntry[] | null)[];
+    files: (FileBlob | null)[];
+  }> {
+    const [owner, name] = repo.split('/');
+    const vars: Record<string, unknown> = { owner, name, oid };
+    const parts: string[] = [];
+    const decl: string[] = ['$owner:String!', '$name:String!', '$oid:GitObjectID!'];
+    dirs.forEach((dir, i) => {
+      if (dir === '') {
+        parts.push(`d${i}:object(oid:$oid){...on Commit{tree{entries{name mode type}}}}`);
+        return;
+      }
+      decl.push(`$d${i}:String!`);
+      vars[`d${i}`] = `${oid}:${dir}`;
+      parts.push(`d${i}:object(expression:$d${i}){...on Tree{entries{name mode type}}}`);
+    });
+    files.forEach((file, i) => {
+      decl.push(`$f${i}:String!`);
+      vars[`f${i}`] = `${oid}:${file}`;
+      parts.push(`f${i}:object(expression:$f${i}){...on Blob{text isBinary isTruncated byteSize}}`);
+    });
+    const d = await this.graphql<{ repository: Record<string, unknown> | null }>(
+      `query(${decl.join(',')}){repository(owner:$owner,name:$name){${parts.join(' ')}}}`,
+      vars,
+    );
+    const repoData = d.repository ?? {};
+    const entriesOf = (v: unknown): TreeEntry[] | null => {
+      const o = v as { entries?: unknown; tree?: { entries?: unknown } } | null | undefined;
+      const list = o?.entries ?? o?.tree?.entries;
+      return Array.isArray(list) ? (list as TreeEntry[]) : null;
+    };
+    return {
+      dirs: dirs.map((_, i) => entriesOf(repoData[`d${i}`])),
+      files: files.map((_, i) => {
+        const b = repoData[`f${i}`] as FileBlob | null | undefined;
+        return b && typeof b === 'object' && 'isBinary' in b ? b : null;
+      }),
+    };
+  }
+
+  /**
+   * Head refs of the repository's open pull requests whose head branch is in the repository itself,
+   * at most `MAX_OPEN_PULL_PAGES` pages. A fork's pull request is not counted: anyone can open one
+   * from a branch of the same name (review round 1 of #133).
+   */
+  async openPullHeads(repo: string): Promise<string[]> {
+    const out: string[] = [];
+    for (let page = 1; page <= MAX_OPEN_PULL_PAGES; page++) {
+      const list = await this.call<
+        { head?: { ref?: unknown; repo?: { full_name?: unknown } | null } }[]
+      >('GET', `/repos/${repo}/pulls?state=open&per_page=100&page=${String(page)}`);
+      if (!Array.isArray(list)) throw new GitHubApiError(502, `/repos/${repo}/pulls`, 'bad shape');
+      for (const p of list)
+        if (typeof p.head?.ref === 'string' && p.head.repo?.full_name === repo)
+          out.push(p.head.ref);
+      if (list.length < 100) return out;
+    }
+    // More open pull requests than we page through: unknown, so the caller must refuse.
+    throw new GitHubApiError(422, `/repos/${repo}/pulls`, 'too many open pull requests');
+  }
+
+  createBranch(repo: string, branch: string, oid: string) {
+    return this.call<unknown>('POST', `/repos/${repo}/git/refs`, {
+      ref: `refs/heads/${branch}`,
+      sha: oid,
+    });
+  }
+
+  deleteBranch(repo: string, branch: string) {
+    return this.call<unknown>('DELETE', `/repos/${repo}/git/refs/heads/${branch}`);
+  }
+
+  /**
+   * One commit with every file, on `branch`, only if its head is still `expectedHeadOid`.
+   * `createCommitOnBranch` writes regular files only: no mode, so no symlink or executable.
+   */
+  async commitFiles(
+    repo: string,
+    branch: string,
+    expectedHeadOid: string,
+    message: { headline: string; body: string },
+    files: readonly { path: string; content: string }[],
+  ): Promise<{ oid: string }> {
+    const d = await this.graphql<{
+      createCommitOnBranch: { commit: { oid: string } | null } | null;
+    }>(
+      'mutation($input:CreateCommitOnBranchInput!){createCommitOnBranch(input:$input){commit{oid}}}',
+      {
+        input: {
+          branch: { repositoryNameWithOwner: repo, branchName: branch },
+          message,
+          expectedHeadOid,
+          fileChanges: {
+            additions: files.map((f) => ({ path: f.path, contents: base64Utf8(f.content) })),
+          },
+        },
+      },
+    );
+    const commit = d.createCommitOnBranch?.commit;
+    if (!commit) throw new GitHubApiError(502, '/graphql', 'no commit');
+    return commit;
+  }
+
+  /** Opens a pull request. Always a draft: there is no parameter for it (ADR 0029). */
+  createDraftPull(repo: string, pull: { title: string; head: string; base: string; body: string }) {
+    return this.call<{ html_url: string; draft?: boolean }>('POST', `/repos/${repo}/pulls`, {
+      title: pull.title,
+      head: pull.head,
+      base: pull.base,
+      body: pull.body,
+      draft: true,
+    });
+  }
+}
+
+/** One entry of a git tree as GraphQL returns it; `mode` is the octal git mode as a number. */
+export interface TreeEntry {
+  name: string;
+  mode: number;
+  type: string;
+}
+
+export interface FileBlob {
+  text: string | null;
+  isBinary: boolean;
+  isTruncated: boolean;
+  byteSize: number;
+}
+
+/** Open pull requests read at most 100 at a time, this many pages. */
+export const MAX_OPEN_PULL_PAGES = 5;
+
+function base64Utf8(text: string): string {
+  let bin = '';
+  for (const b of new TextEncoder().encode(text)) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+
+/**
+ * What the broker decided before running `pr.draft.create` (#133): the branch to create, and the
+ * default branch head every file was checked against, which the commit must still sit on.
+ */
+export interface DraftContext {
+  branch: string;
+  baseBranch: string;
+  baseOid: string;
+  /** The commit message's trailer block (`commitTrailers`). */
+  commitTrailers: string;
 }
 
 /** Held runs approved per action at most: a pull request has a handful of workflows. */
@@ -136,6 +333,8 @@ export async function executeAction(
   api: GitHubRest,
   action: BrokerAction,
   decorate: (body: string) => string,
+  /** Set by the broker for `pr.draft.create` only, after its checks (`draftProblem`). */
+  draft?: DraftContext,
 ): Promise<{ githubUrl?: string }> {
   switch (action.type) {
     case 'issue.comment': {
@@ -222,6 +421,38 @@ export async function executeAction(
         );
       for (const r of held) await api.approveRun(action.repo, r.id);
       return { githubUrl: `https://github.com/${action.repo}/pull/${String(action.pull)}/checks` };
+    }
+    case 'pr.draft.create': {
+      // The broker checked every path, size and existing file against `draft.baseOid` first.
+      if (draft === undefined) throw new Error('pr.draft.create runs only after the draft checks');
+      await api.createBranch(action.repo, draft.branch, draft.baseOid);
+      // From here the branch exists: any failure deletes it, so nothing half-made stays behind.
+      try {
+        await api.commitFiles(
+          action.repo,
+          draft.branch,
+          draft.baseOid,
+          { headline: action.title, body: draft.commitTrailers },
+          action.files,
+        );
+        const pr = await api.createDraftPull(action.repo, {
+          title: action.title,
+          head: draft.branch,
+          base: draft.baseBranch,
+          body: decorate(action.body),
+        });
+        // Never a ready pull request: deleting the branch below closes one GitHub opened as ready.
+        if (pr.draft !== true)
+          throw new GitHubApiError(422, `/repos/${action.repo}/pulls`, 'not opened as a draft');
+        return { githubUrl: pr.html_url };
+      } catch (err) {
+        try {
+          await api.deleteBranch(action.repo, draft.branch);
+        } catch {
+          // The original error is what the caller reports; a left branch has no pull request.
+        }
+        throw err;
+      }
     }
   }
 }

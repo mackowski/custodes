@@ -1,0 +1,77 @@
+name: Agent PR guard
+# #133, ADR 0029: the CI layer behind the broker's pr.draft.create. On a pull request whose head
+# branch starts with custodes/self-improvement/, every changed file must be one the agent may write
+# (packages/schema/src/self-improvement.ts: draftPathProblem, existingFileProblem, size caps); on
+# every pull request, every evals/agents/*/cases-lessons.yaml must pass the fixed interpreter
+# (evals/lib/cases-lessons.ts). Free, no secrets, drafts included; a required check once the operator adds it to the ruleset (CONTRIBUTING.md).
+#
+# Base versus head: the event is pull_request (not pull_request_target: no base-context token or
+# secrets for an untrusted head), but the job checks out the BASE commit and runs the guard from
+# there, so a pull request cannot change the guard, its rules or the interpreter it is judged by.
+# The head is fetched as objects only and read with `git cat-file`; nothing from it is checked out,
+# installed or executed. What the head still controls is this workflow file (pull_request takes it
+# from the merge commit): changing .github/workflows/ needs the `workflows` permission, which
+# PAT_SELF_IMPROVEMENT does not have (and the broker refuses .github/ anyway).
+on:
+  pull_request:
+permissions:
+  contents: read
+concurrency:
+  group: agent-pr-guard-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  agent-pr-guard:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Fetch the head commit (objects only, never checked out)
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: git fetch --no-tags --quiet origin "$HEAD_SHA"
+      # Bootstrap: the pull request that adds the guard has a base without it. Only a non-agent
+      # branch may pass that way; an agent branch with no guard in its base fails.
+      - name: Guard present in the base
+        id: present
+        env:
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: |
+          if [ -f scripts/agent-pr-guard.ts ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif [[ "$HEAD_REF" == custodes/self-improvement/* ]]; then
+            echo "::error::agent branch but the base has no agent-pr-guard"
+            exit 1
+          else
+            echo "::notice::the base has no agent-pr-guard yet (bootstrap); skipped"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: steps.present.outputs.run == 'true'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: steps.present.outputs.run == 'true'
+        with:
+          node-version-file: .node-version
+          cache: pnpm
+      # The base branch's lockfile and dependencies: zod for the shared schema, esbuild to bundle.
+      - run: pnpm install --frozen-lockfile
+        if: steps.present.outputs.run == 'true'
+      - name: Bundle the guard from the base checkout
+        if: steps.present.outputs.run == 'true'
+        run: >-
+          pnpm --filter ./workers/agents exec esbuild ../../scripts/agent-pr-guard.ts
+          --bundle --platform=node --format=esm --target=node22
+          --outfile="$RUNNER_TEMP/agent-pr-guard.mjs" --log-level=warning
+      - name: Guard
+        if: steps.present.outputs.run == 'true'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+        run: node "$RUNNER_TEMP/agent-pr-guard.mjs"

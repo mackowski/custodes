@@ -38,7 +38,8 @@ export function checkAction(
   const parsed = BrokerAction.safeParse(raw);
   if (!parsed.success) return { ok: false, denial: 'not a BrokerAction' };
   const action = parsed.data;
-  const n = 'issue' in action ? action.issue : action.pull;
+  // pr.draft.create (#133) targets no item: it fails the row check below.
+  const n = 'issue' in action ? action.issue : 'pull' in action ? action.pull : undefined;
   if (action.repo !== row.repo || n !== row.issue)
     return { ok: false, type: action.type, denial: 'action is about another item than its row' };
   const agent = POLICY.agents[AGENT];

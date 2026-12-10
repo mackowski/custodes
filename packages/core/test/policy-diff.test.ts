@@ -117,6 +117,14 @@ describe('policy capability diff (ADR 0022)', () => {
     ]);
   });
 
+  it('shows a new history grant (#133)', () => {
+    const head = structuredClone(base) as Fixture & {
+      reads: Record<string, { history?: string[] }>;
+    };
+    head.reads['x']!.history = ['pr-gate'];
+    expect(capabilityDiff(base, head)).toEqual({ added: ['x | history | pr-gate'], removed: [] });
+  });
+
   it('treats a missing base file as empty, so a new file shows every grant', () => {
     expect(capabilityDiff({}, base).added.length).toBe(grants(base).size);
   });

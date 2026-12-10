@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import { formatLessonCase } from '../../../evals/lib/cases-lessons.js';
+import {
+  agentChangeProblems,
+  guard,
+  lessonsProblems,
+  parseNameStatus,
+  type Change,
+  type Tree,
+} from '../../../scripts/agent-pr-guard.js';
+import {
+  DRAFT_MAX_FILE_BYTES,
+  SELF_IMPROVEMENT_BRANCH_PREFIX,
+} from '../../schema/src/self-improvement.js';
+
+const AGENT = `${SELF_IMPROVEMENT_BRANCH_PREFIX}run-1`;
+const CASES = 'evals/agents/triage/cases-lessons.yaml';
+const FIXTURE = 'evals/fixtures/triage/lessons/verdict-12.json';
+const PROMPT = 'workers/agents/src/agents/triage/prompt.ts';
+const ONE = formatLessonCase({
+  description: 'a mislabelled bug',
+  source: { proposal: 'verdict:12', event: '123', thread: 'OWASP/CheatSheetSeries#1' },
+  fixture: FIXTURE,
+  expect: [{ path: 'kind', equals: 'bug' }],
+});
+const TWO = ONE + ONE.replace('a mislabelled bug', 'another');
+
+/** A fake repository: base and head file maps, modes default to 100644. */
+function tree(
+  base: Record<string, string>,
+  head: Record<string, string | Uint8Array>,
+  modes: Record<string, string> = {},
+): Tree {
+  const buf = (v: string | Uint8Array | undefined) =>
+    v === undefined ? null : typeof v === 'string' ? new TextEncoder().encode(v) : v;
+  return {
+    base: (p) => buf(base[p]),
+    head: (p) => buf(head[p]),
+    headMode: (p) => modes[p] ?? (p in head ? '100644' : null),
+    headEvalFiles: () => Object.keys(head).filter((p) => p.startsWith('evals/agents/')),
+  };
+}
+const add = (path: string): Change => ({ status: 'A', path });
+const mod = (path: string): Change => ({ status: 'M', path });
+const vars = JSON.stringify({ user: 'Issue #1' });
+
+describe('agent-pr-guard: an agent branch', () => {
+  it('accepts a prompt change, a new fixture and an appended case', () => {
+    const t = tree(
+      { [CASES]: ONE, [PROMPT]: 'a' },
+      { [CASES]: TWO, [PROMPT]: 'b', [FIXTURE]: vars },
+    );
+    expect(guard(AGENT, [mod(CASES), mod(PROMPT), add(FIXTURE)], t)).toEqual([]);
+  });
+
+  it('refuses paths outside the allowlist, whatever else is right', () => {
+    for (const path of [
+      '.github/workflows/ci.yml',
+      'scripts/agent-pr-guard.ts',
+      'evals/lib/cases-lessons.ts',
+      'evals/providers/anthropic-gateway.mjs',
+      'evals/agents/triage/promptfooconfig.yaml',
+      'evals/agents/triage/cases.yaml',
+      'packages/schema/src/self-improvement.ts',
+      'workers/github-broker/policy/policy.json',
+      'workers/agents/src/agents/self-improvement/prompt.ts',
+      'workers/agents/src/registry.ts',
+      'evals/agents/self-improvement/cases-lessons.yaml',
+      // Next to the listed prompt files: the agents' other code is out of reach (security M3).
+      'workers/agents/src/agents/triage/run.ts',
+      'workers/agents/src/agents/backlog-review/run.ts',
+      'workers/agents/src/agents/triage/prompt.js',
+      'docs/agents/self-improvement.md',
+      // Agent pages beyond SUITE_FILES: an explicit list, no prefix (CI security review of #205).
+      'docs/agents/cheatsheet-review.md',
+      'docs/agents/new-agent.md',
+    ]) {
+      const problems = agentChangeProblems([add(path)], tree({}, { [path]: 'x' }));
+      expect(problems, path).toHaveLength(1);
+      expect(problems[0], path).toMatch(/: (path_not_allowed|path_dot_segment)$/);
+    }
+  });
+
+  it('refuses deletions, renames, copies and type changes', () => {
+    const t = tree({ [PROMPT]: 'a' }, { [PROMPT]: 'a' });
+    for (const c of [
+      { status: 'D', path: PROMPT },
+      { status: 'R100', from: 'workers/agents/src/agents/triage/old.ts', path: PROMPT },
+      { status: 'C090', from: 'workers/agents/src/agents/triage/old.ts', path: PROMPT },
+      { status: 'T', path: PROMPT },
+    ])
+      expect(agentChangeProblems([c], t)[0], c.status).toMatch(/only add or modify/);
+  });
+
+  it('refuses symlinks, submodules and executables', () => {
+    for (const mode of ['120000', '160000', '100755'])
+      expect(
+        agentChangeProblems([add(PROMPT)], tree({}, { [PROMPT]: 'x' }, { [PROMPT]: mode }))[0],
+      ).toMatch(/plain files only/);
+  });
+
+  it('keeps cases append-only and fixtures new (only the operator retires cases)', () => {
+    const edited = tree({ [CASES]: TWO }, { [CASES]: ONE });
+    expect(agentChangeProblems([mod(CASES)], edited)).toEqual([
+      `"${CASES}": cases_not_append_only`,
+    ]);
+    const same = tree({ [CASES]: ONE }, { [CASES]: ONE });
+    expect(agentChangeProblems([mod(CASES)], same)).toEqual([`"${CASES}": cases_not_append_only`]);
+    const fixture = tree({ [FIXTURE]: vars }, { [FIXTURE]: vars.replace('#1', '#2') });
+    expect(agentChangeProblems([mod(FIXTURE)], fixture)).toEqual([`"${FIXTURE}": fixture_exists`]);
+  });
+
+  it("refuses a change to an agent.md's frontmatter; its body may change", () => {
+    const md = 'workers/agents/src/agents/backlog-review/item-review/agent.md';
+    const base = '---\ntools: [read]\n---\nbody\n';
+    const body = tree({ [md]: base }, { [md]: base.replace('body', 'better body') });
+    expect(agentChangeProblems([mod(md)], body)).toEqual([]);
+    const tools = tree({ [md]: base }, { [md]: base.replace('[read]', '[read, act]') });
+    expect(agentChangeProblems([mod(md)], tools)).toEqual([`"${md}": frontmatter_changed`]);
+  });
+
+  it('enforces the draft size caps and UTF-8', () => {
+    const big = 'x'.repeat(DRAFT_MAX_FILE_BYTES + 1);
+    expect(agentChangeProblems([add(PROMPT)], tree({}, { [PROMPT]: big }))).toContain(
+      `"${PROMPT}": over ${DRAFT_MAX_FILE_BYTES} bytes`,
+    );
+    const latin1 = new Uint8Array([0xff, 0xfe, 0x41]);
+    expect(agentChangeProblems([add(PROMPT)], tree({}, { [PROMPT]: latin1 }))).toEqual([
+      `"${PROMPT}": not UTF-8`,
+    ]);
+    const many = Array.from({ length: 13 }, (_, i) => `evals/fixtures/triage/lessons/n${i}.json`);
+    expect(
+      agentChangeProblems(many.map(add), tree({}, Object.fromEntries(many.map((p) => [p, 'x'])))),
+    ).toContain('more than 12 files');
+    expect(agentChangeProblems([], tree({}, {}))).toEqual(['no changes']);
+  });
+
+  it('quotes paths, so a file name cannot become a workflow command', () => {
+    const path = 'x\n::error::forged';
+    expect(agentChangeProblems([add(path)], tree({}, {}))[0]).toBe(
+      `${JSON.stringify(path)}: path_characters`,
+    );
+  });
+});
+
+describe('agent-pr-guard: every pull request', () => {
+  it('ignores the path rules on other branches', () => {
+    const t = tree({}, { '.github/workflows/ci.yml': 'x' });
+    expect(guard('feat/133-self-improvement', [add('.github/workflows/ci.yml')], t)).toEqual([]);
+  });
+
+  it('still validates every cases-lessons.yaml and its fixtures in the head tree', () => {
+    expect(lessonsProblems(tree({}, { [CASES]: ONE, [FIXTURE]: vars }))).toEqual([]);
+    expect(lessonsProblems(tree({}, { [CASES]: ONE }))).toEqual([
+      `"${CASES}": case 1: fixture_missing`,
+    ]);
+    expect(
+      lessonsProblems(tree({}, { [CASES]: ONE, [FIXTURE]: vars }, { [FIXTURE]: '120000' })),
+    ).toEqual([`"${CASES}": case 1: fixture_missing`]);
+    const unknownKey = `${ONE}  assert: [{"type":"javascript","value":"1"}]\n`;
+    expect(guard('main-fix', [], tree({}, { [CASES]: unknownKey, [FIXTURE]: vars }))[0]).toMatch(
+      /schema: /,
+    );
+    const elsewhere = 'evals/agents/cheatsheet-review-links/cases-lessons.yaml';
+    expect(lessonsProblems(tree({}, { [elsewhere]: '' }))).toEqual([
+      `"${elsewhere}": suite_not_wired`,
+    ]);
+  });
+});
+
+describe('parseNameStatus', () => {
+  it('reads -z output with renames and odd names', () => {
+    const z = ['M', 'a.ts', 'R087', 'old name.ts', 'new\nname.ts', 'A', 'b.json', ''].join('\0');
+    expect(parseNameStatus(z)).toEqual([
+      { status: 'M', path: 'a.ts' },
+      { status: 'R087', from: 'old name.ts', path: 'new\nname.ts' },
+      { status: 'A', path: 'b.json' },
+    ]);
+  });
+});

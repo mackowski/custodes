@@ -64,6 +64,8 @@ on:
       - 'packages/llm/src/untrusted.ts'
       # backlog-review (#132): its agent.md and context, the runtime and the dispatcher.
       - 'workers/agents/src/agents/backlog-review/**'
+      # self-improvement (#133): both steps' prompts and message builders.
+      - 'workers/agents/src/agents/self-improvement/**'
       - 'workers/agents/scripts/eval-backlog-runtime.ts'
       - 'packages/llm/src/runtime.ts'
       - 'packages/llm/src/runtime-host.ts'
@@ -71,6 +73,8 @@ on:
       - 'packages/llm/src/delegate.ts'
       - 'packages/schema/src/runtime.ts'
       - 'workers/github-broker/policy/policy.json'
+      # cases-lessons.yaml (#133): the contract evals/lib validates lesson cases with.
+      - 'packages/schema/src/self-improvement.ts'
 permissions: read-all
 jobs:
   promptfoo:

@@ -12,3 +12,4 @@ export * from './callers.js';
 export * from './comparison.js';
 export * from './runtime.js';
 export * from './agent-md.js';
+export * from './self-improvement.js';

@@ -38,7 +38,8 @@ export default defineConfig({
         // flags here and the stub broker above reads the same namespace.
         kvNamespaces: { KILL_SWITCH: 'kill-switch' },
         // Test-only: backlog-review's digest (custodes-backlog binds it in production).
-        d1Databases: { BACKLOG: 'backlog-test' },
+        // self-improvement reads the same database read-only (custodes-self-improvement binds it).
+        d1Databases: { BACKLOG: 'backlog-test', BACKLOG_READ: 'backlog-test' },
         // Test-only: every agent class, bound side by side (production binds each in its own Worker).
         durableObjects: {
           TriageAgent: { className: 'TriageAgent', useSQLite: true },
@@ -47,6 +48,7 @@ export default defineConfig({
           CheatsheetReviewAgent: { className: 'CheatsheetReviewAgent', useSQLite: true },
           TriageApplyAgent: { className: 'TriageApplyAgent', useSQLite: true },
           BacklogReviewAgent: { className: 'BacklogReviewAgent', useSQLite: true },
+          SelfImprovementAgent: { className: 'SelfImprovementAgent', useSQLite: true },
           // As in every agent Worker: broker calls are signed by the Worker's Keyholder (ADR 0018).
           KEYHOLDER: { className: 'Keyholder', useSQLite: true },
           // As in custodes-cheatsheet-review, but with no container: tests never start one.

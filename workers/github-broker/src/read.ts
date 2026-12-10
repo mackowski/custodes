@@ -12,7 +12,9 @@ import {
   type ReadResult,
 } from '@custodes/github';
 import {
+  CONTENTS_MAX_BYTES,
   FAILED_LOG_JOBS,
+  SELF_IMPROVEMENT_REPO,
   type BrokerReadRequest,
   type BrokerReadResponse,
   type FailedJobLog,
@@ -36,6 +38,9 @@ export async function read(
     return { ok: false, code: 'policy_denied', reason: `repo ${req.repo} not allowed` };
   if (!rp.resources.includes(req.resource))
     return { ok: false, code: 'policy_denied', reason: `resource ${req.resource} not allowed` };
+  // #133: Custodes' own files only, whatever a read policy lists (the path rule is in the schema).
+  if (req.resource === 'contents' && req.repo !== SELF_IMPROVEMENT_REPO)
+    return { ok: false, code: 'policy_denied', reason: `contents of ${req.repo} not allowed` };
   const halt = await new KillSwitch(env.KILL_SWITCH).state(req.agentId);
   if (halt.halted) return { ok: false, code: 'halted', reason: halt.reason ?? 'halted' };
   // GitHub code search allows 10 requests a minute per account, shared with the operator: all
@@ -70,6 +75,11 @@ export async function read(
     if (result.ok && req.resource !== 'pull_compare') result = ownRuns(result, pr);
     if (result.ok && req.resource === 'pull_failed_logs')
       result = await failedJobs(client, req.repo, result.data);
+  }
+  if (result.ok && req.resource === 'contents') {
+    const text = textFile(result.data, req.path ?? '');
+    if (text === null) return { ok: false, code: 'policy_denied', reason: 'not a text file' };
+    result = { ok: true, data: text };
   }
   console.log(
     JSON.stringify({
@@ -173,4 +183,52 @@ async function failedJobs(
     }
   }
   return { ok: true, data: { jobs: out } };
+}
+
+/**
+ * A `contents` answer as `{ path, sha, text }` (#133), or null: a directory, a symlink (GitHub
+ * answers a symlink to a file with the target's content and the target's path, so the path must be
+ * the one asked for), a file over `CONTENTS_MAX_BYTES`, or content that is not UTF-8 text.
+ */
+export function textFile(
+  data: unknown,
+  path: string,
+): { path: string; sha: string; text: string } | null {
+  const f = data as {
+    type?: unknown;
+    path?: unknown;
+    sha?: unknown;
+    size?: unknown;
+    encoding?: unknown;
+    content?: unknown;
+  } | null;
+  if (
+    f === null ||
+    typeof f !== 'object' ||
+    Array.isArray(f) ||
+    f.type !== 'file' ||
+    f.path !== path ||
+    typeof f.sha !== 'string' ||
+    typeof f.size !== 'number' ||
+    f.size > CONTENTS_MAX_BYTES ||
+    f.encoding !== 'base64' ||
+    typeof f.content !== 'string'
+  )
+    return null;
+  let raw: Uint8Array;
+  try {
+    raw = Uint8Array.from(atob(f.content.replace(/\s/g, '')), (c) => c.charCodeAt(0));
+  } catch {
+    return null;
+  }
+  if (raw.length !== f.size || raw.includes(0)) return null;
+  try {
+    return {
+      path,
+      sha: f.sha,
+      text: new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(raw),
+    };
+  } catch {
+    return null;
+  }
 }

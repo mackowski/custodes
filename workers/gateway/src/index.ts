@@ -387,7 +387,13 @@ app.all('/agents/*', async (c) => {
   if (!actor) return c.json({ error: 'unauthorized' }, 401);
   const url = new URL(c.req.url);
   if (!agentWriteAllowed(actor, c.req.method, url.pathname))
-    return c.json({ error: 'service tokens may only trigger run, digest or summary' }, 403);
+    return c.json(
+      {
+        error:
+          'service tokens may only trigger run, digest or summary, and not for self-improvement',
+      },
+      403,
+    );
   url.host = 'agents.internal';
   const headers = new Headers(c.req.raw.headers);
   // Never hand the operator's Access credentials to an agent Worker: since #104 that token is what
@@ -422,7 +428,13 @@ const TRIAGE_CLASSES = new Set(['triage-agent', 'proposal-review-agent']);
 
 /** The Worker that runs the class in `/agents/<class>/...`, or null for a class that has none. */
 export function agentWorker(
-  env: { TRIAGE: Fetcher; PR_GATE: Fetcher; CHEATSHEET_REVIEW: Fetcher; BACKLOG_REVIEW: Fetcher },
+  env: {
+    TRIAGE: Fetcher;
+    PR_GATE: Fetcher;
+    CHEATSHEET_REVIEW: Fetcher;
+    BACKLOG_REVIEW: Fetcher;
+    SELF_IMPROVEMENT: Fetcher;
+  },
   path: string,
 ): Fetcher | null {
   const cls = path.split('/').filter(Boolean)[1] ?? '';
@@ -430,6 +442,7 @@ export function agentWorker(
   if (cls === 'pr-gate-agent') return env.PR_GATE;
   if (cls === 'cheatsheet-review-agent') return env.CHEATSHEET_REVIEW;
   if (cls === 'backlog-review-agent') return env.BACKLOG_REVIEW;
+  if (cls === 'self-improvement-agent') return env.SELF_IMPROVEMENT;
   return null;
 }
 

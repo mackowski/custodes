@@ -18,6 +18,7 @@ import {
   type CallerName,
   CallerSignature,
   HaltRequest,
+  HistoryRequest,
   type AdminActor,
 } from '@custodes/schema';
 import { act } from './act.js';
@@ -34,6 +35,7 @@ import {
   CALLER_ENTRYPOINTS,
   type VerifiedCall,
 } from './callers.js';
+import { history, historyReaders } from './history.js';
 import { read } from './read.js';
 import { keyring, type BrokerEnv } from './env.js';
 
@@ -157,6 +159,29 @@ export function agentRoutes(app: App, admitAgent: Admit, entrypoint: string): Ap
   });
 
   /**
+   * The broker's own records of another agent (#133, ADR 0029). `agentId` here is whose records
+   * are read; the reader is an agent this Worker hosts whose read policy grants that history.
+   */
+  app.post('/v1/history', async (c) => {
+    const parsed = HistoryRequest.safeParse(await c.req.json().catch(() => null));
+    if (!parsed.success)
+      return c.json({ ok: false, code: 'invalid', reason: parsed.error.message }, 400);
+    const readers = historyReaders(admitAgent, parsed.data.agentId);
+    if (readers.length === 0)
+      console.warn(
+        JSON.stringify({
+          event: 'broker.history.refused',
+          entrypoint,
+          agentId: parsed.data.agentId,
+        }),
+      );
+    const out = await history(c.env, readers, parsed.data);
+    return out.ok
+      ? c.json(out.body)
+      : c.json({ ok: false, code: out.code, reason: out.reason }, out.status);
+  });
+
+  /**
    * The kill-switch state for one agent. Agents do not bind the KV namespace (a KV binding can
    * write, so an agent could delete its own halt flag); they read the flag here (#103, threat T1).
    */
@@ -233,6 +258,7 @@ const agentApp: App = sharedAgentApp();
 const SIGNED_PATHS = new Set([
   '/v1/act',
   '/v1/read',
+  '/v1/history',
   '/v1/state',
   '/v1/approvals',
   '/v1/approvals/bundle',
@@ -266,6 +292,7 @@ const callerApps = {
   'custodes-triage': callerApp('custodes-triage'),
   'custodes-triage-apply': callerApp('custodes-triage-apply'),
   'custodes-backlog-review': callerApp('custodes-backlog-review'),
+  'custodes-self-improvement': callerApp('custodes-self-improvement'),
 } satisfies Record<CallerName, App>;
 
 /** Bound only by `custodes-pr-gate` (checked by packages/core/test/bindings.test.ts). */
@@ -298,6 +325,13 @@ export class TriageApplyBroker extends WorkerEntrypoint {
 export class BacklogReviewBroker extends WorkerEntrypoint {
   override fetch(request: Request): Response | Promise<Response> {
     return callerApps[CALLER_ENTRYPOINTS.BacklogReviewBroker].fetch(request, this.env, this.ctx);
+  }
+}
+
+/** Bound only by `custodes-self-improvement` (#133, ADR 0029). */
+export class SelfImprovementBroker extends WorkerEntrypoint {
+  override fetch(request: Request): Response | Promise<Response> {
+    return callerApps[CALLER_ENTRYPOINTS.SelfImprovementBroker].fetch(request, this.env, this.ctx);
   }
 }
 

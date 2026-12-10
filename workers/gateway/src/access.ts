@@ -38,10 +38,20 @@ export function adminWriteAllowed(actor: AdminActor, method: string): boolean {
   return actor.via !== 'access-service-token' || ['GET', 'HEAD'].includes(method);
 }
 
+/** Agent classes whose on-demand steps a service token may not trigger. */
+const PERSON_ONLY_CLASSES: ReadonlySet<string> = new Set([
+  // Its run opens a pull request on mackowski/custodes (ADR 0029); service tokens exist for the
+  // sandbox scenarios (ADR 0012), not for this (review round 1 of #133).
+  'self-improvement-agent',
+]);
+
 /**
  * On `/agents/*` a service token (CI sandbox scenarios) may read, and write only to the on-demand
- * steps (ADR 0012). Anything else, such as a Jev vs Clef verdict (ADR 0015), needs a person.
+ * steps (ADR 0012), and never to self-improvement's. Anything else, such as a Jev vs Clef verdict
+ * (ADR 0015), needs a person. The class is read as `agentWorker` routes it.
  */
 export function agentWriteAllowed(actor: AdminActor, method: string, path: string): boolean {
-  return adminWriteAllowed(actor, method) || /\/(run|digest|summary)$/.test(path);
+  if (adminWriteAllowed(actor, method)) return true;
+  if (PERSON_ONLY_CLASSES.has(path.split('/').filter(Boolean)[1] ?? '')) return false;
+  return /\/(run|digest|summary)$/.test(path);
 }

@@ -519,3 +519,54 @@ describe('executeAction pr.ci.approve (#132 v2)', () => {
     expect(calls).toEqual([{ url: listUrl, method: 'GET' }]);
   });
 });
+
+describe('pr.draft.create (#133)', () => {
+  const action = {
+    type: 'pr.draft.create' as const,
+    repo: 'mackowski/custodes',
+    title: 't',
+    body: 'b',
+    files: [{ path: 'docs/agents/a.md', content: 'x' }],
+  };
+
+  it('never runs without the broker draft checks, and writes nothing then', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(Response.json({})));
+    await expect(executeAction(new GitHubRest(id, fetchMock), action, (b) => b)).rejects.toThrow(
+      /draft checks/,
+    );
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('turns a GraphQL error into a GitHubApiError with its type only', async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(
+        Response.json({ data: null, errors: [{ type: 'FORBIDDEN', message: 'SECRET-BODY' }] }),
+      ),
+    );
+    const err = await new GitHubRest(id, fetchMock)
+      .graphql('query{viewer{login}}', {})
+      .catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(GitHubApiError);
+    expect(String(err)).toContain('FORBIDDEN');
+    expect(String(err)).not.toContain('SECRET-BODY');
+  });
+});
+
+describe('openPullHeads', () => {
+  it("counts only pull requests whose head branch is in the repository, not a fork's", async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(
+        Response.json([
+          { head: { ref: 'custodes/self-improvement/a', repo: { full_name: 'o/r' } } },
+          { head: { ref: 'custodes/self-improvement/b', repo: { full_name: 'fork/r' } } },
+          { head: { ref: 'custodes/self-improvement/c', repo: null } },
+          { head: { ref: 'feat/x', repo: { full_name: 'o/r' } } },
+        ]),
+      ),
+    );
+    await expect(new GitHubRest(id, fetchMock).openPullHeads('o/r')).resolves.toEqual([
+      'custodes/self-improvement/a',
+      'feat/x',
+    ]);
+  });
+});

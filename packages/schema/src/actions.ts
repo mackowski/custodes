@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { GitHubRepo } from './agent.js';
+import { DRAFT_MAX_FILES, DraftFile } from './self-improvement.js';
 
 const issueRef = { repo: GitHubRepo, issue: z.number().int().positive() };
 const pullRef = { repo: GitHubRepo, pull: z.number().int().positive() };
@@ -114,6 +115,20 @@ export const BrokerAction = z.discriminatedUnion('type', [
    * so a changed workflow or script would run someone else's code in this repository's CI.
    */
   z.object({ type: z.literal('pr.ci.approve'), ...pullRef, headSha: CommitSha }),
+  /**
+   * Opens a draft pull request with these files on a new branch from the default branch's head
+   * (self-improvement, #133, ADR 0029). The broker checks every path (`draftPathProblem`,
+   * `existingFileProblem`), the size caps and the open-PR cap, names the branch
+   * `custodes/self-improvement/<runId>`, commits once with a `Custodes-Agent:` trailer and always
+   * opens the pull request as a draft: the action has no draft field.
+   */
+  z.object({
+    type: z.literal('pr.draft.create'),
+    repo: GitHubRepo,
+    title: z.string().min(1).max(200),
+    body,
+    files: z.array(DraftFile).min(1).max(DRAFT_MAX_FILES),
+  }),
 ]);
 export type BrokerAction = z.infer<typeof BrokerAction>;
 

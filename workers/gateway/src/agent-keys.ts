@@ -21,6 +21,7 @@ export const KEY_ADMIN_BINDINGS: Readonly<Record<CallerName, string>> = {
   'custodes-triage': 'KEYS_TRIAGE',
   'custodes-triage-apply': 'KEYS_TRIAGE_APPLY',
   'custodes-backlog-review': 'KEYS_BACKLOG_REVIEW',
+  'custodes-self-improvement': 'KEYS_SELF_IMPROVEMENT',
 };
 
 export type PinState = 'pinned' | 'retired' | 'not pinned' | 'pinned, different key';

@@ -6,7 +6,7 @@ import type {
   PullSnapshot,
   TargetRead,
 } from '@custodes/schema';
-import { isTriggerLabel } from '@custodes/schema';
+import { isTriggerLabel, numberOf } from '@custodes/schema';
 import { actionDenial, needsApproval } from '../policy-eval.js';
 
 /**
@@ -65,10 +65,6 @@ export interface DispatchInput {
    * Gets the snapshot code built from this run's read of the target (its age, its assignees).
    */
   hotl?: (action: BrokerAction, snapshot: IssueSnapshot | PullSnapshot) => boolean;
-}
-
-function numberOf(a: BrokerAction): number {
-  return 'pull' in a ? a.pull : a.issue;
 }
 
 /**
