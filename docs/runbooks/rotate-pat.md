@@ -21,6 +21,10 @@ from the GitHub token page into a GitHub Environment secret, and CI writes it in
    lists OWASP and the sandbox, and OWASP allows no fine-grained PAT). Note `custodes-triage-apply`.
    Store it as `PAT_TRIAGE_APPLY`.
 
+   **`backlog-review`** (#132 cutover): a classic `public_repo` token exactly as for `pr-gate`, as
+   `mackowski`. Note `custodes-backlog-review`. Store it as `PAT_BACKLOG_REVIEW`; the deploy syncs
+   it to `github-pat-backlog-review`.
+
    **`self-improvement`** (ADR 0029): a **fine-grained** token on your account. Name
    `custodes-self-improvement`, resource owner: `mackowski`, repository access: **only
    `mackowski/custodes`**, permissions: **Contents: read and write** and **Pull requests: read and

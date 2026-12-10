@@ -131,18 +131,27 @@ export class RunStore {
 
   /**
    * Takes one direct-write slot of the run tree (ADR 0023): counted on the root run, so 60 children
-   * share the tree's `max`, not one each. One statement, so two children cannot both take the last.
+   * share the tree's `max`, not one each. With `perDay`, the slots every tree of the agent started
+   * in the last 24 hours took count too (#132: 5 a day for backlog-review). One statement, so two
+   * children cannot both take the last.
    */
-  takeHotlSlot(runId: string, max: number): boolean {
+  takeHotlSlot(runId: string, max: number, perDay?: number): boolean {
     const run = this.get(runId);
     if (!run) return false;
     const root = run.parentRunId ?? run.runId;
+    const since = new Date(this.now().getTime() - 24 * 3_600_000).toISOString();
     return (
       this.sql
         .exec(
-          'UPDATE runtime_runs SET hotl_writes = hotl_writes + 1 WHERE run_id = ? AND hotl_writes < ? RETURNING hotl_writes',
+          `UPDATE runtime_runs SET hotl_writes = hotl_writes + 1 WHERE run_id = ? AND hotl_writes < ?
+           AND (SELECT COALESCE(SUM(hotl_writes), 0) FROM runtime_runs
+                WHERE agent_id = ? AND started_at >= ?) < ?
+           RETURNING hotl_writes`,
           root,
           max,
+          run.agentId,
+          since,
+          perDay ?? Number.MAX_SAFE_INTEGER,
         )
         .toArray().length === 1
     );

@@ -1,5 +1,5 @@
 {
-  "$comment": "Ceiling for policy.json (ADR 0022): CI fails when policy.json grants more than this file (an agent, repo, action, read resource or label it lacks; a higher tier, rate, TTL or pending cap; a looser mode; a dropped approval, bundleOnly or visible trailer; executesCode it lacks, ADR 0027). Widening it needs an ADR or issue in the PR. Owned by the operator (CODEOWNERS); with a second maintainer, the code-owners ruleset makes the operator's review required. Today it equals policy.json.",
+  "$comment": "Ceiling for policy.json (ADR 0022): CI fails when policy.json grants more than this file (an agent, repo, action, read resource or label it lacks; a higher tier, rate, TTL or pending cap; a looser mode; a dropped approval, bundleOnly or visible trailer; executesCode it lacks, ADR 0027). Widening it needs an ADR or issue in the PR. Owned by the operator (CODEOWNERS); with a second maintainer, the code-owners ruleset makes the operator's review required.",
   "version": 1,
   "agents": {
     "pr-gate": {
@@ -63,7 +63,8 @@
     },
     "backlog-review": {
       "tokenBinding": "PAT_BACKLOG_REVIEW",
-      "mode": "hitl",
+      "$comment_mode": "#132 cutover (operator decisions 2026-12-03, https://github.com/mackowski/custodes/issues/132#issuecomment-7383325037): hotl for issue.comment and issue.label.remove only; every other action needs an approval.",
+      "mode": "hotl",
       "tier": "T1",
       "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
       "actions": [
@@ -76,8 +77,17 @@
         "pr.close",
         "pr.ci.approve"
       ],
-      "requiresApproval": [],
-      "requiresApprovalOn": {},
+      "requiresApproval": [
+        "issue.label.add",
+        "issue.assign",
+        "issue.unassign",
+        "issue.close",
+        "pr.close",
+        "pr.ci.approve"
+      ],
+      "requiresApprovalOn": {
+        "OWASP/CheatSheetSeries": ["issue.comment", "issue.label.remove"]
+      },
       "rateLimitPerHour": 30,
       "labels": [
         "ACK_OBTAINED",

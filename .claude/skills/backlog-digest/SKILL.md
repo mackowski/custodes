@@ -1,14 +1,16 @@
 ---
 name: backlog-digest
-description: Review backlog-review's shadow digest (#132 v1) - read new verdicts from the D1 database custodes-backlog through the Cloudflare MCP, show them by state, run the actions the operator approves one by one as the operator, and record the operator's feedback as eval fixtures. Use when the operator says "backlog digest", "what did backlog-review find" or "/backlog-digest".
+description: Review backlog-review's digest (#132) - read new verdicts and the HOTL actions it took from the D1 database custodes-backlog through the Cloudflare MCP, show them by state, run the actions the operator approves one by one as the operator, and record the operator's feedback as eval fixtures. Use when the operator says "backlog digest", "what did backlog-review find" or "/backlog-digest".
 argument-hint: '[since ISO time | "all"]'
 ---
 
 # backlog-review digest: $ARGUMENTS
 
-backlog-review runs in shadow (decisions on #132, 2026-11-26): it writes verdicts and proposed
-actions to D1 `custodes-backlog`, never to GitHub. This skill is how the operator reads them,
-acts by hand and teaches the agent. Threat model: `docs/architecture/threat-model-backlog-review.md`.
+backlog-review writes verdicts and proposed actions to D1 `custodes-backlog` (decisions on #132,
+2026-11-26). Since the cutover (2026-12-03) it runs two HOTL classes itself on live instances (the
+author status ping and `HELP_WANTED` removal, recorded with `route = 'act'`); every other action
+stays here, in the digest (HITL). This skill is how the operator reads them, acts by hand and
+teaches the agent. Threat model: `docs/architecture/threat-model-backlog-review.md`.
 
 ## Rules (read first)
 
@@ -66,13 +68,25 @@ acts by hand and teaches the agent. Threat model: `docs/architecture/threat-mode
    The model's `reason` goes in a quoted block marked as model text. Also list the stopped
    children (`status = 'stopped'`) with their `stop` enum.
 
+   **Done by the agent (HOTL, #132 cutover).** Actions with `route = 'act'` already ran through the
+   broker (the status ping and `HELP_WANTED` removal on a live instance). Show them in their own
+   table, "Done", with the item link, the action type and `detail` (the broker's answer: `ok` or
+   its code). They are for the operator's feedback only: never check, offer or run them again (to
+   undo one, the operator decides and acts by hand). A `digest` action with `live = 'act'` on a
+   live instance is a HOTL action a cap held (the tree cap or 5 a day); one held by the comment
+   cooldown or an incomplete read shows `live = 'approval'`. Treat both like any other digest
+   action.
+
 5. **Act** on the actions the operator picks, one at a time. Build each command **only from the
    checker's output line** for that action (`action` and `bodyFile`), never from D1 text again,
    so what runs is what was checked:
    - Before running anything, check the item did not change, reading only its timestamp:
      `gh issue view N -R REPO --json updatedAt --jq .updatedAt` (`gh pr view` for a pull request).
-     Do not pull its text into the session. If it changed since `issue_updated_at`, say so and ask
-     again.
+     Do not pull its text into the session. If it is later than `issue_updated_at` (after the
+     agent's own HOTL write that column holds the time after the write, #132 cutover), say so and
+     ask again. If the verdict has a `route = 'act'` row, always say so and ask again: that
+     column is the Worker's clock, not GitHub's, so a change in the seconds around the write can
+     hide (security review of #188, pass 4).
    - `issue.comment`: `gh issue comment N -R REPO --body-file <bodyFile>` (`gh pr comment` on a
      pull request).
    - `issue.close`: if it has a `bodyFile`, first `gh issue comment N -R REPO --body-file <bodyFile>`,

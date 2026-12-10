@@ -69,9 +69,10 @@
       "bundleOnly": true
     },
     "backlog-review": {
-      "$comment": "#132 v1 (ADR 0023, decisions on #132 2026-11-26, threat model backlog-review): the first agent on the runtime. Shadow in code (SHADOW in workers/agents/src/agents/backlog-review.ts): the dispatcher routes every action to its D1 digest, after the same policy and evidence checks as live. The actions are granted so that shadow shows what live would do (dispatcher rule 2 drops an ungranted action). hitl: should shadow be turned off, every action still waits for the operator's approval link. PAT_BACKLOG_REVIEW has no secret yet (#132 v2), so the broker cannot run anything for it. #132 v2 (decisions on #132, 2026-11-30): open pull requests too, untouched for 24 hours so pr-gate has judged them (6 hours since the operator decision of 2026-12-01): comments as issue.comment on the pull request's number (status pings; pr.comment is retired), WAITING_UPDATE and the custodes_cheatsheet_review handoff (TRIGGER_LABEL_GRANTS, broker cap 3/day), and pr.close for a PR abandoned after a status ping. Merging stays with maintainers. pr.ci.approve (#132 v2, operator decision 2026-11-30): approves the CI runs GitHub holds for a fork PR, only when the broker finds every changed file is a cheat sheet in Markdown at the head the action names (ciApproveProblem); hitl and shadow now, automatic later after evals and a shadow period (ADR 0021).",
+      "$comment": "#132 v1 (ADR 0023, decisions on #132 2026-11-26, threat model backlog-review): the first agent on the runtime. Shadow per instance in code (LIVE_INSTANCES in workers/agents/src/agents/backlog-review.ts): in shadow the dispatcher routes every action to its D1 digest, after the same policy and evidence checks as live. The actions are granted so that shadow shows what live would do (dispatcher rule 2 drops an ungranted action). Modes per action class since the #132 cutover: see $comment_mode. #132 v2 (decisions on #132, 2026-11-30): open pull requests too, untouched for 24 hours so pr-gate has judged them (6 hours since the operator decision of 2026-12-01): comments as issue.comment on the pull request's number (status pings; pr.comment is retired), WAITING_UPDATE and the custodes_cheatsheet_review handoff (TRIGGER_LABEL_GRANTS, broker cap 3/day), and pr.close for a PR abandoned after a status ping. Merging stays with maintainers. pr.ci.approve (#132 v2, operator decision 2026-11-30): approves the CI runs GitHub holds for a fork PR, only when the broker finds every changed file is a cheat sheet in Markdown at the head the action names (ciApproveProblem); in requiresApproval (digest only); automatic later, after the E4 hardening (ADR 0021).",
       "tokenBinding": "PAT_BACKLOG_REVIEW",
-      "mode": "hitl",
+      "$comment_mode": "#132 cutover (operator decisions 2026-12-03, https://github.com/mackowski/custodes/issues/132#issuecomment-7383325037; ADR 0021: mode per action class): hotl for issue.comment and issue.label.remove only, every other action in requiresApproval. The agent narrows both in code to one class each (workers/agents/src/agents/backlog-review/hotl.ts): the author status ping and HELP_WANTED removal, at most 5 a day and one HOTL comment per item per 5 days. Everything else goes to its D1 digest (the operator acts by hand in /backlog-digest), never to an approval link. Shadow per instance in code (LIVE_INSTANCES): the sandbox first, OWASP after the sandbox e2e. The broker enforces the same class limits on every direct write, on every repository (workers/github-broker/src/hotl.ts, ADR 0021; operator decision on #188, 2026-12-09, option B): a comment of at most 600 characters mentioning no listed maintainer, on a target quiet for 5 days by the broker's read, one per item per 5 days; a removal of HELP_WANTED alone from an assigned item carrying it, one per item per 90 days; 5 direct writes a rolling day per repository; with this policy's 5 an hour as the outer limit. The broker runs the HOTL writes on PAT_BACKLOG_REVIEW once its secret exists.",
+      "mode": "hotl",
       "tier": "T1",
       "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
       "actions": [
@@ -84,9 +85,20 @@
         "pr.close",
         "pr.ci.approve"
       ],
-      "requiresApproval": [],
-      "requiresApprovalOn": {},
-      "rateLimitPerHour": 30,
+      "requiresApproval": [
+        "issue.label.add",
+        "issue.assign",
+        "issue.unassign",
+        "issue.close",
+        "pr.close",
+        "pr.ci.approve"
+      ],
+      "$comment_requiresApprovalOn": "#132 cutover, security review of PR #188 (M1): OWASP stays HITL at the broker too until the sandbox e2e passed, so live writes on OWASP need both the code switch (LIVE_INSTANCES) and a reviewed policy change. The PR that switches OWASP removes this entry.",
+      "requiresApprovalOn": {
+        "OWASP/CheatSheetSeries": ["issue.comment", "issue.label.remove"]
+      },
+      "$comment_rateLimitPerHour": "Security review r2 of PR #188 (M2), a narrowing: the agent asks the broker for no approvals (the operator acts from the digest with gh), so this counts only its HOTL writes, per repository: a broker-side ceiling under the agent's own 5 a day.",
+      "rateLimitPerHour": 5,
       "labels": [
         "ACK_OBTAINED",
         "ACK_WAITING",

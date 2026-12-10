@@ -1,0 +1,223 @@
+import { describe, expect, it } from 'vitest';
+import type { BacklogVerdict, BrokerAction, IssueSnapshot } from '@custodes/schema';
+import {
+  hotlClass,
+  STATUS_PING_MAX_CHARS,
+  type HotlContext,
+} from '../src/agents/backlog-review/hotl.js';
+import { changedSince } from '../src/agents/backlog-review/selector.js';
+import {
+  hasContent,
+  isSummaryHour,
+  renderSummary,
+  warsawHour,
+} from '../src/agents/backlog-review/summary.js';
+
+const REPO = 'OWASP/CheatSheetSeries';
+const ping = { type: 'issue.comment' as const, repo: REPO, issue: 7, body: 'Any news on this?' };
+const verdict: BacklogVerdict = {
+  target: { repo: REPO, kind: 'issue', number: 7 },
+  actions: [ping],
+  evidence: [{ type: 'last_activity', ref: '7', at: '2026-10-05T10:00:00Z' }],
+  reason: 'Assigned eight weeks ago.',
+  needsHuman: false,
+  state: 'waiting_author',
+  confidence: 'high',
+  uncertainBecause: [],
+};
+
+const snapshot: IssueSnapshot = {
+  state: 'open',
+  labels: ['ACK_OBTAINED', 'HELP_WANTED'],
+  assignees: ['volunteer'],
+  comments: 1,
+  updatedAt: '2026-11-20T10:00:00Z',
+  commentsDigest: '0'.repeat(64),
+};
+/** Quiet for 13 days and assigned, as the broker read it. */
+const ctx: HotlContext = { snapshot, now: new Date('2026-12-03T10:00:00Z') };
+const h = (v: BacklogVerdict, a: BrokerAction, c: HotlContext = ctx) => hotlClass(v, a, c);
+
+describe('HOTL classes (#132 cutover, decided by code from typed fields)', () => {
+  it('takes the only comment of a waiting_author verdict due by last_activity as a status ping', () => {
+    expect(h(verdict, ping)).toBe('status_ping');
+  });
+
+  it('refuses any other comment', () => {
+    expect(h({ ...verdict, state: 'waiting_maintainer' }, ping)).toBeUndefined();
+    expect(h({ ...verdict, evidence: [] }, ping)).toBeUndefined();
+    // A light re-review's open points or a failed check: waiting_author, but not a ping.
+    for (const type of ['review', 'ci_fail', 'unresolved_thread', 'merged_pr'] as const)
+      expect(
+        h({ ...verdict, evidence: [...verdict.evidence, { type, ref: '#9' }] }, ping),
+      ).toBeUndefined();
+    expect(h({ ...verdict, actions: [ping, { ...ping, body: 'two' }] }, ping)).toBe(undefined);
+    // A ping asks the author; mentioning a listed maintainer is not one (security review r3 of #188).
+    const toAuthor = { ...ping, body: '@reporter any news on this?' };
+    const toMaintainer = { ...ping, body: '@reporter any news? cc @JManico' };
+    const maintainers = ['mackowski', 'jmanico'];
+    expect(h({ ...verdict, actions: [toAuthor] }, toAuthor, { ...ctx, maintainers })).toBe(
+      'status_ping',
+    );
+    expect(
+      h({ ...verdict, actions: [toMaintainer] }, toMaintainer, { ...ctx, maintainers }),
+    ).toBeUndefined();
+    // Quiet by the broker's read, not by the model's evidence (security review r4 of #188).
+    const busy = { ...ctx, snapshot: { ...snapshot, updatedAt: '2026-11-30T10:00:00Z' } };
+    expect(h(verdict, ping, busy)).toBeUndefined();
+    const long = { ...ping, body: 'x'.repeat(STATUS_PING_MAX_CHARS + 1) };
+    expect(h({ ...verdict, actions: [long] }, long)).toBeUndefined();
+    // One HOTL write per verdict: a second direct write carries no snapshot and the broker
+    // refuses it (lean review of #188). The ping goes first, the removal waits in the digest (operator
+    // decision 2026-12-10, after the ready evals of #188).
+    const removal = {
+      type: 'issue.label.remove' as const,
+      repo: REPO,
+      issue: 7,
+      labels: ['HELP_WANTED'],
+    };
+    const both: BacklogVerdict = { ...verdict, actions: [removal, ping] };
+    expect(h(both, ping)).toBe('status_ping');
+    expect(h(both, removal)).toBeUndefined();
+    // A comment that is not a status ping leaves the removal HOTL.
+    const notQuiet = { ...ctx, snapshot: { ...ctx.snapshot, updatedAt: ctx.now.toISOString() } };
+    expect(h(both, ping, notQuiet)).toBeUndefined();
+    expect(h(both, removal, notQuiet)).toBe('help_wanted_removal');
+    // Two comments: neither is a ping, so the removal is the only HOTL write (pass 6, N1).
+    const twoComments = { ...verdict, actions: [removal, ping, { ...ping, body: 'two' }] };
+    expect(h(twoComments, removal)).toBe('help_wanted_removal');
+    // Two removals: neither is HOTL (pass 6).
+    expect(h({ ...verdict, actions: [removal, removal] }, removal)).toBeUndefined();
+    // No reference to another issue or PR (security review of #188, L1).
+    const cites = { ...ping, body: 'Any news? Related: #2797 #2801' };
+    expect(h({ ...verdict, actions: [cites] }, cites)).toBeUndefined();
+    const linked = { ...ping, body: 'Any news? [update](//evil.example/x)' };
+    expect(h({ ...verdict, actions: [linked] }, linked)).toBeUndefined();
+    // An e-mail address is autolinked as `mailto:` (security review of #188, pass 4, L2).
+    const mail = { ...ping, body: 'Any news? Reach me at a@jmanico.com' };
+    expect(h({ ...verdict, actions: [mail] }, mail)).toBeUndefined();
+  });
+
+  it('takes HELP_WANTED removal alone, and nothing else', () => {
+    const remove = (labels: string[]) => ({
+      type: 'issue.label.remove' as const,
+      repo: REPO,
+      issue: 7,
+      labels,
+    });
+    // No status ping in the verdict (a ping goes first, see the class test above).
+    const alone: BacklogVerdict = { ...verdict, actions: [remove(['HELP_WANTED'])] };
+    expect(h(alone, remove(['HELP_WANTED']))).toBe('help_wanted_removal');
+    expect(h(alone, remove(['WAITING_UPDATE']))).toBeUndefined();
+    // Only from an assigned item, by the broker's read (security review r4 of #188).
+    const unassigned = { ...ctx, snapshot: { ...snapshot, assignees: [] } };
+    expect(h(alone, remove(['HELP_WANTED']), unassigned)).toBeUndefined();
+    // Only when the broker read the label on the item (security review r5 of #188).
+    const unlabelled = { ...ctx, snapshot: { ...snapshot, labels: ['ACK_OBTAINED'] } };
+    expect(h(alone, remove(['HELP_WANTED']), unlabelled)).toBeUndefined();
+    // An assignment proposed with it waits for the operator, so the label stays (r2 of #188, L1).
+    const withAssign: BacklogVerdict = {
+      ...verdict,
+      actions: [{ type: 'issue.assign', repo: verdict.target.repo, issue: 7, assignees: ['v'] }],
+    };
+    expect(h(withAssign, remove(['HELP_WANTED']))).toBeUndefined();
+    const withUnassign: BacklogVerdict = {
+      ...verdict,
+      actions: [{ type: 'issue.unassign', repo: verdict.target.repo, issue: 7, assignees: ['v'] }],
+    };
+    expect(h(withUnassign, remove(['HELP_WANTED']))).toBeUndefined();
+    expect(h(verdict, remove(['HELP_WANTED', 'WAITING_UPDATE']))).toBeUndefined();
+    expect(
+      h(verdict, {
+        type: 'issue.label.add',
+        repo: REPO,
+        issue: 7,
+        labels: ['HELP_WANTED'],
+      }),
+    ).toBeUndefined();
+    expect(
+      h(verdict, {
+        type: 'issue.close',
+        repo: REPO,
+        issue: 7,
+        body: 'Done.',
+        stateReason: 'completed',
+      }),
+    ).toBeUndefined();
+  });
+});
+
+describe('selector: changed since (self-trigger fix)', () => {
+  it('counts only a later change, and any difference when a time does not parse', () => {
+    const stored = '2026-11-26T12:00:30.000Z';
+    expect(changedSince(stored, '2026-11-26T12:00:10Z')).toBe(false);
+    expect(changedSince(stored, '2026-11-26T12:00:30Z')).toBe(false);
+    expect(changedSince(stored, '2026-11-26T12:02:00Z')).toBe(true);
+    expect(changedSince('', '2026-11-26T12:02:00Z')).toBe(true);
+  });
+});
+
+describe('summary hour in Warsaw (07:00 and 16:00, across daylight saving)', () => {
+  const at = (iso: string) => new Date(iso);
+  it('sends at 06 and 15 UTC in winter (CET) and at 05 and 14 UTC in summer (CEST)', () => {
+    expect(warsawHour(at('2026-01-15T06:00:00Z'))).toBe(7);
+    expect(isSummaryHour(at('2026-01-15T06:00:00Z'))).toBe(true);
+    expect(isSummaryHour(at('2026-01-15T05:00:00Z'))).toBe(false);
+    expect(isSummaryHour(at('2026-01-15T15:00:00Z'))).toBe(true);
+    expect(isSummaryHour(at('2026-01-15T14:00:00Z'))).toBe(false);
+    expect(warsawHour(at('2026-07-15T05:00:00Z'))).toBe(7);
+    expect(isSummaryHour(at('2026-07-15T05:00:00Z'))).toBe(true);
+    expect(isSummaryHour(at('2026-07-15T06:00:00Z'))).toBe(false);
+    expect(isSummaryHour(at('2026-07-15T14:00:00Z'))).toBe(true);
+    expect(isSummaryHour(at('2026-07-15T15:00:00Z'))).toBe(false);
+  });
+});
+
+describe('summary e-mail rendering', () => {
+  const row = (reason: string, issue = 7) => ({
+    verdict_id: 1,
+    position: 0,
+    issue,
+    at: '2026-12-03T05:41:00.000Z',
+    reason,
+    action: JSON.stringify(ping),
+    detail: 'ok',
+  });
+  const render = (reason: string, issue = 7) =>
+    renderSummary({
+      repo: REPO,
+      hotl: [row(reason, issue)],
+      waiting: { waiting_author: 2, close: 1 },
+      counts: { fallbacks: 1, 'child:budget': 2 },
+      now: new Date('2026-12-03T06:00:00Z'),
+    });
+
+  it('escapes model text, removes its links and keeps a mention plain', () => {
+    const { html, text } = render(
+      'Done <img src=x onerror=alert(1)> see https://evil.example/a, www.evil.example and evil.example/p cc @someone',
+    );
+    expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
+    expect(html).not.toContain('<img');
+    expect(html).not.toContain('evil.example');
+    expect(text).not.toContain('evil.example');
+    expect(html).toContain('@someone');
+    // The only link: the item on github.com, built by code.
+    expect([...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual([
+      `https://github.com/${REPO}/issues/7`,
+    ]);
+    expect(html).toContain('model text, untrusted');
+  });
+
+  it('shows counts by state, stops and fallbacks as numbers, and drops an invalid row', () => {
+    const { text, subject } = render('ok', -1);
+    expect(subject).toBe(`[custodes] backlog-review ${REPO}: 0 done, 3 waiting in the digest`);
+    expect(text).toContain('Waiting in /backlog-digest: waiting_author 2, close 1');
+    expect(text).toContain('Stops and fallbacks: fallbacks 1, child:budget 2');
+    expect(text).not.toContain('#-1');
+  });
+
+  it('has no content when nothing happened and nothing waits', () => {
+    expect(hasContent({ hotl: [], waiting: {}, counts: { fallbacks: 0 } })).toBe(false);
+    expect(hasContent({ hotl: [], waiting: { close: 1 }, counts: {} })).toBe(true);
+  });
+});

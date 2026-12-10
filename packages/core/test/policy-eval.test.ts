@@ -7,7 +7,7 @@ import {
   type BrokerRequest,
   type Policy,
 } from '@custodes/schema';
-import { evaluatePolicy } from '../src/policy-eval.js';
+import { evaluatePolicy, needsApproval } from '../src/policy-eval.js';
 
 const policy: Policy = {
   version: 1,
@@ -203,6 +203,14 @@ describe('evaluatePolicy for pr-gate (real broker policy)', () => {
         action: { type: 'pr.close', repo: 'OWASP/CheatSheetSeries', pull: 7, body: 'x' },
       }),
     ).toEqual({ allow: true, needsApproval: false });
+  });
+  it('lets backlog-review skip approval only for its two HOTL actions, and only on the sandbox (#132 cutover)', () => {
+    const entry = real.agents['backlog-review'];
+    if (!entry) throw new Error('fixture');
+    const direct = (repo: string) =>
+      entry.actions.filter((type) => !needsApproval(entry, repo, type)).sort();
+    expect(direct('mackowski/custodes-sandbox')).toEqual(['issue.comment', 'issue.label.remove']);
+    expect(direct('OWASP/CheatSheetSeries')).toEqual([]);
   });
   it('refuses a retired action even when a policy lists it', () => {
     const gateEntry = real.agents['pr-gate'];

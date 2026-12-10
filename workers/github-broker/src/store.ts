@@ -100,6 +100,39 @@ export class AuditStore {
   }
 
   /**
+   * Actions of these types by an agent on a repository since a time, counted like the hourly limit
+   * (allowed, or started and failed); on one issue or pull request number when `issue` is given.
+   * For the HOTL class limits (`hotl.ts`).
+   */
+  async countActionsSince(
+    agentId: string,
+    repo: string,
+    types: readonly string[],
+    sinceIso: string,
+    issue?: number,
+  ): Promise<number> {
+    const row = await this.db
+      .prepare(
+        `SELECT COUNT(*) AS n FROM audit WHERE agent_id = ?1 AND repo = ?2 AND ts >= ?3
+          AND action_type IN (SELECT value FROM json_each(?4))
+          AND (?5 IS NULL OR json_extract(record_json, '$.action.issue') = ?5)
+          AND (decision = 'allowed' OR (decision = 'denied'
+            AND substr(json_extract(record_json, '$.reason'), 1, ?6) = ?7))`,
+      )
+      .bind(
+        agentId,
+        repo,
+        sinceIso,
+        JSON.stringify(types),
+        issue ?? null,
+        EXECUTION_FAILED.length,
+        EXECUTION_FAILED,
+      )
+      .first<{ n: number }>();
+    return row?.n ?? 0;
+  }
+
+  /**
    * Adds of one label by an agent on a repository since a time, counted like the hourly limit
    * (allowed, or started and failed). For the trigger-label daily cap (ADR 0024).
    */

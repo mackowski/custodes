@@ -77,6 +77,7 @@ jobs:
           PAT_CHEATSHEET_REVIEW: ${{ secrets.PAT_CHEATSHEET_REVIEW }}
           PAT_READONLY: ${{ secrets.PAT_READONLY }}
           PAT_TRIAGE_APPLY: ${{ secrets.PAT_TRIAGE_APPLY }}
+          PAT_BACKLOG_REVIEW: ${{ secrets.PAT_BACKLOG_REVIEW }}
           PAT_SELF_IMPROVEMENT: ${{ secrets.PAT_SELF_IMPROVEMENT }}
         run: ./scripts/sync-agent-secrets.sh
       - name: Deploy broker

@@ -17,10 +17,23 @@ import {
 } from '@custodes/schema';
 import { BACKLOG_REVIEW_MANIFEST } from '../manifests.js';
 import type { AgentsEnv } from '../env.js';
-import { instanceOf, noSuchAction, UnknownInstanceError, unknownInstance } from '../instances.js';
+import {
+  instanceOf,
+  noSuchAction,
+  SANDBOX_INSTANCE,
+  UnknownInstanceError,
+  unknownInstance,
+} from '../instances.js';
 import { backlogAgents, POLICY } from './backlog-review/bundle.js';
+import {
+  HOTL_COMMENT_COOLDOWN_MS,
+  HOTL_LABEL_COOLDOWN_MS,
+  HOTL_WRITES_PER_DAY,
+  hotlClass,
+} from './backlog-review/hotl.js';
 import { raisesToHuman } from './backlog-review/raise.js';
 import { selectIssues, selectPulls } from './backlog-review/selector.js';
+import { hasContent, isSummaryHour, renderSummary } from './backlog-review/summary.js';
 
 export { raisesToHuman };
 import { VerdictStore } from './backlog-review/store.js';
@@ -29,17 +42,22 @@ import { BrokerGitHubReader, type PublicIssue, type PublicPull } from './triage/
 export { BACKLOG_REVIEW_MANIFEST };
 
 /**
- * #132 v1 is shadow: every routed action goes to the D1 digest, nothing reaches GitHub. Leaving
- * shadow is a reviewed code change (decisions on #132, 2026-11-26); a test pins it.
- * Before leaving shadow, the fallback model (FALLBACK_MODEL) must pass the same eval suite as the
- * primary, injection cases included (security review of the fallback, #168 M1). On 2026-11-30
- * Sonnet passed 30/34 with no wrong verdict (4 runtime stops), so it is accepted only as the
- * shadow-mode backup.
- * shortcut: rows keep the issue's `updated_at` from before any action. Once live, the agent's own
- * comment or label bumps it and the issue is reviewed again next hour: before leaving shadow,
- * store the post-action `updated_at` or ignore its own events (lean review of #168, 10).
+ * Shadow per instance (#132 cutover, decisions 2026-12-03). In shadow every routed action goes to
+ * the D1 digest and nothing reaches GitHub. Live, the HOTL classes (`hotl.ts`: the author status
+ * ping and HELP_WANTED removal) run through the broker within the caps, and every other action
+ * still goes to the digest (`approvals: 'digest'`: no approval link, no approval e-mail).
+ * The sandbox goes live with this change; OWASP stays in shadow until the sandbox e2e passed
+ * (docs/runbooks/backlog-review-cutover.md): adding it to LIVE_INSTANCES is a reviewed one-line
+ * change, and a test pins both. Before OWASP leaves shadow, the fallback model (FALLBACK_MODEL)
+ * must pass the same eval suite as the primary, injection cases included (security review of the
+ * fallback, #168 M1; paid evals when the cutover PR is marked ready).
  */
-export const SHADOW = true;
+export const LIVE_INSTANCES: ReadonlySet<string> = new Set([SANDBOX_INSTANCE]);
+
+/** Whether `instance` runs in shadow. An instance not named live is in shadow (fails safe). */
+export function inShadow(instance: string): boolean {
+  return !LIVE_INSTANCES.has(instance);
+}
 
 /**
  * The primary is GPT-6.2 Sol through OpenRouter (`model` in both agent.md files): 34/34 on the
@@ -76,6 +94,8 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
   private busy = false;
   /** Tests replace the model transport (deterministic, no network); production uses `fetch`. */
   private modelFetch: typeof fetch | undefined;
+  /** The time after a child's writes (self-trigger fix); tests replace it. */
+  private clock: () => Date = () => new Date();
 
   /** The repository of this instance; throws for an instance name that is not listed. */
   private get repo(): string {
@@ -161,6 +181,16 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         ...pulls.map((p) => [p.number, p.updated_at] as const),
       ]);
 
+      // Cooldowns from code's side: no second HOTL comment within 5 days, and no second HOTL
+      // HELP_WANTED removal within the retention (a maintainer who adds it back meant it).
+      // Read from D1 and from this Durable Object's own marks, written before the D1 row, so a
+      // failed D1 write cannot reopen a cooldown (security review r3 of #188).
+      const ago = (ms: number) => new Date(now.getTime() - ms);
+      const done = async (type: 'issue.comment' | 'issue.label.remove', since: Date) =>
+        new Set([...(await store.recentHotl(repo, since, type)), ...this.hotlMarks(type, since)]);
+      const pinged = await done('issue.comment', ago(HOTL_COMMENT_COOLDOWN_MS));
+      const unlabelled = await done('issue.label.remove', ago(HOTL_LABEL_COOLDOWN_MS));
+
       const { root, roles } = backlogAgents(repo);
       const reads = POLICY.reads[this.manifest.id];
       if (!reads) return { ok: false, detail: 'no read policy' };
@@ -209,12 +239,10 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         ),
         act: (action, runId, snapshot) =>
           this.act(action, runId, triggeredBy, snapshot ? { snapshot } : {}),
-        requestBundle: async (bundle, rationale, runId) => ({
-          ok: (await this.requestBundleApproval(bundle, rationale, runId, triggeredBy)).ok,
-        }),
-        requestApproval: async (action, rationale, runId, snapshot) => ({
-          ok: (await this.requestApproval(action, rationale, runId, triggeredBy, { snapshot })).ok,
-        }),
+        // Never called: actions that need a human go to the digest (`approvals: 'digest'`), so
+        // this agent asks the broker for no approval link (decisions on #132, 2026-12-03).
+        requestBundle: () => Promise.resolve({ ok: false }),
+        requestApproval: () => Promise.resolve({ ok: false }),
         now: () => now,
       };
 
@@ -223,6 +251,16 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         schema: BacklogVerdict,
         // Code raises: anything short of certain, or a state no rule covers, goes to a human.
         raiseNeedsHuman: raisesToHuman,
+        // The HOTL classes, from typed fields only; one HOTL comment per item per cooldown.
+        hotl: (v, a, snapshot) => {
+          const c = hotlClass(v, a, {
+            snapshot,
+            now,
+            maintainers: POLICY.maintainers[repo] ?? [],
+          });
+          const done = c === 'status_ping' ? pinged : unlabelled;
+          return c !== undefined && !done.has(v.target.number);
+        },
         // Each verdict is written as its child finishes, so a run cut short keeps what it paid for.
         onResult: async (r) => {
           // A child stopped before its first model call (kill switch, daily budget) or by an
@@ -230,13 +268,32 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           // shortcut: an issue whose child keeps erroring after paid rounds is retried first every
           // hour; the tree's usdPerDay bounds it, and a non-zero `unrecorded` across consecutive
           // `backlog-review.run` logs is the signal (security review r3 of #168, L1).
+          if (!r.ok) this.addCounts({ [`child:${r.stop}`]: 1 });
+          if (r.ok)
+            for (const o of r.outcomes)
+              if (o.route === 'act') this.markHotl(r.target.number, o.action, now);
           if (!r.ok && (r.rounds === 0 || r.stop === 'halted' || r.stop === 'error')) {
             counts.unrecorded++;
             return;
           }
+          // A tree halted before this answer was routed (a broker call threw, the kill switch)
+          // dropped its actions: no row, so the item stays due. A row with an attempted write is
+          // kept, for the comment cooldown (lean review of #188).
+          if (r.ok && r.halted === true && !r.outcomes.some((o) => o.route === 'act')) {
+            this.addCounts({ 'child:halted': 1 });
+            counts.unrecorded++;
+            return;
+          }
+          // Self-trigger fix (#132 cutover): after a direct write the item's `updated_at` is the
+          // write's, so the row keeps the time after it, and the selector treats only a later
+          // change as new. shortcut: someone else's change in the second between the write and
+          // this line waits for the 72-hour re-review.
+          const wrote = r.ok && r.outcomes.some((o) => o.route === 'act' && o.detail === 'ok');
           try {
             await store.record(r, {
-              issueUpdatedAt: updatedAt.get(r.target.number) ?? '',
+              issueUpdatedAt: wrote
+                ? this.clock().toISOString()
+                : (updatedAt.get(r.target.number) ?? ''),
               agentVersion: this.manifest.version,
               now,
             });
@@ -257,7 +314,9 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         ns.length > 0 ? ns.map((n) => `#${String(n)}`).join(', ') : 'none';
       const task = `Today is ${now.toISOString().slice(0, 10)}. Review these open items of ${repo}. Issues (target kind "issue"): ${list(dueIssues)}. Pull requests (target kind "pull"): ${list(duePulls)}. Delegate them at most ${String(DELEGATE_BATCH)} per response.`;
       const result = await runAgentTree(port, root, roles, task, {
-        shadow: SHADOW,
+        shadow: inShadow(this.name),
+        approvals: 'digest',
+        hotlPerDay: HOTL_WRITES_PER_DAY,
         child: hook,
         // Only the items code selected, each as its own kind: the caps, triage's stream and the
         // pr-gate settle time hold in code.
@@ -279,6 +338,11 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           fallbacks,
         }),
       );
+      // For the summary e-mail: enums and counts only.
+      this.addCounts({
+        ...(result.status !== 'done' ? { [`run:${result.stop ?? result.status}`]: 1 } : {}),
+        fallbacks,
+      });
       return {
         ok: result.status !== 'stopped',
         detail: result.stop ?? result.status,
@@ -289,9 +353,107 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       // Ids only: the error class, never its text (it can carry GitHub or gateway output).
       const what = err instanceof Error ? err.name : 'error';
       console.error(JSON.stringify({ event: 'backlog-review.failed', what, listRunId }));
+      // A halt is the operator's own act: not repeated in the summary every hour.
+      if (what !== 'AgentHaltedError') this.addCounts({ [`run:${what}`]: 1 });
       return { ok: false, detail: what };
     } finally {
       this.busy = false;
+    }
+  }
+
+  /**
+   * Every attempted HOTL write of this instance (its repository), kept for the comment and label
+   * cooldowns (the longest, 90 days).
+   */
+  private hotlMarksTable(): void {
+    this
+      .sql`CREATE TABLE IF NOT EXISTS hotl_marks (issue INTEGER NOT NULL, type TEXT NOT NULL, at TEXT NOT NULL)`;
+  }
+
+  private markHotl(issue: number, type: string, now: Date): void {
+    this.hotlMarksTable();
+    this
+      .sql`INSERT INTO hotl_marks (issue, type, at) VALUES (${issue}, ${type}, ${now.toISOString()})`;
+    const cutoff = new Date(now.getTime() - HOTL_LABEL_COOLDOWN_MS).toISOString();
+    this.sql`DELETE FROM hotl_marks WHERE at < ${cutoff}`;
+  }
+
+  private hotlMarks(type: string, since: Date): number[] {
+    this.hotlMarksTable();
+    return this.sql<{ issue: number }>`SELECT DISTINCT issue FROM hotl_marks
+      WHERE type = ${type} AND at >= ${since.toISOString()}`.map((r) => r.issue);
+  }
+
+  /**
+   * Stops and fallbacks since the last summary e-mail, in this Durable Object's SQLite: enum keys
+   * (`run:<stop>`, `child:<stop>`, `fallbacks`) and counts only.
+   */
+  private countsTable(): void {
+    this.sql`CREATE TABLE IF NOT EXISTS summary_counts (key TEXT PRIMARY KEY, n INTEGER NOT NULL)`;
+  }
+
+  private addCounts(add: Record<string, number>): void {
+    this.countsTable();
+    for (const [key, n] of Object.entries(add))
+      if (n > 0)
+        this.sql`INSERT INTO summary_counts (key, n) VALUES (${key.slice(0, 60)}, ${n})
+          ON CONFLICT (key) DO UPDATE SET n = n + excluded.n`;
+  }
+
+  private pendingCounts(): Record<string, number> {
+    this.countsTable();
+    return Object.fromEntries(
+      this.sql<{ key: string; n: number }>`SELECT key, n FROM summary_counts`.map((r) => [
+        r.key,
+        r.n,
+      ]),
+    );
+  }
+
+  /** Takes off what a sent e-mail reported; counts added while it was sent stay for the next. */
+  private settleCounts(sent: Record<string, number>): void {
+    for (const [key, n] of Object.entries(sent))
+      this.sql`UPDATE summary_counts SET n = n - ${n} WHERE key = ${key}`;
+    this.sql`DELETE FROM summary_counts WHERE n <= 0`;
+  }
+
+  /**
+   * The summary e-mail (#132 cutover): from the cron only at 07:00 and 16:00 Warsaw time, or on
+   * demand (`force`, the operator's `/summary` route). No e-mail when nothing happened and nothing
+   * waits. The kill switch is checked before the send; a failed send marks nothing, so its HOTL
+   * actions and counts go into the next e-mail.
+   */
+  async summary(now = new Date(), force = false): Promise<{ ok: boolean; detail: string }> {
+    if (!force && !isSummaryHour(now)) return { ok: true, detail: 'not the hour' };
+    try {
+      await this.guard();
+      const store = this.store;
+      const repo = this.repo;
+      const hotl = await store.unreportedHotl(repo);
+      const waiting = await store.waitingByState(repo, now);
+      const counts = this.pendingCounts();
+      if (!hasContent({ hotl, waiting, counts })) return { ok: true, detail: 'nothing to report' };
+      const mail = renderSummary({ repo, hotl, waiting, counts, now });
+      // Again right before the side effect: the reads above may have taken a while.
+      await this.guard();
+      await this.env.EMAIL.send({
+        from: { name: 'Custodes backlog-review', email: this.env.EMAIL_FROM },
+        to: this.env.OPERATOR_EMAIL,
+        subject: mail.subject,
+        text: mail.text,
+        html: mail.html,
+      });
+      await store.markReported(hotl, now.toISOString());
+      this.settleCounts(counts);
+      console.log(
+        JSON.stringify({ event: 'backlog-review.summary.sent', repo, actions: hotl.length }),
+      );
+      return { ok: true, detail: `sent ${String(hotl.length)} action(s)` };
+    } catch (err) {
+      // The error class only, never its text.
+      const what = err instanceof Error ? err.name : 'error';
+      console.warn(JSON.stringify({ event: 'backlog-review.summary.failed', what }));
+      return { ok: false, detail: what };
     }
   }
 
@@ -307,6 +469,12 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
     const url = new URL(request.url);
     if (request.method === 'POST' && url.pathname.endsWith('/run'))
       return Response.json(await this.review({ kind: 'manual', ref: 'operator' }));
-    return noSuchAction(request) ?? Response.json({ agent: this.manifest.id, shadow: SHADOW });
+    // The summary now, whatever the hour (the sandbox e2e; it e-mails the operator only).
+    if (request.method === 'POST' && url.pathname.endsWith('/summary'))
+      return Response.json(await this.summary(new Date(), true));
+    return (
+      noSuchAction(request) ??
+      Response.json({ agent: this.manifest.id, shadow: inShadow(this.name) })
+    );
   }
 }
