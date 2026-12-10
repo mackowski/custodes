@@ -20,6 +20,7 @@ import type { AgentsEnv } from '../env.js';
 import {
   instanceOf,
   noSuchAction,
+  OWASP_INSTANCE,
   SANDBOX_INSTANCE,
   UnknownInstanceError,
   unknownInstance,
@@ -46,13 +47,13 @@ export { BACKLOG_REVIEW_MANIFEST };
  * the D1 digest and nothing reaches GitHub. Live, the HOTL classes (`hotl.ts`: the author status
  * ping and HELP_WANTED removal) run through the broker within the caps, and every other action
  * still goes to the digest (`approvals: 'digest'`: no approval link, no approval e-mail).
- * The sandbox goes live with this change; OWASP stays in shadow until the sandbox e2e passed
- * (docs/runbooks/backlog-review-cutover.md): adding it to LIVE_INSTANCES is a reviewed one-line
- * change, and a test pins both. Before OWASP leaves shadow, the fallback model (FALLBACK_MODEL)
- * must pass the same eval suite as the primary, injection cases included (security review of the
- * fallback, #168 M1; paid evals when the cutover PR is marked ready).
+ * The sandbox went live with #188; OWASP went live on 2026-12-10 (operator decision on #132,
+ * docs/runbooks/backlog-review-cutover.md §3) after the sandbox e2e of HELP_WANTED removal. The
+ * operator accepted going live before the sandbox status-ping run (due 2026-12-17) and before the
+ * fallback model (FALLBACK_MODEL) passed the eval suite (security review of the fallback, #168 M1).
+ * A test pins the set; the broker's policy holds the matching grant.
  */
-export const LIVE_INSTANCES: ReadonlySet<string> = new Set([SANDBOX_INSTANCE]);
+export const LIVE_INSTANCES: ReadonlySet<string> = new Set([SANDBOX_INSTANCE, OWASP_INSTANCE]);
 
 /** Whether `instance` runs in shadow. An instance not named live is in shadow (fails safe). */
 export function inShadow(instance: string): boolean {

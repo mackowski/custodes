@@ -2,7 +2,7 @@
 
 - Tier: **T1** (ADR 0021) · Version: 0.4.0 · Mode: **hotl** for two action classes, every other
   action in `requiresApproval` (digest); **shadow per instance** in code (`LIVE_INSTANCES`: the
-  sandbox is live, OWASP stays in shadow until the sandbox e2e, see [HOTL cutover](#hotl-cutover-132-decisions-2026-12-03))
+  sandbox and OWASP are live, OWASP since 2026-12-10, see [HOTL cutover](#hotl-cutover-132-decisions-2026-12-03))
 - Repositories: OWASP/CheatSheetSeries (hourly cron `41 * * * *`, summary cron `0 5,6,14,15 * * *` and on demand) and mackowski/custodes-sandbox (on demand only)
 - Worker: `custodes-backlog-review` (`workers/backlog-review/wrangler.jsonc`, entry `workers/agents/src/backlog-review-worker.ts`)
 - Class: `workers/agents/src/agents/backlog-review.ts` · Policy: `workers/github-broker/policy/policy.json#agents.backlog-review`
@@ -79,10 +79,10 @@ held. When runs are held and the PR changes any other file (for example a script
 wants it automatic later, after evals and a shadow period (ADR 0021: per action class, with
 broker-enforced limits).
 
-On OWASP it still runs in **shadow** (v1 and v2): every proposed action goes only to the D1 digest
+Every proposed action that is not one of the two HOTL classes goes only to the D1 digest
 `custodes-backlog`. The operator reads the digest in Claude Code with `/backlog-digest` and acts by
-hand. On an instance in `LIVE_INSTANCES` (the sandbox since the cutover) the two HOTL classes go
-through the broker; everything else still goes only to the digest.
+hand. On an instance in `LIVE_INSTANCES` (the sandbox since the cutover, OWASP since 2026-12-10,
+operator decision on #132, 2026-12-10) the two HOTL classes go through the broker. For OWASP the operator accepted going live before the sandbox status-ping run (due 2026-12-17) and before the fallback model (Sonnet 5.5) passed the eval suite (accepted risk, threat model §7).
 
 ## HOTL cutover (#132, decisions 2026-12-03)
 

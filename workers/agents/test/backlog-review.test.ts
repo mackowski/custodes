@@ -268,10 +268,10 @@ afterEach(async () => {
 });
 
 describe('backlog-review (#132 v1)', () => {
-  it('goes live on the sandbox only; OWASP and any other instance stay in shadow (#132 cutover)', () => {
-    expect([...LIVE_INSTANCES]).toEqual([SANDBOX_INSTANCE]);
+  it('goes live on the sandbox and OWASP; any other instance stays in shadow (#132 cutover)', () => {
+    expect([...LIVE_INSTANCES]).toEqual([SANDBOX_INSTANCE, OWASP_INSTANCE]);
     expect(inShadow(SANDBOX_INSTANCE)).toBe(false);
-    expect(inShadow(OWASP_INSTANCE)).toBe(true);
+    expect(inShadow(OWASP_INSTANCE)).toBe(false);
     expect(inShadow('anything-else')).toBe(true);
   });
 

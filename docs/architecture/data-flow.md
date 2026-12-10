@@ -6,7 +6,7 @@ of this diagram it touches, before and after, and updates this file when the flo
 (`docs/sdlc.md`, `.github/workflows/pr-architecture.yml`). Derived from the Workers' `wrangler.jsonc` files, the broker policy and the
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
-Last checked against the code: 2026-12-09 (#132 cutover, operator decisions 2026-12-03 and
+Last checked against the code: 2026-12-10 (#132: OWASP added to `LIVE_INSTANCES` and its `requiresApprovalOn` entry for backlog-review removed, operator decision on #132, 2026-12-10: the two HOTL classes now write on OWASP too; no new Worker, binding or edge). Before that, 2026-12-09 (#132 cutover, operator decisions 2026-12-03 and
 2026-12-09: two new
 edges. `custodes-backlog-review` writes through the broker (`/v1/act` on `BacklogReviewBroker`, run
 on `PAT_BACKLOG_REVIEW`) for its two HOTL classes only, the author status ping and `HELP_WANTED`
@@ -125,7 +125,7 @@ flowchart LR
     TAP["custodes-triage-apply<br/>no model, no secret"]
     PRG["custodes-pr-gate<br/>crons and queue<br/>secrets: AI_GATEWAY_TOKEN, OPENROUTER_API_KEY"]:::secret
     CSR["custodes-cheatsheet-review (T3)<br/>queue; secret: AI_GATEWAY_TOKEN<br/>Workers AI toMarkdown for PDF sources<br/>review runs in its own Workflow (ADR 0026)<br/>deep pass: tool loop (ADR 0027)"]:::secret
-    BLR["custodes-backlog-review<br/>runtime agent (ADR 0023); HOTL for two classes<br/>on LIVE_INSTANCES (sandbox), shadow on OWASP<br/>hourly cron (OWASP), summary cron and on demand; secret: AI_GATEWAY_TOKEN"]:::secret
+    BLR["custodes-backlog-review<br/>runtime agent (ADR 0023); HOTL for two classes<br/>on LIVE_INSTANCES (sandbox, OWASP)<br/>hourly cron (OWASP), summary cron and on demand; secret: AI_GATEWAY_TOKEN"]:::secret
   end
 
   subgraph SANDBOX["TB9: sandbox (no network)"]

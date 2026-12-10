@@ -3,7 +3,7 @@
 Status: proposed, for #132 v1 (#140b). Design decisions: #132, comment of 2026-11-26.
 v2 (#180, decisions on #132 of 2026-11-30) adds open pull requests: rows S5, S6, S7, D3, E3 and E4.
 The cutover (decisions on #132 of 2026-12-03) makes two action classes HOTL: §7. Sections 1-6
-describe the shadow design, which still holds for OWASP until it is added to `LIVE_INSTANCES`.
+describe the shadow design, which still holds for every action outside the two HOTL classes. OWASP was added to `LIVE_INSTANCES` on 2026-12-10 (operator decision on #132, 2026-12-10).
 The system-level model is in [threat-model.md](threat-model.md). What the runtime
 itself adds (loop, delegation, dispatcher, run kill, event channel) is in
 [threat-model-agent-runtime.md](threat-model-agent-runtime.md). The approval and evidence rules for
@@ -16,7 +16,7 @@ backlog-review is the first agent on the runtime (ADR 0023). It has its own Work
 (ADR 0018) and runs in **shadow**:
 
 - An hourly cron (`41 * * * *`, on since 2026-12-01) runs a code-only selector (no model). The
-  runs are unattended, but nothing about them is new authority: shadow on OWASP (`LIVE_INSTANCES`, digest only; §7 for live instances),
+  runs are unattended, but nothing about them is new authority: digest only for every action outside the two HOTL classes (§7 for live instances, OWASP since 2026-12-10),
   `hitl` in the policy, `guard()` (kill switch) before any read or model call, and the $3/day tree
   budget. It lists the open issues in
   `OWASP/CheatSheetSeries` that fall outside triage's new-issue stream. It keeps an issue only if
@@ -196,8 +196,7 @@ stops) until it passes the suite, which is required before leaving shadow.
 
 ## 7. Cutover: two HOTL classes (decisions on #132, 2026-12-03)
 
-**What changes.** On an instance in `LIVE_INSTANCES` (the sandbox first; OWASP after the sandbox
-e2e, `docs/runbooks/backlog-review-cutover.md`) two action classes run through the broker on
+**What changes.** On an instance in `LIVE_INSTANCES` (the sandbox first; OWASP since 2026-12-10, `docs/runbooks/backlog-review-cutover.md`) two action classes run through the broker on
 `PAT_BACKLOG_REVIEW` without the operator: the **status ping** to the author (`issue.comment`) and
 **HELP_WANTED removal** (`issue.label.remove`). Every other action still goes to the D1 digest and
 `/backlog-digest`; the agent asks the broker for no approval link (`approvals: 'digest'`, and its
@@ -251,6 +250,14 @@ what was done.
 | H4  | The agent's own write makes the item due again next hour (self-trigger), spending budget and possibly writing again           | H   | L   | After a direct write the row stores the time after the write, and the selector counts only a later `updated_at` (`selector.ts:changedSince`)                                                                                                                                                                         | Someone else's change in the second between the write and the record waits for the 72-hour re-review                                                                                                        |
 | H5  | The summary e-mail carries injected HTML, links or instructions from the model's reason                                       | M   | L   | Built by code (`backlog-review/summary.ts`): reasons made inert (`inertNoLinks`: links removed, one line, bounded) and HTML-escaped, marked as untrusted model text; the only links are github.com item URLs built from the repository and a number; waiting proposals are counts by state only; stops are enum keys | The operator reads model text in a mail client; it is labelled and link-free                                                                                                                                |
 | H6  | A HOTL comment carries the broker's visible Custodes footer, while the operator's preferences say comments carry no signature | H   | L   | ADR 0019/0021: a hidden trailer needs `hitl` and `bundleOnly`, so a HOTL comment is always marked                                                                                                                                                                                                                    | Accepted by design: an unreviewed comment says it came from an agent (operator accepted on #188, 2026-12-09)                                                                                                |
+
+**Accepted at the OWASP switch (operator decision on #132, 2026-12-10).** OWASP went live after the sandbox e2e of the
+`HELP_WANTED` removal (#132, 2026-12-10) but before two gates of the runbook: the sandbox run that
+proves a real status ping (sandbox#186, due 2026-12-17) and the fallback model passing the eval
+suite (Sonnet 5.5, `shadow:sonnet-runtime`; security review of the fallback, #168 M1). Until both
+pass, the first real status ping may land on OWASP, and a failover to the fallback (OpenRouter down
+or out of credit) writes with an unvalidated model. Both stay inside the broker's class limits (C29),
+the caps and the kill switch; the summary e-mail lists every write.
 
 **Accepted.** Two summary crons fire per send hour (05 and 06, 14 and 15 UTC); the agent sends only
 at 07 and 16 Warsaw time, judged by the cron's scheduled time, so the second cron of a pair is a
