@@ -84,7 +84,9 @@ teaches the agent. Threat model: `docs/architecture/threat-model-backlog-review.
      `gh issue view N -R REPO --json updatedAt --jq .updatedAt` (`gh pr view` for a pull request).
      Do not pull its text into the session. If it is later than `issue_updated_at` (after the
      agent's own HOTL write that column holds the time after the write, #132 cutover), say so and
-     ask again.
+     ask again. If the verdict has a `route = 'act'` row, always say so and ask again: that
+     column is the Worker's clock, not GitHub's, so a change in the seconds around the write can
+     hide (security review of #188, pass 4).
    - `issue.comment`: `gh issue comment N -R REPO --body-file <bodyFile>` (`gh pr comment` on a
      pull request).
    - `issue.close`: if it has a `bodyFile`, first `gh issue comment N -R REPO --body-file <bodyFile>`,
