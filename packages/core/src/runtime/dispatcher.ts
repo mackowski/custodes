@@ -6,7 +6,7 @@ import type {
   PullSnapshot,
   TargetRead,
 } from '@custodes/schema';
-import { isTriggerLabel } from '@custodes/schema';
+import { isTriggerLabel, numberOf } from '@custodes/schema';
 import { actionDenial, needsApproval } from '../policy-eval.js';
 
 /**
@@ -52,10 +52,6 @@ export interface DispatchInput {
    * run in the store (`RunStore.takeHotlSlot`); false once the tree has used them all.
    */
   takeHotlSlot: () => boolean | Promise<boolean>;
-}
-
-function numberOf(a: BrokerAction): number {
-  return 'pull' in a ? a.pull : a.issue;
 }
 
 /**

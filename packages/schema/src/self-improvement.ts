@@ -6,6 +6,9 @@ import { AgentId } from './agent.js';
  * (`pr.draft.create`) and CI (`agent-pr-guard`) both use these, so the two layers cannot drift.
  */
 
+/** The only agent `pr.draft.create` may run for (ADR 0029); pinned in code in `actionDenial`. */
+export const SELF_IMPROVEMENT_AGENT = 'self-improvement';
+
 /** The only repository `pr.draft.create` may write to (ADR 0029; the exception lapses elsewhere). */
 export const SELF_IMPROVEMENT_REPO = 'mackowski/custodes';
 
@@ -84,6 +87,23 @@ export function existingFileProblem(
 export function isCasesLessonsPath(path: string): boolean {
   return CASES_LESSONS.test(path);
 }
+
+/** The operator's feedback notes per suite (backlog-digest), read as lesson input. */
+const FEEDBACK_NOTES =
+  /^evals\/fixtures\/[a-z0-9-]+\/feedback\/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.jsonl$/;
+
+/**
+ * Whether the broker's `contents` read may serve `path` of `SELF_IMPROVEMENT_REPO` (#133): what a
+ * draft may write (the current prompts and agent code it would change), every suite's
+ * `cases-lessons.yaml` (to skip lessons already cited) and the operator's feedback notes. Nothing
+ * else: not the broker, the policy, CI, or the agent's own files beyond its lessons.
+ */
+export function contentsPathAllowed(path: string): boolean {
+  return draftPathProblem(path) === null || CASES_LESSONS.test(path) || FEEDBACK_NOTES.test(path);
+}
+
+/** Bytes a `contents` read serves at most; a larger file is refused, not cut. */
+export const CONTENTS_MAX_BYTES = 200_000;
 
 /** One file of a draft: the full new content (UTF-8). */
 export const DraftFile = z.strictObject({

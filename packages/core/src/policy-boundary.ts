@@ -80,6 +80,10 @@ export function boundaryViolations(boundary: Policy, policy: Policy): string[] {
       if (!b.repos.includes(r)) out.push(`reads.${id}: repo ${r} not in the boundary`);
     for (const r of p.resources)
       if (!b.resources.includes(r)) out.push(`reads.${id}: resource ${r} not in the boundary`);
+    // /v1/history (#133): whose broker records this agent may read.
+    for (const h of p.history ?? [])
+      if (!(b.history ?? []).includes(h))
+        out.push(`reads.${id}: history of ${h} not in the boundary`);
   }
   // Who agents may ping besides the thread (ADR 0024).
   for (const [repo, logins] of Object.entries(policy.maintainers)) {

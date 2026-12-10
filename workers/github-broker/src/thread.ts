@@ -127,11 +127,17 @@ export function namedBy(a: BrokerAction): string[] {
     case 'pr.review':
     case 'pr.ci.approve':
       return [];
+    // A draft pull request has no thread people: `draftProblem` refuses any @mention in it (#133).
+    case 'pr.draft.create':
+      return [];
   }
 }
 
 /** The text an action posts as a comment, for the shared comment rules; null if none. */
 export function commentBody(a: BrokerAction): string | null {
+  // A draft's title and body are posted too, and a link or `owner/repo#N` in them would put a
+  // cross-reference in another repository's timeline under the operator's name (#133).
+  if (a.type === 'pr.draft.create') return `${a.title}\n${a.body}`;
   return a.type === 'issue.comment' || a.type === 'issue.close' || a.type === 'pr.close'
     ? a.body
     : null;

@@ -110,6 +110,16 @@
       ],
       "approvalTtlHours": 168,
       "maxPendingApprovals": 50
+    },
+    "self-improvement": {
+      "$comment": "#133, ADR 0029 (grill on #133, confirmed 2026-12-09): opens at most one draft pull request a week on Custodes itself with lessons from its agents' proposals. pr.draft.create is pinned in code to this agent and this repository (actionDenial, ADR 0029); the broker checks every path (draftPathProblem, existingFileProblem: agent code under workers/agents/src, docs/agents, evals/agents/*/cases-lessons.yaml append-only, new lesson fixtures; never CI, the broker, policy, packages, scripts or its own files), the size caps, symlinks and submodules, and refuses a third open custodes/self-improvement/* pull request. Always a draft, set by the broker. hotl: the draft is the human gate, the operator marks it ready and merges (ADR 0029 exception to invariant 3). PAT_SELF_IMPROVEMENT is a fine-grained token on the operator's account limited to mackowski/custodes, Contents and Pull requests write, no Workflows.",
+      "tokenBinding": "PAT_SELF_IMPROVEMENT",
+      "mode": "hotl",
+      "tier": "T2",
+      "repos": ["mackowski/custodes"],
+      "actions": ["pr.draft.create"],
+      "requiresApproval": [],
+      "rateLimitPerHour": 2
     }
   },
   "$comment_maintainers": "ADR 0024: logins an agent's comment may @-mention besides the thread's people (never assign). OWASP/CheatSheetSeries: the project leaders in its README and CODEOWNERS (operator decision, 2026-11-25).",
@@ -176,6 +186,20 @@
         "pull_compare",
         "pull_runs",
         "pull_review_comments"
+      ]
+    },
+    "self-improvement": {
+      "$comment": "#133, ADR 0029: issue, comments and timeline give each proposal's outcome (OWASP and the sandbox, where the other agents act); pull for pull request outcomes; contents reads Custodes' own prompts, agent code, cases-lessons.yaml and the operator's feedback notes on the default branch (contentsPathAllowed, mackowski/custodes only, text only). history: the broker's audit and approval records of these agents through /v1/history (ids, types, statuses and action JSON only).",
+      "tokenBinding": "PAT_READONLY",
+      "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox", "mackowski/custodes"],
+      "resources": ["issue", "comments", "timeline", "pull", "contents"],
+      "history": [
+        "triage",
+        "proposal-review",
+        "triage-apply",
+        "pr-gate",
+        "cheatsheet-review",
+        "backlog-review"
       ]
     }
   }

@@ -8,14 +8,17 @@ import {
 } from '@custodes/core';
 import {
   appendTrailers,
+  commitTrailers,
   executeAction,
   GitHubApiError,
   GitHubRest,
   PatIdentity,
+  type DraftContext,
 } from '@custodes/github';
 import {
   isTriggerLabel,
   numberOf,
+  SELF_IMPROVEMENT_BRANCH_PREFIX,
   TRIGGER_LABEL_DAILY_CAP,
   type Attestation,
   type AuditDecision,
@@ -25,6 +28,7 @@ import {
   type BrokerResponse,
   type CallerSignature,
 } from '@custodes/schema';
+import { draftProblem } from './draft.js';
 import { keyring, secretBinding, type BrokerEnv } from './env.js';
 import {
   ciApproveProblem,
@@ -218,20 +222,44 @@ export async function act(
     if (problem !== null) return deny('policy_denied', problem);
   }
 
-  // Execute. The attestation id is fixed up front so the trailer can reference it.
+  // The attestation id is fixed up front so the trailer can reference it.
   const attestationId = crypto.randomUUID();
   const identity = new PatIdentity(req.agentId, secretBinding(env, agentPolicy.tokenBinding));
   const api = new GitHubRest(identity);
-  let githubUrl: string | undefined;
-  try {
-    const result = await executeAction(api, req.action, (body) =>
-      appendTrailers(body, {
+
+  // #133, ADR 0029: every path, size and existing file against the default branch head, and the
+  // open-PR cap. The commit must land on exactly the head the files were checked against.
+  let draft: DraftContext | undefined;
+  if (req.action.type === 'pr.draft.create') {
+    const checked = await draftProblem(api, req.action);
+    if (!checked.ok) return deny(checked.code, checked.reason);
+    draft = {
+      branch: `${SELF_IMPROVEMENT_BRANCH_PREFIX}${req.runId}`,
+      baseBranch: checked.baseBranch,
+      baseOid: checked.baseOid,
+      commitTrailers: commitTrailers({
         agentId: req.agentId,
         agentVersion: req.agentVersion,
         attestationId,
-        verifyUrl: env.VERIFY_URL,
-        visibility: agentPolicy.trailer,
       }),
+    };
+  }
+
+  // Execute.
+  let githubUrl: string | undefined;
+  try {
+    const result = await executeAction(
+      api,
+      req.action,
+      (body) =>
+        appendTrailers(body, {
+          agentId: req.agentId,
+          agentVersion: req.agentVersion,
+          attestationId,
+          verifyUrl: env.VERIFY_URL,
+          visibility: agentPolicy.trailer,
+        }),
+      draft,
     );
     githubUrl = result.githubUrl;
   } catch (err) {
@@ -278,6 +306,8 @@ export async function act(
 async function threadProblem(env: BrokerEnv, req: BrokerRequest): Promise<string | null> {
   const { repo } = req.action;
   const number = numberOf(req.action);
+  // pr.draft.create opens a pull request: there is no thread, so no snapshot can match one.
+  if (number === null) return 'this action has no thread to check';
   // The closing actions take their kind from the action, never from a caller's snapshot: closing a
   // pull request is pr.close's grant, not issue.close's (security review of #166, slice 3). Other
   // actions follow the snapshot's kind (a pull request's has a head SHA).

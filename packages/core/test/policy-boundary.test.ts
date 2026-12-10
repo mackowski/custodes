@@ -174,6 +174,24 @@ describe('boundaryViolations (ADR 0022)', () => {
     ]);
   });
 
+  it('reports a history grant the boundary does not list (#133)', () => {
+    const b: Policy = {
+      ...ceiling,
+      reads: { x: { ...ceiling.reads['x']!, history: ['pr-gate'] } },
+    };
+    expect(boundaryViolations(b, b)).toEqual([]);
+    expect(boundaryViolations(b, ceiling)).toEqual([]);
+    expect(
+      boundaryViolations(b, {
+        ...b,
+        reads: { x: { ...b.reads['x']!, history: ['pr-gate', 'triage'] } },
+      }),
+    ).toEqual(['reads.x: history of triage not in the boundary']);
+    expect(boundaryViolations(ceiling, b)).toEqual([
+      'reads.x: history of pr-gate not in the boundary',
+    ]);
+  });
+
   it('reports a maintainer the boundary does not list (ADR 0024), case-insensitively', () => {
     const b: Policy = { ...ceiling, maintainers: { 'o/a': ['Alice'] } };
     expect(boundaryViolations(b, { ...b, maintainers: { 'o/a': ['alice'] } })).toEqual([]);

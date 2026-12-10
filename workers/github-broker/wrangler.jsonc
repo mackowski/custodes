@@ -58,6 +58,14 @@
       "store_id": "92c5c38062fc4da98fad1fe4f5a8bda1",
       "secret_name": "github-pat-triage-apply",
     },
+    // self-improvement (#133, ADR 0029): fine-grained PAT on account mackowski, repository
+    // mackowski/custodes only, Contents and Pull requests read & write, no Workflows. The policy
+    // limits it to pr.draft.create there (draft pull requests on custodes/self-improvement/*).
+    {
+      "binding": "PAT_SELF_IMPROVEMENT",
+      "store_id": "92c5c38062fc4da98fad1fe4f5a8bda1",
+      "secret_name": "github-pat-self-improvement",
+    },
     // Read-only PAT (public repositories only, no permissions) for agent reads via /v1/read.
     {
       "binding": "PAT_READONLY",
