@@ -3,7 +3,7 @@ name: Agent PR guard
 # branch starts with custodes/self-improvement/, every changed file must be one the agent may write
 # (packages/schema/src/self-improvement.ts: draftPathProblem, existingFileProblem, size caps); on
 # every pull request, every evals/agents/*/cases-lessons.yaml must pass the fixed interpreter
-# (evals/lib/cases-lessons.ts). Free, no secrets, drafts included; a required check (CONTRIBUTING.md).
+# (evals/lib/cases-lessons.ts). Free, no secrets, drafts included; a required check once the operator adds it to the ruleset (CONTRIBUTING.md).
 #
 # Base versus head: the event is pull_request (not pull_request_target: no base-context token or
 # secrets for an untrusted head), but the job checks out the BASE commit and runs the guard from
