@@ -218,7 +218,7 @@ export abstract class CustodesAgent<
     };
   }
 
-  /** Verdicts of this Durable Object's recent steps, by run and step hash (a repeated step is judged once). */
+  /** Verdicts of recent steps, by run and step (name and content): a repeated step is judged once. */
   private readonly verdicts = new Map<string, SupervisorVerdict>();
   /** Runs whose judge was unavailable once: later steps of the run stop without waiting again. */
   private readonly judgeDown = new Set<string>();
@@ -239,7 +239,9 @@ export abstract class CustodesAgent<
   ): Promise<boolean> {
     const s = this.supervision();
     if ('exempt' in s) return true;
-    const key = `${runId}:${await sha256Hex(canonicalJson({ name: step.name, kind: step.kind, content: step.content ?? null }))}`;
+    // Without the kind: a write the broker answers with `approval_required` and the approval request
+    // for the same action are one step, judged once.
+    const key = `${runId}:${await sha256Hex(canonicalJson({ name: step.name, content: step.content ?? null }))}`;
     let verdict = this.verdicts.get(key);
     if (verdict === undefined) {
       verdict = this.judgeDown.has(runId)

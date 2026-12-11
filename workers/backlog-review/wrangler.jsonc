@@ -57,6 +57,9 @@
       "migrations_dir": "migrations",
     },
   ],
+  // Workers AI for the supervisor's judge, Clef (#135, ADR 0031); every call names the "custodes"
+  // AI Gateway (workersAiJudge).
+  "ai": { "binding": "AI", "remote": true },
   "services": [
     {
       "binding": "BROKER",

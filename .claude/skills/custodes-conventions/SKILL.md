@@ -29,6 +29,10 @@ workers/* ─┼─> packages/{github,llm} ─> packages/core ─> packages/sche
   The system prompt includes `UNTRUSTED_DATA_RULES`.
 - Model output is parsed with `parseStructured(schema, text)`. Never `JSON.parse` model output directly.
 - Before any side effect: `await this.guard()` (kill switch), then `this.act()`.
+- Every outbound step goes through the supervisor (#135, ADR 0031): writes and approval requests only
+  through `act`, `requestApproval` and `requestBundleApproval` (never `this.broker` for them), runtime
+  tools through `runLoop` (only broker reads and `delegate` are `readOnly`). A new agent implements
+  `supervision()` with `supervisionOf()`; an exemption names its ADR in `SUPERVISION_EXEMPT`.
 - New GitHub side effect = new variant in `BrokerAction` + new `case` in `executeAction` + policy
   entry + test for the denial path. In that order.
 - Errors never include request bodies, tokens, or raw model output. Log structured JSON:
