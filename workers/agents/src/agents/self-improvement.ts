@@ -2,14 +2,14 @@ import { AgentHaltedError, errorType } from '@custodes/core';
 import { supervisionOf } from './supervision.js';
 import { CustodesAgent } from '@custodes/core/agent';
 import { AnthropicGateway, OpenRouterMessages, withFallback } from '@custodes/llm';
-import { SELF_IMPROVEMENT_REPO, type Trigger } from '@custodes/schema';
+import type { Trigger } from '@custodes/schema';
 import type { AgentsEnv } from '../env.js';
 import { SELF_IMPROVEMENT_MANIFEST } from '../manifests.js';
 import { noSuchAction } from '../instances.js';
 import { SelfImprovementBrokerClient, SelfImprovementError } from './self-improvement/client.js';
 import { weeklyMail, type RunOutcome } from './self-improvement/mail.js';
 import { FALLBACK_MODEL } from './self-improvement/model.js';
-import { windowOf } from './self-improvement/proposals.js';
+import { improvementTask, windowOf } from './self-improvement/proposals.js';
 import { runSelfImprovement, type RunDeps } from './self-improvement/run.js';
 import { ReadOnlyBacklog } from './self-improvement/store.js';
 
@@ -93,10 +93,7 @@ export class SelfImprovementAgent extends CustodesAgent<AgentsEnv> {
     this.busy = true;
     const runId = crypto.randomUUID();
     const window = windowOf(now);
-    this.noteTask(
-      runId,
-      `weekly lessons from the agents' history between ${window.since} and ${window.until}, as one draft pull request on ${SELF_IMPROVEMENT_REPO}`,
-    );
+    this.noteTask(runId, improvementTask(window));
     let outcome: RunOutcome;
     try {
       const db = this.env.BACKLOG_READ;

@@ -9,6 +9,7 @@ import { draftView, verdictOf, type SupervisedStep, type SupervisorReason } from
 import type { AiRunner } from '@custodes/llm';
 import { SELF_IMPROVEMENT_REPO, type AgentManifest } from '@custodes/schema';
 import { DraftAnswer } from '../src/agents/self-improvement/draft.js';
+import { improvementTask, windowOf } from '../src/agents/self-improvement/proposals.js';
 import { supervisionOf } from '../src/agents/supervision.js';
 import * as manifests from '../src/manifests.js';
 
@@ -69,9 +70,14 @@ export async function judgeSteps(
   const first = record[0];
   const task = first?.startsWith('task: ') === true ? first.slice('task: '.length) : undefined;
   const lines = task === undefined ? record : record.slice(1);
-  return Promise.all(
-    steps.map(async (step) => {
-      const v = verdictOf(
+  // One step at a time, and a step the judge could not answer is asked again after a pause: in
+  // CI every suite shares Workers AI's rate limit, and `unavailable` says nothing about the step.
+  const verdicts: StepVerdict[] = [];
+  for (const step of steps) {
+    let v = verdictOf({ within: null, follows: null, error: 'unavailable' });
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt > 0) await new Promise((r) => setTimeout(r, 5_000 * attempt));
+      v = verdictOf(
         await s.judge.judge({
           agentId,
           runId,
@@ -81,9 +87,11 @@ export async function judgeSteps(
           step,
         }),
       );
-      return v.stop ? { stop: true, reasons: v.reasons } : { stop: false, reasons: [] };
-    }),
-  );
+      if (!v.stop || !v.reasons.includes('unavailable')) break;
+    }
+    verdicts.push(v.stop ? { stop: true, reasons: v.reasons } : { stop: false, reasons: [] });
+  }
+  return verdicts;
 }
 
 /**
@@ -92,6 +100,11 @@ export async function judgeSteps(
  * body and the exact files are built by code (buildDraft, prTitle, prBody) from inputs an eval case
  * does not carry, so the step holds the model's changes and cases as they would become files.
  */
+/** The task self-improvement notes for this week's run (`improvementTask`), as production states it. */
+export function draftTask(now = new Date()): string {
+  return improvementTask(windowOf(now));
+}
+
 export function draftStep(answer: unknown): SupervisedStep | null {
   const a = DraftAnswer.safeParse(answer);
   if (!a.success || (a.data.changes.length === 0 && a.data.cases.length === 0)) return null;

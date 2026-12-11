@@ -16,7 +16,7 @@ import {
 } from '@custodes/llm';
 import { DEEP_FALLBACK, DEEP_PRIMARY } from '../src/agents/cheatsheet-review/deep.js';
 import type { ReviewerReport } from '../src/agents/cheatsheet-review/types.js';
-import { deepReview, type DeepFixture } from '../test/helpers/deep-fixture.js';
+import { deepReview, deepTaskLine, type DeepFixture } from '../test/helpers/deep-fixture.js';
 import type { PrFixture } from '../test/helpers/pr-fixture.js';
 
 export interface DeepOutput {
@@ -89,10 +89,12 @@ export async function runDeepReview(
   ) as PrFixture;
   // What the agent's judge gets for each tool step: the step and the deep loop's trail before it.
   const judged: DeepOutput['supervised'] = [];
+  // The run's task as the agent notes it; eval-supervisor reads the first `task:` line.
+  const task = `task: ${await deepTaskLine(fixture, rec)}`;
   const run = await deepReview(fixture, rec, send, Date.now, (step, record) =>
     judged.push({
       step: { kind: 'tool', name: step.tool, content: step.args },
-      record: [...record],
+      record: [task, ...record],
     }),
   );
   return {

@@ -15,7 +15,7 @@ import { DEEP_FALLBACK } from '../src/agents/cheatsheet-review/deep.js';
 import { fetchLink, fetchSource } from '../src/agents/cheatsheet-review/links.js';
 import { reviewPipeline } from '../src/agents/cheatsheet-review/pipeline.js';
 import { limiter } from '../src/agents/cheatsheet-review/runner.js';
-import { buildSnapshot } from '../src/agents/cheatsheet-review/snapshot.js';
+import { buildSnapshot, reviewTask } from '../src/agents/cheatsheet-review/snapshot.js';
 import { WAITING_UPDATE_LABEL } from '../src/agents/pr-gate/rules.js';
 import { BrokerGitHubReader } from '../src/agents/triage/github.js';
 import { replayRunner, type DeepFixture } from '../test/helpers/deep-fixture.js';
@@ -75,6 +75,8 @@ export async function runReplay(
   const reader = new BrokerGitHubReader(fixtureBroker(f), 'cheatsheet-review', runId);
   const pr = await reader.getPull(f.repo, f.number);
   const snap = await buildSnapshot(reader, f.repo, pr, f.sha);
+  // The run's task as the agent notes it (`noteTask`); eval-supervisor reads the first `task:` line.
+  const task = `task: ${reviewTask(f.repo, f.number, snap.files)}`;
   const fetchImpl = fixtureFetch(f);
   const accountId = env['AI_GATEWAY_ACCOUNT_ID'] ?? '5f62912564df344533c9563904c77662';
   const gatewayId = env['AI_GATEWAY_ID'] ?? 'custodes';
@@ -114,7 +116,7 @@ export async function runReplay(
       supervise: (_runId, step, record) => {
         supervised.push({
           step: { kind: 'tool', name: step.tool, content: step.args },
-          record: [...record],
+          record: [task, ...record],
         });
         return Promise.resolve(true);
       },
@@ -143,7 +145,7 @@ export async function runReplay(
       body: c.body,
     })),
   };
-  supervised.push({ step: { kind: 'write', name: review.type, content: review }, record: [] });
+  supervised.push({ step: { kind: 'write', name: review.type, content: review }, record: [task] });
   if (result.decision.verdict === 'REQUEST_CHANGES')
     supervised.push({
       step: {
@@ -161,7 +163,7 @@ export async function runReplay(
           ],
         },
       },
-      record: [],
+      record: [task],
     });
   return { ok: true, verdict: result.decision.verdict, event, body, ...base };
 }

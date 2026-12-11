@@ -38,7 +38,7 @@ import { linksNote, reviewPipeline } from './cheatsheet-review/pipeline.js';
 import { limiter } from './cheatsheet-review/runner.js';
 import { OPENROUTER_TIMEOUT_MS } from './cheatsheet-review/lineup.js';
 import { WAITING_UPDATE_LABEL as WAITING_UPDATE } from './pr-gate/rules.js';
-import { buildSnapshot } from './cheatsheet-review/snapshot.js';
+import { buildSnapshot, reviewTask } from './cheatsheet-review/snapshot.js';
 import { composeReview } from './cheatsheet-review/compose.js';
 import { describeError } from './triage/errors.js';
 import { BrokerGitHubReader, type PublicPull } from './triage/github.js';
@@ -402,7 +402,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       return { ok: false, status: 'no_trigger', detail: 'instance has no review trigger' };
     const repo = this.repo;
     const runId = crypto.randomUUID();
-    this.noteTask(runId, `review of ${repo}#${String(pull)}, requested by the operator's label`);
+    this.noteTask(runId, reviewTask(repo, pull));
     const turn = this.turn(repo, pull, runId);
     try {
       await this.guard();
@@ -545,6 +545,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     const headSha = pr.head.sha;
     // 2. The frozen snapshot every reviewer sees.
     const snap = await buildSnapshot(reader, repo, pr, headSha);
+    this.noteTask(runId, reviewTask(repo, pull, snap.files));
 
     // 3. Review.
     const result = await reviewPipeline(snap, {

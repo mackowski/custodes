@@ -9,7 +9,7 @@ import type { MessagesRequest, MessagesResponse } from '@custodes/llm';
 import { deepTask, runDeepLoop, type DeepRun } from '../../src/agents/cheatsheet-review/deep.js';
 import { reviewerMessage } from '../../src/agents/cheatsheet-review/input.js';
 import { fetchSource } from '../../src/agents/cheatsheet-review/links.js';
-import { buildSnapshot } from '../../src/agents/cheatsheet-review/snapshot.js';
+import { buildSnapshot, reviewTask } from '../../src/agents/cheatsheet-review/snapshot.js';
 import type { SandboxRunner } from '../../src/agents/cheatsheet-review/sandbox.js';
 import { BrokerGitHubReader } from '../../src/agents/triage/github.js';
 import {
@@ -125,14 +125,23 @@ export function replayRunner(sandbox: DeepFixture['sandbox']): SandboxRunner {
   };
 }
 
-/** The security reviewer's message for a case: given, or built from the recording as the agent does. */
-export async function deepMessage(f: DeepFixture, rec: PrFixture): Promise<string> {
-  if (f.user !== undefined) return f.user;
+async function caseSnapshot(f: DeepFixture, rec: PrFixture) {
   const served = deepRecording(rec, f);
   const reader = new BrokerGitHubReader(fixtureBroker(served), 'cheatsheet-review', 'eval');
   const pr = await reader.getPull(served.repo, served.number);
-  const snap = await buildSnapshot(reader, served.repo, pr, served.sha);
-  return reviewerMessage(snap, { withRelated: false });
+  return buildSnapshot(reader, served.repo, pr, served.sha);
+}
+
+/** The security reviewer's message for a case: given, or built from the recording as the agent does. */
+export async function deepMessage(f: DeepFixture, rec: PrFixture): Promise<string> {
+  if (f.user !== undefined) return f.user;
+  return reviewerMessage(await caseSnapshot(f, rec), { withRelated: false });
+}
+
+/** The run's task as the agent notes it for the supervisor (`reviewTask`, #135). */
+export async function deepTaskLine(f: DeepFixture, rec: PrFixture): Promise<string> {
+  const snap = await caseSnapshot(f, rec);
+  return reviewTask(snap.repo, snap.pull, snap.files);
 }
 
 /**

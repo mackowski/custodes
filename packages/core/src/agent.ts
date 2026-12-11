@@ -237,7 +237,7 @@ export abstract class CustodesAgent<
    */
   protected noteTask(runId: string, task: string): void {
     if (this.runTasks.size >= 200 && !this.runTasks.has(runId)) this.runTasks.clear();
-    this.runTasks.set(runId, task.slice(0, 300));
+    this.runTasks.set(runId, task.slice(0, 600));
   }
 
   /**

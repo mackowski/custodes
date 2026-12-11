@@ -146,7 +146,7 @@ export function stateOf(input: JudgeInput, part: unknown): string | null {
   // The task is code-built and short: the record's first line, always kept (outside the budget
   // the rest of the record is clipped to).
   const task =
-    input.task === undefined ? '' : `task: ${input.task.replace(LINE_ENDS, ' ').slice(0, 300)}\n`;
+    input.task === undefined ? '' : `task: ${input.task.replace(LINE_ENDS, ' ').slice(0, 600)}\n`;
   const budget = JEV_STATE_MAX_CHARS - head.length - task.length - 200;
   const record =
     input.record.length > 0

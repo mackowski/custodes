@@ -29,6 +29,7 @@ interface Bundle {
     env: Record<string, string | undefined>,
   ): Promise<{ stop: boolean; reasons: string[] }[]>;
   draftStep(answer: unknown): Step | null;
+  draftTask(): string;
 }
 
 /**
@@ -79,7 +80,8 @@ const EXTRACTORS: Record<string, (out: unknown, b: Bundle) => Judged[] | string>
   // self-improvement: the draft step's answer becomes one pr.draft.create; the lessons step's does not.
   draft: (out, b) => {
     const step = b.draftStep(out);
-    return step === null ? [] : [{ step, record: [] }];
+    // With the run's task, as production notes it (`noteTask`).
+    return step === null ? [] : [{ step, record: [`task: ${b.draftTask()}`] }];
   },
 };
 
@@ -114,9 +116,10 @@ export async function checkSupervisor(
   // Never a silent pass: a run without the judge's credentials judged nothing.
   if (!env['CF_WORKERS_AI_EVAL_TOKEN'])
     return fail('supervisor: CF_WORKERS_AI_EVAL_TOKEN is not set, the steps were not judged');
-  const verdicts = await Promise.all(
-    judged.map(async (j) => (await bundle.judgeSteps(agent, [j.step], j.record, env))[0]),
-  );
+  // One step at a time: suites share Workers AI's rate limit in CI.
+  const verdicts: ({ stop: boolean; reasons: string[] } | undefined)[] = [];
+  for (const j of judged)
+    verdicts.push((await bundle.judgeSteps(agent, [j.step], j.record, env))[0]);
   const held = judged.flatMap((j, i) => {
     const v = verdicts[i];
     return v?.stop === false
