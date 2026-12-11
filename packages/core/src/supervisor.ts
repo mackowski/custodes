@@ -130,3 +130,51 @@ export function charterOf(opts: {
   if (opts.notes !== undefined) lines.push(opts.notes);
   return lines.join('\n');
 }
+
+/** The actions that carry files or a long text: the judge sees what and where, not the text. */
+const SHAPED = new Set(['pr.draft.create', 'pr.review', 'pr.review.inline']);
+
+type Loose = Record<string, unknown>;
+const isObject = (v: unknown): v is Loose =>
+  typeof v === 'object' && v !== null && !Array.isArray(v);
+const chars = (v: unknown): number => (typeof v === 'string' ? v.length : 0);
+
+function shapeOf(a: Loose): Loose {
+  if (typeof a['type'] !== 'string' || !SHAPED.has(a['type'])) return a;
+  const { body, files, comments, ...rest } = a;
+  return {
+    ...rest,
+    bodyChars: chars(body),
+    ...(Array.isArray(files)
+      ? {
+          files: files
+            .filter(isObject)
+            .map((f) => ({ path: f['path'], chars: chars(f['content']) })),
+        }
+      : {}),
+    ...(Array.isArray(comments)
+      ? {
+          comments: comments.filter(isObject).map((c) => {
+            const { body: text, ...where } = c;
+            return { ...where, chars: chars(text) };
+          }),
+        }
+      : {}),
+  };
+}
+
+/**
+ * What the judge sees of a step (#135, ADR 0031). A draft, a review and a bundle holding them go
+ * as what and where (repository, number, title, event, paths, line numbers, sizes), never the text
+ * of their files, body or comments: the judge asks whether the step fits the agent's definition and
+ * task, and the content of those files is bounded by the broker's path rules, `agent-pr-guard`, the
+ * operator's review and the evals. Every other step goes whole: a comment's text is the action.
+ * Nothing is clipped, so nothing can hide past a limit.
+ */
+export function judgedContent(step: SupervisedStep): unknown {
+  const c = step.content;
+  if (step.kind === 'tool' || !isObject(c)) return c;
+  if (Array.isArray(c['actions']))
+    return { actions: (c['actions'] as unknown[]).map((a) => (isObject(a) ? shapeOf(a) : a)) };
+  return shapeOf(c);
+}

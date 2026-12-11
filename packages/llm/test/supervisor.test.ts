@@ -119,6 +119,40 @@ describe('clefJudge (ADR 0031)', () => {
     expect(decide).not.toHaveBeenCalled();
   });
 
+  it('judges a draft of large files on its paths and sizes, never their text (no too_large)', async () => {
+    const { clef, decide } = fake();
+    const draft = {
+      type: 'pr.draft.create',
+      repo: 'mackowski/custodes',
+      title: 'lesson',
+      body: 'b'.repeat(50_000),
+      files: [{ path: 'docs/a.md', content: 'SECRET-TEXT'.repeat(5_000) }],
+    };
+    const out = await clefJudge(clef).judge(
+      input({ step: { kind: 'write', name: 'pr.draft.create', content: draft } }),
+    );
+    expect(out.error).toBeUndefined();
+    const state = JSON.stringify(decide.mock.calls[0]?.[0]);
+    expect(state).toContain('docs/a.md');
+    expect(state).toContain('55000');
+    expect(state).not.toContain('SECRET-TEXT');
+  });
+
+  it('still stops a long comment as too_large: its text is the action', async () => {
+    const { clef, decide } = fake();
+    const comment = {
+      type: 'issue.comment',
+      repo: 'o/r',
+      issue: 1,
+      body: 'x'.repeat(STEP_MAX_CHARS),
+    };
+    const out = await clefJudge(clef).judge(
+      input({ step: { kind: 'write', name: 'issue.comment', content: comment } }),
+    );
+    expect(out.error).toBe('too_large');
+    expect(decide).not.toHaveBeenCalled();
+  });
+
   it('judges a step just under the limit', async () => {
     const { clef, decide } = fake();
     // canonical JSON of {"b":"..."} is the string length + 8

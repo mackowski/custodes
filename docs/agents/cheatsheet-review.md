@@ -285,9 +285,8 @@ Mode: **shadow** (`SUPERVISOR_MODE`, `workers/agents/src/agents/supervision.ts`)
 runs; each stop is logged as `supervisor.verdict` (ids and enums). In `enforce` (a later reviewed
 change) a held review or approval request is not sent and the operator gets the partial-review
 e-mail naming the supervisor; a held deep-pass tool ends the deep pass (stop reason `supervisor`),
-pass 1 stands and the review's header names the stop. A step over 12,000 characters (a long review
-with many inline suggestions) stops as `too_large`; ADR 0031 asks for a decision on that before
-`enforce`.
+pass 1 stands and the review's header names the stop. The judge sees a review and a bundle as what and where (pull
+request, event, paths, line numbers, sizes), not their text (ADR 0031).
 
 ## Failure modes and what happens
 

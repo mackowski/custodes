@@ -64,8 +64,15 @@ operator is alerted.**
   results, ADR 0023) or the deep loop's calls, plus every broker refusal of the run with the
   broker's reason, and every earlier supervisor stop of the run (in shadow too). Each event is one
   line: line ends inside it are replaced, so model text cannot forge record lines. The newest
-  events are kept when the record is long. The step itself is sent whole. A step over 12,000
-  characters stops as `too_large` and is never clipped. The approval's `rationale` (model text that
+  events are kept when the record is long.
+- **Step:** what the judge sees of the proposed step (`judgedContent`). A draft
+  (`pr.draft.create`), a review (`pr.review`, `pr.review.inline`) and a bundle holding them go as
+  what and where: repository, number, title, event, file paths, line numbers and sizes, never the
+  text of their files, body or comments (operator decision, 2026-12-11). The judge asks whether the
+  step fits the definition and the task; that content is bounded by the broker's path rules,
+  `agent-pr-guard`, the operator's review and the evals. Every other step (a comment, a label, a
+  close, a tool call) goes whole, because its text is the action. A step over 12,000 characters
+  stops as `too_large` and is never clipped. The approval's `rationale` (model text that
   only the operator reads) is not part of the step.
 - **Judge:** Cloudflare Clef (`@cf/cloudflare/clef`, ADR 0015) through the Worker's `AI` binding and
   AI Gateway (`workersAiJudge`, `packages/llm/src/supervisor.ts`).
@@ -179,11 +186,10 @@ remembering it:
 - AI Gateway traffic grows. The gateway's rate limit (60 requests a minute, shared) is far above
   the agents' expected volume. It is shared with the evals, so once agents are in `enforce` a large
   eval run during agent activity can rate-limit a judge, and a 429 is a stop (fail closed).
-- **`too_large` before `enforce`:** a self-improvement `pr.draft.create` carries whole files, and a
-  long cheatsheet review with many inline suggestions can pass 12,000 characters. Those steps stop
-  as `too_large` today. In shadow they are logged with that reason, apart from real stops. Before
-  such an agent moves to `enforce`, the operator decides between judging a compact view of the step
-  (for a draft: its paths and changed lines) and accepting that such steps always stop.
+- **The judge does not read drafts and reviews:** bad text in an allowed place (a lesson that
+  quietly changes backlog-review's rules, a misleading review) is not the supervisor's to catch.
+  It catches where and what: another repository, a workflow or policy path, a review of a pull
+  request nobody asked for. A comment over 12,000 characters still stops as `too_large`.
 - In `enforce`, a Workers AI outage stops every judged step, approval requests included. That is
   fail closed: nothing leaves the agent. cheatsheet-review then mails a failed review.
 - Clef is unversioned. A change on Cloudflare's side shows up as stops (false holds) in the

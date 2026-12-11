@@ -1,6 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentManifest, AgentPolicy, ReadPolicy } from '@custodes/schema';
-import { charterOf, PASS_PROBABILITY, verdictOf, type JudgeAnswer } from '../src/supervisor.js';
+import {
+  charterOf,
+  judgedContent,
+  PASS_PROBABILITY,
+  verdictOf,
+  type JudgeAnswer,
+} from '../src/supervisor.js';
 
 const answer = (within: number | null, follows: number | null): JudgeAnswer => ({
   within,
@@ -115,5 +121,48 @@ describe('charterOf', () => {
     const c = charterOf({ manifest, policy: undefined });
     expect(c).toContain('GitHub actions it may request: none.');
     expect(c).toContain('It may not run code.');
+  });
+});
+
+describe('judgedContent', () => {
+  const review = {
+    type: 'pr.review.inline',
+    repo: 'o/r',
+    pull: 7,
+    commitId: 'a'.repeat(40),
+    event: 'COMMENT',
+    body: 'long review',
+    comments: [{ path: 'x.md', line: 3, side: 'RIGHT', body: 'suggestion' }],
+  };
+
+  it('keeps what and where of a review, with sizes instead of text', () => {
+    expect(judgedContent({ kind: 'write', name: 'pr.review.inline', content: review })).toEqual({
+      type: 'pr.review.inline',
+      repo: 'o/r',
+      pull: 7,
+      commitId: 'a'.repeat(40),
+      event: 'COMMENT',
+      bodyChars: 11,
+      comments: [{ path: 'x.md', line: 3, side: 'RIGHT', chars: 10 }],
+    });
+  });
+
+  it('shapes each action of a bundle and drops its snapshot; a label stays whole', () => {
+    const label = { type: 'pr.label.add', repo: 'o/r', pull: 7, labels: ['WAITING_UPDATE'] };
+    const out = judgedContent({
+      kind: 'approval',
+      name: 'approval.bundle',
+      content: { actions: [review, label], snapshot: { title: 't' } },
+    }) as { actions: unknown[] };
+    expect(Object.keys(out)).toEqual(['actions']);
+    expect(out.actions[0]).toMatchObject({ bodyChars: 11 });
+    expect(out.actions[1]).toEqual(label);
+  });
+
+  it('leaves a comment, a label and a tool call whole', () => {
+    const comment = { type: 'issue.comment', repo: 'o/r', issue: 1, body: 'are you still on it?' };
+    expect(judgedContent({ kind: 'write', name: 'issue.comment', content: comment })).toBe(comment);
+    const args = { url: 'https://example.com', body: 'x' };
+    expect(judgedContent({ kind: 'tool', name: 'fetch_url', content: args })).toBe(args);
   });
 });

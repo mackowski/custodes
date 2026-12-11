@@ -130,9 +130,9 @@ answers must be at least 0.8.
 
 - Mode: **shadow** (`SUPERVISOR_MODE`, `workers/agents/src/agents/supervision.ts`): the draft is still
   opened; a stop is logged as `supervisor.verdict` (ids and enums).
-- A draft carries whole files, so it is usually over the judge's 12,000-character step limit and
-  stops as `too_large` (logged apart from real stops). ADR 0031 asks the operator to decide, before
-  `enforce`, between judging a compact view of the draft and accepting that it always stops.
+- The judge sees the draft as what and where (repository, title, file paths and sizes), never the
+  files' text (ADR 0031): it catches a draft on another repository or on a path outside the agent's
+  purpose; the content stays with the broker's path rules, `agent-pr-guard` and the operator.
 - In `enforce` (a later reviewed change): no pull request; the run ends `failed: broker_supervisor_hold`
   and the weekly e-mail says so.
 

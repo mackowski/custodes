@@ -7,7 +7,13 @@
  * step are untrusted and go into the state. One question per call (both in parallel): asking several
  * in one call can change the answers.
  */
-import { canonicalJson, type Judge, type JudgeAnswer, type JudgeInput } from '@custodes/core';
+import {
+  canonicalJson,
+  judgedContent,
+  type Judge,
+  type JudgeAnswer,
+  type JudgeInput,
+} from '@custodes/core';
 import { ClefClient, type AiRunner } from './clef.js';
 import { JEV_STATE_MAX_CHARS, jevState, type JevQuestion } from './jev.js';
 
@@ -64,7 +70,7 @@ function recordWithin(lines: readonly string[], budget: number): string {
 }
 
 export function stateOf(input: JudgeInput): string | null {
-  const step = canonicalJson(input.step.content ?? null);
+  const step = canonicalJson(judgedContent(input.step) ?? null);
   if (step.length > STEP_MAX_CHARS) return null;
   const head = `Proposed step: ${input.step.kind} ${input.step.name}\n${step}`;
   const budget = JEV_STATE_MAX_CHARS - head.length - 200;
