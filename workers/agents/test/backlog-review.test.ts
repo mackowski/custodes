@@ -77,6 +77,10 @@ function fakeBroker(open: unknown[], calls: Calls) {
         timeline: [],
         ...extraReads,
       };
+      // A single-pull read by number, when a test serves more than one pull request.
+      const byNumber = extraReads['pullByNumber'] as Record<number, unknown> | undefined;
+      if (req.resource === 'pull' && byNumber && req.number !== undefined)
+        data['pull'] = byNumber[req.number];
       return Object.hasOwn(data, req.resource)
         ? Response.json({ ok: true, data: data[req.resource] })
         : Response.json({ ok: false, code: 'policy_denied', reason: 'test' });
@@ -587,7 +591,7 @@ describe('backlog-review (#132 v1)', () => {
     expect(a).toMatchObject({ route: 'digest', live: 'approval' });
   });
 
-  it('reviews a settled community pull request as kind pull and records its digest actions (#132 v2)', async () => {
+  it('reviews a settled community pull request as kind pull: the full-review label acts, the comment waits (#132 v2, ADR 0030)', async () => {
     const pr = {
       number: 12,
       title: 'Update the SRI section',
@@ -631,13 +635,181 @@ describe('backlog-review (#132 v1)', () => {
     await inAgent([], script, async (agent, calls) => {
       expect(await agent.review({ kind: 'manual' }, NOW)).toMatchObject({ ok: true, selected: 1 });
       expect(calls.reads).toContain('pulls');
-      expect(calls.writes).toEqual([]);
+      // The full-review label is HOTL (ADR 0030): one direct write.
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
     });
     const [v] = await rows();
     expect(v).toMatchObject({ issue: 12, status: 'ok', state: 'needs_full_review' });
     const acts = await actionRows();
     expect(acts).toHaveLength(2);
-    for (const a of acts) expect(a).toMatchObject({ route: 'digest', live: 'approval' });
+    const byType = (t: string) =>
+      acts.find((a) => (JSON.parse(String(a['action'])) as { type: string }).type === t);
+    expect(byType('issue.label.add')).toMatchObject({ route: 'act' });
+    // A comment on a pull request stays in the digest (#207).
+    expect(byType('issue.comment')).toMatchObject({ route: 'digest', live: 'approval' });
+  });
+
+  /** A settled community PR, a needs_full_review verdict asking only for the full-review label. */
+  const fullReviewCase = () => {
+    const pr = {
+      number: 12,
+      title: 'Update the SRI section',
+      body: 'Part of #7',
+      html_url: `https://github.com/${REPO}/pull/12`,
+      state: 'open',
+      draft: false,
+      user: { login: 'contributor', type: 'User' },
+      author_association: 'CONTRIBUTOR',
+      labels: [],
+      assignees: [],
+      comments: 0,
+      created_at: '2026-10-01T10:00:00Z',
+      updated_at: '2026-10-05T10:00:00Z',
+      head: { sha: 'c'.repeat(40) },
+    };
+    extraReads = { pulls: [pr], pull: pr, pull_reviews: [] };
+    const target = { repo: REPO, kind: 'pull' as const, number: 12 };
+    const add = {
+      type: 'issue.label.add' as const,
+      repo: REPO,
+      issue: 12,
+      labels: ['custodes_cheatsheet_review'],
+    };
+    const v = {
+      target,
+      actions: [add],
+      evidence: [],
+      reason: 'A new cheat sheet update with no maintainer review yet.',
+      needsHuman: false,
+      state: 'needs_full_review',
+      confidence: 'high',
+      uncertainBecause: [],
+    };
+    const script = [
+      toolUse(0, 'delegate', { role: 'item-review', target }),
+      toolUse(1, 'pull', { repo: REPO, number: 12 }),
+      answer(2, v),
+      answer(3, { proposals: [] }),
+    ];
+    const earlier = async (detail: string, daysAgo: number) => {
+      const store = new (await import('../src/agents/backlog-review/store.js')).VerdictStore(DB());
+      await store.record(
+        {
+          rootRunId: 'root',
+          runId: 'earlier',
+          target,
+          ok: true,
+          output: v as unknown as BacklogVerdict,
+          outcomes: [
+            {
+              runId: 'earlier',
+              target,
+              action: 'issue.label.add',
+              brokerAction: add,
+              route: 'act',
+              detail,
+            },
+          ],
+        },
+        {
+          issueUpdatedAt: '2026-10-01T00:00:00Z',
+          agentVersion: '0.5.0',
+          now: new Date(NOW.getTime() - daysAgo * 86_400_000),
+        },
+      );
+    };
+    return { script, earlier };
+  };
+
+  it('holds the add while another pull request carries the label from the last hour (option D)', async () => {
+    actOk = true;
+    const { script } = fullReviewCase();
+    const running = {
+      ...(extraReads['pull'] as Record<string, unknown>),
+      number: 13,
+      labels: [{ name: 'custodes_cheatsheet_review' }],
+      updated_at: new Date(NOW.getTime() - 10 * 60_000).toISOString(),
+    };
+    extraReads = { ...extraReads, pulls: [...(extraReads['pulls'] as unknown[]), running] };
+    await inAgent([], script, async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual([]);
+    });
+    // No cooldown: the pull request comes back at the 72-hour re-review.
+    expect((await actionRows()).at(-1)).toMatchObject({ route: 'digest', live: 'approval' });
+  });
+
+  it('adds the full-review label to one pull request per run (option D)', async () => {
+    actOk = true;
+    const { script } = fullReviewCase();
+    const pr12 = extraReads['pull'] as Record<string, unknown>;
+    const pr13 = { ...pr12, number: 13, html_url: `https://github.com/${REPO}/pull/13` };
+    extraReads = { ...extraReads, pulls: [pr12, pr13], pullByNumber: { 12: pr12, 13: pr13 } };
+    const v12 = JSON.parse(
+      (script[2] as { content: { text: string }[] }).content[0]!.text,
+    ) as Record<string, unknown>;
+    const t13 = { repo: REPO, kind: 'pull' as const, number: 13 };
+    const v13 = {
+      ...v12,
+      target: t13,
+      actions: [
+        { type: 'issue.label.add', repo: REPO, issue: 13, labels: ['custodes_cheatsheet_review'] },
+      ],
+    };
+    const two = [
+      script[0],
+      script[1],
+      script[2],
+      toolUse(4, 'delegate', { role: 'item-review', target: t13 }),
+      toolUse(5, 'pull', { repo: REPO, number: 13 }),
+      answer(6, v13),
+      answer(7, { proposals: [] }),
+    ];
+    await inAgent([], two, async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+    });
+    const routes = (await actionRows()).map((a) => a['route']);
+    expect(routes.sort()).toEqual(['act', 'digest']);
+  });
+
+  it('leaves no cooldown mark after the broker refused the add, so the next re-review acts (ADR 0030, P2)', async () => {
+    // The fake broker refuses every write with policy_denied (a cap) on the first run.
+    actOk = false;
+    const { script } = fullReviewCase();
+    const later = new Date(NOW.getTime() + 73 * 3_600_000);
+    await inAgent([], [...script, ...script], async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      actOk = true;
+      await agent.review({ kind: 'manual' }, later);
+      expect(calls.writes).toEqual([
+        'https://broker.internal/v1/act',
+        'https://broker.internal/v1/act',
+      ]);
+    });
+  });
+
+  it('asks for no second full review of a pull request within 7 days (ADR 0030)', async () => {
+    actOk = true;
+    const { script, earlier } = fullReviewCase();
+    await earlier('ok', 2);
+    await inAgent([], script, async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual([]);
+    });
+    expect((await actionRows()).at(-1)).toMatchObject({ route: 'digest', live: 'approval' });
+  });
+
+  it('asks again at the next re-review when the broker refused the add by a cap (ADR 0030, P2)', async () => {
+    actOk = true;
+    const { script, earlier } = fullReviewCase();
+    await earlier('policy_denied', 3);
+    await inAgent([], script, async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+    });
+    expect((await actionRows()).at(-1)).toMatchObject({ route: 'act' });
   });
 
   it('refuses a pull request delegated as an issue: the kind code selected holds (#132 v2)', async () => {

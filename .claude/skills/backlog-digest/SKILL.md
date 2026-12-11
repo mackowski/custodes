@@ -7,8 +7,9 @@ argument-hint: '[since ISO time | "all"]'
 # backlog-review digest: $ARGUMENTS
 
 backlog-review writes verdicts and proposed actions to D1 `custodes-backlog` (decisions on #132,
-2026-11-26). Since the cutover (2026-12-03) it runs two HOTL classes itself on live instances (the
-author status ping and `HELP_WANTED` removal, recorded with `route = 'act'`); every other action
+2026-11-26). Since the cutover (2026-12-03) it runs HOTL classes itself on live instances (the
+author status ping, `HELP_WANTED` removal and, since ADR 0030, the `custodes_cheatsheet_review`
+add on a `needs_full_review` pull request, recorded with `route = 'act'`); every other action
 stays here, in the digest (HITL). This skill is how the operator reads them, acts by hand and
 teaches the agent. Threat model: `docs/architecture/threat-model-backlog-review.md`.
 
@@ -69,7 +70,7 @@ teaches the agent. Threat model: `docs/architecture/threat-model-backlog-review.
    children (`status = 'stopped'`) with their `stop` enum.
 
    **Done by the agent (HOTL, #132 cutover).** Actions with `route = 'act'` already ran through the
-   broker (the status ping and `HELP_WANTED` removal on a live instance). Show them in their own
+   broker (the status ping, `HELP_WANTED` removal and the full-review label on a live instance). Show them in their own
    table, "Done", with the item link, the action type and `detail` (the broker's answer: `ok` or
    its code). They are for the operator's feedback only: never check, offer or run them again (to
    undo one, the operator decides and acts by hand). A `digest` action with `live = 'act'` on a

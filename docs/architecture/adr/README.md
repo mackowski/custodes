@@ -31,5 +31,6 @@
 | [0027](0027-cheatsheet-review-deep-mode-tool-loop-and-sandbox.md)               | cheatsheet-review deep mode: the security reviewer as a tool loop with a sandbox (T3)    | accepted (2026-12-09)           |
 | [0028](0028-ai-gateway-guardrails-in-flag-mode.md)                              | AI Gateway Guardrails in FLAG mode, managed by Terraform                                 | accepted (2026-12-09)           |
 | [0029](0029-self-improvement-drafts-on-custodes-under-the-operators-account.md) | self-improvement: draft pull requests on Custodes under the operator's account           | accepted (2026-12-10)           |
+| [0030](0030-backlog-review-full-review-handoff-is-hotl.md)                      | backlog-review hands pull requests to full review without an approval (HOTL)             | accepted (2026-12-11)           |
 
 Create new records with the `/adr` skill.

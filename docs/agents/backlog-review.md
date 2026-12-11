@@ -1,6 +1,6 @@
 # backlog-review
 
-- Tier: **T1** (ADR 0021) · Version: 0.5.0 · Mode: **hotl** for two action classes, every other
+- Tier: **T1** (ADR 0021) · Version: 0.6.0 · Mode: **hotl** for three action classes, every other
   action in `requiresApproval` (digest); **shadow per instance** in code (`LIVE_INSTANCES`: the
   sandbox and OWASP are live, OWASP since 2026-12-10, see [HOTL cutover](#hotl-cutover-132-decisions-2026-12-03))
 - Repositories: OWASP/CheatSheetSeries (hourly cron `41 * * * *`, summary cron `0 5,6,14,15 * * *` and on demand) and mackowski/custodes-sandbox (on demand only)
@@ -81,10 +81,10 @@ held. When runs are held and the PR changes any other file (for example a script
 wants it automatic later, after evals and a shadow period (ADR 0021: per action class, with
 broker-enforced limits).
 
-Every proposed action that is not one of the two HOTL classes goes only to the D1 digest
+Every proposed action that is not one of the three HOTL classes goes only to the D1 digest
 `custodes-backlog`. The operator reads the digest in Claude Code with `/backlog-digest` and acts by
 hand. On an instance in `LIVE_INSTANCES` (the sandbox since the cutover, OWASP since 2026-12-10,
-operator decision on #132, 2026-12-10) the two HOTL classes go through the broker. For OWASP the operator accepted going live before the sandbox status-ping run (due 2026-12-17) and before the fallback model (Sonnet 5.5) passed the eval suite (accepted risk, threat model §7).
+operator decision on #132, 2026-12-10) the three HOTL classes go through the broker (the full-review label since ADR 0030, 2026-12-11). For OWASP the operator accepted going live before the sandbox status-ping run (due 2026-12-17) and before the fallback model (Sonnet 5.5) passed the eval suite (accepted risk, threat model §7).
 
 ## HOTL cutover (#132, decisions 2026-12-03)
 
@@ -102,12 +102,24 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
     and no status ping. One HOTL write per verdict, because a second direct write carries no
     snapshot and the broker refuses it: the ping goes first and the removal waits in the digest (operator
     decision on #188, 2026-12-10).
+  - **full review requested** (ADR 0030, operator decisions on #132, 2026-12-11, option a):
+    `issue.label.add` of `custodes_cheatsheet_review` alone, the single label add of a
+    `needs_full_review` verdict, on an open pull request the broker read as not carrying the label.
+    The once-per-head evidence check and the broker's 3 adds a day (`TRIGGER_LABEL_DAILY_CAP`)
+    still apply; one add per pull request in 7 days (agent and broker). The cheatsheet-review run it
+    starts posts nothing on OWASP until the operator approves the review (ADR 0024). An add over a
+    cap waits for the usual 72-hour re-review (operator decision P2: no special retry). At most one
+    add per run, and none while any open pull request carries the label and changed in the last
+    hour (`fullReviewRunning`): cheatsheet-review runs one deep pass per repository at a time (ADR
+    0027, decision 1), so reviews started side by side would skip it (operator decision on #212,
+    option D).
 - **Everything else** goes to the digest (`approvals: 'digest'` in the runtime). The agent never
   asks the broker for an approval link and sends no approval e-mail; the operator acts in
   `/backlog-digest` as before. `needsHuman` (model or code) still raises a HOTL action to the digest.
-- **Policy**: `mode: hotl` with `issue.label.add`, `issue.assign`, `issue.unassign`, `issue.close`,
+- **Policy**: `mode: hotl` with `issue.assign`, `issue.unassign`, `issue.close`,
   `pr.close` and `pr.ci.approve` in `requiresApproval` (policy and boundary), so the broker refuses
-  any of those without an approval. `pr.ci.approve` stays digest-only until the E4 hardening.
+  any of those without an approval. `issue.label.add` left the list with ADR 0030: the broker lets
+  a direct add through only for the full-review label (`workers/github-broker/src/hotl.ts`). `pr.ci.approve` stays digest-only until the E4 hardening.
   Until the OWASP switch (2026-12-10) `requiresApprovalOn` also held `issue.comment` and
   `issue.label.remove` for OWASP; the switch removed it with the code change in one reviewed PR.
 - **Fallback**: the fallback model (Sonnet 5.5) has not passed the eval suite, so from the first fallback answer on, every HOTL action of the run goes to the digest (children answered by the primary before it may already have written).
@@ -125,7 +137,8 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
   only on demand, `step: summary`): crons at 05, 06, 14 and 15 UTC; the agent
   sends only when the Warsaw hour is 7 or 16 (`Intl`, daylight saving followed). Content, built by
   code: the HOTL actions since the last e-mail (item linked to github.com, the class, the broker's
-  answer and the model's reason, marked as untrusted model text, links removed and HTML-escaped),
+  answer and the model's reason: one or two sentences for the operator, short context and why this
+  move now, operator decision P1 of 2026-12-11, marked as untrusted model text, links removed and HTML-escaped),
   proposals waiting in the digest counted by state (numbers only; the newest verdict per item in
   the last 73 hours with a digest action), and run and child stops and model fallbacks (enum
   counts). No e-mail when nothing happened and nothing waits, and none while halted. Each HOTL
@@ -148,7 +161,7 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
 
 ## How a run works
 
-1. **Selector** (code only, no model). It runs hourly from the cron `41 * * * *` (`CRON_BACKLOG_REVIEW`, switched on by operator decision on #132, 2026-12-01) for every real instance in `instances.ts` (today `owasp-cheatsheetseries`; the sandbox runs on demand only), and on demand through the gateway. An unattended run on OWASP is live for the two HOTL classes (digest for the rest), stops at `guard()` while the agent is halted, and shares the $3/day tree budget (`usdPerDay` in `agent.md`). It lists open issues and drops
+1. **Selector** (code only, no model). It runs hourly from the cron `41 * * * *` (`CRON_BACKLOG_REVIEW`, switched on by operator decision on #132, 2026-12-01) for every real instance in `instances.ts` (today `owasp-cheatsheetseries`; the sandbox runs on demand only), and on demand through the gateway. An unattended run on OWASP is live for the three HOTL classes (digest for the rest), stops at `guard()` while the agent is halted, and shares the $3/day tree budget (`usdPerDay` in `agent.md`). It lists open issues and drops
    pull requests and triage's new issues (`isNewIssue`). It keeps an issue if it changed since its
    last verdict, or if that verdict is at least 72 hours old. Never-reviewed issues come first, then
    the oldest verdict, at most 20 per run. Pull requests (v2) are listed with the `pulls` read and
@@ -214,7 +227,7 @@ with the pull request's number (`pr.comment` is retired).
 - In shadow, all of them are digest-only.
 - They are granted so that shadow shows what live would do: dispatcher rule 2 drops an action the
   policy does not grant.
-- Live: only the two HOTL classes run, through the broker; the rest goes to the digest, never to an
+- Live: only the three HOTL classes run, through the broker; the rest goes to the digest, never to an
   approval link (see HOTL cutover).
 
 ## PAT scopes

@@ -504,3 +504,11 @@ The same change (#161, decisions on #161 2026-12-02) grants four reads, all thro
 at most two failed jobs with an 8 KB log excerpt each, untrusted text the contributor controls, seen
 by the judge only inside an envelope) and `repo_index` (a fixed list of three index files). The broker
 follows a job log's redirect only to GitHub's log storage hosts, without the token.
+
+## Amendment (2026-12-11): backlog-review starts runs too (ADR 0030)
+
+"Every run is started by the operator" no longer holds. Since ADR 0030, backlog-review adds the
+trigger label itself, from the operator's account, on a `needs_full_review` pull request: at most 3
+a day per repository, one per run and none while a review runs. On OWASP the review still waits for
+the operator's approval (ADR 0024); on `mackowski/custodes-sandbox` an agent-started review posts
+without a human at any step. The operator accepted this on #212.
