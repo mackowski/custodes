@@ -92,9 +92,10 @@ output. FLAG gives the data first without that cost.
 ### Review step
 
 Replaced on 2026-12-11 (operator, #136): the measurements of that day and update 2 below took
-its place, and there is no separate review. Blocks are followed in the operator's mails
-(cheatsheet-review, backlog-review summary, triage digest) and in the `llm.guardrail_blocked` log;
-flags (FLAG categories) only in the gateway logs, read when needed. The original plan:
+its place. What is left is four days of observation after the apply that turns BLOCK on: blocks in
+the operator's mails (cheatsheet-review, backlog-review summary, triage digest) and in the
+`llm.guardrail_blocked` log, flags in the gateway logs, the first block checked for its code; the
+result goes on #136, which closes then. The original plan:
 
 On or after 2026-12-22, and at least two weeks after the apply that turns guardrails on:
 
