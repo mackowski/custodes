@@ -187,6 +187,12 @@ export async function runRole<S extends z.ZodType>(
         } catch (retry) {
           if (retry instanceof AgentHaltedError) throw retry;
           span.set('custodes.review.retry_failed_why', errorType(retry));
+          // A block on the retry ends the role too: the fallback never gets blocked text (#136).
+          if (isGuardrailBlock(retry)) {
+            const blocked = errorType(retry);
+            span.set('custodes.review.unavailable', blocked);
+            return { outcome: { role, status: 'unavailable', tried: [primary], why: blocked } };
+          }
         }
       }
       try {

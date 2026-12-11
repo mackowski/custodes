@@ -6,13 +6,10 @@
  * the same whichever model answered.
  */
 import {
-  errorTypeOf,
   GatewayError,
+  gatewayFailure,
   isGuardrailBlock,
-  logGuardrailBlock,
-  type GuardrailBlock,
   ModelOutputError,
-  openRouterCode,
   type MessagesRequest,
   type MessagesResponse,
 } from './gateway.js';
@@ -179,20 +176,12 @@ export class OpenRouterMessages {
       });
       return { ok: r.ok, status: r.status, text: await r.text() };
     });
-    if (!res.ok) {
-      const err = new GatewayError(
-        res.status,
-        res.text.slice(0, 500),
-        errorTypeOf(res.text) ?? openRouterCode(res.text),
-      );
-      if (isGuardrailBlock(err))
-        logGuardrailBlock(err.errorType as GuardrailBlock, {
-          provider: 'openrouter',
-          model: req.model,
-          metadata: req.metadata,
-        });
-      throw err;
-    }
+    if (!res.ok)
+      throw gatewayFailure(res.status, res.text, {
+        provider: 'openrouter',
+        model: req.model,
+        metadata: req.metadata,
+      });
     return fromChatCompletion(JSON.parse(res.text) as unknown, req.model);
   }
 }

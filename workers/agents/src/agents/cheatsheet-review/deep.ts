@@ -11,6 +11,7 @@ import {
   cutWhole,
   defineTool,
   inertText,
+  isGuardrailBlock,
   runLoop,
   untrusted,
   MAX_TOOL_RESULT_CHARS,
@@ -310,7 +311,9 @@ export async function runDeepLoop(task: string, deps: DeepRunDeps): Promise<Deep
       : { ok: false, stop: r.stop, rounds: r.rounds, usd: r.usd, calls, log };
   } catch (err) {
     if (err instanceof AgentHaltedError) throw err;
-    return { ok: false, stop: 'error', rounds, usd, calls, log };
+    // A guardrail block is named, so the review header and the operator can tell it from a crash.
+    const stop = isGuardrailBlock(err) ? 'guardrail_blocked' : 'error';
+    return { ok: false, stop, rounds, usd, calls, log };
   }
 }
 

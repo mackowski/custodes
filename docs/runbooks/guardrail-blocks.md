@@ -23,9 +23,14 @@ and S8–S13. Prompts are only flagged. A block stops that one model call; nothi
    to `FLAG` in `infra/terraform/envs/prod/main.tf`, with an ADR 0028 update and the test in
    `packages/core/test/ai-gateway-guardrails.test.ts`; CI applies it.
 4. Everything blocked at once: Workers AI is probably down or rate limited (BLOCK fails closed). Wait,
-   or move the response categories back to `FLAG` through the same PR path. The kill switch is not
-   needed: nothing is written while models are blocked.
+   or move the response categories back to `FLAG` through the same PR path. Model-written actions
+   stop while models are blocked; pr-gate's Jev (direct, not through the gateway) and code-only
+   rules keep working, so the kill switch is only needed if those must stop too. backlog-review
+   records each blocked item as a stopped row: those items wait for a change or the 72-hour
+   re-review, so after a long outage expect a quiet backlog for up to three days.
 
 The first real block: check that its code was recognised (the log line exists). If the gateway sent
 the code somewhere `guardrailBlockOf` does not read, it shows as a plain gateway error: fix the
-parser, not the agents.
+parser, not the agents. A Workers AI binding (Clef, `WorkersAiChat`) that returns a block as a
+normal result instead of throwing would also be missed: it then shows as an answer that fails to
+parse.

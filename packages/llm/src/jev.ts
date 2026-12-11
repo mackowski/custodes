@@ -14,7 +14,7 @@
  */
 import { z } from 'zod';
 import { chat, type OperationSpan, type Turn } from '@custodes/core';
-import { GatewayError, openRouterCode } from './gateway.js';
+import { gatewayFailure } from './gateway.js';
 import { gatewayMetadata } from './metadata.js';
 import { withTimeout } from './timeout.js';
 import { clip, untrusted } from './untrusted.js';
@@ -160,7 +160,13 @@ export class JevClient {
         return { ok: r.ok, status: r.status, text: await r.text() };
       });
       if (!res.ok)
-        throw new GatewayError(res.status, res.text.slice(0, 300), openRouterCode(res.text));
+        throw gatewayFailure(
+          res.status,
+          res.text,
+          { provider: 'openrouter', model: req.model, metadata: req.metadata },
+          undefined,
+          300,
+        );
       const parsed = JevResponse.safeParse(JSON.parse(res.text) as unknown);
       if (!parsed.success) throw new JevOutputError('(response)');
       decisionOutput(span, parsed.data);

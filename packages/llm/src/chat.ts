@@ -17,13 +17,8 @@ import { withTimeout } from './timeout.js';
 import {
   AnthropicGateway,
   clipPayload,
-  errorTypeOf,
-  openRouterCode,
-  GatewayError,
-  isGuardrailBlock,
-  logGuardrailBlock,
+  gatewayFailure,
   watchGuardrails,
-  type GuardrailBlock,
   ModelOutputError,
 } from './gateway.js';
 
@@ -194,20 +189,12 @@ export class OpenRouterGateway implements ChatModel {
         });
         return { ok: r.ok, status: r.status, text: await r.text() };
       });
-      if (!res.ok) {
-        const err = new GatewayError(
-          res.status,
-          res.text.slice(0, 500),
-          errorTypeOf(res.text) ?? openRouterCode(res.text),
-        );
-        if (isGuardrailBlock(err))
-          logGuardrailBlock(err.errorType as GuardrailBlock, {
-            provider: this.provider,
-            model: req.model,
-            metadata: req.metadata,
-          });
-        throw err;
-      }
+      if (!res.ok)
+        throw gatewayFailure(res.status, res.text, {
+          provider: this.provider,
+          model: req.model,
+          metadata: req.metadata,
+        });
       const { out, finish } = readCompletion(JSON.parse(res.text) as unknown, req.model);
       resultAttributes(span, out, finish);
       return out;

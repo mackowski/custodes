@@ -8,8 +8,8 @@ Worker's `wrangler.jsonc` owns its own bindings and references the ids Terraform
 modules/
   access-app      Access application + policies + service token for the CLI/API
   email-routing   inbound rules: approve+*/reject+* → gateway, *@agents.<domain> → agents
-  ai-gateway      authenticated gateway with logging, a rate limit and guardrails in FLAG mode
-                  (ADR 0028); no DLP, no spend limits
+  ai-gateway      authenticated gateway with logging, a rate limit and guardrails (ADR 0028:
+                  prompts FLAG, responses BLOCK on S1–S5 and S8–S13); no DLP, no spend limits
   dns             records for the gateway custom domain and email (MX/SPF/DKIM/DMARC)
   secrets-store   the account Secrets Store and one PAT entry *name* per agent (values synced by CI)
   data-stores     KV (kill switch), D1 (audit), Queues (one per agent consumer + DLQ)

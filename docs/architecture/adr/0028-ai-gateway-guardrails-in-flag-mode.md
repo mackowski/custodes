@@ -188,7 +188,8 @@ Operator decisions on #136 (2026-12-11), after the measurements on #136 of the s
   recognises the block by its documented code (2016 prompt, 2017 response; `guardrailBlockOf`,
   `guardrailBlockOfError` in `packages/llm/src/gateway.ts`), whatever HTTP status it comes with
   (the status is not documented). A block is never a provider outage, so the runtime's fallback
-  (`isProviderOutage`), cheatsheet-review's role fallback and its 429 retry never send blocked text
+  (`isProviderOutage`), cheatsheet-review's role fallback, its larger-budget retry and its 429 retry
+  never send blocked text
   to a second model: text must not pick the model (#168 M1). A blocked answer is probably billed by
   the provider but not counted in the agent's budget ledger; the per-item limits below bound it.
 - **Tracking.** Every block logs one line `llm.guardrail_blocked` (direction, provider, model,
@@ -206,3 +207,13 @@ Operator decisions on #136 (2026-12-11), after the measurements on #136 of the s
 - **Still to see once:** the HTTP status and body of the first real block (gateway logs). If the
   body carries the code somewhere `guardrailBlockOf` does not read, the block shows as a plain
   gateway error; check the first one.
+- **ADR 0021's T2 requirement.** The "output guardrails (#136)" control for the first T2 write
+  outside the sandbox is met for answers: S1–S5 and S8–S13 are blocked. It is not met for
+  prompts (FLAG by design), P1, S6 and S7 on answers (FLAG), or S14 (not managed until the provider
+  bug is fixed); those stay detection only.
+- **Residual risks, accepted.** An attacker who can write an issue or pull request can make an
+  answer that the guardrails block, and so stop one item's review: backlog-review waits for a
+  change or 72 hours, cheatsheet-review posts no review. Triage puts the titles of recent issues in
+  every prompt, so text that trips a prompt check would only flag, not block; an answer block stops
+  one issue. And a Workers AI outage, which blocks every call, parks every backlog item it hit for
+  up to 72 hours. Both are seen in the summary mail and the `llm.guardrail_blocked` count.

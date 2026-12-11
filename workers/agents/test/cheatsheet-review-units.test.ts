@@ -1735,6 +1735,30 @@ describe('runner after max_tokens', () => {
     expect(modelLine(r.outcome)).toContain('blocked by the AI Gateway guardrails (answer)');
   });
 
+  it('a block on the larger-budget retry also ends the role, without the fallback (#136)', async () => {
+    const f = fake({
+      'workers-ai': (n) =>
+        n === 1
+          ? new ModelOutputError('max_tokens')
+          : new GatewayError(400, 'x', 'guardrail_response_blocked'),
+      openrouter: () => GOOD,
+    });
+    const r = await verifier(f);
+    expect(r.outcome).toMatchObject({ status: 'unavailable', tried: ['deepseekFlash'] });
+    expect(f.calls.map((c) => c.transport)).toEqual(['workers-ai', 'workers-ai']);
+  });
+
+  it('a block that comes with HTTP 429 is not retried after the pause (#136)', async () => {
+    const f = fake({
+      openrouter: () => new GatewayError(429, 'x', 'guardrail_prompt_blocked'),
+      anthropic: () => GOOD,
+    });
+    const r = await run(f);
+    expect(r.outcome).toMatchObject({ status: 'unavailable', tried: ['gptLuna'] });
+    expect(f.calls.map((c) => c.transport)).toEqual(['openrouter']);
+    expect(f.sleeps).toEqual([]);
+  });
+
   it('records the out-of-tokens fallback on the role span and shows it in words', async () => {
     const t = new RecordingTracer();
     const f = fake(

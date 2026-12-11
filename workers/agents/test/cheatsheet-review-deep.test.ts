@@ -4,6 +4,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentHaltedError } from '@custodes/core';
+import { GatewayError } from '@custodes/llm';
 import {
   DEEP_FALLBACK,
   DEEP_MS,
@@ -178,6 +179,12 @@ describe('deep loop stops (ADR 0026, 0027)', () => {
       'Deep security pass: stopped before it finished (superseded); the first pass stands',
     );
     expect(h.released).toHaveLength(1);
+  });
+
+  it('a guardrail block ends it as guardrail_blocked, not as a crash (#136)', async () => {
+    const h = host({}, [{ error: new GatewayError(400, 'x', 'guardrail_response_blocked') }]);
+    const r = await h.run();
+    expect(r.log).toMatchObject({ status: 'stopped', why: 'guardrail_blocked' });
   });
 
   it('a provider failure ends it as error, with no error text anywhere', async () => {

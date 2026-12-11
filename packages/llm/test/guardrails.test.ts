@@ -1,16 +1,19 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { WorkersAiChat } from '../src/chat.js';
+import { OpenRouterGateway, WorkersAiChat } from '../src/chat.js';
 import { ClefClient, type AiRunner } from '../src/clef.js';
 import {
   AnthropicGateway,
   errorTypeOf,
   GatewayError,
+  gatewayFailure,
   guardrailBlockOf,
   guardrailBlockOfError,
   isGuardrailBlock,
+  openRouterCode,
   watchGuardrails,
   type MessagesRequest,
 } from '../src/gateway.js';
+import { JevClient } from '../src/jev.js';
 import { isProviderOutage, OpenRouterMessages, withFallback } from '../src/openrouter-messages.js';
 
 /**
@@ -25,6 +28,8 @@ const request: MessagesRequest = {
   max_tokens: 10,
   metadata: { agentId: 'cheatsheet-review', runId: 'run-1' },
 };
+
+const site = { provider: 'p', model: 'm', metadata: request.metadata };
 
 const SECRETISH = 'model text that must not be logged';
 const blockBody = (code: number) =>
@@ -66,6 +71,14 @@ describe('guardrailBlockOf', () => {
   it('wins in errorTypeOf, so every HTTP client names the block', () => {
     expect(errorTypeOf(blockBody(2017))).toBe('guardrail_response_blocked');
     expect(errorTypeOf('{"internalCode":2044}')).toBe('aig_2044');
+  });
+
+  it('never takes a guardrail name from text the provider chose', () => {
+    expect(errorTypeOf('{"error":{"type":"guardrail_response_blocked"}}')).toBeUndefined();
+    expect(openRouterCode('{"error":{"code":"guardrail_prompt_blocked"}}')).toBeUndefined();
+    expect(isGuardrailBlock(gatewayFailure(400, '{"error":{"type":"guardrail_x"}}', site))).toBe(
+      false,
+    );
   });
 });
 
@@ -128,6 +141,44 @@ describe('HTTP clients', () => {
     expect((err as GatewayError).errorType).toBe('guardrail_prompt_blocked');
     expect(isProviderOutage(err)).toBe(false);
     expect(logs().filter((l) => l.includes('"direction":"prompt"'))).toHaveLength(1);
+  });
+
+  it('a body that is not JSON is never a block, whatever it says', () => {
+    const logs = warnings();
+    const err = gatewayFailure(424, 'Unexpected token: 2017 response blocked', site);
+    expect(isGuardrailBlock(err)).toBe(false);
+    expect(logs()).toEqual([]);
+  });
+
+  it('OpenRouter chat and Jev name and log a block the same way', async () => {
+    const logs = warnings();
+    const fetchImpl = vi.fn((_u: RequestInfo | URL, _i?: RequestInit) =>
+      Promise.resolve(new Response(blockBody(2017), { status: 400 })),
+    );
+    const chat = await new OpenRouterGateway({
+      accountId: 'a',
+      gatewayId: 'g',
+      gatewayToken: 't',
+      fetchImpl,
+    })
+      .complete({ model: 'm', system: 's', user: 'u', max_tokens: 10, metadata: request.metadata })
+      .catch((e: unknown) => e);
+    expect(isGuardrailBlock(chat)).toBe(true);
+    const jev = await new JevClient({
+      transport: { kind: 'gateway', accountId: 'a', gatewayId: 'g', gatewayToken: 't' },
+      fetchImpl,
+    })
+      .decide({
+        model: 'm',
+        state: 's',
+        questions: { ok: { type: 'boolean', question: 'q?' } },
+        metadata: request.metadata,
+      } as never)
+      .catch((e: unknown) => e);
+    expect(isGuardrailBlock(jev)).toBe(true);
+    const lines = logs().filter((l) => l.includes('llm.guardrail_blocked'));
+    expect(lines).toHaveLength(2);
+    expect(lines.join('\n')).not.toContain(SECRETISH);
   });
 
   it('withFallback never sends a blocked request to the fallback model', async () => {

@@ -4,9 +4,10 @@
  * - BYOK: the Anthropic key lives in AI Gateway, not in the Worker. We only send the gateway
  *   token (`cf-aig-authorization`).
  * - Every request carries `cf-aig-metadata` (agentId, runId) for attribution in the gateway logs.
- * - The gateway evaluates prompts and responses with Guardrails in FLAG mode only: flags appear in
- *   its logs, nothing is blocked (ADR 0028, infra/terraform/envs/prod/main.tf). No DLP and no
- *   spend limits are configured; the gateway's rate limit is the only cap there.
+ * - The gateway evaluates prompts and responses with Guardrails (ADR 0028,
+ *   infra/terraform/envs/prod/main.tf): prompts FLAG only; answers BLOCK on S1–S5 and S8–S13,
+ *   error 2017, which `gatewayFailure` names and logs. No DLP and no spend limits are configured;
+ *   the gateway's rate limit is the only cap there.
  * - The stored key is found, not configured: the first call names alias `default` explicitly, and
  *   when the gateway answers that there is none but exactly one other alias exists, that alias is
  *   used (and remembered per isolate). With several aliases the call fails rather than guess
@@ -122,7 +123,10 @@ export function openRouterCode(body: string): string | undefined {
     const parsed: unknown = JSON.parse(body);
     const c = (parsed as { error?: { code?: unknown } }).error?.code;
     if (typeof c === 'number') return String(c);
-    return typeof c === 'string' && /^[a-z0-9_]{1,60}$/i.test(c) ? c : undefined;
+    // Only `guardrailBlockOf` names a block: an upstream string cannot pass for one.
+    return typeof c === 'string' && /^[a-z0-9_]{1,60}$/i.test(c) && !/^guardrail_/i.test(c)
+      ? c
+      : undefined;
   } catch {
     return undefined;
   }
@@ -190,10 +194,7 @@ export function isGuardrailBlock(err: unknown): boolean {
  * never the prompt, the answer or the gateway's message. Search Workers Observability for
  * `llm.guardrail_blocked`.
  */
-export function logGuardrailBlock(
-  block: GuardrailBlock,
-  where: { provider: string; model: string; metadata: { agentId: string; runId: string } },
-): void {
+export function logGuardrailBlock(block: GuardrailBlock, where: ModelCallSite): void {
   console.warn(
     JSON.stringify({
       event: 'llm.guardrail_blocked',
@@ -206,25 +207,41 @@ export function logGuardrailBlock(
   );
 }
 
+/** Where a model request went, for the block log line: ids and names only. */
+export interface ModelCallSite {
+  provider: string;
+  model: string;
+  metadata: { agentId: string; runId: string };
+}
+
 /**
- * Runs one model request and, when the gateway's guardrails block it, logs the block once
- * (`logGuardrailBlock`) and rethrows it as a `GatewayError` whose `errorType` names it. An error
- * from the Workers AI binding becomes that `GatewayError` (status 400: the request's own refusal,
- * never an outage); any other error passes through unchanged.
+ * The `GatewayError` for a failed HTTP response of the gateway, the one place every HTTP client
+ * builds it: `errorType` names a guardrail block (`errorTypeOf`), and a block is logged once.
  */
-export async function watchGuardrails<T>(
-  where: { provider: string; model: string; metadata: { agentId: string; runId: string } },
-  run: () => Promise<T>,
-): Promise<T> {
+export function gatewayFailure(
+  status: number,
+  text: string,
+  where: ModelCallSite,
+  errorType: string | undefined = errorTypeOf(text) ?? openRouterCode(text),
+  detailChars = 500,
+): GatewayError {
+  const err = new GatewayError(status, text.slice(0, detailChars), errorType);
+  if (isGuardrailBlock(err)) logGuardrailBlock(err.errorType as GuardrailBlock, where);
+  return err;
+}
+
+/**
+ * A Workers AI binding call (`env.AI.run` with a gateway), which throws without a body: a block is
+ * read from the error's message, logged once and rethrown as a `GatewayError` naming it (status
+ * 400: the request's own refusal, never an outage). Any other error passes through unchanged.
+ */
+export async function watchGuardrails<T>(where: ModelCallSite, run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } catch (err) {
-    if (isGuardrailBlock(err)) {
-      logGuardrailBlock((err as GatewayError).errorType as GuardrailBlock, where);
-      throw err;
-    }
-    // Only a binding error is read by its message: a GatewayError's message holds the body.
-    const block = err instanceof GatewayError ? undefined : guardrailBlockOfError(err);
+    // A GatewayError is already classified from its body; its message may hold provider text.
+    if (err instanceof GatewayError) throw err;
+    const block = guardrailBlockOfError(err);
     if (!block) throw err;
     logGuardrailBlock(block, where);
     throw new GatewayError(400, 'blocked by AI Gateway guardrails', block);
@@ -242,7 +259,7 @@ export function errorTypeOf(body: string): string | undefined {
   try {
     const parsed = JSON.parse(body) as { error?: { type?: unknown }; internalCode?: unknown };
     const t = parsed.error?.type;
-    if (typeof t === 'string' && /^[a-z_]{1,60}$/.test(t)) return t;
+    if (typeof t === 'string' && /^[a-z_]{1,60}$/.test(t) && !t.startsWith('guardrail_')) return t;
     const code = parsed.internalCode;
     return Number.isInteger(code) && (code as number) > 0 && (code as number) < 1e6
       ? `aig_${String(code)}`
@@ -311,6 +328,7 @@ export class AnthropicGateway {
     body: Omit<MessagesRequest, 'metadata'>,
     signal: AbortSignal,
     span: OperationSpan,
+    where: ModelCallSite,
   ): Promise<MessagesResponse> {
     const send = (alias: string) =>
       this.fetchImpl(this.url, {
@@ -335,9 +353,10 @@ export class AnthropicGateway {
         }
       }
       if (!res.ok)
-        throw new GatewayError(
+        throw gatewayFailure(
           res.status,
-          text.slice(0, 500),
+          text,
+          where,
           byokAliasesOf(text) ? 'byok_alias_missing' : errorTypeOf(text),
         );
     }
@@ -376,10 +395,12 @@ export class AnthropicGateway {
           parts: [{ type: 'text', content: clipPayload(asText(m), partMax) }],
         })),
       );
-      const out = await watchGuardrails({ provider: 'anthropic', model: req.model, metadata }, () =>
-        withTimeout(this.cfg.timeoutMs ?? ANTHROPIC_TIMEOUT_MS, (signal) =>
-          this.exchange(headers, body, signal, span),
-        ),
+      const out = await withTimeout(this.cfg.timeoutMs ?? ANTHROPIC_TIMEOUT_MS, (signal) =>
+        this.exchange(headers, body, signal, span, {
+          provider: 'anthropic',
+          model: req.model,
+          metadata,
+        }),
       );
       span.set('gen_ai.response.id', out.id);
       span.set('gen_ai.response.model', out.model);
