@@ -645,6 +645,100 @@ describe('backlog-review (#132 v1)', () => {
     expect(byType('issue.comment')).toMatchObject({ route: 'digest', live: 'approval' });
   });
 
+  /** A settled community PR, a needs_full_review verdict asking only for the full-review label. */
+  const fullReviewCase = () => {
+    const pr = {
+      number: 12,
+      title: 'Update the SRI section',
+      body: 'Part of #7',
+      html_url: `https://github.com/${REPO}/pull/12`,
+      state: 'open',
+      draft: false,
+      user: { login: 'contributor', type: 'User' },
+      author_association: 'CONTRIBUTOR',
+      labels: [],
+      assignees: [],
+      comments: 0,
+      created_at: '2026-10-01T10:00:00Z',
+      updated_at: '2026-10-05T10:00:00Z',
+      head: { sha: 'c'.repeat(40) },
+    };
+    extraReads = { pulls: [pr], pull: pr, pull_reviews: [] };
+    const target = { repo: REPO, kind: 'pull' as const, number: 12 };
+    const add = {
+      type: 'issue.label.add' as const,
+      repo: REPO,
+      issue: 12,
+      labels: ['custodes_cheatsheet_review'],
+    };
+    const v = {
+      target,
+      actions: [add],
+      evidence: [],
+      reason: 'A new cheat sheet update with no maintainer review yet.',
+      needsHuman: false,
+      state: 'needs_full_review',
+      confidence: 'high',
+      uncertainBecause: [],
+    };
+    const script = [
+      toolUse(0, 'delegate', { role: 'item-review', target }),
+      toolUse(1, 'pull', { repo: REPO, number: 12 }),
+      answer(2, v),
+      answer(3, { proposals: [] }),
+    ];
+    const earlier = async (detail: string, daysAgo: number) => {
+      const store = new (await import('../src/agents/backlog-review/store.js')).VerdictStore(DB());
+      await store.record(
+        {
+          rootRunId: 'root',
+          runId: 'earlier',
+          target,
+          ok: true,
+          output: v as unknown as BacklogVerdict,
+          outcomes: [
+            {
+              runId: 'earlier',
+              target,
+              action: 'issue.label.add',
+              brokerAction: add,
+              route: 'act',
+              detail,
+            },
+          ],
+        },
+        {
+          issueUpdatedAt: '2026-10-01T00:00:00Z',
+          agentVersion: '0.5.0',
+          now: new Date(NOW.getTime() - daysAgo * 86_400_000),
+        },
+      );
+    };
+    return { script, earlier };
+  };
+
+  it('asks for no second full review of a pull request within 7 days (ADR 0030)', async () => {
+    actOk = true;
+    const { script, earlier } = fullReviewCase();
+    await earlier('ok', 2);
+    await inAgent([], script, async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual([]);
+    });
+    expect((await actionRows()).at(-1)).toMatchObject({ route: 'digest', live: 'approval' });
+  });
+
+  it('asks again at the next re-review when the broker refused the add by a cap (ADR 0030, P2)', async () => {
+    actOk = true;
+    const { script, earlier } = fullReviewCase();
+    await earlier('policy_denied', 3);
+    await inAgent([], script, async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+    });
+    expect((await actionRows()).at(-1)).toMatchObject({ route: 'act' });
+  });
+
   it('refuses a pull request delegated as an issue: the kind code selected holds (#132 v2)', async () => {
     const pr = {
       number: 12,

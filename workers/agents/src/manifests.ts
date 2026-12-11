@@ -56,7 +56,7 @@ export const BACKLOG_REVIEW_MANIFEST: AgentManifest = {
   id: 'backlog-review',
   version: '0.6.0',
   description:
-    'Reviews the open issues past triage and the open community pull requests on the agent runtime (ADR 0023, #132): whose move it is and the move. Status pings and HELP_WANTED removal run directly (HOTL, capped); the rest goes to its D1 digest.',
+    'Reviews the open issues past triage and the open community pull requests on the agent runtime (ADR 0023, #132): whose move it is and the move. Status pings, HELP_WANTED removal and the full-review label run directly (HOTL, capped); the rest goes to its D1 digest.',
   mode: 'hotl',
   repos: ['mackowski/custodes-sandbox', 'OWASP/CheatSheetSeries'],
 };

@@ -42,9 +42,14 @@ Comments on pull requests stay in the digest (decision of 2026-12-10, #207), and
 
 ## Consequences
 
-- Up to 3 cheatsheet-review runs a day start without the operator. Each costs model money inside
-  cheatsheet-review's own budget. The OWASP review each run writes still waits for the operator's
-  approval (ADR 0024), so nothing reaches OWASP unreviewed.
+- Up to 3 cheatsheet-review runs a day per repository start without the operator. Every run
+  includes the deep pass (ADR 0027: model-written scripts in the sandbox, `fetch_url` to public
+  hosts the PR text can name), and cheatsheet-review has a per-run budget only, no daily one
+  (about 2 USD a pass, 5 USD worst case; its threat model D7, D9). The OWASP review each run writes
+  still waits for the operator's approval (ADR 0024), so nothing reaches OWASP unreviewed. On
+  `mackowski/custodes-sandbox` the review posts without approval, as before.
+- The 3 a day can be used up on purpose with cheap pull requests, so real ones wait for the 72-hour
+  re-review. That costs availability only. Both risks wait for the operator's acceptance on #212.
 - With about 30 new pull requests a week and 3 adds a day, some pull requests still reach a
   maintainer before the full review. The 72-hour retry keeps the code simple.
 - A pull request whose verdict has `needsHuman` (for example CI held for files other than cheat
@@ -54,10 +59,15 @@ Comments on pull requests stay in the digest (decision of 2026-12-10, #207), and
 
 - The class is chosen by code from typed fields (state, action type, label, target kind and the
   broker's snapshot). The model chooses the state enum, so an injected pull request can ask for its
-  own full review. The result is at most a paid cheatsheet-review run, bounded by 3 a day and
-  cheatsheet-review's budget, and a review the operator approves before it is posted.
+  own full review. The result is at most a paid cheatsheet-review run with its deep pass, bounded
+  by 3 a day per repository and one per pull request per 7 days, and on OWASP a review the
+  operator approves before it is posted.
 - The once-per-head check orders the timeline by GitHub's `committed` events, which use the
   client-set commit date (a shortcut noted in `brokerEvidence`). A contributor can make a head look
   new. The broker's 7-day cooldown per pull request bounds this, independently of the agent.
-- The broker repeats every limit, so a bug in the agent's class check cannot widen the write. Threat
+- The broker repeats the write limits (label, open pull request, not yet labelled, 7 days, caps),
+  so a bug in the agent's class check cannot widen the write. It does not repeat what
+  `needs_full_review` means (no standing maintainer review), the once-per-head check, the 6-hour
+  settle time or `needsHuman`: a steered agent can still ask for a review on any open unlabelled
+  pull request, once per 7 days and 3 a day, which costs money only. Threat
   model row D3 is updated.

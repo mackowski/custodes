@@ -157,7 +157,7 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
 
 ## How a run works
 
-1. **Selector** (code only, no model). It runs hourly from the cron `41 * * * *` (`CRON_BACKLOG_REVIEW`, switched on by operator decision on #132, 2026-12-01) for every real instance in `instances.ts` (today `owasp-cheatsheetseries`; the sandbox runs on demand only), and on demand through the gateway. An unattended run on OWASP is live for the two HOTL classes (digest for the rest), stops at `guard()` while the agent is halted, and shares the $3/day tree budget (`usdPerDay` in `agent.md`). It lists open issues and drops
+1. **Selector** (code only, no model). It runs hourly from the cron `41 * * * *` (`CRON_BACKLOG_REVIEW`, switched on by operator decision on #132, 2026-12-01) for every real instance in `instances.ts` (today `owasp-cheatsheetseries`; the sandbox runs on demand only), and on demand through the gateway. An unattended run on OWASP is live for the three HOTL classes (digest for the rest), stops at `guard()` while the agent is halted, and shares the $3/day tree budget (`usdPerDay` in `agent.md`). It lists open issues and drops
    pull requests and triage's new issues (`isNewIssue`). It keeps an issue if it changed since its
    last verdict, or if that verdict is at least 72 hours old. Never-reviewed issues come first, then
    the oldest verdict, at most 20 per run. Pull requests (v2) are listed with the `pulls` read and

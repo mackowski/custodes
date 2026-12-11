@@ -51,8 +51,9 @@ export interface HotlContext {
 const NOT_A_PING = new Set(['merged_pr', 'unresolved_thread', 'ci_fail', 'review']);
 
 /**
- * The HOTL class of one action of one verdict, or undefined (digest). Issues only for both classes
- * (security review of #207, passes 3 and 4): every pull-request action goes to the digest.
+ * The HOTL class of one action of one verdict, or undefined (digest). The ping and the removal go
+ * on issues only (security review of #207, passes 3 and 4); the full-review label is the only
+ * pull-request action that acts (ADR 0030), everything else on a pull request goes to the digest.
  * - `status_ping`: the only comment of a `waiting_author` verdict whose evidence is the
  *   `last_activity` that made it due and nothing that marks a review, a failed check or a close,
  *   that mentions none of the repository's listed `maintainers` (a ping asks the author; the

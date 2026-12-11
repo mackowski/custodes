@@ -284,7 +284,8 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           if (!r.ok) this.addCounts({ [`child:${r.stop}`]: 1 });
           if (r.ok)
             for (const o of r.outcomes)
-              if (o.route === 'act') this.markHotl(r.target.number, o.action, now);
+              if (o.route === 'act' && !capRefusedLabelAdd(o.action, o.detail))
+                this.markHotl(r.target.number, o.action, now);
           if (!r.ok && (r.rounds === 0 || r.stop === 'halted' || r.stop === 'error')) {
             counts.unrecorded++;
             return;
@@ -491,4 +492,15 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       Response.json({ agent: this.manifest.id, shadow: inShadow(this.name) })
     );
   }
+}
+
+/**
+ * A full-review label add the broker refused (`policy_denied`, always before anything runs on
+ * GitHub: the 3/day trigger cap, the 5/day HOTL cap or its own cooldown) starts no agent-side
+ * cooldown, so the pull request comes back at the usual 72-hour re-review (operator decision P2 on
+ * #132, 2026-12-11; lean review of #212). The broker still counts and enforces its own cooldown.
+ * Pings and HELP_WANTED removals keep "whatever the broker answered" (security review r3 of #188).
+ */
+export function capRefusedLabelAdd(type: string, detail: string): boolean {
+  return type === 'issue.label.add' && detail === 'policy_denied';
 }

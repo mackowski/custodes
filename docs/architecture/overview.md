@@ -78,8 +78,8 @@ makes the policy decisions (`packages/core`).
 **backlog-review** (`docs/agents/backlog-review.md`) is the first agent on the runtime. It reviews
 the open issues of the backlog. Every proposed action goes to the D1 digest `custodes-backlog`,
 which the operator reads in Claude Code with `/backlog-digest` and acts on by hand, except on a
-live instance (the sandbox since the #132 cutover, OWASP since 2026-12-10), where two classes run through the
-broker without the operator (the author status ping and `HELP_WANTED` removal, at most 5 a day) and
+live instance (the sandbox since the #132 cutover, OWASP since 2026-12-10), where three classes run through the
+broker without the operator (the author status ping, `HELP_WANTED` removal and, since ADR 0030, the full-review label on a pull request; at most 5 a day) and
 everything else stays in the digest; a summary e-mail at 07:00 and 16:00 Warsaw time lists them. It
 runs hourly on OWASP/CheatSheetSeries (cron `41 * * * *`, since 2026-12-01) and on demand.
 

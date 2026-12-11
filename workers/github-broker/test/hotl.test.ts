@@ -382,6 +382,37 @@ describe('daily cap in the broker', () => {
     expect(await act(testEnv, await request(ping(next), next), at(25))).toMatchObject({ ok: true });
   });
 
+  it('caps full-review label adds at 3 a day and counts them in the shared 5 (ADR 0030)', async () => {
+    const now = nextNow();
+    const items: Record<number, Item> = {};
+    for (let i = 60; i < 63; i++) items[i] = { updatedAt: quiet(now), pull: true };
+    items[66] = { updatedAt: quiet(now), pull: true };
+    for (let i = 63; i < 66; i++) items[i] = { updatedAt: quiet(now) };
+    fakeGithub(items);
+    const at = (h: number) => new Date(now.getTime() + h * 3_600_000);
+    const add = (n: number): BrokerAction => ({
+      type: 'issue.label.add',
+      repo: REPO,
+      issue: n,
+      labels: [FULL_REVIEW_LABEL],
+    });
+    for (let i = 0; i < 3; i++)
+      expect(await act(testEnv, await request(add(60 + i), 60 + i, true), at(i))).toMatchObject({
+        ok: true,
+      });
+    // A fourth add on a fourth PR: the trigger cap of 3 a day (ADR 0024) holds the real agent too.
+    expect(await act(testEnv, await request(add(66), 66, true), at(3))).toMatchObject(
+      refused(`daily cap of 3 for label ${FULL_REVIEW_LABEL} on ${REPO} reached`),
+    );
+    for (let i = 0; i < 2; i++)
+      expect(await act(testEnv, await request(ping(63 + i), 63 + i), at(3 + i))).toMatchObject({
+        ok: true,
+      });
+    expect(await act(testEnv, await request(ping(65), 65), at(5))).toMatchObject(
+      refused(`hotl: daily cap of ${HOTL_WRITES_PER_DAY} on ${REPO} reached`),
+    );
+  });
+
   it('refuses a direct write without the snapshot the agent read', async () => {
     const now = nextNow();
     fakeGithub({ 1: { updatedAt: quiet(now) } });

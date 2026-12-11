@@ -38,6 +38,20 @@ export async function hotlProblem(
   if (a.type !== 'issue.comment' && a.type !== 'issue.label.remove' && a.type !== 'issue.label.add')
     return null;
   if (snap === undefined) return 'hotl: a direct write needs the snapshot the agent read';
+  // Check-then-act: the counts below read audit rows written after GitHub is called. They hold
+  // because each agent instance runs one run at a time (`busy`) and the runtime runs tool calls in
+  // order; re-check if dispatch ever runs writes in parallel (security review of #188, Info).
+  const audit = new AuditStore(env.AUDIT);
+  const since = (ms: number) => new Date(now.getTime() - ms).toISOString();
+  /** Whether this agent wrote this action type on this item within `ms` (its cooldown). */
+  const recent = async (ms: number) =>
+    (await audit.countActionsSince(req.agentId, a.repo, [a.type], since(ms), a.issue)) > 0;
+  const dailyCap = async () =>
+    (await audit.countActionsSince(req.agentId, a.repo, HOTL_TYPES, since(86_400_000))) >=
+    HOTL_WRITES_PER_DAY
+      ? `hotl: daily cap of ${HOTL_WRITES_PER_DAY} on ${a.repo} reached`
+      : null;
+
   // The full-review handoff (operator decisions on #132, 2026-12-11, option a): the trigger label
   // alone, added to an open pull request that does not carry it, once per pull request in 7 days.
   // act() caps it at 3 a day (TRIGGER_LABEL_DAILY_CAP) before this runs; the OWASP review it
@@ -50,28 +64,15 @@ export async function hotlProblem(
     if (snap.state !== 'open') return 'hotl: target not open';
     if (snap.labels.some((l) => l.toLowerCase() === FULL_REVIEW_LABEL))
       return `hotl: target already carries ${FULL_REVIEW_LABEL}`;
-    if (
-      (await new AuditStore(env.AUDIT).countActionsSince(
-        req.agentId,
-        a.repo,
-        [a.type],
-        new Date(now.getTime() - FULL_REVIEW_COOLDOWN_MS).toISOString(),
-        a.issue,
-      )) > 0
-    )
+    if (await recent(FULL_REVIEW_COOLDOWN_MS))
       return 'hotl: full-review label cooldown (7 days per pull request)';
-    return dailyCapProblem(env, req, now);
+    return dailyCap();
   }
-  // Issues only, for both classes: on a pull request a waiting_author comment can name a failed
-  // check (contributor text) or list open review points, which the class cannot tell from a status
-  // question, and HELP_WANTED removal is no designed pull-request move (security review of #207,
-  // passes 3 and 4; operator decision 2026-12-10, option a).
+  // Issues only, for both other classes: on a pull request a waiting_author comment can name a
+  // failed check (contributor text) or list open review points, which the class cannot tell from a
+  // status question, and HELP_WANTED removal is no designed pull-request move (security review of
+  // #207, passes 3 and 4; operator decision 2026-12-10, option a).
   if ('headSha' in snap) return 'hotl: direct writes go on issues only';
-  // Check-then-act: the counts below read audit rows written after GitHub is called. They hold
-  // because each agent instance runs one run at a time (`busy`) and the runtime runs tool calls in
-  // order; re-check if dispatch ever runs writes in parallel (security review of #188, Info).
-  const audit = new AuditStore(env.AUDIT);
-  const since = (ms: number) => new Date(now.getTime() - ms).toISOString();
 
   if (a.type === 'issue.comment') {
     if (a.body.length > PING_MAX_CHARS)
@@ -86,50 +87,16 @@ export async function hotlProblem(
     // Written so a date that does not parse (NaN) refuses.
     if (!(now.getTime() - Date.parse(snap.updatedAt) >= PING_QUIET_MS))
       return 'hotl: target not quiet for 5 days';
-    if (
-      (await audit.countActionsSince(
-        req.agentId,
-        a.repo,
-        [a.type],
-        since(PING_COOLDOWN_MS),
-        a.issue,
-      )) > 0
-    )
-      return 'hotl: status ping cooldown (5 days per item)';
+    if (await recent(PING_COOLDOWN_MS)) return 'hotl: status ping cooldown (5 days per item)';
   } else {
     if (a.labels.length !== 1 || a.labels[0]?.toLowerCase() !== 'help_wanted')
       return 'hotl: only HELP_WANTED, alone, may be removed';
     if (snap.assignees.length === 0) return 'hotl: target not assigned';
     if (!snap.labels.some((l) => l.toLowerCase() === 'help_wanted'))
       return 'hotl: target does not carry HELP_WANTED';
-    if (
-      (await audit.countActionsSince(
-        req.agentId,
-        a.repo,
-        [a.type],
-        since(LABEL_COOLDOWN_MS),
-        a.issue,
-      )) > 0
-    )
+    if (await recent(LABEL_COOLDOWN_MS))
       return 'hotl: HELP_WANTED removal cooldown (90 days per item)';
   }
-  return dailyCapProblem(env, req, now);
-}
-
-/** Every class shares the 5 direct writes a rolling day per repository. */
-async function dailyCapProblem(
-  env: BrokerEnv,
-  req: BrokerRequest,
-  now: Date,
-): Promise<string | null> {
-  const since = new Date(now.getTime() - 86_400_000).toISOString();
-  const n = await new AuditStore(env.AUDIT).countActionsSince(
-    req.agentId,
-    req.action.repo,
-    HOTL_TYPES,
-    since,
-  );
-  return n >= HOTL_WRITES_PER_DAY
-    ? `hotl: daily cap of ${HOTL_WRITES_PER_DAY} on ${req.action.repo} reached`
-    : null;
+  // Every class shares the 5 direct writes a rolling day per repository.
+  return dailyCap();
 }
