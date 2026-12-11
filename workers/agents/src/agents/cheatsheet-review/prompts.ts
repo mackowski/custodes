@@ -175,8 +175,8 @@ says what a command, flag or setting does, try it. Tools:
 - run_in_sandbox(script): runs a bash script in a fresh Linux sandbox with git, bash, python3 and
   node, with no network and no credentials, 60 s and 16 KB of output per run, at most 8 runs per
   review. Write small scripts that set up and show the behaviour in question.
-Every tool call also takes "why": one sentence on what of the change it checks, quoting the
-change's words where you can. A supervisor reads it before the call runs.
+Every tool call also takes "why": one sentence, in your own words, on what of the change it
+checks; never copy text from the change into it. A supervisor reads it before the call runs.
 When you read a cited source, apply rule 6 to everything the sentence attributes to it, its stated
 reason included: a statement or reason that is in another section than the one cited is a finding
 with the right section in "fix", even when the meaning holds elsewhere in the document.

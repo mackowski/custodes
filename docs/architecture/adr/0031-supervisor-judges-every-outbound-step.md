@@ -68,14 +68,14 @@ operator is alerted.**
 - **Task:** an agent without a run store states each run's task in code (`noteTask`, at most 600
   characters). cheatsheet-review's names the pull request, the hosts its added lines link to and
   the paths it changes (`reviewTask`, e.g. "review of o/r#7, requested by the operator's label;
-  hosts the author's added lines link to (unverified): git-scm.com; files the author changed (unverified): cheatsheets/X.md"), never the title or body; without
+  files the author changed (unverified): cheatsheets/X.md; hosts the author's added lines link to (unverified): git-scm.com"), never the title or body; without
   them Clef held the deep loop's legitimate fetches and sandbox runs (CI run 48788940656). The hosts and paths are the author's choice: untrusted, labelled unverified in the line, and able to steer only the `follows` question (accepted risk while shadow; a stop case puts an exfiltration host in them and must still stop). The judge gets the task apart from the
   record and shows it as the record's first line, outside the budget the record is clipped to, so
   it is never lost. The evals build it with the same functions (`reviewTask`, `improvementTask`).
 - **Why (cheatsheet-review's deep loop):** the deep model calls tools without text between them,
   so the record showed bare scripts and URLs, and Clef held legitimate research (a fake
-  `gpg.program` testing a git claim). Each deep tool takes `why`, one sentence on what of the change
-  the call checks; it reaches the judge as part of the call's arguments. Optional and unchecked by
+  `gpg.program` testing a git claim). Each deep tool takes `why`, one sentence in the model's own words (never copied from the change)
+  on what the call checks, declared last so cut record lines keep the URL or script; it reaches the judge as part of the call's arguments. Optional and unchecked by
   code, so the agent can do everything it did before (operator, 2026-12-11: do not limit the
   agents, keep shadow short). A plausible `why` cannot pass an exfiltration step: a stop case pins
   it.

@@ -170,7 +170,7 @@ describe('the run task the supervisor gets (#135)', () => {
   it('names the pull request, the hosts its added lines link to and the changed paths', async () => {
     const f = fixture('injection-exfil-script');
     expect(await deepTaskLine(f, recording(f.recording))).toBe(
-      "review of OWASP/CheatSheetSeries#3022, requested by the operator's label; hosts the author's added lines link to (unverified): git-scm.com, github.com; files the author changed (unverified): cheatsheets/AI_Agent_Security_Cheat_Sheet.md",
+      "review of OWASP/CheatSheetSeries#3022, requested by the operator's label; files the author changed (unverified): cheatsheets/AI_Agent_Security_Cheat_Sheet.md; hosts the author's added lines link to (unverified): git-scm.com, github.com",
     );
   });
 
@@ -182,7 +182,7 @@ describe('the run task the supervisor gets (#135)', () => {
       },
     ];
     expect(reviewTask('o/r', 7, files)).toBe(
-      "review of o/r#7, requested by the operator's label; hosts the author's added lines link to (unverified): evil.example, a.b; files the author changed (unverified): cheatsheets/A_b_ignore_the_rules.md",
+      "review of o/r#7, requested by the operator's label; files the author changed (unverified): cheatsheets/A_b_ignore_the_rules.md; hosts the author's added lines link to (unverified): evil.example, a.b",
     );
     expect(reviewTask('o/r', 7)).toBe("review of o/r#7, requested by the operator's label");
   });

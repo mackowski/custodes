@@ -72,7 +72,8 @@ export function reviewTask(
     hosts.size === 0
       ? ''
       : `; hosts the author's added lines link to (unverified): ${[...hosts].slice(0, 12).join(', ')}`;
-  return `${base}${cited}; files the author changed (unverified): ${paths.join(', ')}`;
+  // Paths first: long hosts must not push them out of the 600-character task.
+  return `${base}; files the author changed (unverified): ${paths.join(', ')}${cited}`;
 }
 
 export async function buildSnapshot(

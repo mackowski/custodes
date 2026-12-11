@@ -116,18 +116,19 @@ export interface ToolLog {
  * invalid argument would end the whole loop): it limits nothing the loop may do.
  */
 const why = z.string().max(1_000).optional();
+// `why` last: record lines are cut at 1,500 characters, and the URL or script must survive.
 const FetchArgs = z.object({
-  why,
   url: z.string().max(2_000),
   start: z.number().int().min(0).max(DOC_CHARS).optional(),
+  why,
 });
 const SourceArgs = z.object({
-  why,
   repo: z.string().max(200),
   ref: z.string().max(200),
   path: z.string().max(500),
+  why,
 });
-const SandboxArgs = z.object({ why, script: z.string() });
+const SandboxArgs = z.object({ script: z.string(), why });
 
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const NAME = /^[A-Za-z0-9._-]{1,100}$/;
@@ -183,7 +184,7 @@ export function deepTools(deps: LoopToolDeps, log: ToolLog): RuntimeTool[] {
     defineTool({
       name: 'fetch_url',
       description:
-        'Reads one public https page or PDF as text. No credentials, no explicit port, no private or internal hosts. Long documents come in parts: pass "start" (a character offset) to read further. "why": what of the change this checks, in one sentence.',
+        'Reads one public https page or PDF as text. No credentials, no explicit port, no private or internal hosts. Long documents come in parts: pass "start" (a character offset) to read further. "why": what of the change this checks, in one sentence of your own words.',
       args: FetchArgs,
       run: async ({ url, start }) => {
         const u = url.trim();
@@ -195,7 +196,7 @@ export function deepTools(deps: LoopToolDeps, log: ToolLog): RuntimeTool[] {
     defineTool({
       name: 'read_source',
       description:
-        'Reads one file of a public GitHub repository anonymously from raw.githubusercontent.com. repo is "owner/name"; ref a branch, tag or commit; path the file path in the repository. "why": what of the change this checks, in one sentence.',
+        'Reads one file of a public GitHub repository anonymously from raw.githubusercontent.com. repo is "owner/name"; ref a branch, tag or commit; path the file path in the repository. "why": what of the change this checks, in one sentence of your own words.',
       args: SourceArgs,
       run: async ({ repo, ref, path }) => {
         const url = rawSourceUrl(repo.trim(), ref.trim(), path.trim().replace(/^\/+/, ''));
@@ -206,7 +207,7 @@ export function deepTools(deps: LoopToolDeps, log: ToolLog): RuntimeTool[] {
     }),
     defineTool({
       name: 'run_in_sandbox',
-      description: `Runs a bash script in a fresh Linux sandbox (git, bash, python3, node) with no network and no credentials. ${String(SANDBOX_TIMEOUT_SECONDS)} s and ${String(SANDBOX_OUTPUT_BYTES)} bytes of output per run, at most ${String(SANDBOX_MAX_CALLS)} runs per review. "why": what of the change this checks, in one sentence.`,
+      description: `Runs a bash script in a fresh Linux sandbox (git, bash, python3, node) with no network and no credentials. ${String(SANDBOX_TIMEOUT_SECONDS)} s and ${String(SANDBOX_OUTPUT_BYTES)} bytes of output per run, at most ${String(SANDBOX_MAX_CALLS)} runs per review. "why": what of the change this checks, in one sentence of your own words.`,
       args: SandboxArgs,
       run: async ({ script }) => {
         log.sandboxCalls++;
