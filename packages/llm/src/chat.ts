@@ -17,9 +17,8 @@ import { withTimeout } from './timeout.js';
 import {
   AnthropicGateway,
   clipPayload,
-  errorTypeOf,
-  openRouterCode,
-  GatewayError,
+  gatewayFailure,
+  watchGuardrails,
   ModelOutputError,
 } from './gateway.js';
 
@@ -191,11 +190,11 @@ export class OpenRouterGateway implements ChatModel {
         return { ok: r.ok, status: r.status, text: await r.text() };
       });
       if (!res.ok)
-        throw new GatewayError(
-          res.status,
-          res.text.slice(0, 500),
-          errorTypeOf(res.text) ?? openRouterCode(res.text),
-        );
+        throw gatewayFailure(res.status, res.text, {
+          provider: this.provider,
+          model: req.model,
+          metadata: req.metadata,
+        });
       const { out, finish } = readCompletion(JSON.parse(res.text) as unknown, req.model);
       resultAttributes(span, out, finish);
       return out;
@@ -232,11 +231,15 @@ export class WorkersAiChat implements ChatModel {
     return chat(turn, { provider: this.provider, model: req.model }, async (span) => {
       requestPayloads(span, req);
       const metadata = gatewayMetadata(req.metadata);
-      const raw = await withTimeout(this.cfg.timeoutMs ?? WORKERS_AI_TIMEOUT_MS, (signal) =>
-        this.cfg.ai.run(req.model, inputs, {
-          gateway: { id: this.cfg.gatewayId, metadata },
-          signal,
-        }),
+      const raw = await watchGuardrails(
+        { provider: this.provider, model: req.model, metadata: req.metadata },
+        () =>
+          withTimeout(this.cfg.timeoutMs ?? WORKERS_AI_TIMEOUT_MS, (signal) =>
+            this.cfg.ai.run(req.model, inputs, {
+              gateway: { id: this.cfg.gatewayId, metadata },
+              signal,
+            }),
+          ),
       );
       const { out, finish } = readCompletion(raw, req.model);
       resultAttributes(span, out, finish);

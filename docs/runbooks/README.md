@@ -9,3 +9,4 @@
 | [onboard-repo.md](onboard-repo.md)                     | letting an agent work on a new repository                            |
 | [triage-apply-rollout.md](triage-apply-rollout.md)     | turning on one-click triage proposals (ADR 0019), sandbox then OWASP |
 | [backlog-review-cutover.md](backlog-review-cutover.md) | backlog-review's HOTL classes (#132): sandbox e2e, then OWASP        |
+| [guardrail-blocks.md](guardrail-blocks.md)             | an AI Gateway guardrail blocked a model answer (ADR 0028)            |

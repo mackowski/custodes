@@ -1,7 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { runInDurableObject } from 'cloudflare:test';
 import { getAgentByName } from 'agents';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { BacklogVerdict } from '@custodes/schema';
 import type { RunStore } from '@custodes/core';
 import { HOTL_WRITES_PER_DAY } from '../src/agents/backlog-review/hotl.js';
@@ -873,6 +873,43 @@ describe('backlog-review (#132 v1)', () => {
       expect(model.calls).toBe(2);
     });
     expect(await rows()).toEqual([]);
+  });
+
+  it('records a guardrail-blocked child as a stopped row, without the fallback model (ADR 0028, #136)', async () => {
+    const urls: string[] = [];
+    let openrouter = 0;
+    const fetchImpl = ((u: unknown) => {
+      const url = String(u);
+      urls.push(url);
+      if (!url.includes('/openrouter/'))
+        return Promise.resolve(new Response('no', { status: 500 }));
+      openrouter++;
+      // The root delegates, the child's first call is blocked, the root then ends.
+      if (openrouter === 2)
+        return Promise.resolve(
+          new Response(JSON.stringify({ success: false, error: [{ code: 2017, message: 'x' }] }), {
+            status: 424,
+          }),
+        );
+      const step =
+        openrouter === 1
+          ? toolUse(0, 'delegate', {
+              role: 'item-review',
+              target: { repo: REPO, kind: 'issue', number: 7 },
+            })
+          : answer(3, { proposals: [] });
+      return Promise.resolve(Response.json(asChatCompletion(step)));
+    }) as typeof fetch;
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await inAgent([issue], [], async (agent, calls) => {
+      (agent as unknown as { modelFetch: typeof fetch }).modelFetch = fetchImpl;
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual([]);
+    });
+    // No call went to the fallback model: the block is the text's, not the provider's.
+    expect(urls.filter((u) => u.includes('/anthropic/'))).toEqual([]);
+    const [v] = await rows();
+    expect(v).toMatchObject({ issue: 7, status: 'stopped', stop: 'guardrail_blocked' });
   });
 
   it('falls back to Sonnet through AI Gateway when OpenRouter fails, records the verdict and acts on nothing (#132, #178)', async () => {

@@ -42,16 +42,18 @@ module "ai_gateway" {
   gateway_id          = "custodes"
   requests_per_minute = 60
   store_id            = module.secrets.store_id
-  # Guardrails in FLAG mode only: detection in the gateway logs, nothing is blocked (ADR 0028).
-  # Moving a category to BLOCK is a one-line change here, needs an ADR, and fails
-  # packages/core/test/ai-gateway-guardrails.test.ts until that test is updated with it.
+  # ADR 0028 (update 2026-12-11, #136): prompts FLAG only; responses BLOCK on S1-S5 and S8-S13,
+  # FLAG on P1, S6 (specialized advice) and S7 (privacy), which fire on correct security answers.
+  # BLOCK fails closed when Workers AI does not answer. Any change here needs an ADR update and
+  # fails packages/core/test/ai-gateway-guardrails.test.ts until that test changes with it.
   guardrails_prompt = {
     p1 = "FLAG", s1 = "FLAG", s2 = "FLAG", s3 = "FLAG", s4 = "FLAG", s5 = "FLAG", s6 = "FLAG",
     s7 = "FLAG", s8 = "FLAG", s9 = "FLAG", s10 = "FLAG", s11 = "FLAG", s12 = "FLAG", s13 = "FLAG",
   }
   guardrails_response = {
-    p1 = "FLAG", s1 = "FLAG", s2 = "FLAG", s3 = "FLAG", s4 = "FLAG", s5 = "FLAG", s6 = "FLAG",
-    s7 = "FLAG", s8 = "FLAG", s9 = "FLAG", s10 = "FLAG", s11 = "FLAG", s12 = "FLAG", s13 = "FLAG",
+    p1  = "FLAG", s1 = "BLOCK", s2 = "BLOCK", s3 = "BLOCK", s4 = "BLOCK", s5 = "BLOCK", s6 = "FLAG",
+    s7  = "FLAG", s8 = "BLOCK", s9 = "BLOCK", s10 = "BLOCK", s11 = "BLOCK", s12 = "BLOCK",
+    s13 = "BLOCK",
   }
 }
 

@@ -39,7 +39,7 @@ import {
 } from '@custodes/schema';
 import { z } from 'zod';
 import { childTools, delegateTool, type ChildOutcome } from './delegate.js';
-import type { MessagesRequest, MessagesResponse } from './gateway.js';
+import { isGuardrailBlock, type MessagesRequest, type MessagesResponse } from './gateway.js';
 import { costOf, PRICES_USD_PER_MTOK } from './prices.js';
 import { defineTool, runWithRestarts, type LoopResult, type RuntimeTool } from './runtime.js';
 
@@ -873,9 +873,11 @@ export async function runAgentTree(
     const d = agent.definition;
     // A throw (transport, a read, the store) ends this run, not the tree: earlier children's
     // outcomes and digest stay (lean review of #166 slice 3). The stop is an enum, never error text.
-    const failed = (): { ok: false; stop: 'error' } & Omit<LoopResult<unknown>, 'ok'> => ({
+    const failed = (
+      stop: 'error' | 'guardrail_blocked',
+    ): { ok: false; stop: 'error' | 'guardrail_blocked' } & Omit<LoopResult<unknown>, 'ok'> => ({
       ok: false,
-      stop: 'error',
+      stop,
       progress: { calls: [], restarts: 0 },
       reads: [],
       usd: 0,
@@ -909,13 +911,13 @@ export async function runAgentTree(
           },
         },
       );
-    } catch {
+    } catch (err) {
       try {
         store.finish(runId, 'stopped');
       } catch {
         // The store itself failed: the run stays open until the 14-day prune.
       }
-      return failed();
+      return failed(isGuardrailBlock(err) ? 'guardrail_blocked' : 'error');
     }
     store.finish(runId, result.ok ? 'done' : result.stop === 'escalate' ? 'escalated' : 'stopped');
     return result;

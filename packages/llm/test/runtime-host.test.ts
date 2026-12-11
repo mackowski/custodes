@@ -14,7 +14,7 @@ import {
   type BrokerResponse,
   Proposal,
 } from '@custodes/schema';
-import type { MessagesResponse } from '../src/gateway.js';
+import { GatewayError, type MessagesResponse } from '../src/gateway.js';
 import { PRICES_USD_PER_MTOK } from '../src/prices.js';
 import {
   brokerEvidence,
@@ -1184,6 +1184,14 @@ describe('runAgentTree', () => {
     expect(acts[0]?.snapshot).toBeDefined();
     expect(acts[1]?.snapshot).toBeUndefined();
     expect(r.outcomes.map((o) => o.detail)).toEqual(['ok', 'ok']);
+  });
+
+  it('a guardrail block ends the run with its own stop, not error (ADR 0028, #136)', async () => {
+    const { p, store } = port('hotl', []);
+    p.send = () => Promise.reject(new GatewayError(400, 'x', 'guardrail_response_blocked'));
+    const r = await runAgentTree(p, agent(), {}, 'Review.', { shadow: false });
+    expect(r).toMatchObject({ status: 'stopped', stop: 'guardrail_blocked' });
+    expect(store.get(r.rootRunId)?.status).toBe('stopped');
   });
 
   it('a throwing model ends the run as an error, not the whole tree result (lean 3)', async () => {

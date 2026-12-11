@@ -59,7 +59,9 @@ export type StopReason =
   /** The host's `shouldStop` said its stored state no longer wants this run (ADR 0026). */
   | 'superseded'
   /** Something threw (transport, a read, the store): set by the host, never with error text. */
-  | 'error';
+  | 'error'
+  /** The AI Gateway's guardrails blocked a model request or answer (ADR 0028, #136): set by the host. */
+  | 'guardrail_blocked';
 
 export interface LoopInput<S extends z.ZodType> {
   model: string;
