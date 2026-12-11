@@ -25,7 +25,7 @@ lists only registered manifests.
    Implement `protected supervision() { return supervisionOf(this.env, this.manifest); }`
    (`./supervision.js`, ADR 0031): the supervisor judges every write, approval request and
    non-`readOnly` tool. A new agent is judged in `enforce` unless `SUPERVISOR_MODE` lists it as
-   `shadow`; an exemption needs an ADR in `SUPERVISION_EXEMPT`. Give its Worker the `AI` binding
+   `shadow` (listing it needs an operator decision cited in the PR, like an exemption); an exemption needs an ADR in `SUPERVISION_EXEMPT`. Give its Worker the `AI` binding
    (`"ai": { "binding": "AI", "remote": true }`) and `AI_GATEWAY_ID`, or every judged step stops.
 2. **Its own Worker** (ADR 0018, ADR 0019; custodes-agents runs no agent and must not get one):
    a Worker directory `workers/<agent>/wrangler.jsonc` and an entry `src/<agent>-worker.ts` that

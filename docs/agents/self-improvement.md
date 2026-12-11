@@ -186,5 +186,5 @@ agent code, path escapes, open-PR spam, history leakage, D1 read-only, kill swit
 
 Supervisor (ADR 0031): the draft is judged against the agent's definition before it leaves the
 agent, in shadow first. It only takes away: the broker's path allowlist, `agent-pr-guard` and the
-operator's review of the draft still decide, and ADR 0029's exceptions no longer cover the
-supervisor control.
+operator's review of the draft still decide. The supervisor control is met once the agent is in
+`enforce`; while it is in shadow (log only), ADR 0029's exception still applies.

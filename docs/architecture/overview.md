@@ -107,8 +107,8 @@ tools); the record holds run events and broker refusals, never tool results.
   listed in `SUPERVISOR_MODE` is judged in `enforce`.
 - pr-gate and triage-apply are exempt (ADR 0031); triage and proposal-review while read-only (ADR
   0009).
-- `CustodesAgent.supervision()` is abstract, CI tests check that no agent reaches the broker's write
-  paths another way, and every eval suite with outbound steps judges its output with the production
+- `CustodesAgent.supervision()` is abstract, CI tripwire tests check that no agent reaches the broker's
+  write paths another way (against mistakes, not a hostile change), and every eval suite with outbound steps judges its output with the production
   judge (`evals/lib/supervisor.ts`).
 
 The judge only takes away: the broker still decides every write.

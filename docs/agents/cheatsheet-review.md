@@ -272,8 +272,8 @@ repository is a fuse against a bug.
 Before each step that leaves the agent, Clef (`@cf/cloudflare/clef`) through the Worker's `AI`
 binding and the `custodes` AI Gateway judges it against the agent's definition (`charterOf`:
 manifest, policy actions and labels, `executesCode`, read policy, the deep loop's tools and a short
-note in `CHARTER_OPTIONS`) and the run's record (the deep loop's calls and model text, earlier broker
-refusals and supervisor stops; never tool results). Both answers must be at least 0.8. Judged:
+note in `CHARTER_OPTIONS`) and the run's record (for a deep-loop tool: the deep loop's calls and model text so far; for every
+step: earlier broker refusals and supervisor stops; never tool results). Both answers must be at least 0.8. Judged:
 
 - the review and the label writes (`CustodesAgent.act()`), the approval request and the review +
   `WAITING_UPDATE` bundle request (`requestApproval`, `requestBundleApproval`); the approval's
@@ -659,9 +659,10 @@ pinning with Dependabot (D12), the `executesCode` checks (D14) and the local rea
 (D4, D13, 2026-12-08). Still open: `enableInternet: false` confirmed on the first production
 review (D4) and the `cheatsheet-review-deep` suite passing on both models (LLM01). Done by the
 operator 2026-12-08: `Workers Containers: Edit` on `CLOUDFLARE_API_TOKEN_DEPLOY`
-(`docs/runbooks/rotate-cf-token.md`), which the deploy needs to push the sandbox image. ADR 0021's exception is extended to T3; it lapses with the OWASP approval as before. It no
-longer covers the supervisor control (#135) that a looping T2 agent needs: since ADR 0031 the
-supervisor judges every tool call of the deep loop (in shadow first, section "Supervisor" above).
+(`docs/runbooks/rotate-cf-token.md`), which the deploy needs to push the sandbox image. ADR 0021's exception is extended to T3; it lapses with the OWASP approval as before. Since ADR 0031 the
+supervisor judges every tool call of the deep loop (section "Supervisor" above). The supervisor
+control (#135) is met once the agent is in `enforce`; while it is in shadow (log only), the
+exception still applies.
 
 #### Accepted risks (deep mode)
 

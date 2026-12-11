@@ -195,7 +195,8 @@ remembering it:
     only stop.
   - **ADR 0021:** the supervisor control is met as a supervisor before every step, not a watcher
     during the loop. The exceptions for cheatsheet-review (ADR 0021/0027) and self-improvement
-    (ADR 0029) no longer cover the supervisor.
+    (ADR 0029) no longer cover the supervisor once the agent is in `enforce`; while it is in shadow
+    (log only), they still apply.
   - **ADR 0023:** the event channel is now read by the supervisor in-process and is sent to the
     gateway.
 
