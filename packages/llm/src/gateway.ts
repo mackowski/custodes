@@ -124,7 +124,7 @@ export function openRouterCode(body: string): string | undefined {
     const c = (parsed as { error?: { code?: unknown } }).error?.code;
     if (typeof c === 'number') return String(c);
     // Only `guardrailBlockOf` names a block: an upstream string cannot pass for one.
-    return typeof c === 'string' && /^[a-z0-9_]{1,60}$/i.test(c) && !/^guardrail_/i.test(c)
+    return typeof c === 'string' && /^[a-z0-9_]{1,60}$/i.test(c) && !/guardrail_/i.test(c)
       ? c
       : undefined;
   } catch {
@@ -259,7 +259,7 @@ export function errorTypeOf(body: string): string | undefined {
   try {
     const parsed = JSON.parse(body) as { error?: { type?: unknown }; internalCode?: unknown };
     const t = parsed.error?.type;
-    if (typeof t === 'string' && /^[a-z_]{1,60}$/.test(t) && !t.startsWith('guardrail_')) return t;
+    if (typeof t === 'string' && /^[a-z_]{1,60}$/.test(t) && !t.includes('guardrail_')) return t;
     const code = parsed.internalCode;
     return Number.isInteger(code) && (code as number) > 0 && (code as number) < 1e6
       ? `aig_${String(code)}`

@@ -75,6 +75,8 @@ describe('guardrailBlockOf', () => {
 
   it('never takes a guardrail name from text the provider chose', () => {
     expect(errorTypeOf('{"error":{"type":"guardrail_response_blocked"}}')).toBeUndefined();
+    expect(errorTypeOf('{"error":{"type":"x_guardrail_response_blocked"}}')).toBeUndefined();
+    expect(openRouterCode('{"error":{"code":"x_guardrail_prompt_blocked"}}')).toBeUndefined();
     expect(openRouterCode('{"error":{"code":"guardrail_prompt_blocked"}}')).toBeUndefined();
     expect(isGuardrailBlock(gatewayFailure(400, '{"error":{"type":"guardrail_x"}}', site))).toBe(
       false,

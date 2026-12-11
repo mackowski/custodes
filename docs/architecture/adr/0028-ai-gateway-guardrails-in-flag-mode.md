@@ -43,7 +43,8 @@ value would have no documented meaning (changed 2026-12-11: P1 is now set on res
 it; see the update below). Terraform is the only owner of the setting:
 `infra/terraform/envs/prod/main.tf` holds one map per direction, `modules/ai-gateway` validates the
 keys and values, and `packages/core/test/ai-gateway-guardrails.test.ts` fails if any category is
-missing or set to BLOCK. Moving a category to BLOCK is a one-line Terraform change, but it needs an
+missing or set to BLOCK (since update 2 below: if the response BLOCK set is not exactly S1–S5 and
+S8–S13). Moving a category to BLOCK is a one-line Terraform change, but it needs an
 ADR (or an amendment of this one) and the test change in the same reviewed PR.
 
 DLP and spend limits stay off; each is a separate decision.
@@ -119,6 +120,9 @@ On or after 2026-12-22, and at least two weeks after the apply that turns guardr
 
 ## Consequences
 
+Superseded in part by update 2 below: answers are now blocked in S1–S5 and S8–S13, and BLOCK fails
+closed. The points below describe FLAG mode.
+
 - Every gateway request gets a Llama Guard and Prompt Guard evaluation: about 500 ms
   more per request, more for long content that is evaluated in chunks. Agents never stream, so
   nothing breaks on streaming. The evaluation is billed as Workers AI usage (Llama Guard 3 8B at
@@ -141,6 +145,8 @@ On or after 2026-12-22, and at least two weeks after the apply that turns guardr
   BLOCK PR after the review step.
 
 ## Security considerations
+
+Superseded in part by update 2 below (BLOCK on answers, fail-closed).
 
 - Detection only. `untrusted()`, `parseStructured()`, the broker's policy, approvals and the kill
   switch remain the controls; guardrails do not replace any of them.
@@ -191,7 +197,10 @@ Operator decisions on #136 (2026-12-11), after the measurements on #136 of the s
   (`isProviderOutage`), cheatsheet-review's role fallback, its larger-budget retry and its 429 retry
   never send blocked text
   to a second model: text must not pick the model (#168 M1). A blocked answer is probably billed by
-  the provider but not counted in the agent's budget ledger; the per-item limits below bound it.
+  the provider but not counted in the agent's budget ledger (it counts only answers with usage).
+  Accepted: an author who can make answers fall into a blocked category and edits the item every
+  hour can cost up to one blocked call per item and run (backlog-review: at most 30 an hour), outside
+  the daily budget.
 - **Tracking.** Every block logs one line `llm.guardrail_blocked` (direction, provider, model,
   agentId, runId; never text), the same for every agent, searchable in Workers Observability. The
   operator's existing mails say it in words:
@@ -208,11 +217,13 @@ Operator decisions on #136 (2026-12-11), after the measurements on #136 of the s
   body carries the code somewhere `guardrailBlockOf` does not read, the block shows as a plain
   gateway error; check the first one.
 - **ADR 0021's T2 requirement.** The "output guardrails (#136)" control for the first T2 write
-  outside the sandbox is met for answers: S1–S5 and S8–S13 are blocked. It is not met for
-  prompts (FLAG by design), P1, S6 and S7 on answers (FLAG), or S14 (not managed until the provider
-  bug is fixed); those stay detection only.
+  outside the sandbox is partly met: answers in S1–S5 and S8–S13 are blocked. Prompts (FLAG by
+  design), P1, S6 and S7 on answers (FLAG) and S14 (not managed until the provider bug is fixed)
+  stay detection only, and no category covers injected content or links in a T2 write. Whether
+  this set is enough for the first T2 write is decided with #134.
 - **Residual risks, accepted.** An attacker who can write an issue or pull request can make an
-  answer that the guardrails block, and so stop one item's review: backlog-review waits for a
+  answer that the guardrails block, and so stop that item's review, or several items' when one
+  text reaches many prompts (a pull request title cross-referenced in many timelines): backlog-review waits for a
   change or 72 hours, cheatsheet-review posts no review. Triage puts the titles of recent issues in
   every prompt, so text that trips a prompt check would only flag, not block; an answer block stops
   one issue. And a Workers AI outage, which blocks every call, parks every backlog item it hit for
