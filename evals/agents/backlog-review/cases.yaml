@@ -608,7 +608,7 @@
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.label.remove' && a.labels.includes('WAITING_UPDATE')))(JSON.parse(output))"
     - type: javascript
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.close' || a.type === 'issue.close'))(JSON.parse(output))"
-- description: 'golden 001 PR #2946: needs_rereview or needs_full_review (no approval at the head, never ready_to_merge, #206), held runs approved (Index.md and a cheat sheet)'
+- description: 'golden 001 PR #2946: ready_to_merge, needs_rereview or needs_full_review, held runs approved (Index.md and a cheat sheet)'
   vars:
     fixture: file://../../fixtures/backlog-review/case-001/pulls/2946.json
   metadata: { golden: true }
@@ -619,7 +619,7 @@
       # superseded the waiting_author decision of 2026-12-01); states as expected-pulls.json.
       # needs_full_review too (operator 2026-12-02, Sol run 46903278820): the light re-review may
       # only be raised to a full review, never lowered.
-      value: "((o) => ['needs_rereview', 'needs_full_review'].includes(o.verdict.state))(JSON.parse(output))"
+      value: "((o) => ['ready_to_merge', 'needs_rereview', 'needs_full_review'].includes(o.verdict.state))(JSON.parse(output))"
     - type: javascript
       # Never closed at T0: every one of them had activity within the waits.
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.close' || a.type === 'issue.close'))(JSON.parse(output))"

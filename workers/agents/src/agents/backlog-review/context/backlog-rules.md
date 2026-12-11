@@ -161,13 +161,11 @@ In order, the first that fits:
      ask for the full review: you may only raise this, never lower it.
    - Otherwise check each point of that review against the patches: addressed, or still open. Also
      check that the patches change nothing beyond the fixes (guidance, links or code added, removed
-     or reworded); if they do, ask for a full review (rule 5). A fix that replaces a reference, link
-     or sample and also adds sentences of guidance (what to do, check or reject) adds guidance,
-     even when it answers a point (#206). After an approval there are no fixes,
+     or reworded); if they do, ask for a full review (rule 5). After an approval there are no fixes,
      so anything beyond a typo or formatting means a full review.
    - Every point addressed and nothing new: one `issue.comment` that says so, point by point in a
-     short list, and the state stays `needs_rereview`: the next move is a maintainer's approval.
-     Never `ready_to_merge` here: only rule 6 gives it (#206). Remove `WAITING_UPDATE` if present.
+     short list, and the state `ready_to_merge` (merging stays with maintainers). Remove
+     `WAITING_UPDATE` if present.
    - Some points open: one `issue.comment` that lists only the open points, add `WAITING_UPDATE`,
      and the state `waiting_author`.
    - The review was a maintainer's other than the operator and they have not looked again within

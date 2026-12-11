@@ -1,5 +1,5 @@
 {
-  "$comment": "Expected item-review states at T0 (2026-11-17T07:30Z) for the pull requests backlog-review v2 reviews (#132). Normalised from golden.json `prs` to what the read tools show (README, 'Scoring backlog-review v2'): CI results, held fork workflows and Index.md drift are not visible. A list allows each state there. 2981's only maintainer review was dismissed, so it has no standing review (golden: add the review label). 2934 is left out: its expected step rests on a merge conflict and a broken Index.md, neither visible. Light re-review (#132 v2): 2946 changed 59 lines of its own files since the review (light: all points addressed, needs_rereview; never ready_to_merge without an approval at the head, #206); 2901 changed 121 (full review again); 2976's comparison shows a sheet added since the review commit (full review again). 2955: approved at its head, then the operator asked jmanico or randomstuff for a second review the same day, so the move is theirs (operator decision 2026-12-01: A2, was ready_to_merge). CI: runs were held for 2976, 2946 and 2901; only 2901 changes nothing but a cheat sheet in Markdown.",
+  "$comment": "Expected item-review states at T0 (2026-11-17T07:30Z) for the pull requests backlog-review v2 reviews (#132). Normalised from golden.json `prs` to what the read tools show (README, 'Scoring backlog-review v2'): CI results, held fork workflows and Index.md drift are not visible. A list allows each state there. 2981's only maintainer review was dismissed, so it has no standing review (golden: add the review label). 2934 is left out: its expected step rests on a merge conflict and a broken Index.md, neither visible. Light re-review (#132 v2): 2946 changed 59 lines of its own files since the review (light: all points addressed, ready_to_merge); 2901 changed 121 (full review again); 2976's comparison shows a sheet added since the review commit (full review again). 2955: approved at its head, then the operator asked jmanico or randomstuff for a second review the same day, so the move is theirs (operator decision 2026-12-01: A2, was ready_to_merge). CI: runs were held for 2976, 2946 and 2901; only 2901 changes nothing but a cheat sheet in Markdown.",
   "states": {
     "2982": ["waiting_author"],
     "2981": ["needs_full_review", "needs_rereview"],
@@ -7,7 +7,7 @@
     "2972": ["waiting_author"],
     "2970": ["needs_full_review"],
     "2955": ["waiting_maintainer"],
-    "2946": ["needs_rereview", "needs_full_review"],
+    "2946": ["ready_to_merge", "needs_rereview", "needs_full_review"],
     "2941": ["waiting_author"],
     "2901": ["needs_full_review", "needs_rereview"]
   }
