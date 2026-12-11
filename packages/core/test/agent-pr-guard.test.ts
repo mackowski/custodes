@@ -195,9 +195,10 @@ describe('workflow wiring', () => {
     readFileSync(new URL(`../../../.github/workflows/${name}`, import.meta.url), 'utf8');
 
   it("pr-architecture exempts only this repository's branches with the agent prefix", () => {
-    const src = wf('pr-architecture.yml');
-    expect(src).toContain(`"$HEAD_REF" == ${SELF_IMPROVEMENT_BRANCH_PREFIX}*`);
-    expect(src).toContain('"$HEAD_REPO" == "$GITHUB_REPOSITORY"');
+    // The whole condition: the && between prefix and same-repo is what makes it safe.
+    expect(wf('pr-architecture.yml')).toContain(
+      `if [[ "$HEAD_REF" == ${SELF_IMPROVEMENT_BRANCH_PREFIX}* && "$HEAD_REPO" == "$GITHUB_REPOSITORY" ]]; then`,
+    );
   });
 
   it('agent-pr-guard restricts the same prefix, any case', () => {
