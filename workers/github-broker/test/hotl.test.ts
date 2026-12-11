@@ -3,7 +3,7 @@ import type { BrokerAction, BrokerRequest } from '@custodes/schema';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act } from '../src/act.js';
 import type { BrokerEnv } from '../src/env.js';
-import { HOTL_WRITES_PER_DAY, PING_MAX_CHARS } from '../src/hotl.js';
+import { HOTL_WRITES_PER_DAY, hotlProblem, PING_MAX_CHARS } from '../src/hotl.js';
 import { policy } from '../src/policy.js';
 import { readIssueThread } from '../src/thread.js';
 
@@ -146,6 +146,31 @@ describe('status ping limits in the broker', () => {
       await act(testEnv, await request(ping(1, 'Any news? [update](//evil.example/x)'), 1), now),
     ).toMatchObject(refused('hotl: status ping contains link syntax'));
     expect(writes).toEqual([]);
+  });
+
+  it('refuses a direct write on a pull request (issues only, security review of #207)', async () => {
+    const now = nextNow();
+    const req: BrokerRequest = {
+      agentId: 'backlog-review',
+      agentVersion: '0.1.0',
+      runId,
+      triggeredBy: { kind: 'cli', ref: 'hotl' },
+      action: ping(1),
+      snapshot: {
+        state: 'open',
+        labels: [],
+        assignees: [],
+        comments: 0,
+        updatedAt: quiet(now),
+        commentsDigest: '0'.repeat(64),
+        headSha: 'a'.repeat(40),
+        reviewsDigest: '0'.repeat(64),
+      },
+    };
+    expect(await hotlProblem(testEnv, req, now)).toBe('hotl: direct writes go on issues only');
+    // HELP_WANTED removal too (security review of #207, pass 4).
+    const removal = { ...req, action: removeLabels(1, ['HELP_WANTED']) };
+    expect(await hotlProblem(testEnv, removal, now)).toBe('hotl: direct writes go on issues only');
   });
 
   it('refuses a ping on a closed item', async () => {

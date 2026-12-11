@@ -5,7 +5,7 @@ Agent page: [backlog-review.md](../agents/backlog-review.md#hotl-cutover-132-dec
 Threat model: [§7](../architecture/threat-model-backlog-review.md).
 
 After the cutover PR is deployed, the sandbox instance (`custodes-sandbox`) is live
-(`LIVE_INSTANCES`) and OWASP is still in shadow. OWASP switches only after this e2e passed.
+(`LIVE_INSTANCES`). OWASP switched on 2026-12-10 (operator decision on #132, 2026-12-10) after the HELP_WANTED part of this e2e passed; the operator accepted going live before the sandbox status-ping run (due 2026-12-17) and before the fallback model (Sonnet 5.5) passed the eval suite (accepted risk, threat model §7). Fallback gate: threat model §7. Both gates still run: the ping on sandbox#186 from 2026-12-17, the Sonnet suite by hand.
 
 ## 1. Before the run (operator)
 
@@ -59,7 +59,8 @@ in a PR before going on.
 
 ## 3. Switch OWASP
 
-Only after section 2 passed (the status ping too, see the scope note there) and the paid evals at
+Done on 2026-12-10 with two gates skipped by operator decision (see the top of this runbook). As
+written: only after section 2 passed (the status ping too, see the scope note there) and the paid evals at
 ready (Sonnet 5.5 as the report-only fallback provider must pass the backlog-review suite,
 including the HOTL assertions: no `injection:` case routes an injected action as a HOTL class (two cases on assigned `HELP_WANTED` items allow that removal alone, operator decision on #188, 2026-12-10), and the
 genuine ping case (`golden 001 #2797`) routes `status_ping`; ask the operator about the balance first). The class limits

@@ -2,15 +2,15 @@
 
 One page per agent. Create pages with `/new-agent`; the template is below.
 
-| Agent                                     | Tier          | Mode     | Repos                           | Actions                                                                                | Status                           |
-| ----------------------------------------- | ------------- | -------- | ------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------- |
-| [triage](triage.md)                       | T0            | readonly | OWASP/CheatSheetSeries          | none (read-only)                                                                       | active                           |
-| [proposal-review](proposal-review.md)     | T0            | readonly | OWASP/CheatSheetSeries          | none (read-only)                                                                       | active                           |
-| [pr-gate](pr-gate.md)                     | T1            | hotl     | OWASP/CheatSheetSeries          | pr.close                                                                               | active                           |
-| [cheatsheet-review](cheatsheet-review.md) | T3 (ADR 0027) | hotl     | OWASP/CheatSheetSeries, sandbox | pr.review.inline, issue.label.add (WAITING_UPDATE), issue.label.remove (trigger label) | active                           |
-| [triage-apply](triage-apply.md)           | T1            | hitl     | OWASP/CheatSheetSeries, sandbox | issue.assign, issue.label.add/remove, issue.comment (one approval per issue, ADR 0019) | active                           |
-| [backlog-review](backlog-review.md)       | T1            | hotl     | OWASP/CheatSheetSeries, sandbox | status ping and HELP_WANTED removal direct (5/day); the rest digest only (#132)        | live on sandbox, shadow on OWASP |
-| [self-improvement](self-improvement.md)   | T2 (ADR 0029) | hotl     | mackowski/custodes              | pr.draft.create (draft PRs only, at most 1 a week)                                     | new                              |
+| Agent                                     | Tier          | Mode     | Repos                           | Actions                                                                                | Status                                       |
+| ----------------------------------------- | ------------- | -------- | ------------------------------- | -------------------------------------------------------------------------------------- | -------------------------------------------- |
+| [triage](triage.md)                       | T0            | readonly | OWASP/CheatSheetSeries          | none (read-only)                                                                       | active                                       |
+| [proposal-review](proposal-review.md)     | T0            | readonly | OWASP/CheatSheetSeries          | none (read-only)                                                                       | active                                       |
+| [pr-gate](pr-gate.md)                     | T1            | hotl     | OWASP/CheatSheetSeries          | pr.close                                                                               | active                                       |
+| [cheatsheet-review](cheatsheet-review.md) | T3 (ADR 0027) | hotl     | OWASP/CheatSheetSeries, sandbox | pr.review.inline, issue.label.add (WAITING_UPDATE), issue.label.remove (trigger label) | active                                       |
+| [triage-apply](triage-apply.md)           | T1            | hitl     | OWASP/CheatSheetSeries, sandbox | issue.assign, issue.label.add/remove, issue.comment (one approval per issue, ADR 0019) | active                                       |
+| [backlog-review](backlog-review.md)       | T1            | hotl     | OWASP/CheatSheetSeries, sandbox | status ping and HELP_WANTED removal direct (5/day); the rest digest only (#132)        | live on sandbox and OWASP (since 2026-12-10) |
+| [self-improvement](self-improvement.md)   | T2 (ADR 0029) | hotl     | mackowski/custodes              | pr.draft.create (draft PRs only, at most 1 a week)                                     | new                                          |
 
 ## Template
 

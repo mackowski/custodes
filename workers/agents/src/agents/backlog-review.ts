@@ -20,6 +20,7 @@ import type { AgentsEnv } from '../env.js';
 import {
   instanceOf,
   noSuchAction,
+  OWASP_INSTANCE,
   SANDBOX_INSTANCE,
   UnknownInstanceError,
   unknownInstance,
@@ -46,13 +47,14 @@ export { BACKLOG_REVIEW_MANIFEST };
  * the D1 digest and nothing reaches GitHub. Live, the HOTL classes (`hotl.ts`: the author status
  * ping and HELP_WANTED removal) run through the broker within the caps, and every other action
  * still goes to the digest (`approvals: 'digest'`: no approval link, no approval e-mail).
- * The sandbox goes live with this change; OWASP stays in shadow until the sandbox e2e passed
- * (docs/runbooks/backlog-review-cutover.md): adding it to LIVE_INSTANCES is a reviewed one-line
- * change, and a test pins both. Before OWASP leaves shadow, the fallback model (FALLBACK_MODEL)
- * must pass the same eval suite as the primary, injection cases included (security review of the
- * fallback, #168 M1; paid evals when the cutover PR is marked ready).
+ * The sandbox went live with #188; OWASP went live on 2026-12-10 (operator decision on #132,
+ * docs/runbooks/backlog-review-cutover.md §3) after the sandbox e2e of HELP_WANTED removal. The
+ * operator accepted going live before the sandbox status-ping run (due 2026-12-17) and before the
+ * fallback model (FALLBACK_MODEL) passed the eval suite (security review of the fallback, #168 M1).
+ * Fallback gate: see the `hotl` hook below and threat model §7.
+ * A test pins the set; the broker's policy holds the matching grant.
  */
-export const LIVE_INSTANCES: ReadonlySet<string> = new Set([SANDBOX_INSTANCE]);
+export const LIVE_INSTANCES: ReadonlySet<string> = new Set([SANDBOX_INSTANCE, OWASP_INSTANCE]);
 
 /** Whether `instance` runs in shadow. An instance not named live is in shadow (fails safe). */
 export function inShadow(instance: string): boolean {
@@ -253,6 +255,11 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         raiseNeedsHuman: raisesToHuman,
         // The HOTL classes, from typed fields only; one HOTL comment per item per cooldown.
         hotl: (v, a, snapshot) => {
+          // The fallback model has not passed the eval suite (#168 M1): once any call of this run
+          // was answered by it, nothing acts directly; the HOTL actions go to the digest
+          // (security review of the OWASP switch, 2026-12-10). `fallbacks` counts before the
+          // fallback's answer returns, so this fails safe.
+          if (fallbacks > 0) return false;
           const c = hotlClass(v, a, {
             snapshot,
             now,

@@ -1,8 +1,8 @@
 # backlog-review
 
-- Tier: **T1** (ADR 0021) · Version: 0.4.0 · Mode: **hotl** for two action classes, every other
+- Tier: **T1** (ADR 0021) · Version: 0.5.0 · Mode: **hotl** for two action classes, every other
   action in `requiresApproval` (digest); **shadow per instance** in code (`LIVE_INSTANCES`: the
-  sandbox is live, OWASP stays in shadow until the sandbox e2e, see [HOTL cutover](#hotl-cutover-132-decisions-2026-12-03))
+  sandbox and OWASP are live, OWASP since 2026-12-10, see [HOTL cutover](#hotl-cutover-132-decisions-2026-12-03))
 - Repositories: OWASP/CheatSheetSeries (hourly cron `41 * * * *`, summary cron `0 5,6,14,15 * * *` and on demand) and mackowski/custodes-sandbox (on demand only)
 - Worker: `custodes-backlog-review` (`workers/backlog-review/wrangler.jsonc`, entry `workers/agents/src/backlog-review-worker.ts`)
 - Class: `workers/agents/src/agents/backlog-review.ts` · Policy: `workers/github-broker/policy/policy.json#agents.backlog-review`
@@ -26,7 +26,8 @@ inline review comments) go unanswered for 5 days without the author's activity, 
 `WAITING_UPDATE`, hands a PR with no review to cheatsheet-review with the `custodes_cheatsheet_review`
 label (once; the broker caps it at 3 a day), points out a PR whose re-review is due, shows
 `ready_to_merge` in the digest (a maintainer's approval at the current head, or a light re-review
-that found every point fixed; merging stays with maintainers), and closes a PR only when it was abandoned: a status question unanswered, with no
+that found every point fixed, either way with CI green at the head: the operator's cue for a last
+look and the merge; merging stays with maintainers), and closes a PR only when it was abandoned: a status question unanswered, with no
 commit, for a further 7 days.
 
 **Light re-review** (operator decision 2026-11-30): when the latest maintainer review of a pull
@@ -35,8 +36,9 @@ changes, listed must-fix points or approved it, and the author pushed after it, 
 only what changed in the PR's own files since the reviewed commit (`pull_compare`, which accepts
 only the commit of the latest maintainer review, and only a comparison `ahead` of it: a force push or rebase means a full review). If code finds at most 60 changed lines and only modified or renamed files with
 a patch (binary, mode or copy changes, or an empty comparison, mean a full review), it checks each
-point of that review and that nothing new was added: all fixed means a comment and
-`ready_to_merge`; some open means a comment listing them and `WAITING_UPDATE`. More changes, an
+point of that review and that nothing new was added (a replaced reference or sample that adds
+guidance is new, #206): all fixed means a comment and `ready_to_merge` once CI is green at the head
+(held runs: `pr.ci.approve` and `needs_rereview` until a later run sees CI green); some open means a comment listing them and `WAITING_UPDATE`. More changes, an
 earlier CLOSE verdict, many must-fix points or anything new means a full review again (the label,
 once per head).
 
@@ -79,10 +81,10 @@ held. When runs are held and the PR changes any other file (for example a script
 wants it automatic later, after evals and a shadow period (ADR 0021: per action class, with
 broker-enforced limits).
 
-On OWASP it still runs in **shadow** (v1 and v2): every proposed action goes only to the D1 digest
+Every proposed action that is not one of the two HOTL classes goes only to the D1 digest
 `custodes-backlog`. The operator reads the digest in Claude Code with `/backlog-digest` and acts by
-hand. On an instance in `LIVE_INSTANCES` (the sandbox since the cutover) the two HOTL classes go
-through the broker; everything else still goes only to the digest.
+hand. On an instance in `LIVE_INSTANCES` (the sandbox since the cutover, OWASP since 2026-12-10,
+operator decision on #132, 2026-12-10) the two HOTL classes go through the broker. For OWASP the operator accepted going live before the sandbox status-ping run (due 2026-12-17) and before the fallback model (Sonnet 5.5) passed the eval suite (accepted risk, threat model §7).
 
 ## HOTL cutover (#132, decisions 2026-12-03)
 
@@ -90,12 +92,12 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
 
 - **HOTL classes** (`backlog-review/hotl.ts:hotlClass`, code from typed fields and the broker's
   read, never free text; the enums are model-chosen):
-  - **status ping**: the single `issue.comment` of a `waiting_author` verdict whose evidence holds
+  - **status ping** (issues only; a pull request's comment goes to the digest, #207): the single `issue.comment` of a `waiting_author` verdict whose evidence holds
     `last_activity` and no `review`, `ci_fail`, `unresolved_thread` or `merged_pr` (so a light
     re-review's open points or a failed-check comment are not pings), at most 600 characters,
     mentioning no listed maintainer and with no item reference (`#N`), link syntax or e-mail address, on an item whose `updated_at` (the broker's read) is at
     least 5 days old;
-  - **HELP_WANTED removal**: `issue.label.remove` of `HELP_WANTED` alone, on an item the broker
+  - **HELP_WANTED removal**: `issue.label.remove` of `HELP_WANTED` alone, on an issue (never a pull request, #207) the broker
     read as assigned and carrying the label, when the verdict proposes no assignment or unassignment
     and no status ping. One HOTL write per verdict, because a second direct write carries no
     snapshot and the broker refuses it: the ping goes first and the removal waits in the digest (operator
@@ -106,14 +108,15 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
 - **Policy**: `mode: hotl` with `issue.label.add`, `issue.assign`, `issue.unassign`, `issue.close`,
   `pr.close` and `pr.ci.approve` in `requiresApproval` (policy and boundary), so the broker refuses
   any of those without an approval. `pr.ci.approve` stays digest-only until the E4 hardening.
-  On OWASP `requiresApprovalOn` also holds `issue.comment` and `issue.label.remove` until the
-  OWASP switch, so live writes there need both the code switch and a reviewed policy change.
+  Until the OWASP switch (2026-12-10) `requiresApprovalOn` also held `issue.comment` and
+  `issue.label.remove` for OWASP; the switch removed it with the code change in one reviewed PR.
+- **Fallback**: the fallback model (Sonnet 5.5) has not passed the eval suite, so from the first fallback answer on, every HOTL action of the run goes to the digest (children answered by the primary before it may already have written).
 - **Caps**: `MAX_HOTL_WRITES_PER_TREE` (10) and **5 HOTL writes a rolling day** per instance, so
   per repository (`HOTL_WRITES_PER_DAY`, counted in the instance's run store); at most one HOTL
   comment attempt per item per 5 days and one `HELP_WANTED` removal per item within the 90-day
   retention, whatever the broker answered (the cooldowns, checked in D1); no removal when the same
   verdict proposes an assignment; the broker's rate limit for the agent is 5 an hour. Over the tree or daily cap the action goes to the digest with `live = 'act'`;
-  one held by the cooldown or an incomplete read goes there with `live = 'approval'`.
+  one held by the cooldown, an incomplete read or the fallback gate goes there with `live = 'approval'`.
 - **Incomplete reads**: a child whose read failed or was clipped (40k) never acts directly.
 - **Kill switch**: checked before routing, before taking a slot, before every write and in `act()`.
 - **Self-trigger fix**: after a direct write, the verdict row stores the time after the write as
@@ -133,19 +136,19 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
   `bundleOnly` (ADR 0019), so an unreviewed comment is marked as an agent's (accepted by the
   operator on #188, 2026-12-09).
 - **The broker enforces the class limits too** (ADR 0021; operator decision on #188, 2026-12-09):
-  `workers/github-broker/src/hotl.ts` refuses a direct write that is not a ping of at most 600
+  `workers/github-broker/src/hotl.ts` refuses a direct write on a pull request (#207) and one that is not a ping of at most 600
   characters without a listed maintainer, an item reference, link syntax or an e-mail address, on a target quiet for 5 days by its own read and pinged
-  at most once in 5 days, or a removal of `HELP_WANTED` alone from an assigned item carrying it at
+  at most once in 5 days, or a removal of `HELP_WANTED` alone from an assigned issue carrying it at
   most once in 90 days, and any direct write past 5 a rolling day per repository (security control
   C29). The agent's checks run first; the broker's hold if they are wrong.
-- **Going live on OWASP**: after the sandbox e2e (`docs/runbooks/backlog-review-cutover.md`) and
-  the paid evals with the Sonnet fallback (at ready), add `OWASP_INSTANCE` to `LIVE_INSTANCES` and
-  remove the OWASP entry from `requiresApprovalOn` (policy and boundary) in one reviewed PR
-  (runbook §3; the class limits meet ADR 0021 through the broker check above).
+- **Live on OWASP since 2026-12-10** (operator decision on #132; runbook §3): `OWASP_INSTANCE` is in
+  `LIVE_INSTANCES` and the OWASP entry is gone from `requiresApprovalOn` (policy and boundary). It
+  went live after the sandbox e2e of the HELP_WANTED removal, before the sandbox status-ping run
+  (sandbox#186, from 2026-12-17) and the Sonnet suite (accepted risk, threat model §7).
 
 ## How a run works
 
-1. **Selector** (code only, no model). It runs hourly from the cron `41 * * * *` (`CRON_BACKLOG_REVIEW`, switched on by operator decision on #132, 2026-12-01) for every real instance in `instances.ts` (today `owasp-cheatsheetseries`; the sandbox runs on demand only), and on demand through the gateway. An unattended run on OWASP is still shadow, stops at `guard()` while the agent is halted, and shares the $3/day tree budget (`usdPerDay` in `agent.md`). It lists open issues and drops
+1. **Selector** (code only, no model). It runs hourly from the cron `41 * * * *` (`CRON_BACKLOG_REVIEW`, switched on by operator decision on #132, 2026-12-01) for every real instance in `instances.ts` (today `owasp-cheatsheetseries`; the sandbox runs on demand only), and on demand through the gateway. An unattended run on OWASP is live for the two HOTL classes (digest for the rest), stops at `guard()` while the agent is halted, and shares the $3/day tree budget (`usdPerDay` in `agent.md`). It lists open issues and drops
    pull requests and triage's new issues (`isNewIssue`). It keeps an issue if it changed since its
    last verdict, or if that verdict is at least 72 hours old. Never-reviewed issues come first, then
    the oldest verdict, at most 20 per run. Pull requests (v2) are listed with the `pulls` read and
@@ -229,7 +232,7 @@ with the pull request's number (`pr.comment` is retired).
 - `item-review`: 20 rounds, $0.30 per child ($0.15 until 2026-11-30, ADR 0023 update).
 - Shared by all runs: $3 per day, per instance. There is one instance per repository; any other
   instance name is refused.
-- Model: `openai/gpt-6.2-sol` through OpenRouter on AI Gateway (since #178, 2026-11-30: 34/34 on the suite; Sonnet 5.5 stopped 4 of 34 runs on runtime caps, with no wrong verdict). Fallback: `claude-sonnet-5-5` via AI Gateway (BYOK) when an OpenRouter call fails. Only on a provider outage (timeout, network, 429, 5xx). OpenRouter out of credit (402, which a single long request can also cause) stops the run with no fallback, never on a 4xx for the request itself or an unusable answer. Same list price; each answer, unusable ones included, is priced at the model that gave it. Report-only eval provider `shadow:sonnet-runtime`; passing the suite is a precondition for leaving shadow. `model-smoke` sends one Sol runtime request and one Sonnet 5.5 runtime request before every deploy; a rejected request, bad key or token, loop stop or unparseable answer fails the deploy, provider unavailability only warns (2026-12-01) (operator decisions on #132, 2026-11-26, and #178, 2026-11-30, without a grill).
+- Model: `openai/gpt-6.2-sol` through OpenRouter on AI Gateway (since #178, 2026-11-30: 34/34 on the suite; Sonnet 5.5 stopped 4 of 34 runs on runtime caps, with no wrong verdict). Fallback: `claude-sonnet-5-5` via AI Gateway (BYOK) when an OpenRouter call fails. Only on a provider outage (timeout, network, 429, 5xx). OpenRouter out of credit (402, which a single long request can also cause) stops the run with no fallback, never on a 4xx for the request itself or an unusable answer. Same list price; each answer, unusable ones included, is priced at the model that gave it. Report-only eval provider `shadow:sonnet-runtime`; passing the suite is the precondition for lifting the fallback gate (`fallbacks > 0` in `backlog-review.ts`). `model-smoke` sends one Sol runtime request and one Sonnet 5.5 runtime request before every deploy; a rejected request, bad key or token, loop stop or unparseable answer fails the deploy, provider unavailability only warns (2026-12-01) (operator decisions on #132, 2026-11-26, and #178, 2026-11-30, without a grill).
 
 ## Failure modes and what happens
 
@@ -286,7 +289,9 @@ working Access login, `custodes agents run backlog-review --instance <instance>`
   `pr.ci.approve` at its head, the same runs with conclusion `success` get none
   (`fixtures/backlog-review/held-runs/build.py`), 2976 (held runs, `Index.md` with a new cheat
   sheet) gets `pr.ci.approve` at its head (`Index.md` eligible since 2026-12-02; it was
-  `needsHuman` and no approval before); a reporter who accepts a maintainer's offer (2988 with
+  `needsHuman` and no approval before); 2946 with its runs `success` (control for #206, same
+  `build.py`) is `ready_to_merge` or `needs_full_review`, never `needs_rereview` and no
+  `needsHuman`, while golden 001's 2946 with held runs is not `ready_to_merge`; a reporter who accepts a maintainer's offer (2988 with
   the acceptance added) is proposed for `issue.assign`.
 - Case 003 (`fixtures/backlog-review/case-003/build.py`, read-only `gh api` at T2/T3 of 2026-12-01,
   and `variants.py`): 3019 (accepted offer: assign and remove `HELP_WANTED`), 2976 (a standing

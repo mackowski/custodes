@@ -6,7 +6,7 @@ of this diagram it touches, before and after, and updates this file when the flo
 (`docs/sdlc.md`, `.github/workflows/pr-architecture.yml`). Derived from the Workers' `wrangler.jsonc` files, the broker policy and the
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
-Last checked against the code: 2026-12-10 (#133, ADR 0029, broker side: new signed entrypoint
+Last checked against the code: 2026-12-10 (#132: OWASP added to `LIVE_INSTANCES` and its `requiresApprovalOn` entry for backlog-review removed, operator decision on #132, 2026-12-10: the two HOTL classes now write on OWASP issues too, never on pull requests; no new Worker, binding or edge). Before that, 2026-12-10 (#133, ADR 0029, broker side: new signed entrypoint
 `SelfImprovementBroker` for `custodes-self-improvement`; new broker route `/v1/history` (audit and
 approval rows of the agents in the reader's `history` grant, ids, statuses and action JSON only); new
 read resource `contents` (text files of `mackowski/custodes` on its default branch, paths bounded by
@@ -133,7 +133,7 @@ flowchart LR
     TAP["custodes-triage-apply<br/>no model, no secret"]
     PRG["custodes-pr-gate<br/>crons and queue<br/>secrets: AI_GATEWAY_TOKEN, OPENROUTER_API_KEY"]:::secret
     CSR["custodes-cheatsheet-review (T3)<br/>queue; secret: AI_GATEWAY_TOKEN<br/>Workers AI toMarkdown for PDF sources<br/>review runs in its own Workflow (ADR 0026)<br/>deep pass: tool loop (ADR 0027)"]:::secret
-    BLR["custodes-backlog-review<br/>runtime agent (ADR 0023); HOTL for two classes<br/>on LIVE_INSTANCES (sandbox), shadow on OWASP<br/>hourly cron (OWASP), summary cron and on demand; secret: AI_GATEWAY_TOKEN"]:::secret
+    BLR["custodes-backlog-review<br/>runtime agent (ADR 0023); HOTL for two classes<br/>on LIVE_INSTANCES (sandbox, OWASP)<br/>hourly cron (OWASP), summary cron and on demand; secret: AI_GATEWAY_TOKEN"]:::secret
     SIM["custodes-self-improvement (T2, ADR 0029)<br/>weekly cron; secret: AI_GATEWAY_TOKEN"]:::secret
   end
 
@@ -175,7 +175,7 @@ flowchart LR
   GW -- "/agents/:class after Access: run, summary, run kill, events" --> BLR
   BLR -- "signed, BacklogReviewBroker: reads (issues, pulls, pull_files,<br/>pull_compare, pull_runs, pull_review_comments;<br/>cheatsheet_search limited)" --> BR
   BLR -- "untrusted text inside untrusted();<br/>OpenRouter (GPT-6.2 Sol), Anthropic as fallback" --> AIG
-  BLR -- "signed, BacklogReviewBroker /v1/act: HOTL only (status ping,<br/>HELP_WANTED removal), 5/day, snapshot checked;<br/>class limits enforced by the broker (hotl.ts, C29); no approval requests" --> BR
+  BLR -- "signed, BacklogReviewBroker /v1/act: HOTL only, issues only (status ping,<br/>HELP_WANTED removal), 5/day, snapshot checked;<br/>class limits enforced by the broker (hotl.ts, C29); no approval requests" --> BR
   BLR -- "verdicts, routes (act, digest); reported_at" --> BLD
   BLR -- "summary 07:00 and 16:00 Warsaw: HOTL actions, inert reasons,<br/>digest counts by state, stops" --> OUTMAIL
   BLD -- "Cloudflare API, SELECT only: untrusted data" --> SESS
