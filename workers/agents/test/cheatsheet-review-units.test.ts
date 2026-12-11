@@ -1724,6 +1724,17 @@ describe('runner after max_tokens', () => {
     expect(f.calls[1]?.req.reasoning_effort).toBeUndefined();
   });
 
+  it('a guardrail block makes the role unavailable without the fallback, and says so (ADR 0028, #136)', async () => {
+    const f = fake({
+      'workers-ai': () => new GatewayError(400, 'x', 'guardrail_response_blocked'),
+      openrouter: () => GOOD,
+    });
+    const r = await second(f);
+    expect(r.outcome.status).toBe('unavailable');
+    expect(f.calls.filter((c) => c.transport === 'openrouter')).toEqual([]);
+    expect(modelLine(r.outcome)).toContain('blocked by the AI Gateway guardrails (answer)');
+  });
+
   it('records the out-of-tokens fallback on the role span and shows it in words', async () => {
     const t = new RecordingTracer();
     const f = fake(

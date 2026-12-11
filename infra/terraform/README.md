@@ -53,9 +53,10 @@ Some resources depend on things Terraform cannot create or order:
 ## AI Gateway guardrails
 
 The guardrail actions per category are in `envs/prod/main.tf` (`guardrails_prompt`,
-`guardrails_response`), all `FLAG` (ADR 0028). Change them only here: the gateway API replaces the
+`guardrails_response`): prompts all `FLAG`; responses `BLOCK` on S1–S5 and S8–S13 and `FLAG` on
+P1, S6 and S7 (ADR 0028, update of 2026-12-11). Change them only here: the gateway API replaces the
 whole configuration on update, so a dashboard edit is undone by the next apply, and a dashboard or
-API update that leaves guardrails out deletes them. `BLOCK` needs an ADR and fails
+API update that leaves guardrails out deletes them. Any change to the set needs an ADR update and fails
 `packages/core/test/ai-gateway-guardrails.test.ts` until that test changes with it. Provider 5.25
 has no `s14` attribute, so S14 is not managed (5.30 has it, but 5.27+ breaks the Secrets Store
 apply: PR #51, #215).

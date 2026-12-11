@@ -1,3 +1,5 @@
+import { isGuardrailBlock } from '@custodes/llm';
+
 /** Error text for digests and logs: class, HTTP status and provider error type only, never content. */
 export function describeError(err: unknown): string {
   if (!(err instanceof Error)) return 'error';
@@ -24,6 +26,8 @@ export function isInputSpecific(err: unknown): boolean {
  * timeout says nothing about the input: under load they hit whichever request comes next.
  */
 export function isRequestRefused(err: unknown): boolean {
+  // A guardrail block refuses this text whatever HTTP status it comes with (ADR 0028, #136).
+  if (isGuardrailBlock(err)) return true;
   const status = (err as { status?: unknown } | null)?.status;
   return (
     typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 429

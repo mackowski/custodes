@@ -128,11 +128,117 @@ export function openRouterCode(body: string): string | undefined {
   }
 }
 
+/** An AI Gateway guardrail block (ADR 0028): 2016 on the prompt, 2017 on the response. */
+export type GuardrailBlock = 'guardrail_prompt_blocked' | 'guardrail_response_blocked';
+
+const GUARDRAIL_CODES: Record<number, GuardrailBlock> = {
+  2016: 'guardrail_prompt_blocked',
+  2017: 'guardrail_response_blocked',
+};
+
 /**
- * Extracts the error class from an error body without keeping any message text: the provider's
- * `error.type`, or `aig_<code>` for AI Gateway's own errors (e.g. `aig_2044`, no BYOK key named).
+ * The guardrail block an AI Gateway error body reports, from its numeric code only, never its text.
+ * Cloudflare documents the codes but not the body, so every place the gateway puts a code is read:
+ * `internalCode`, `code`, and `code` in `error` or `errors` (an object or a list).
+ */
+export function guardrailBlockOf(body: string): GuardrailBlock | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== 'object' || parsed === null) return undefined;
+  const o = parsed as Record<string, unknown>;
+  const codes: unknown[] = [o['internalCode'], o['code']];
+  for (const e of [o['error'], o['errors']]) {
+    for (const item of Array.isArray(e) ? e : [e]) {
+      if (typeof item === 'object' && item !== null) codes.push((item as { code?: unknown }).code);
+    }
+  }
+  for (const c of codes) {
+    const block = typeof c === 'number' ? GUARDRAIL_CODES[c] : undefined;
+    if (block) return block;
+  }
+  return undefined;
+}
+
+/**
+ * The guardrail block behind an error thrown by the Workers AI binding (`env.AI.run` with a
+ * gateway), which carries no body: its message names the code or the documented reason.
+ */
+export function guardrailBlockOfError(err: unknown): GuardrailBlock | undefined {
+  if (!(err instanceof Error)) return undefined;
+  const m = err.message;
+  if (/\b2016\b/.test(m) || /prompt blocked due to security configurations/i.test(m))
+    return 'guardrail_prompt_blocked';
+  if (/\b2017\b/.test(m) || /response blocked due to security configurations/i.test(m))
+    return 'guardrail_response_blocked';
+  return undefined;
+}
+
+/** Whether `err` is a guardrail block: never a provider outage, never retried on another model. */
+export function isGuardrailBlock(err: unknown): boolean {
+  return (
+    err instanceof GatewayError &&
+    (err.errorType === 'guardrail_prompt_blocked' || err.errorType === 'guardrail_response_blocked')
+  );
+}
+
+/**
+ * One structured log line per guardrail block, the same for every agent (#136): ids and enums only,
+ * never the prompt, the answer or the gateway's message. Search Workers Observability for
+ * `llm.guardrail_blocked`.
+ */
+export function logGuardrailBlock(
+  block: GuardrailBlock,
+  where: { provider: string; model: string; metadata: { agentId: string; runId: string } },
+): void {
+  console.warn(
+    JSON.stringify({
+      event: 'llm.guardrail_blocked',
+      direction: block === 'guardrail_prompt_blocked' ? 'prompt' : 'response',
+      provider: where.provider,
+      model: where.model,
+      agentId: where.metadata.agentId,
+      runId: where.metadata.runId,
+    }),
+  );
+}
+
+/**
+ * Runs one model request and, when the gateway's guardrails block it, logs the block once
+ * (`logGuardrailBlock`) and rethrows it as a `GatewayError` whose `errorType` names it. An error
+ * from the Workers AI binding becomes that `GatewayError` (status 400: the request's own refusal,
+ * never an outage); any other error passes through unchanged.
+ */
+export async function watchGuardrails<T>(
+  where: { provider: string; model: string; metadata: { agentId: string; runId: string } },
+  run: () => Promise<T>,
+): Promise<T> {
+  try {
+    return await run();
+  } catch (err) {
+    if (isGuardrailBlock(err)) {
+      logGuardrailBlock((err as GatewayError).errorType as GuardrailBlock, where);
+      throw err;
+    }
+    // Only a binding error is read by its message: a GatewayError's message holds the body.
+    const block = err instanceof GatewayError ? undefined : guardrailBlockOfError(err);
+    if (!block) throw err;
+    logGuardrailBlock(block, where);
+    throw new GatewayError(400, 'blocked by AI Gateway guardrails', block);
+  }
+}
+
+/**
+ * Extracts the error class from an error body without keeping any message text: a guardrail block
+ * (`guardrailBlockOf`), the provider's `error.type`, or `aig_<code>` for AI Gateway's own errors
+ * (e.g. `aig_2044`, no BYOK key named).
  */
 export function errorTypeOf(body: string): string | undefined {
+  const block = guardrailBlockOf(body);
+  if (block) return block;
   try {
     const parsed = JSON.parse(body) as { error?: { type?: unknown }; internalCode?: unknown };
     const t = parsed.error?.type;
@@ -270,8 +376,10 @@ export class AnthropicGateway {
           parts: [{ type: 'text', content: clipPayload(asText(m), partMax) }],
         })),
       );
-      const out = await withTimeout(this.cfg.timeoutMs ?? ANTHROPIC_TIMEOUT_MS, (signal) =>
-        this.exchange(headers, body, signal, span),
+      const out = await watchGuardrails({ provider: 'anthropic', model: req.model, metadata }, () =>
+        withTimeout(this.cfg.timeoutMs ?? ANTHROPIC_TIMEOUT_MS, (signal) =>
+          this.exchange(headers, body, signal, span),
+        ),
       );
       span.set('gen_ai.response.id', out.id);
       span.set('gen_ai.response.model', out.model);

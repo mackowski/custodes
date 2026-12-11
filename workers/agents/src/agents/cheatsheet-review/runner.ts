@@ -11,6 +11,7 @@ import { AgentHaltedError, errorType, invokeSubAgent, type Turn } from '@custode
 import {
   ChatTimeoutError,
   GatewayError,
+  isGuardrailBlock,
   ModelOutputError,
   parseStructured,
   StructuredOutputError,
@@ -121,7 +122,7 @@ async function ask<S extends z.ZodType>(
   try {
     res = await call(user);
   } catch (err) {
-    if (!(err instanceof GatewayError) || err.status !== 429) throw err;
+    if (!(err instanceof GatewayError) || err.status !== 429 || isGuardrailBlock(err)) throw err;
     await deps.sleep(2_000);
     res = await call(user);
   }
@@ -153,6 +154,12 @@ export async function runRole<S extends z.ZodType>(
       const why = errorType(first);
       span.set('custodes.review.failed_model', primary);
       span.set('custodes.review.failed_why', why);
+      // ADR 0028 (#136): the gateway's guardrails refused this text. The fallback would get the
+      // same text, and the text must not pick the model, so the role is unavailable.
+      if (isGuardrailBlock(first)) {
+        span.set('custodes.review.unavailable', why);
+        return { outcome: { role, status: 'unavailable', tried: [primary], why } };
+      }
       const outOfTokens = first instanceof ModelOutputError && first.reason === 'max_tokens';
       // A timeout is long reasoning too (OWASP 3022, 3038): the fallback gets the larger budget,
       // but the model that ran out of time gets no second try.

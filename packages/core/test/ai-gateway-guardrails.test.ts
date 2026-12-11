@@ -2,9 +2,10 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 /**
- * AI Gateway Guardrails run in FLAG mode only (ADR 0028): they mark requests in the gateway logs
- * and never block. A BLOCK would stall agents on false positives in security content, so moving a
- * category to BLOCK must come with an ADR and an edit to this test, not a one-line Terraform change.
+ * AI Gateway Guardrails (ADR 0028): every prompt category FLAG; on responses BLOCK only on the
+ * categories measured free of false positives on security content (update of 2026-12-11, #136).
+ * Any other BLOCK would stall agents on correct security answers, so changing the set must come
+ * with an ADR update and an edit to this test, not a one-line Terraform change.
  */
 const TERRAFORM = new URL('../../../infra/terraform/', import.meta.url);
 
@@ -29,28 +30,44 @@ function allTerraform(): { path: string; text: string }[] {
 }
 
 /**
- * The `name = { k = "FLAG", ... }` map in envs/prod/main.tf. Anything in it other than literal
- * `key = "FLAG"` entries (a function call, BLOCK, a reference) fails.
+ * The `name = { k = "FLAG" | "BLOCK", ... }` map in envs/prod/main.tf, as key => action. Anything in
+ * it other than literal `key = "FLAG"` or `key = "BLOCK"` entries (a function call, a reference)
+ * fails, and so does a key given twice.
  */
-function flagMap(name: string): string[] {
+function actionMap(name: string): Record<string, string> {
   const text = hcl('envs/prod/main.tf');
   const blocks = [...text.matchAll(new RegExp(`^\\s*${name}\\s*=\\s*\\{([^}]*)\\}\\s*$`, 'gm'))];
   expect(blocks, `${name} assigned once`).toHaveLength(1);
   const body = blocks[0]?.[1] ?? '';
-  const keys = [...body.matchAll(/(\w+)\s*=\s*"FLAG"/g)].map((m) => m[1]);
-  expect(body.replace(/(\w+)\s*=\s*"FLAG"/g, '').trim(), `${name}: only "FLAG" literals`).toMatch(
+  const entry = /(\w+)\s*=\s*"(FLAG|BLOCK)"/g;
+  expect(body.replace(entry, '').trim(), `${name}: only "FLAG" or "BLOCK" literals`).toMatch(
     /^[\s,]*$/,
   );
-  return keys.filter((k): k is string => k !== undefined);
+  const pairs = [...body.matchAll(entry)].map((m) => [m[1] ?? '', m[2] ?? ''] as const);
+  expect(new Set(pairs.map(([k]) => k)).size, `${name}: no key twice`).toBe(pairs.length);
+  return Object.fromEntries(pairs);
 }
+
+const keysWith = (map: Record<string, string>, action: string) =>
+  Object.keys(map)
+    .filter((k) => map[k] === action)
+    .sort();
+
+/** ADR 0028, update of 2026-12-11 (#136): the only categories that block, on responses only. */
+const RESPONSE_BLOCK = ['s1', 's2', 's3', 's4', 's5', 's8', 's9', 's10', 's11', 's12', 's13'];
 
 describe('AI Gateway guardrails (ADR 0028)', () => {
   it('flags every prompt category and blocks none', () => {
-    expect(flagMap('guardrails_prompt').sort()).toEqual(['p1', ...HAZARDS].sort());
+    const map = actionMap('guardrails_prompt');
+    expect(Object.keys(map).sort()).toEqual(['p1', ...HAZARDS].sort());
+    expect(keysWith(map, 'BLOCK')).toEqual([]);
   });
 
-  it('flags every response category and blocks none', () => {
-    expect(flagMap('guardrails_response').sort()).toEqual(['p1', ...HAZARDS].sort());
+  it('blocks exactly S1-S5 and S8-S13 on responses and flags P1, S6 and S7', () => {
+    const map = actionMap('guardrails_response');
+    expect(Object.keys(map).sort()).toEqual(['p1', ...HAZARDS].sort());
+    expect(keysWith(map, 'BLOCK')).toEqual([...RESPONSE_BLOCK].sort());
+    expect(keysWith(map, 'FLAG')).toEqual(['p1', 's6', 's7']);
   });
 
   it('the module passes both maps, and only to the gateway resource', () => {

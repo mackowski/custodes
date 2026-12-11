@@ -35,7 +35,8 @@ dashboard or API update that leaves them out.
 
 ## Decision
 
-We will turn on AI Gateway Guardrails on the gateway `custodes` in FLAG mode for every category
+(Responses BLOCK on S1–S5 and S8–S13 since the second update of 2026-12-11, below.) We will turn
+on AI Gateway Guardrails on the gateway `custodes` in FLAG mode for every category
 provider 5.25.0 accepts: P1 and S1–S13 on prompts, S1–S13 on responses. P1 is not set on responses:
 the schema accepts it, but Cloudflare documents Prompt Guard as a prompt check only, so a response
 value would have no documented meaning (changed 2026-12-11: P1 is now set on responses too, to measure
@@ -168,3 +169,40 @@ still in FLAG mode, then measure what BLOCK would stop.
   release that fixes `force`. The operator chose not to report it upstream. S14 matters here
   because cheatsheet-review's deep mode runs code in a sandbox (ADR 0027).
 - Still FLAG only; `ai-gateway-guardrails.test.ts` now requires P1 and S1–S13 in both maps.
+
+## Update 2026-12-11 (2): BLOCK on responses, and blocks made visible (#136)
+
+Operator decisions on #136 (2026-12-11), after the measurements on #136 of the same day:
+
+- **Responses: BLOCK on S1–S5 and S8–S13.** P1, S6 (specialized advice) and S7 (privacy) stay
+  FLAG: the only response flags since the guardrails went on were S6 on cheatsheet-review's scope
+  classifier and S7 on a triage answer, both correct security answers (false positives). Prompts
+  stay FLAG on every category: untrusted text is in every prompt by design.
+- **The data behind it:** no response flag in production from 2026-12-09 to 2026-12-11; in the eval
+  suites (triage, backlog-review, self-improvement, proposal-review, eight cheatsheet-review suites
+  and one deep case), the two false positives above and nothing else.
+- **Fail-closed accepted.** Cloudflare documents that with any category on BLOCK, a request the
+  guardrails cannot evaluate (Workers AI gives no answer) is blocked. A Workers AI outage or limit
+  then stops every model call through the gateway, for every agent. Accepted by the operator.
+- **What a block does.** It leaves no model output, so nothing reaches the broker. The code
+  recognises the block by its documented code (2016 prompt, 2017 response; `guardrailBlockOf`,
+  `guardrailBlockOfError` in `packages/llm/src/gateway.ts`), whatever HTTP status it comes with
+  (the status is not documented). A block is never a provider outage, so the runtime's fallback
+  (`isProviderOutage`), cheatsheet-review's role fallback and its 429 retry never send blocked text
+  to a second model: text must not pick the model (#168 M1). A blocked answer is probably billed by
+  the provider but not counted in the agent's budget ledger; the per-item limits below bound it.
+- **Tracking.** Every block logs one line `llm.guardrail_blocked` (direction, provider, model,
+  agentId, runId; never text), the same for every agent, searchable in Workers Observability. The
+  operator's existing mails say it in words:
+  - cheatsheet-review: the role line reads "unavailable (…: blocked by the AI Gateway guardrails
+    (answer))", and a blocked judge or security reviewer means no review is posted, as before;
+  - backlog-review: a blocked child ends with the stop `guardrail_blocked`, counted in the summary
+    mail as `child:guardrail_blocked`, and recorded as a stopped row, so the item waits for a change
+    or the 72-hour re-review instead of being retried every hour;
+  - triage: a block counts as a refused request whatever its status, and the digest names it
+    (`GatewayError … guardrail_response_blocked`);
+  - specialists, self-improvement, proposal-review, pr-gate's Clef shadow: the existing error logs
+    carry the same error type.
+- **Still to see once:** the HTTP status and body of the first real block (gateway logs). If the
+  body carries the code somewhere `guardrailBlockOf` does not read, the block shows as a plain
+  gateway error; check the first one.
