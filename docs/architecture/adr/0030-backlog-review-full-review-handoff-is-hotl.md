@@ -31,6 +31,10 @@ request that does not carry the label. It runs through the broker without an app
   (`TRIGGER_LABEL_DAILY_CAP`), the once-per-head evidence check (`brokerEvidence`), the snapshot
   match, the kill switch, the fallback gate, `needsHuman` (which raises the action to the digest)
   and the shared HOTL caps (10 per tree, 5 direct writes a rolling day per repository).
+- At most one add per run, and none while an open pull request carries the label and changed in
+  the last hour (a review is running): cheatsheet-review runs one deep pass per repository at a
+  time (ADR 0027, decision 1), so every review the agent starts gets it (operator decision on
+  #212, option D). A held add goes to the digest with no cooldown.
 - An add over a cap is not retried by special code: the pull request comes back in the usual
   72-hour re-review (operator decision P2).
 - The summary e-mail lists the add as "full review requested" with the model's `reason`. The

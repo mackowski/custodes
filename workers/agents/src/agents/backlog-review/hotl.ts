@@ -21,6 +21,32 @@ export const FULL_REVIEW_LABEL = 'custodes_cheatsheet_review';
  * 2026-12-11): bounds the once-per-head check's `committed`-date shortcut (`brokerEvidence`).
  */
 export const FULL_REVIEW_LABEL_COOLDOWN_MS = 7 * 24 * 3_600_000;
+/**
+ * At most one full-review label add per run (operator decision on #212, 2026-12-11, option D):
+ * cheatsheet-review runs one deep pass per repository at a time (ADR 0027, decision 1), so reviews
+ * started side by side would skip it. Runs are hourly and a review is capped at 30 minutes.
+ */
+export const FULL_REVIEW_LABELS_PER_RUN = 1;
+/**
+ * A pull request carrying the full-review label and changed within this window means a review is
+ * running (the add itself changes `updated_at`; the review ends within 30 minutes, ADR 0026). A
+ * label left behind by a failed review stops counting after it, so it cannot block adds for good.
+ */
+export const REVIEW_IN_FLIGHT_MS = 3_600_000;
+
+/** Whether a cheatsheet-review run is likely in progress in this repository (code only). */
+export function fullReviewRunning(
+  pulls: readonly { labels: readonly { name: string }[]; updated_at: string }[],
+  now: Date,
+): boolean {
+  const label = FULL_REVIEW_LABEL.toLowerCase();
+  return pulls.some(
+    (p) =>
+      p.labels.some((l) => l.name.toLowerCase() === label) &&
+      // Written so a date that does not parse (NaN) counts as running: fails safe (no add).
+      !(now.getTime() - Date.parse(p.updated_at) >= REVIEW_IN_FLIGHT_MS),
+  );
+}
 
 /** A status question is short (backlog rules: "one short status question"). */
 export const STATUS_PING_MAX_CHARS = 600;

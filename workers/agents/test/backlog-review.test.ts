@@ -77,6 +77,10 @@ function fakeBroker(open: unknown[], calls: Calls) {
         timeline: [],
         ...extraReads,
       };
+      // A single-pull read by number, when a test serves more than one pull request.
+      const byNumber = extraReads['pullByNumber'] as Record<number, unknown> | undefined;
+      if (req.resource === 'pull' && byNumber && req.number !== undefined)
+        data['pull'] = byNumber[req.number];
       return Object.hasOwn(data, req.resource)
         ? Response.json({ ok: true, data: data[req.resource] })
         : Response.json({ ok: false, code: 'policy_denied', reason: 'test' });
@@ -716,6 +720,58 @@ describe('backlog-review (#132 v1)', () => {
     };
     return { script, earlier };
   };
+
+  it('holds the add while another pull request carries the label from the last hour (option D)', async () => {
+    actOk = true;
+    const { script } = fullReviewCase();
+    const running = {
+      ...(extraReads['pull'] as Record<string, unknown>),
+      number: 13,
+      labels: [{ name: 'custodes_cheatsheet_review' }],
+      updated_at: new Date(NOW.getTime() - 10 * 60_000).toISOString(),
+    };
+    extraReads = { ...extraReads, pulls: [...(extraReads['pulls'] as unknown[]), running] };
+    await inAgent([], script, async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual([]);
+    });
+    // No cooldown: the pull request comes back at the 72-hour re-review.
+    expect((await actionRows()).at(-1)).toMatchObject({ route: 'digest', live: 'approval' });
+  });
+
+  it('adds the full-review label to one pull request per run (option D)', async () => {
+    actOk = true;
+    const { script } = fullReviewCase();
+    const pr12 = extraReads['pull'] as Record<string, unknown>;
+    const pr13 = { ...pr12, number: 13, html_url: `https://github.com/${REPO}/pull/13` };
+    extraReads = { ...extraReads, pulls: [pr12, pr13], pullByNumber: { 12: pr12, 13: pr13 } };
+    const v12 = JSON.parse(
+      (script[2] as { content: { text: string }[] }).content[0]!.text,
+    ) as Record<string, unknown>;
+    const t13 = { repo: REPO, kind: 'pull' as const, number: 13 };
+    const v13 = {
+      ...v12,
+      target: t13,
+      actions: [
+        { type: 'issue.label.add', repo: REPO, issue: 13, labels: ['custodes_cheatsheet_review'] },
+      ],
+    };
+    const two = [
+      script[0],
+      script[1],
+      script[2],
+      toolUse(4, 'delegate', { role: 'item-review', target: t13 }),
+      toolUse(5, 'pull', { repo: REPO, number: 13 }),
+      answer(6, v13),
+      answer(7, { proposals: [] }),
+    ];
+    await inAgent([], two, async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+    });
+    const routes = (await actionRows()).map((a) => a['route']);
+    expect(routes.sort()).toEqual(['act', 'digest']);
+  });
 
   it('asks for no second full review of a pull request within 7 days (ADR 0030)', async () => {
     actOk = true;

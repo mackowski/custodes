@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { BacklogVerdict, BrokerAction, IssueSnapshot } from '@custodes/schema';
 import {
   FULL_REVIEW_LABEL,
+  fullReviewRunning,
   hotlClass,
   hotlLabel,
   STATUS_PING_MAX_CHARS,
@@ -224,6 +225,28 @@ describe('full_review_label class (ADR 0030)', () => {
     // Two label adds in one verdict: neither is HOTL.
     const two = { ...full, actions: [add([FULL_REVIEW_LABEL]), add(['WAITING_UPDATE'])] };
     expect(h(two, add([FULL_REVIEW_LABEL]), pullCtx)).toBeUndefined();
+  });
+});
+
+describe('full review running (option D on #212)', () => {
+  const now = new Date('2026-12-11T12:00:00Z');
+  const pr = (labels: string[], minutesAgo: number) => ({
+    labels: labels.map((name) => ({ name })),
+    updated_at: new Date(now.getTime() - minutesAgo * 60_000).toISOString(),
+  });
+  it('sees a labelled pull request changed within the hour, in any letter case', () => {
+    expect(fullReviewRunning([pr(['docs'], 5), pr([FULL_REVIEW_LABEL], 30)], now)).toBe(true);
+    expect(fullReviewRunning([pr(['Custodes_CheatSheet_Review'], 59)], now)).toBe(true);
+  });
+  it('ignores a label older than an hour (a failed review), and unlabelled pull requests', () => {
+    expect(fullReviewRunning([pr([FULL_REVIEW_LABEL], 61)], now)).toBe(false);
+    expect(fullReviewRunning([pr(['WAITING_UPDATE'], 1)], now)).toBe(false);
+    expect(fullReviewRunning([], now)).toBe(false);
+  });
+  it('counts a date that does not parse as running (fails safe)', () => {
+    expect(
+      fullReviewRunning([{ labels: [{ name: FULL_REVIEW_LABEL }], updated_at: 'x' }], now),
+    ).toBe(true);
   });
 });
 

@@ -108,7 +108,11 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
     The once-per-head evidence check and the broker's 3 adds a day (`TRIGGER_LABEL_DAILY_CAP`)
     still apply; one add per pull request in 7 days (agent and broker). The cheatsheet-review run it
     starts posts nothing on OWASP until the operator approves the review (ADR 0024). An add over a
-    cap waits for the usual 72-hour re-review (operator decision P2: no special retry).
+    cap waits for the usual 72-hour re-review (operator decision P2: no special retry). At most one
+    add per run, and none while any open pull request carries the label and changed in the last
+    hour (`fullReviewRunning`): cheatsheet-review runs one deep pass per repository at a time (ADR
+    0027, decision 1), so reviews started side by side would skip it (operator decision on #212,
+    option D).
 - **Everything else** goes to the digest (`approvals: 'digest'` in the runtime). The agent never
   asks the broker for an approval link and sends no approval e-mail; the operator acts in
   `/backlog-digest` as before. `needsHuman` (model or code) still raises a HOTL action to the digest.

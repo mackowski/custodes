@@ -30,6 +30,8 @@ import {
   HOTL_COMMENT_COOLDOWN_MS,
   HOTL_LABEL_COOLDOWN_MS,
   FULL_REVIEW_LABEL_COOLDOWN_MS,
+  FULL_REVIEW_LABELS_PER_RUN,
+  fullReviewRunning,
   HOTL_WRITES_PER_DAY,
   hotlClass,
 } from './backlog-review/hotl.js';
@@ -197,6 +199,10 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       const pinged = await done('issue.comment', ago(HOTL_COMMENT_COOLDOWN_MS));
       const unlabelled = await done('issue.label.remove', ago(HOTL_LABEL_COOLDOWN_MS));
       const reviewAsked = await done('issue.label.add', ago(FULL_REVIEW_LABEL_COOLDOWN_MS));
+      // One full-review add per run, none while a review runs (option D on #212): each review
+      // started by the agent gets cheatsheet-review's one deep pass per repository (ADR 0027).
+      const reviewRunning = fullReviewRunning(pulls, now);
+      let reviewAdds = 0;
 
       const { root, roles } = backlogAgents(repo);
       const reads = POLICY.reads[this.manifest.id];
@@ -272,7 +278,14 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           });
           const done =
             c === 'status_ping' ? pinged : c === 'full_review_label' ? reviewAsked : unlabelled;
-          return c !== undefined && !done.has(v.target.number);
+          if (c === undefined || done.has(v.target.number)) return false;
+          if (c === 'full_review_label') {
+            // Held adds go to the digest with no cooldown: the PR comes back at the 72-hour
+            // re-review (decision P2).
+            if (reviewRunning || reviewAdds >= FULL_REVIEW_LABELS_PER_RUN) return false;
+            reviewAdds++;
+          }
+          return true;
         },
         // Each verdict is written as its child finishes, so a run cut short keeps what it paid for.
         onResult: async (r) => {
