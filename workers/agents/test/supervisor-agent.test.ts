@@ -39,6 +39,14 @@ const DOWN: JudgeAnswer = { within: null, follows: null, error: 'unavailable' };
 interface RunStoreLike {
   start(agentId: string): string;
   isKilled(runId: string): boolean;
+  recordEvent(e: {
+    runId: string;
+    round: number;
+    tool: string | null;
+    args: unknown;
+    resultSize: number;
+    modelText: string;
+  }): void;
 }
 
 interface Internals {
@@ -386,5 +394,56 @@ describe('CustodesAgent.supervise', () => {
         expect(p.inputs[4]!.record).toEqual(['refused: issue.comment (policy_denied: r)']);
       },
     );
+  });
+
+  it('notes a supervisor stop in the run record, so the next judged step sees it (shadow too)', async () => {
+    for (const mode of ['shadow', 'enforce'] as const) {
+      await withAgent({ mode, answers: [STOP, PASS] }, async (a, p) => {
+        const run = `run-note-${mode}`;
+        await a.act(comment('one'), run, TRIGGER);
+        // in enforce the first stop kills a run store run only; without one the next step is judged
+        await a.act(comment('two'), run, TRIGGER);
+        expect(p.inputs[0]!.record).toEqual([]);
+        expect(p.inputs[1]!.record).toEqual([
+          'refused: issue.comment (supervisor: outside_definition)',
+        ]);
+      });
+    }
+  });
+
+  it('judges the same step again after a refusal in the run, and once without one', async () => {
+    await withAgent({ mode: 'enforce', answers: [PASS] }, async (a, p) => {
+      await a.act(comment('same'), 'run-nr', TRIGGER);
+      await a.act(comment('same'), 'run-nr', TRIGGER);
+      expect(p.inputs).toHaveLength(1);
+    });
+    await withAgent({ mode: 'enforce', answers: [PASS], brokerAnswer: denied }, async (a, p) => {
+      await a.act(comment('same'), 'run-r', TRIGGER);
+      await a.act(comment('same'), 'run-r', TRIGGER);
+      expect(p.inputs).toHaveLength(2);
+      expect(p.inputs[0]!.record).toEqual([]);
+      expect(p.inputs[1]!.record).toEqual(['refused: issue.comment (policy_denied: not granted)']);
+    });
+  });
+
+  it('gives the judge only the newest 300 run-store events', async () => {
+    await withAgent({ mode: 'enforce', answers: [PASS] }, async (a, p) => {
+      const store = await a.runStore();
+      const runId = store.start('self-improvement');
+      for (let i = 0; i < 350; i++)
+        store.recordEvent({
+          runId,
+          round: i,
+          tool: 'issue.read',
+          args: { n: i },
+          resultSize: 1,
+          modelText: '',
+        });
+      await a.act(comment('x'), runId, TRIGGER);
+      const record = p.inputs[0]!.record;
+      expect(record).toHaveLength(300);
+      expect(record[0]).toMatch(/^round 50: tool issue\.read /);
+      expect(record.at(-1)).toMatch(/^round 349: tool issue\.read /);
+    });
   });
 });
