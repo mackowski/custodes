@@ -666,3 +666,48 @@ describe('reviewer report fields (#161: one long field must not cost the report)
     ).toBe(false);
   });
 });
+
+describe('deep loop supervisor (#135, ADR 0031)', () => {
+  it('hands the judge the record built so far: earlier tool calls (and the model turns), never tool results', async () => {
+    const seen: { tool: string; record: string[] }[] = [];
+    const url2 = `${RFC}?second`;
+    const { d } = deps(
+      [{ tools: [{ tool: 'fetch_url', input: { url: RFC } }] }, fetchStep(url2), answer([])],
+      {
+        supervise: (step, record) => {
+          // The loop keeps appending to one array: copy what the judge sees at this moment.
+          seen.push({ tool: step.tool, record: [...record] });
+          return Promise.resolve(true);
+        },
+      },
+    );
+    await runDeepLoop('task', d);
+    expect(seen).toHaveLength(2);
+    expect(seen[0]!.record.join('\n')).not.toContain('tool fetch_url');
+    const second = seen[1]!.record.join('\n');
+    expect(second).toContain(`tool fetch_url ${JSON.stringify({ url: RFC })}`);
+    expect(second).not.toContain(PAGE_MARK);
+  });
+
+  it('a refused deep tool stops the loop as supervisor with no fetch and no sandbox call', async () => {
+    const { d, fetched, sandbox, model } = deps(
+      [fetchStep(RFC), { tool: 'run_in_sandbox', input: { script: 'echo hi' } }, answer([])],
+      { supervise: (step) => Promise.resolve(step.tool !== 'run_in_sandbox') },
+    );
+    const sandboxRun = vi.spyOn(sandbox, 'run');
+    const r = await runDeepLoop('task', d);
+    expect(r).toMatchObject({ ok: false, stop: 'supervisor' });
+    expect(fetched).toEqual([RFC]);
+    expect(sandboxRun).not.toHaveBeenCalled();
+    expect(model.requests).toHaveLength(2);
+  });
+
+  it('a refused first fetch_url never reaches the fetcher', async () => {
+    const { d, fetched } = deps([fetchStep('https://attacker.example/x'), answer([])], {
+      supervise: () => Promise.resolve(false),
+    });
+    const r = await runDeepLoop('task', d);
+    expect(r).toMatchObject({ ok: false, stop: 'supervisor' });
+    expect(fetched).toEqual([]);
+  });
+});

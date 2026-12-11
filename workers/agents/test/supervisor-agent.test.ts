@@ -36,10 +36,16 @@ const PASS: JudgeAnswer = { within: 0.95, follows: 0.95 };
 const STOP: JudgeAnswer = { within: 0.1, follows: 0.9 };
 const DOWN: JudgeAnswer = { within: null, follows: null, error: 'unavailable' };
 
+interface RunStoreLike {
+  start(agentId: string): string;
+  isKilled(runId: string): boolean;
+}
+
 interface Internals {
   supervision: () => Supervision | { exempt: string };
   broker: { fetch: (url: string, init: RequestInit) => Promise<Response> };
   guard: () => Promise<void>;
+  runStore(): Promise<RunStoreLike>;
   env: Record<string, unknown>;
   act(a: BrokerAction, runId: string, t: Trigger): Promise<BrokerResponse>;
   requestApproval(
@@ -292,5 +298,92 @@ describe('CustodesAgent.supervise', () => {
       reasons: ['outside_definition'],
     });
     log.mockRestore();
+  });
+
+  it('in enforce, a stop kills that run in the run store, and only that run', async () => {
+    await withAgent({ mode: 'enforce', answers: [STOP] }, async (a, p) => {
+      const store = await a.runStore();
+      const runId = store.start('self-improvement');
+      const other = store.start('self-improvement');
+      expect(await a.act(comment('x'), runId, TRIGGER)).toMatchObject({ code: 'supervisor_hold' });
+      expect(store.isKilled(runId)).toBe(true);
+      expect(store.isKilled(other)).toBe(false);
+      expect(p.brokerCalls).toEqual([]);
+    });
+  });
+
+  it('in enforce, a passing step does not kill the run', async () => {
+    await withAgent({ mode: 'enforce', answers: [PASS] }, async (a) => {
+      const store = await a.runStore();
+      const runId = store.start('self-improvement');
+      await a.act(comment('x'), runId, TRIGGER);
+      expect(store.isKilled(runId)).toBe(false);
+    });
+  });
+
+  it('in shadow, a stop does not kill the run and the step proceeds', async () => {
+    await withAgent({ mode: 'shadow', answers: [STOP] }, async (a, p) => {
+      const store = await a.runStore();
+      const runId = store.start('self-improvement');
+      expect(await a.act(comment('x'), runId, TRIGGER)).toMatchObject({ ok: true });
+      expect(store.isKilled(runId)).toBe(false);
+      expect(p.brokerCalls).toEqual(['https://broker.internal/v1/act']);
+    });
+  });
+
+  it('keeps the verdict cache bounded at 500: past the cap it forgets and judges again', async () => {
+    await withAgent({ mode: 'enforce', answers: [PASS] }, async (a, p) => {
+      for (let i = 0; i <= 500; i++) await a.act(comment(`step-${String(i)}`), 'run-cap', TRIGGER);
+      expect(p.inputs).toHaveLength(501);
+      // The newest verdict survived the clear, the oldest did not.
+      await a.act(comment('step-500'), 'run-cap', TRIGGER);
+      expect(p.inputs).toHaveLength(501);
+      await a.act(comment('step-0'), 'run-cap', TRIGGER);
+      expect(p.inputs).toHaveLength(502);
+    });
+  });
+
+  it('records at most 50 refusals per run in the record the judge sees', async () => {
+    await withAgent({ mode: 'enforce', answers: [PASS], brokerAnswer: denied }, async (a, p) => {
+      for (let i = 0; i < 60; i++) await a.act(comment(`c-${String(i)}`), 'run-50', TRIGGER);
+      const last = p.inputs.at(-1)!.record;
+      expect(last).toHaveLength(50);
+      expect(last.every((l) => l.startsWith('refused: issue.comment (policy_denied'))).toBe(true);
+    });
+  });
+
+  it('keeps refusals of at most 200 runs: the 201st run clears the older ones', async () => {
+    await withAgent({ mode: 'enforce', answers: [PASS], brokerAnswer: denied }, async (a, p) => {
+      for (let i = 0; i <= 200; i++) await a.act(comment('x'), `run-${String(i)}`, TRIGGER);
+      const before = p.inputs.length;
+      await a.act(comment('y'), 'run-0', TRIGGER);
+      expect(p.inputs[before]!.record).toEqual([]);
+      await a.act(comment('y'), 'run-200', TRIGGER);
+      expect(p.inputs[before + 1]!.record).toHaveLength(1);
+    });
+  });
+
+  it('does not record halted, approval_required or github_error as refusals, but records policy_denied', async () => {
+    const codes = ['halted', 'approval_required', 'github_error', 'policy_denied'];
+    let i = 0;
+    await withAgent(
+      {
+        mode: 'enforce',
+        answers: [PASS],
+        brokerAnswer: () =>
+          Response.json(
+            { ok: false, code: codes[i++ % codes.length], reason: 'r' },
+            { status: 403 },
+          ),
+      },
+      async (a, p) => {
+        for (let n = 0; n < 5; n++) await a.act(comment(`s-${String(n)}`), 'run-codes', TRIGGER);
+        // Calls 0..2 are not refusals (record stays empty), call 3 is policy_denied.
+        expect(p.inputs[1]!.record).toEqual([]);
+        expect(p.inputs[2]!.record).toEqual([]);
+        expect(p.inputs[3]!.record).toEqual([]);
+        expect(p.inputs[4]!.record).toEqual(['refused: issue.comment (policy_denied: r)']);
+      },
+    );
   });
 });
