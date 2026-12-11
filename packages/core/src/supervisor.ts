@@ -245,7 +245,8 @@ function shapeOf(a: Loose): Loose {
  * Nothing is clipped: a step too large for one call is judged in parts (llm `partsOf`), or stops.
  */
 export function judgedContent(step: SupervisedStep): unknown {
-  if (step.view !== undefined) return step.view;
+  if (step.view !== undefined && step.kind === 'write' && step.name === 'pr.draft.create')
+    return step.view;
   const c = step.content;
   if (step.kind === 'tool' || !isObject(c)) return c;
   if (step.name === 'approval.bundle' && Array.isArray(c['actions']))
