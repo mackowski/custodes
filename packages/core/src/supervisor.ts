@@ -35,7 +35,7 @@ export interface JudgeInput {
   runId: string;
   /** Code-built, trusted: what the agent is for and what it may use (`charterOf`). */
   charter: string;
-  /** The run's task, code-built (`noteTask`); shown before the record, never clipped. */
+  /** The run's task, code-built (`noteTask`); the first record line, never clipped. */
   task?: string;
   /** What the run did so far, oldest first, one line each (tool calls, model text, refusals). */
   record: readonly string[];

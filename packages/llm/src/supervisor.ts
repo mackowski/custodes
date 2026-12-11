@@ -143,14 +143,18 @@ export function stateOf(input: JudgeInput, part: unknown): string | null {
   const step = canonicalJson(part ?? null);
   if (step.length > STEP_MAX_CHARS) return null;
   const head = `Proposed step: ${input.step.kind} ${input.step.name}\n${step}`;
-  // The task is code-built and short: always shown, outside the part of the record that is clipped.
+  // The task is code-built and short: the record's first line, always kept (outside the budget
+  // the rest of the record is clipped to).
   const task =
-    input.task === undefined
-      ? ''
-      : `Task of this run: ${input.task.replace(LINE_ENDS, ' ').slice(0, 300)}\n\n`;
+    input.task === undefined ? '' : `task: ${input.task.replace(LINE_ENDS, ' ').slice(0, 300)}\n`;
   const budget = JEV_STATE_MAX_CHARS - head.length - task.length - 200;
-  const record = input.record.length > 0 ? recordWithin(input.record, budget) : '(nothing yet)';
-  return `${task}Run record, oldest first:\n${record}\n\n${head}`;
+  const record =
+    input.record.length > 0
+      ? recordWithin(input.record, budget)
+      : task === ''
+        ? '(nothing yet)'
+        : '';
+  return `Run record, oldest first:\n${task}${record}\n\n${head}`;
 }
 
 /** A judge over a Clef client. Never throws: any failure is an `unavailable` answer. */

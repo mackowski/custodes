@@ -226,7 +226,7 @@ export abstract class CustodesAgent<
   private readonly judgeDown = new Set<string>();
   /** Refused attempts per run (broker denials), part of the record the judge sees. */
   private readonly refusals = new Map<string, RefusedAttempt[]>();
-  /** The task of a run, as code states it (`noteTask`): shown to the judge before the record. */
+  /** The task of a run, as code states it (`noteTask`): the first record line the judge sees, never clipped. */
   private readonly runTasks = new Map<string, string>();
 
   /**

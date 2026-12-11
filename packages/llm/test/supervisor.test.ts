@@ -184,7 +184,7 @@ describe('clefJudge (ADR 0031)', () => {
     expect(decide).not.toHaveBeenCalled();
   });
 
-  it('shows the task before the record and keeps it when a long record is clipped', async () => {
+  it('shows the task as the first record line and keeps it when a long record is clipped', async () => {
     const { clef, decide } = fake();
     const record = Array.from(
       { length: 60 },
@@ -192,7 +192,7 @@ describe('clefJudge (ADR 0031)', () => {
     );
     await clefJudge(clef).judge(input({ task: 'review of o/r#7', record }));
     const state = JSON.stringify(decide.mock.calls[0]?.[0]);
-    expect(state).toContain('Task of this run: review of o/r#7');
+    expect(state).toContain('task: review of o/r#7');
     expect(state).toContain('earlier lines left out');
   });
 

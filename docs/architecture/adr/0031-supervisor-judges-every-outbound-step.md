@@ -66,8 +66,8 @@ operator is alerted.**
   line: line ends inside it are replaced, so model text cannot forge record lines. The newest
   events are kept when the record is long.
 - **Task:** an agent without a run store states each run's task in code (`noteTask`, e.g. "review
-  of o/r#7, requested by the operator's label"). The judge gets it apart from the record, shown
-  before it and never clipped.
+  of o/r#7, requested by the operator's label"). The judge gets it apart from the record and shows
+  it as the record's first line, outside the budget the record is clipped to, so it is never lost.
 - **Step:** what the judge sees of the proposed step (`judgedContent`; operator decisions,
   2026-12-11):
   - a draft (`pr.draft.create`): what it changes: repository, title, and per file the block
