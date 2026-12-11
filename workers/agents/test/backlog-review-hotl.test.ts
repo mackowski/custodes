@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { BacklogVerdict, BrokerAction, IssueSnapshot } from '@custodes/schema';
 import {
+  FULL_REVIEW_LABEL,
   hotlClass,
+  hotlLabel,
   STATUS_PING_MAX_CHARS,
   type HotlContext,
 } from '../src/agents/backlog-review/hotl.js';
@@ -160,6 +162,68 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
         stateReason: 'completed',
       }),
     ).toBeUndefined();
+  });
+});
+
+describe('full_review_label class (ADR 0030)', () => {
+  const add = (labels: string[], issue = 9) => ({
+    type: 'issue.label.add' as const,
+    repo: REPO,
+    issue,
+    labels,
+  });
+  const ci = {
+    type: 'pr.ci.approve' as const,
+    repo: REPO,
+    pull: 9,
+    headSha: 'a'.repeat(40),
+  };
+  const full: BacklogVerdict = {
+    ...verdict,
+    target: { repo: REPO, kind: 'pull', number: 9 },
+    state: 'needs_full_review',
+    evidence: [],
+    actions: [add([FULL_REVIEW_LABEL]), ci],
+  };
+  const pullCtx: HotlContext = {
+    ...ctx,
+    snapshot: {
+      ...snapshot,
+      labels: [],
+      assignees: [],
+      headSha: 'a'.repeat(40),
+      reviewsDigest: '0'.repeat(64),
+    },
+  };
+
+  it('takes the single trigger label add of a needs_full_review pull request', () => {
+    expect(h(full, add([FULL_REVIEW_LABEL]), pullCtx)).toBe('full_review_label');
+    // Letter case as GitHub compares labels; CI approval stays in the digest.
+    expect(h(full, add(['Custodes_CheatSheet_Review']), pullCtx)).toBe('full_review_label');
+    expect(h(full, ci, pullCtx)).toBeUndefined();
+    expect(hotlLabel('issue.label.add')).toBe('full review requested');
+  });
+
+  it('refuses any other label, state, kind or snapshot', () => {
+    expect(h(full, add(['WAITING_UPDATE']), pullCtx)).toBeUndefined();
+    expect(h(full, add([FULL_REVIEW_LABEL, 'WAITING_UPDATE']), pullCtx)).toBeUndefined();
+    for (const state of ['waiting_author', 'needs_rereview', 'ready_to_merge'] as const)
+      expect(h({ ...full, state }, add([FULL_REVIEW_LABEL]), pullCtx)).toBeUndefined();
+    // An issue, by the target or by the broker's read.
+    const onIssue: BacklogVerdict = { ...full, target: { ...full.target, kind: 'issue' } };
+    expect(h(onIssue, add([FULL_REVIEW_LABEL]), pullCtx)).toBeUndefined();
+    expect(h(full, add([FULL_REVIEW_LABEL]), ctx)).toBeUndefined();
+    // Closed, or already labelled, by the broker's read.
+    const closed = { ...pullCtx, snapshot: { ...pullCtx.snapshot, state: 'closed' as const } };
+    expect(h(full, add([FULL_REVIEW_LABEL]), closed)).toBeUndefined();
+    const labelled = {
+      ...pullCtx,
+      snapshot: { ...pullCtx.snapshot, labels: [FULL_REVIEW_LABEL] },
+    };
+    expect(h(full, add([FULL_REVIEW_LABEL]), labelled)).toBeUndefined();
+    // Two label adds in one verdict: neither is HOTL.
+    const two = { ...full, actions: [add([FULL_REVIEW_LABEL]), add(['WAITING_UPDATE'])] };
+    expect(h(two, add([FULL_REVIEW_LABEL]), pullCtx)).toBeUndefined();
   });
 });
 

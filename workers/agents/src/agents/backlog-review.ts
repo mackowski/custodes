@@ -29,6 +29,7 @@ import { backlogAgents, POLICY } from './backlog-review/bundle.js';
 import {
   HOTL_COMMENT_COOLDOWN_MS,
   HOTL_LABEL_COOLDOWN_MS,
+  FULL_REVIEW_LABEL_COOLDOWN_MS,
   HOTL_WRITES_PER_DAY,
   hotlClass,
 } from './backlog-review/hotl.js';
@@ -188,10 +189,14 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       // Read from D1 and from this Durable Object's own marks, written before the D1 row, so a
       // failed D1 write cannot reopen a cooldown (security review r3 of #188).
       const ago = (ms: number) => new Date(now.getTime() - ms);
-      const done = async (type: 'issue.comment' | 'issue.label.remove', since: Date) =>
+      const done = async (
+        type: 'issue.comment' | 'issue.label.remove' | 'issue.label.add',
+        since: Date,
+      ) =>
         new Set([...(await store.recentHotl(repo, since, type)), ...this.hotlMarks(type, since)]);
       const pinged = await done('issue.comment', ago(HOTL_COMMENT_COOLDOWN_MS));
       const unlabelled = await done('issue.label.remove', ago(HOTL_LABEL_COOLDOWN_MS));
+      const reviewAsked = await done('issue.label.add', ago(FULL_REVIEW_LABEL_COOLDOWN_MS));
 
       const { root, roles } = backlogAgents(repo);
       const reads = POLICY.reads[this.manifest.id];
@@ -265,7 +270,8 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
             now,
             maintainers: POLICY.maintainers[repo] ?? [],
           });
-          const done = c === 'status_ping' ? pinged : unlabelled;
+          const done =
+            c === 'status_ping' ? pinged : c === 'full_review_label' ? reviewAsked : unlabelled;
           return c !== undefined && !done.has(v.target.number);
         },
         // Each verdict is written as its child finishes, so a run cut short keeps what it paid for.
@@ -381,6 +387,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
     this.hotlMarksTable();
     this
       .sql`INSERT INTO hotl_marks (issue, type, at) VALUES (${issue}, ${type}, ${now.toISOString()})`;
+    // The longest cooldown (90 days) bounds every mark, the 7-day label add included.
     const cutoff = new Date(now.getTime() - HOTL_LABEL_COOLDOWN_MS).toISOString();
     this.sql`DELETE FROM hotl_marks WHERE at < ${cutoff}`;
   }

@@ -77,8 +77,8 @@
         "pr.close",
         "pr.ci.approve"
       ],
+      "$comment_requiresApproval": "issue.label.add left with ADR 0030 (operator decisions on #132, 2026-12-11): the broker lets a direct add through only for custodes_cheatsheet_review alone on an open pull request (workers/github-broker/src/hotl.ts).",
       "requiresApproval": [
-        "issue.label.add",
         "issue.assign",
         "issue.unassign",
         "issue.close",

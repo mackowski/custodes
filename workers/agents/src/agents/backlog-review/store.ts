@@ -177,7 +177,7 @@ export class VerdictStore {
   async recentHotl(
     repo: string,
     since: Date,
-    type: 'issue.comment' | 'issue.label.remove',
+    type: 'issue.comment' | 'issue.label.remove' | 'issue.label.add',
   ): Promise<Set<number>> {
     const { results } = await this.db
       .prepare(

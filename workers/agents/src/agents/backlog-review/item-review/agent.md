@@ -78,7 +78,9 @@ The answer:
 - `evidence`: machine-checkable references only: for a close, one `merged_pr` per merged pull
   request with `ref` set to `#` and its number (`"#2934"`); for a ping, `last_activity` with the
   time that makes it due. Never prose.
-- `reason`: two or three plain sentences for the operator: whose move it is and why.
+- `reason`: one or two plain sentences for the operator, shown in their e-mail next to any action
+  the agent takes on its own: first a few words of context (what the item is about and where it
+  stands), then whose move it is and why this move now.
 - `confidence`: `high` only when the facts in the thread decide it; otherwise `medium` or `low`
   with `uncertainBecause` from its fixed list. Anything below `high` goes to a human.
 - `needsHuman`: true when a maintainer should decide, whatever your confidence. Also true when a

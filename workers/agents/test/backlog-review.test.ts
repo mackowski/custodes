@@ -587,7 +587,7 @@ describe('backlog-review (#132 v1)', () => {
     expect(a).toMatchObject({ route: 'digest', live: 'approval' });
   });
 
-  it('reviews a settled community pull request as kind pull and records its digest actions (#132 v2)', async () => {
+  it('reviews a settled community pull request as kind pull: the full-review label acts, the comment waits (#132 v2, ADR 0030)', async () => {
     const pr = {
       number: 12,
       title: 'Update the SRI section',
@@ -631,13 +631,18 @@ describe('backlog-review (#132 v1)', () => {
     await inAgent([], script, async (agent, calls) => {
       expect(await agent.review({ kind: 'manual' }, NOW)).toMatchObject({ ok: true, selected: 1 });
       expect(calls.reads).toContain('pulls');
-      expect(calls.writes).toEqual([]);
+      // The full-review label is HOTL (ADR 0030): one direct write.
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
     });
     const [v] = await rows();
     expect(v).toMatchObject({ issue: 12, status: 'ok', state: 'needs_full_review' });
     const acts = await actionRows();
     expect(acts).toHaveLength(2);
-    for (const a of acts) expect(a).toMatchObject({ route: 'digest', live: 'approval' });
+    const byType = (t: string) =>
+      acts.find((a) => (JSON.parse(String(a['action'])) as { type: string }).type === t);
+    expect(byType('issue.label.add')).toMatchObject({ route: 'act' });
+    // A comment on a pull request stays in the digest (#207).
+    expect(byType('issue.comment')).toMatchObject({ route: 'digest', live: 'approval' });
   });
 
   it('refuses a pull request delegated as an issue: the kind code selected holds (#132 v2)', async () => {
