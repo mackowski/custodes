@@ -190,7 +190,7 @@ render nested strings of object vars; re-check on any promptfoo bump); fork PRs 
      Contents and Pull requests write, nothing else (no Workflows, no Administration), and add it as
      a `prod` secret; the deploy syncs it before the broker binds it (E2);
    - after merge, before pinning the agent key: add `agent-pr-guard` to the `main` ruleset's
-     required checks (T8).
+     required checks (T8). Done 2026-12-10.
 
 **Accepted risks** (owner: operator, ADR 0029)
 

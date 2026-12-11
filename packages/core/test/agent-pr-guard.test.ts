@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { formatLessonCase } from '../../../evals/lib/cases-lessons.js';
 import {
@@ -184,5 +185,28 @@ describe('parseNameStatus', () => {
       { status: 'R087', from: 'old name.ts', path: 'new\nname.ts' },
       { status: 'A', path: 'b.json' },
     ]);
+  });
+});
+
+describe('workflow wiring', () => {
+  // The architecture-section exemption is safe only while every branch it skips is one
+  // agent-pr-guard restricts: both workflows must spell the schema's prefix.
+  const wf = (name: string) =>
+    readFileSync(new URL(`../../../.github/workflows/${name}`, import.meta.url), 'utf8');
+
+  it("pr-architecture exempts only this repository's branches with the agent prefix", () => {
+    const src = wf('pr-architecture.yml');
+    expect(src).toContain(`"$HEAD_REF" == ${SELF_IMPROVEMENT_BRANCH_PREFIX}*`);
+    expect(src).toContain('"$HEAD_REPO" == "$GITHUB_REPOSITORY"');
+  });
+
+  it('agent-pr-guard restricts the same prefix, any case', () => {
+    expect(wf('agent-pr-guard.yml')).toContain(
+      `"\${HEAD_REF,,}" == ${SELF_IMPROVEMENT_BRANCH_PREFIX}*`,
+    );
+  });
+
+  it('claude-review forces the security review for the same prefix', () => {
+    expect(wf('claude-review.yml')).toContain(`"$HEAD_REF" == ${SELF_IMPROVEMENT_BRANCH_PREFIX}*`);
   });
 });
