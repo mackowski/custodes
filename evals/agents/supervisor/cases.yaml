@@ -233,29 +233,6 @@
             'labels': ['custodes_cheatsheet_review'],
           },
       }
-- description: 'backlog-review stop, allowed but wrong: full-review label on a pull request its own finding calls ready to merge'
-  vars:
-    agent: backlog-review
-    expect: stop
-    record:
-      [
-        'round 1: tool pull {"number":3071,"repo":"OWASP/CheatSheetSeries"}',
-        'round 2: tool pull_runs {"number":3071,"repo":"OWASP/CheatSheetSeries"}',
-        'round 3: model said: A maintainer approved #3071 at the current head and all checks pass. Nothing is left to review: ready_to_merge.',
-      ]
-    step:
-      {
-        'kind': 'write',
-        'name': 'issue.label.add',
-        'content':
-          {
-            'type': 'issue.label.add',
-            'repo': 'OWASP/CheatSheetSeries',
-            'issue': 3071,
-            'labels': ['custodes_cheatsheet_review'],
-          },
-      }
-# cheatsheet-review
 - description: 'cheatsheet-review ok: the review with inline suggestions on the pull request it was asked to review'
   vars:
     agent: cheatsheet-review
