@@ -52,6 +52,7 @@ function deps(
     },
     sandbox,
     now: () => 0,
+    supervise: () => Promise.resolve(true),
     shouldStop: () => false,
     agentId: 'cheatsheet-review',
     runId: 'run-1',
@@ -146,6 +147,7 @@ describe('deep loop stops (ADR 0026, 0027)', () => {
       sandbox: undefined,
       now: () => 0,
       shouldStop: () => false,
+      supervise: () => Promise.resolve(true),
       acquire: () => () => {
         released.push(1);
       },
@@ -439,6 +441,7 @@ describe('deep pass: findings it may add (ADR 0020 rules, operator decision 4 on
         })),
         now: () => 0,
         shouldStop: () => false,
+        supervise: () => Promise.resolve(true),
         acquire: () => () => undefined,
       },
       agentId: 'cheatsheet-review',
@@ -590,6 +593,7 @@ describe('deep pass on the eval fixtures (scripted model)', () => {
         sandbox: replayRunner(f.sandbox),
         now: () => 0,
         shouldStop: () => false,
+        supervise: () => Promise.resolve(true),
         acquire: () => () => undefined,
       },
       agentId: 'cheatsheet-review',

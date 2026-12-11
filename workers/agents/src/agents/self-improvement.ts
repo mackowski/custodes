@@ -1,4 +1,5 @@
 import { AgentHaltedError, errorType } from '@custodes/core';
+import { supervisionOf } from './supervision.js';
 import { CustodesAgent } from '@custodes/core/agent';
 import { AnthropicGateway, OpenRouterMessages, withFallback } from '@custodes/llm';
 import type { Trigger } from '@custodes/schema';
@@ -38,6 +39,11 @@ function codeOf(err: unknown): string {
  */
 export class SelfImprovementAgent extends CustodesAgent<AgentsEnv> {
   readonly manifest = SELF_IMPROVEMENT_MANIFEST;
+
+  /** The supervisor (#135, ADR 0031): judged or exempt, as `supervision.ts` lists it. */
+  protected supervision() {
+    return supervisionOf(this.env, this.manifest);
+  }
   private busy = false;
   /** Tests replace the model transport (deterministic, no network); production uses `fetch`. */
   private modelFetch: typeof fetch | undefined;

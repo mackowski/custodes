@@ -98,6 +98,8 @@ export async function runReplay(
         )(req),
       sandbox,
       now: () => Date.now(),
+      // The supervisor is asserted on the run's output in the eval suites (ADR 0031).
+      supervise: () => Promise.resolve(true),
       shouldStop: () => false,
       acquire: () => () => undefined,
     },

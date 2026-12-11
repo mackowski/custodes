@@ -19,3 +19,4 @@ export * from './thread-snapshot.js';
 export * from './runtime/dispatcher.js';
 export * from './runtime/run-store.js';
 export * from './runtime/run-routes.js';
+export * from './supervisor.js';

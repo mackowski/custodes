@@ -805,6 +805,7 @@ function port(
     resources: ['issue', 'comments'],
     store,
     brokerGuard: () => Promise.resolve(),
+    supervise: () => Promise.resolve(true),
     read,
     send: () => {
       const next = script[i++];

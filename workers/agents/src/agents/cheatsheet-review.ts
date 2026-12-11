@@ -7,6 +7,7 @@
  * request also produces an e-mail recommending to close it; nothing is closed or unassigned.
  */
 import { errorType, invokeAgent, pullThreadFrom, type Turn } from '@custodes/core';
+import { supervisionOf } from './supervision.js';
 import { AgentHaltedError, CustodesAgent } from '@custodes/core/agent';
 import {
   AnthropicChat,
@@ -90,6 +91,15 @@ export type ReviewOutcome =
 
 export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetReviewState> {
   readonly manifest = CHEATSHEET_REVIEW_MANIFEST;
+
+  /** The supervisor (#135, ADR 0031): the review's writes and the deep loop's three tools. */
+  protected supervision() {
+    return supervisionOf(this.env, this.manifest, {
+      tools: ['fetch_url', 'read_source', 'run_in_sandbox'],
+      notes:
+        'It reviews one cheat sheet pull request when the operator adds the trigger label: one review with inline suggestions, labels for that pull request, and reading public pages and source files that the pull request cites.',
+    });
+  }
   override initialState: CheatsheetReviewState = { lastRunAt: null, lastErrors: [] };
 
   /** Injected in tests. */
@@ -374,6 +384,8 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
           Date.now() - Date.parse(row.started_at) > REVIEW_TIMEOUT_MS - DEEP_RESERVE_MS
         );
       },
+      supervise: (runId, step, record) =>
+        this.supervise(runId, { kind: 'tool', name: step.tool, content: step.args }, record),
       acquire: () => {
         if (this.deepRunning) return undefined;
         this.deepRunning = true;

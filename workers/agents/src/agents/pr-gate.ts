@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { supervisionOf } from './supervision.js';
 import { errorType, invokeAgent, type Turn } from '@custodes/core';
 import { AgentHaltedError, CustodesAgent } from '@custodes/core/agent';
 import {
@@ -150,6 +151,11 @@ function detailOf(d: Decision): Detail {
 
 export class PrGateAgent extends CustodesAgent<AgentsEnv, PrGateState> {
   readonly manifest = PR_GATE_MANIFEST;
+
+  /** The supervisor (#135, ADR 0031): judged or exempt, as `supervision.ts` lists it. */
+  protected supervision() {
+    return supervisionOf(this.env, this.manifest);
+  }
   override initialState: PrGateState = {
     lastPollAt: null,
     lastSummaryAt: null,

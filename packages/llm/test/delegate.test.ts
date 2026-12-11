@@ -141,6 +141,7 @@ describe('runLoop with a tree-wide daily budget and the event channel', () => {
     const r = await runLoop(base, {
       send,
       guard: () => Promise.resolve(),
+      supervise: () => Promise.resolve(true),
       now: () => 0,
       costOf: () => 0.04,
       daily: { ledger, usd: 3 },
@@ -164,6 +165,7 @@ describe('runLoop with a tree-wide daily budget and the event channel', () => {
     const r = await runLoop(base, {
       send,
       guard: () => Promise.resolve(),
+      supervise: () => Promise.resolve(true),
       now: () => 0,
       costOf: () => 0,
       daily: { ledger: freeLedger, usd: 3 },
@@ -193,6 +195,7 @@ describe('runLoop with a tree-wide daily budget and the event channel', () => {
           ),
         // The round guard passes; the kill lands before the tool runs.
         guard: () => (calls++ === 0 ? Promise.resolve() : Promise.reject(new Error('run killed'))),
+        supervise: () => Promise.resolve(true),
         now: () => 0,
         costOf: () => 0,
         daily: { ledger: freeLedger, usd: 3 },

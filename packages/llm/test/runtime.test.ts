@@ -99,6 +99,7 @@ function deps(send: LoopDeps['send'], over: Partial<LoopDeps> = {}): LoopDeps {
   return {
     send,
     guard: () => Promise.resolve(),
+    supervise: () => Promise.resolve(true),
     now: () => 0,
     costOf: () => 0.01,
     daily: { ledger: ledger(), usd: 3 },

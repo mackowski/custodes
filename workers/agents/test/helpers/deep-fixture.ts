@@ -152,6 +152,7 @@ export async function deepReview(
     send,
     guard: () => Promise.resolve(),
     limit: (work) => work(),
+    supervise: () => Promise.resolve(true),
     fetchSource: (url) => fetchSource(url, fetchImpl, fixtureToMarkdown(served)),
     sandbox: replayRunner(f.sandbox),
     now,

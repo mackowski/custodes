@@ -75,6 +75,15 @@ export interface DeepDeps {
   shouldStop(): Promise<boolean> | boolean;
   /** At most one deep loop per Durable Object: a release function, or undefined when taken. */
   acquire(): (() => void) | undefined;
+  /**
+   * The supervisor (#135, ADR 0031) before a tool call that leaves the agent (`fetch_url`,
+   * `read_source`, `run_in_sandbox`), with what the loop did so far: false stops the loop.
+   */
+  supervise(
+    runId: string,
+    step: { tool: string; args: unknown },
+    record: readonly string[],
+  ): Promise<boolean>;
 }
 
 export interface LoopToolDeps {
@@ -261,6 +270,8 @@ export interface DeepRunDeps extends LoopToolDeps {
   send(req: MessagesRequest): Promise<MessagesResponse>;
   now(): number;
   shouldStop(): Promise<boolean> | boolean;
+  /** The supervisor for one tool call, with the loop's record so far (#135). */
+  supervise(step: { tool: string; args: unknown }, record: readonly string[]): Promise<boolean>;
   agentId: string;
   runId: string;
 }
@@ -272,6 +283,7 @@ export interface DeepRunDeps extends LoopToolDeps {
 export async function runDeepLoop(task: string, deps: DeepRunDeps): Promise<DeepRun> {
   const log: ToolLog = { docs: new Map(), fetched: [], runs: [], sandboxCalls: 0 };
   const calls: DeepCall[] = [];
+  const trail: string[] = [];
   let rounds = 0;
   let usd = 0;
   try {
@@ -299,7 +311,14 @@ export async function runDeepLoop(task: string, deps: DeepRunDeps): Promise<Deep
           return c;
         },
         daily: { ledger: runLedger(), usd: DEEP_USD },
+        // Untrusted data for the judge: the calls so far and the model's text, never tool results.
+        supervise: (step) => deps.supervise(step, trail),
         record: (e) => {
+          trail.push(
+            e.tool === null
+              ? `round ${String(e.round)}: model said: ${e.modelText}`
+              : `round ${String(e.round)}: tool ${e.tool} ${JSON.stringify(e.args ?? null)}`,
+          );
           if (e.tool === null) rounds = e.round;
           else calls.push({ round: e.round, tool: e.tool, args: e.args });
         },
@@ -398,6 +417,7 @@ export async function deepPass(
       ...deps,
       sandbox: deps.deep.sandbox,
       send: (req) => deps.deep.send(req, deps.turn),
+      supervise: (step, record) => deps.deep.supervise(deps.runId, step, record),
       now: () => deps.deep.now(),
       shouldStop: () => deps.deep.shouldStop(),
     });

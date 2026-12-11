@@ -25,7 +25,8 @@ import {
   UnknownInstanceError,
   unknownInstance,
 } from '../instances.js';
-import { backlogAgents, POLICY } from './backlog-review/bundle.js';
+import { backlogAgents, backlogTools, POLICY } from './backlog-review/bundle.js';
+import { supervisionOf } from './supervision.js';
 import {
   HOTL_COMMENT_COOLDOWN_MS,
   HOTL_LABEL_COOLDOWN_MS,
@@ -93,6 +94,18 @@ export interface BacklogRunResult {
  */
 export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
   readonly manifest = BACKLOG_REVIEW_MANIFEST;
+
+  /** The supervisor (#135, ADR 0031): its definition lists the tools of every role. */
+  protected supervision() {
+    return supervisionOf(this.env, this.manifest, { tools: backlogTools() });
+  }
+
+  /** A supervisor stop goes into the summary e-mail's counts (enums only). */
+  protected override onSupervisorStop(stop: { kind: string; reasons: readonly string[] }): void {
+    this.addCounts(
+      Object.fromEntries(stop.reasons.map((r) => [`supervisor:${stop.kind}:${r}`, 1])),
+    );
+  }
   private busy = false;
   /** Tests replace the model transport (deterministic, no network); production uses `fetch`. */
   private modelFetch: typeof fetch | undefined;
@@ -217,6 +230,8 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         resources: reads.resources,
         store: runStore,
         brokerGuard: () => this.guard(),
+        supervise: (runId, step) =>
+          this.supervise(runId, { kind: 'tool', name: step.tool, content: step.args }),
         read: this.readFn(),
         fallbackModel: FALLBACK_MODEL,
         send: withFallback(

@@ -11,3 +11,4 @@ export * from './prices.js';
 export * from './delegate.js';
 export * from './runtime-host.js';
 export * from './openrouter-messages.js';
+export * from './supervisor.js';

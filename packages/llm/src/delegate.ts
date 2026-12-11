@@ -63,6 +63,8 @@ export function delegateTool(opts: DelegateOptions): RuntimeTool {
   const done = new Map<string, string>();
   return defineTool({
     name: 'delegate',
+    // Starts a child of the same agent; its own steps are judged (#135).
+    readOnly: true,
     description:
       'Hand one issue or pull request to a child role. You get back the actions it proposed (types only), its evidence and whether it needs a human. Delegating the same item again returns the same result.',
     args: z.strictObject({ role: z.enum(opts.roles), target: targetSchema(opts.repos) }),

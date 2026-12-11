@@ -120,6 +120,9 @@ async function runtimeSmoke(
     {
       send,
       guard: () => Promise.resolve(),
+      // No judge here: the eval suites judge the run's output with the supervisor assertion
+      // (evals/lib/supervisor.ts, ADR 0031); the smoke test has no outbound tool.
+      supervise: () => Promise.resolve(true),
       now: Date.now,
       costOf: (u) => costOf(model, u),
       daily: {
