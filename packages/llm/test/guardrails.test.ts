@@ -93,6 +93,10 @@ describe('guardrailBlockOfError (Workers AI binding)', () => {
       guardrailBlockOfError(new Error('Response blocked due to security configurations')),
     ).toBe('guardrail_response_blocked');
     expect(guardrailBlockOfError(new Error('5007: model not found'))).toBeUndefined();
+    expect(guardrailBlockOfError(new Error('2017: blocked'))).toBe('guardrail_response_blocked');
+    expect(
+      guardrailBlockOfError(new Error('5021: input of 2016 tokens exceeds the limit of 2017')),
+    ).toBeUndefined();
     expect(guardrailBlockOfError('2017')).toBeUndefined();
   });
 });

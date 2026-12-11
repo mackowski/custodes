@@ -174,9 +174,11 @@ export function guardrailBlockOf(body: string): GuardrailBlock | undefined {
 export function guardrailBlockOfError(err: unknown): GuardrailBlock | undefined {
   if (!(err instanceof Error)) return undefined;
   const m = err.message;
-  if (/\b2016\b/.test(m) || /prompt blocked due to security configurations/i.test(m))
+  // The code only where the binding puts one ("2016: ..." or "AiError: 2016: ..."), never a number
+  // elsewhere in the message, such as a token count in an input-length error.
+  if (/(?:^|:\s*)2016:/.test(m) || /prompt blocked due to security configurations/i.test(m))
     return 'guardrail_prompt_blocked';
-  if (/\b2017\b/.test(m) || /response blocked due to security configurations/i.test(m))
+  if (/(?:^|:\s*)2017:/.test(m) || /response blocked due to security configurations/i.test(m))
     return 'guardrail_response_blocked';
   return undefined;
 }
