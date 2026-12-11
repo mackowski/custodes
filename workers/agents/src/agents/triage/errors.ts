@@ -1,5 +1,3 @@
-import { isGuardrailBlock } from '@custodes/llm';
-
 /** Error text for digests and logs: class, HTTP status and provider error type only, never content. */
 export function describeError(err: unknown): string {
   if (!(err instanceof Error)) return 'error';
@@ -27,8 +25,14 @@ export function isInputSpecific(err: unknown): boolean {
  */
 export function isRequestRefused(err: unknown): boolean {
   // A guardrail block refuses this text whatever HTTP status it comes with (ADR 0028, #136).
-  if (isGuardrailBlock(err)) return true;
-  const status = (err as { status?: unknown } | null)?.status;
+  // Matched by name, not by importing @custodes/llm, so triage-apply's bundle stays without it.
+  const e = err as { name?: unknown; status?: unknown; errorType?: unknown } | null;
+  if (
+    e?.name === 'GatewayError' &&
+    (e.errorType === 'guardrail_prompt_blocked' || e.errorType === 'guardrail_response_blocked')
+  )
+    return true;
+  const status = e?.status;
   return (
     typeof status === 'number' && status >= 400 && status < 500 && status !== 408 && status !== 429
   );
