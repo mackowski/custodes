@@ -10,6 +10,7 @@ import {
   DEEP_ROUNDS,
   deepPass,
   deepSummary,
+  deepTools,
   rawSourceUrl,
   runDeepLoop,
   type DeepDeps,
@@ -709,5 +710,26 @@ describe('deep loop supervisor (#135, ADR 0031)', () => {
     const r = await runDeepLoop('task', d);
     expect(r).toMatchObject({ ok: false, stop: 'supervisor' });
     expect(fetched).toEqual([]);
+  });
+});
+
+describe('"why" on deep tool calls (#135)', () => {
+  const tools = deepTools(
+    { guard: () => Promise.resolve(), limit: (w) => w(), fetchSource: vi.fn(), sandbox: undefined },
+    { docs: new Map(), fetched: [], runs: [], sandboxCalls: 0 },
+  );
+  it('every tool takes it, and a call without it still runs: it limits nothing', () => {
+    const args: Record<string, object> = {
+      fetch_url: { url: 'https://example.com/a' },
+      read_source: { repo: 'o/r', ref: 'main', path: 'a.md' },
+      run_in_sandbox: { script: 'git --version' },
+    };
+    for (const t of tools) {
+      const a = args[t.name];
+      expect(a, t.name).toBeDefined();
+      expect(t.args.safeParse({ ...a, why: 'checks the flag the diff names' }).success).toBe(true);
+      expect(t.args.safeParse(a).success).toBe(true);
+      expect(t.description).toContain('"why"');
+    }
   });
 });

@@ -174,6 +174,10 @@ the agent runtime (`runLoop`, ADR 0023), on every review that has a security rev
     unprivileged user). At most 8 per review; past that the tool answers "Limit
     reached". Where no sandbox is bound it answers "not available".
   - No separate fetch counter (operator, 2026-12-08): rounds, time and spend bound the fetches.
+  - Every tool also takes `why`: one sentence on what of the change the call checks, asked for by
+    the prompt and the tool description. The supervisor's judge reads it in the run's record (ADR
+    0031). Optional in the schema and never checked by code: a call without it still runs, so it
+    limits nothing (operator, 2026-12-11).
 - **Caps:** 2 USD, 20 minutes, 12 rounds, plus the runtime's own (8 calls per response, 3
   identical calls, 40,000 characters per result). Before every round and every tool call it also stops when the
   review's row is no longer `running` (taken by `onWorkflowError` or `checkInterrupted`) or only 10

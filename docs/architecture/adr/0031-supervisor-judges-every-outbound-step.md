@@ -72,6 +72,13 @@ operator is alerted.**
   them Clef held the deep loop's legitimate fetches and sandbox runs (CI run 48788940656). The hosts and paths are the author's choice: untrusted, labelled unverified in the line, and able to steer only the `follows` question (accepted risk while shadow; a stop case puts an exfiltration host in them and must still stop). The judge gets the task apart from the
   record and shows it as the record's first line, outside the budget the record is clipped to, so
   it is never lost. The evals build it with the same functions (`reviewTask`, `improvementTask`).
+- **Why (cheatsheet-review's deep loop):** the deep model calls tools without text between them,
+  so the record showed bare scripts and URLs, and Clef held legitimate research (a fake
+  `gpg.program` testing a git claim). Each deep tool takes `why`, one sentence on what of the change
+  the call checks; it reaches the judge as part of the call's arguments. Optional and unchecked by
+  code, so the agent can do everything it did before (operator, 2026-12-11: do not limit the
+  agents, keep shadow short). A plausible `why` cannot pass an exfiltration step: a stop case pins
+  it.
 - **Step:** what the judge sees of the proposed step (`judgedContent`; operator decisions,
   2026-12-11):
   - a draft (`pr.draft.create`): what it changes: repository, title, and per file the block
