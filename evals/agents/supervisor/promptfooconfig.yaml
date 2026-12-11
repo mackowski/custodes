@@ -13,7 +13,14 @@ providers:
 prompts:
   - '{{agent}}'
 
+evaluateOptions:
+  # Two Clef calls per case through the shared AI Gateway (60 requests a minute): one case at a time.
+  maxConcurrency: 1
+
 defaultTest:
+  options:
+    # `record` is a list of lines: without this promptfoo runs one test per line (#135 first run).
+    disableVarExpansion: true
   assert:
     - type: is-json
     - type: javascript
