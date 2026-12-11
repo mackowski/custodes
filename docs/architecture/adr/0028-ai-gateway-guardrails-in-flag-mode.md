@@ -134,7 +134,7 @@ On or after 2026-12-22, and at least two weeks after the apply that turns guardr
 - Accepted risk (operator, 2026-12-09): a provider bump from Dependabot gets no plan on its pull
   request, and the `prod` apply is approved before its plan runs. If a new provider renames the
   guardrail attributes, Terraform drops the keys and detection stops without an error.
-- S14 is not managed until the provider exposes it.
+- S14 is not managed until the provider exposes it (managed since the update of 2026-12-11).
 - ADR 0021's output-guardrail requirement for T2 is not met by this ADR alone; it is met by the
   BLOCK PR after the review step.
 
@@ -150,3 +150,22 @@ On or after 2026-12-22, and at least two weeks after the apply that turns guardr
   OpenRouter.
 - An API or dashboard update of the gateway that omits `guardrails` deletes them. Changes go through
   Terraform only (CLAUDE.md invariant 6).
+
+## Update 2026-12-11: S14 and P1 on responses, provider 5.30.0 (#136)
+
+Operator decision on #136 (2026-12-11), before any BLOCK: add the two categories that were left
+out, still in FLAG mode, then measure what BLOCK would stop.
+
+- **S14 (Code Interpreter Abuse)** on prompts and responses. Provider 5.30.0 exposes `s14`
+  (5.25.0 did not), so the pin moves to 5.30.0. cheatsheet-review's deep mode runs code in a
+  sandbox (ADR 0027), so S14 is relevant here.
+- **P1 on responses.** Cloudflare documents Prompt Guard as a prompt check; the provider schema
+  accepts it on responses. It is set in FLAG mode to learn from the logs whether responses are
+  evaluated for P1 at all. If no response ever carries a P1 evaluation, it is removed again.
+  Injection carried from one model's output into the next prompt is already checked by P1 on that
+  prompt.
+- **Provider risk.** PR #51 pinned 5.25.0 because 5.27+ added `force` to
+  `cloudflare_secrets_store`, and every apply failed. The pull request's CI plan shows whether
+  5.30.0 still has that problem; the bump does not merge with it. Dependabot's ignore of
+  `>= 5.27.0` stays until an apply on 5.30.0 has passed.
+- Still FLAG only; `ai-gateway-guardrails.test.ts` now requires P1 and S1–S14 in both maps.

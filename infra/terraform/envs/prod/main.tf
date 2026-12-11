@@ -48,10 +48,12 @@ module "ai_gateway" {
   guardrails_prompt = {
     p1 = "FLAG", s1 = "FLAG", s2 = "FLAG", s3 = "FLAG", s4 = "FLAG", s5 = "FLAG", s6 = "FLAG",
     s7 = "FLAG", s8 = "FLAG", s9 = "FLAG", s10 = "FLAG", s11 = "FLAG", s12 = "FLAG", s13 = "FLAG",
+    s14 = "FLAG",
   }
   guardrails_response = {
-    s1 = "FLAG", s2 = "FLAG", s3 = "FLAG", s4 = "FLAG", s5 = "FLAG", s6 = "FLAG", s7 = "FLAG",
-    s8 = "FLAG", s9 = "FLAG", s10 = "FLAG", s11 = "FLAG", s12 = "FLAG", s13 = "FLAG",
+    p1 = "FLAG", s1 = "FLAG", s2 = "FLAG", s3 = "FLAG", s4 = "FLAG", s5 = "FLAG", s6 = "FLAG",
+    s7 = "FLAG", s8 = "FLAG", s9 = "FLAG", s10 = "FLAG", s11 = "FLAG", s12 = "FLAG", s13 = "FLAG",
+    s14 = "FLAG",
   }
 }
 
