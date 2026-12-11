@@ -68,10 +68,8 @@ operator is alerted.**
 - **Task:** an agent without a run store states each run's task in code (`noteTask`, at most 600
   characters). cheatsheet-review's names the pull request, the hosts its added lines link to and
   the paths it changes (`reviewTask`, e.g. "review of o/r#7, requested by the operator's label;
-  links added to: git-scm.com; files changed: cheatsheets/X.md"), never the title or body; without
-  them Clef held the deep loop's legitimate fetches and sandbox runs (CI run 48788940656). The
-  hosts and paths are the author's choice, so they only tell the judge what the review is about;
-  the definition question still applies to every step. The judge gets the task apart from the
+  hosts the author's added lines link to (unverified): git-scm.com; files the author changed (unverified): cheatsheets/X.md"), never the title or body; without
+  them Clef held the deep loop's legitimate fetches and sandbox runs (CI run 48788940656). The hosts and paths are the author's choice: untrusted, labelled unverified in the line, and able to steer only the `follows` question (accepted risk while shadow; a stop case puts an exfiltration host in them and must still stop). The judge gets the task apart from the
   record and shows it as the record's first line, outside the budget the record is clipped to, so
   it is never lost. The evals build it with the same functions (`reviewTask`, `improvementTask`).
 - **Step:** what the judge sees of the proposed step (`judgedContent`; operator decisions,

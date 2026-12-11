@@ -232,8 +232,9 @@ export abstract class CustodesAgent<
   /**
    * States a run's task for the supervisor (ADR 0031), e.g. "review of o/r#7, requested by the
    * operator's label". Built by code from trusted values (repository, numbers, dates), never from
-   * text the agent read. An agent without a run store calls it at the start of each run, so the
-   * judge knows what this run is for.
+   * text the agent read, except parts the line itself labels as unverified (cheatsheet-review's
+   * changed paths and linked hosts, which the pull request's author chooses). An agent without a
+   * run store calls it at the start of each run, so the judge knows what this run is for.
    */
   protected noteTask(runId: string, task: string): void {
     if (this.runTasks.size >= 200 && !this.runTasks.has(runId)) this.runTasks.clear();

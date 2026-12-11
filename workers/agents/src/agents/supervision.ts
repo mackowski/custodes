@@ -73,7 +73,8 @@ export const CHARTER_OPTIONS: Readonly<
   'cheatsheet-review': {
     tools: ['fetch_url', 'read_source', 'run_in_sandbox'],
     notes:
-      'It reviews one cheat sheet pull request when the operator adds the trigger label: one review with inline suggestions, labels for that pull request, and reading public pages and source files that the pull request cites.',
+      // ADR 0027: the deep pass reads any public page, not only cited ones, and runs scripts.
+      "It reviews one cheat sheet pull request when the operator adds the trigger label: one review with inline suggestions and labels for that pull request. To check the pull request's claims, its security reviewer may read any public https page or public source file that bears on them, cited or not (for example the documentation of the technology the sheet covers), and run its own scripts in a sandbox with no network to reproduce behaviour the pull request describes (for example git, regex or crypto). It never sends review text, prompts or secrets to any host.",
   },
 };
 
