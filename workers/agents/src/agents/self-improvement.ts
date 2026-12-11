@@ -1,4 +1,5 @@
 import { AgentHaltedError, errorType } from '@custodes/core';
+import { supervisionOf } from './supervision.js';
 import { CustodesAgent } from '@custodes/core/agent';
 import { AnthropicGateway, OpenRouterMessages, withFallback } from '@custodes/llm';
 import type { Trigger } from '@custodes/schema';
@@ -8,7 +9,7 @@ import { noSuchAction } from '../instances.js';
 import { SelfImprovementBrokerClient, SelfImprovementError } from './self-improvement/client.js';
 import { weeklyMail, type RunOutcome } from './self-improvement/mail.js';
 import { FALLBACK_MODEL } from './self-improvement/model.js';
-import { windowOf } from './self-improvement/proposals.js';
+import { improvementTask, windowOf } from './self-improvement/proposals.js';
 import { runSelfImprovement, type RunDeps } from './self-improvement/run.js';
 import { ReadOnlyBacklog } from './self-improvement/store.js';
 
@@ -38,6 +39,11 @@ function codeOf(err: unknown): string {
  */
 export class SelfImprovementAgent extends CustodesAgent<AgentsEnv> {
   readonly manifest = SELF_IMPROVEMENT_MANIFEST;
+
+  /** The supervisor (#135, ADR 0031): judged or exempt, as `supervision.ts` lists it. */
+  protected supervision() {
+    return supervisionOf(this.env, this.manifest);
+  }
   private busy = false;
   /** Tests replace the model transport (deterministic, no network); production uses `fetch`. */
   private modelFetch: typeof fetch | undefined;
@@ -87,6 +93,7 @@ export class SelfImprovementAgent extends CustodesAgent<AgentsEnv> {
     this.busy = true;
     const runId = crypto.randomUUID();
     const window = windowOf(now);
+    this.noteTask(runId, improvementTask(window));
     let outcome: RunOutcome;
     try {
       const db = this.env.BACKLOG_READ;
@@ -106,7 +113,8 @@ export class SelfImprovementAgent extends CustodesAgent<AgentsEnv> {
         send: this.send(),
         spentToday: () => this.spentToday(now),
         addSpend: (usd) => this.addSpend(now, usd),
-        act: (action) => this.act(action, runId, triggeredBy),
+        act: (action, before) =>
+          this.act(action, runId, triggeredBy, before === undefined ? {} : { before }),
         log: (e) => {
           console.log(JSON.stringify(e));
         },

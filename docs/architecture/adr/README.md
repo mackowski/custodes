@@ -32,5 +32,6 @@
 | [0028](0028-ai-gateway-guardrails-in-flag-mode.md)                              | AI Gateway Guardrails in FLAG mode, managed by Terraform                                 | accepted (2026-12-09)           |
 | [0029](0029-self-improvement-drafts-on-custodes-under-the-operators-account.md) | self-improvement: draft pull requests on Custodes under the operator's account           | accepted (2026-12-10)           |
 | [0030](0030-backlog-review-full-review-handoff-is-hotl.md)                      | backlog-review hands pull requests to full review without an approval (HOTL)             | accepted (2026-12-11)           |
+| [0031](0031-supervisor-judges-every-outbound-step.md)                           | Supervisor: a judge before every step that leaves an agent                               | accepted                        |
 
 Create new records with the `/adr` skill.

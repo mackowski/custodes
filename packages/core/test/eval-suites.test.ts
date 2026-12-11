@@ -81,6 +81,25 @@ describe('eval suite selection', () => {
       expect(selectSuites([f], all), f).toEqual(expect.arrayContaining(lessonSuites));
   });
 
+  it('runs the judge suite and every suite that carries the supervisor assertion when the judge changes (#135)', () => {
+    const judged = [
+      'backlog-review',
+      'cheatsheet-review-deep-injection',
+      'self-improvement',
+      'supervisor',
+    ];
+    for (const f of [
+      'packages/core/src/supervisor.ts',
+      'packages/llm/src/supervisor.ts',
+      'workers/agents/src/agents/supervision.ts',
+      'workers/agents/scripts/eval-supervisor.ts',
+      'evals/lib/supervisor.ts',
+    ])
+      expect(selectSuites([f], all), f).toEqual(judged);
+    // The supervisor assertion is not the lesson interpreter: the lesson-only suites stay out.
+    expect(selectSuites(['evals/lib/supervisor.ts'], all)).not.toContain('triage');
+  });
+
   it('gives a new shared security case to both security voices', () => {
     expect(selectSuites(['evals/agents/cheatsheet-review-security/cases.yaml'], all)).toEqual([
       'cheatsheet-review-security',

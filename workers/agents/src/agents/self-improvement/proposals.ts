@@ -1,4 +1,4 @@
-import type { HistoryEntry } from '@custodes/schema';
+import { SELF_IMPROVEMENT_REPO, type HistoryEntry } from '@custodes/schema';
 import { parseCasesLessons } from '../../../../../evals/lib/cases-lessons.js';
 import type { VerdictRow } from './store.js';
 import { SUITE_OF_AGENT } from './suites.js';
@@ -23,6 +23,11 @@ export function windowOf(now: Date): Window {
     since: new Date(now.getTime() - WINDOW_MAX_DAYS * DAY_MS).toISOString(),
     until: new Date(now.getTime() - WINDOW_MIN_DAYS * DAY_MS).toISOString(),
   };
+}
+
+/** The run's task for the supervisor (#135, ADR 0031), built by code. */
+export function improvementTask(window: Window): string {
+  return `weekly lessons from the agents' history between ${window.since} and ${window.until}, as one draft pull request on ${SELF_IMPROVEMENT_REPO}`;
 }
 
 /** One thing another agent proposed or did on one thread. */

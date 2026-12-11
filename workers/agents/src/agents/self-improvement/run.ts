@@ -69,8 +69,11 @@ export interface RunDeps {
   send(req: MessagesRequest): Promise<MessagesResponse>;
   spentToday(): Promise<number>;
   addSpend(usd: number): Promise<void>;
-  /** `CustodesAgent.act()`, which checks the kill switch again before the broker call. */
-  act(action: BrokerAction): Promise<BrokerResponse>;
+  /**
+   * `CustodesAgent.act()`, which checks the kill switch again before the broker call. `before`: the
+   * draft's files on main, so the supervisor judges the lines it changes (ADR 0031).
+   */
+  act(action: BrokerAction, before?: ReadonlyMap<string, string | null>): Promise<BrokerResponse>;
   log(event: Record<string, unknown>): void;
 }
 
@@ -262,13 +265,20 @@ export async function runSelfImprovement(d: RunDeps): Promise<RunOutcome> {
   )
     return { kind: 'failed', code: 'draft_body_rules', ...flag() };
   await d.guard();
-  const res = await d.act({
-    type: 'pr.draft.create',
+  const action = {
+    type: 'pr.draft.create' as const,
     repo: SELF_IMPROVEMENT_REPO,
     title,
     body,
     files: built.files,
-  });
+  };
+  // The supervisor judges what the draft changes against main: the files as the model was given
+  // them, and each lesson suite's cases-lessons.yaml as read (null: new, as every fixture).
+  const before = new Map<string, string | null>([
+    ...given.map((g): [string, string] => [g.path, g.content]),
+    ...[...lessonCases].map(([s, c]): [string, string | null] => [casesLessonsPath(s), c]),
+  ]);
+  const res = await d.act(action, before);
   if (!res.ok) return { kind: 'failed', code: `broker_${res.code}`, ...flag() };
   return {
     kind: 'pr',

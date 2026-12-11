@@ -43,6 +43,11 @@ export const BrokerDenialCode = z.enum([
   'approval_required',
   'approval_invalid',
   'github_error',
+  /**
+   * Never sent by the broker: the agent's supervisor stopped the step before the request (#135,
+   * ADR 0031). Listed so callers handle it like any other refusal.
+   */
+  'supervisor_hold',
 ]);
 export type BrokerDenialCode = z.infer<typeof BrokerDenialCode>;
 

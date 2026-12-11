@@ -174,6 +174,10 @@ the agent runtime (`runLoop`, ADR 0023), on every review that has a security rev
     unprivileged user). At most 8 per review; past that the tool answers "Limit
     reached". Where no sandbox is bound it answers "not available".
   - No separate fetch counter (operator, 2026-12-08): rounds, time and spend bound the fetches.
+  - Every tool also takes `why`: one sentence in its own words (never copied from the change) on what the call checks, asked for by
+    the prompt and the tool description. The supervisor's judge reads it in the run's record (ADR
+    0031). Optional in the schema and never checked by code: a call without it still runs, so it
+    limits nothing (operator, 2026-12-11).
 - **Caps:** 2 USD, 20 minutes, 12 rounds, plus the runtime's own (8 calls per response, 3
   identical calls, 40,000 characters per result). Before every round and every tool call it also stops when the
   review's row is no longer `running` (taken by `onWorkflowError` or `checkInterrupted`) or only 10
@@ -271,6 +275,27 @@ operator accepts the cost
 (about $0.5–1.5 for a full review, plus up to $2 for the security reviewer's deep pass, ADR 0027; cents for a link fix). The broker's 20 actions an hour per
 repository is a fuse against a bug.
 
+## Supervisor (ADR 0031)
+
+Before each step that leaves the agent, Clef (`@cf/cloudflare/clef`) through the Worker's `AI`
+binding and the `custodes` AI Gateway judges it against the agent's definition (`charterOf`:
+manifest, policy actions and labels, `executesCode`, read policy, the deep loop's tools and a short
+note in `CHARTER_OPTIONS`) and the run's record (for a deep-loop tool: the deep loop's calls and model text so far; for every
+step: earlier broker refusals and supervisor stops; never tool results). Both answers must be at least 0.8. Judged:
+
+- the review and the label writes (`CustodesAgent.act()`), the approval request and the review +
+  `WAITING_UPDATE` bundle request (`requestApproval`, `requestBundleApproval`); the approval's
+  rationale is not part of the step;
+- the deep pass's `fetch_url`, `read_source` and `run_in_sandbox` calls (`runLoop`, before the tool
+  runs).
+
+Mode: **shadow** (`SUPERVISOR_MODE`, `workers/agents/src/agents/supervision.ts`): every step still
+runs; each stop is logged as `supervisor.verdict` (ids and enums). In `enforce` (a later reviewed
+change) a held review or approval request is not sent and the operator gets the partial-review
+e-mail naming the supervisor; a held deep-pass tool ends the deep pass (stop reason `supervisor`),
+pass 1 stands and the review's header names the stop. The judge sees a review and a bundle as what and where (pull
+request, event, paths, line numbers, sizes), not their text (ADR 0031).
+
 ## Failure modes and what happens
 
 | Failure                                                                                                                                                    | What happens                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
@@ -287,6 +312,8 @@ repository is a fuse against a bug.
 | A suggestion is outside the diff, or adds a link                                                                                                           | Not placed inline; listed in the body instead. A link the link auditor fetched and accepted is shown as it is; with any other link, mention or HTML the text is not shown at all, never as a "[removed]" link (OWASP PRs 2976, 3008).                                                                                                                                                                                                                                   |
 | The broker refuses the review                                                                                                                              | Partial review by e-mail; the label stays.                                                                                                                                                                                                                                                                                                                                                                                                                              |
 | The broker refuses the approval request                                                                                                                    | Partial review by e-mail; the label stays.                                                                                                                                                                                                                                                                                                                                                                                                                              |
+| The supervisor stops the review or the approval request                                                                                                    | Shadow: logged as `supervisor.verdict`, the step still runs. `enforce`: nothing posted or requested, partial review by e-mail ("the supervisor stopped ..."); the label stays.                                                                                                                                                                                                                                                                                          |
+| The supervisor stops a deep-pass tool call                                                                                                                 | Shadow: logged, the call runs. `enforce`: the loop stops as `supervisor`; pass 1 stands and the review says the deep pass stopped.                                                                                                                                                                                                                                                                                                                                      |
 | The approval link is not used within 24 h                                                                                                                  | The approval expires; nothing is posted. Label the pull request again for a new review.                                                                                                                                                                                                                                                                                                                                                                                 |
 | The author pushes before the operator approves                                                                                                             | A review with a MERGE verdict is posted alone, on the commit it was written for; GitHub marks its comments outdated. A review with a REQUEST_CHANGES verdict comes in one bundle with `WAITING_UPDATE` and is refused at the click (the head moved); the trigger label is already gone, so the operator labels again for a review of the new head. Accepted (operator, 2026-12-03).                                                                                     |
 | The review posts but the label removal fails                                                                                                               | Logged; the label event is already recorded, so it is not reviewed twice.                                                                                                                                                                                                                                                                                                                                                                                               |
@@ -315,6 +342,12 @@ endpoint through the gateway. Traces show one `invoke_agent cheatsheet-review` p
 The label can also be removed from the repository's label list; nothing triggers without it.
 
 ## Threat model
+
+**Supervisor (ADR 0031):** a wrong but allowed step (an injected `fetch_url` that carries data out
+in its URL, a sandbox script outside the review's purpose, a review that drifts from the task) is
+judged by Clef before it leaves the agent, in shadow until a reviewed move to `enforce`. The judge
+only takes away; the broker, `fetchable` and the sandbox's limits below still bound every step, and
+a forced `ok` loosens none of them.
 
 ### Scope and assets
 
@@ -633,8 +666,10 @@ pinning with Dependabot (D12), the `executesCode` checks (D14) and the local rea
 (D4, D13, 2026-12-08). Still open: `enableInternet: false` confirmed on the first production
 review (D4) and the `cheatsheet-review-deep` suite passing on both models (LLM01). Done by the
 operator 2026-12-08: `Workers Containers: Edit` on `CLOUDFLARE_API_TOKEN_DEPLOY`
-(`docs/runbooks/rotate-cf-token.md`), which the deploy needs to push the sandbox image. ADR 0021's exception is extended to T3 and to the supervisor
-control (#135) that a looping T2 agent needs; it lapses with the OWASP approval as before.
+(`docs/runbooks/rotate-cf-token.md`), which the deploy needs to push the sandbox image. ADR 0021's exception is extended to T3; it lapses with the OWASP approval as before. Since ADR 0031 the
+supervisor judges every tool call of the deep loop (section "Supervisor" above). The supervisor
+control (#135) is met once the agent is in `enforce`; while it is in shadow (log only), the
+exception still applies.
 
 #### Accepted risks (deep mode)
 

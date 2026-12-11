@@ -7,6 +7,7 @@
  * request also produces an e-mail recommending to close it; nothing is closed or unassigned.
  */
 import { errorType, invokeAgent, pullThreadFrom, type Turn } from '@custodes/core';
+import { supervisionOf } from './supervision.js';
 import { AgentHaltedError, CustodesAgent } from '@custodes/core/agent';
 import {
   AnthropicChat,
@@ -37,7 +38,7 @@ import { linksNote, reviewPipeline } from './cheatsheet-review/pipeline.js';
 import { limiter } from './cheatsheet-review/runner.js';
 import { OPENROUTER_TIMEOUT_MS } from './cheatsheet-review/lineup.js';
 import { WAITING_UPDATE_LABEL as WAITING_UPDATE } from './pr-gate/rules.js';
-import { buildSnapshot } from './cheatsheet-review/snapshot.js';
+import { buildSnapshot, reviewTask } from './cheatsheet-review/snapshot.js';
 import { composeReview } from './cheatsheet-review/compose.js';
 import { describeError } from './triage/errors.js';
 import { BrokerGitHubReader, type PublicPull } from './triage/github.js';
@@ -90,6 +91,11 @@ export type ReviewOutcome =
 
 export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetReviewState> {
   readonly manifest = CHEATSHEET_REVIEW_MANIFEST;
+
+  /** The supervisor (#135, ADR 0031): the review's writes and the deep loop's three tools. */
+  protected supervision() {
+    return supervisionOf(this.env, this.manifest);
+  }
   override initialState: CheatsheetReviewState = { lastRunAt: null, lastErrors: [] };
 
   /** Injected in tests. */
@@ -374,6 +380,8 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
           Date.now() - Date.parse(row.started_at) > REVIEW_TIMEOUT_MS - DEEP_RESERVE_MS
         );
       },
+      supervise: (runId, step, record) =>
+        this.supervise(runId, { kind: 'tool', name: step.tool, content: step.args }, record),
       acquire: () => {
         if (this.deepRunning) return undefined;
         this.deepRunning = true;
@@ -394,6 +402,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       return { ok: false, status: 'no_trigger', detail: 'instance has no review trigger' };
     const repo = this.repo;
     const runId = crypto.randomUUID();
+    this.noteTask(runId, reviewTask(repo, pull));
     const turn = this.turn(repo, pull, runId);
     try {
       await this.guard();
@@ -536,6 +545,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     const headSha = pr.head.sha;
     // 2. The frozen snapshot every reviewer sees.
     const snap = await buildSnapshot(reader, repo, pr, headSha);
+    this.noteTask(runId, reviewTask(repo, pull, snap.files));
 
     // 3. Review.
     const result = await reviewPipeline(snap, {
@@ -709,7 +719,10 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
           partialReviewMail({
             repo,
             pull,
-            why: `the broker refused the approval request (HTTP ${asked.status})`,
+            why:
+              'error' in asked && asked.error === 'supervisor_hold'
+                ? 'the supervisor stopped the approval request (#135; its reason is in the supervisor.verdict log)'
+                : `the broker refused the approval request (HTTP ${asked.status})`,
             outcomes: result.outcomes,
             decision: d,
           }),
@@ -767,7 +780,10 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
         partialReviewMail({
           repo,
           pull,
-          why: `the broker refused the review (${posted.code})`,
+          why:
+            posted.code === 'supervisor_hold'
+              ? 'the supervisor stopped the review (#135; its reason is in the supervisor.verdict log)'
+              : `the broker refused the review (${posted.code})`,
           outcomes: result.outcomes,
           decision: d,
         }),

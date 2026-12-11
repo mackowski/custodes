@@ -78,6 +78,11 @@ export interface HostPort {
     runId: string,
     snapshot?: IssueSnapshot | PullSnapshot,
   ): Promise<BrokerResponse>;
+  /**
+   * `CustodesAgent.supervise()` (#135, ADR 0031) for a tool call that is not a broker read: false
+   * stops the run. Writes and approvals are judged inside `act()` and the approval methods.
+   */
+  supervise(runId: string, step: { tool: string; args: unknown }): Promise<boolean>;
   requestBundle(bundle: ApprovalBundle, rationale: string, runId: string): Promise<{ ok: boolean }>;
   requestApproval(
     action: BrokerAction,
@@ -658,11 +663,12 @@ export function readTools(
     });
 
   // Only what the read policy grants and the agent.md lists: the broker would refuse the rest.
+  // Every one is a broker read, so the supervisor does not judge it (`readOnly`, #135).
   return names
     .filter((n): n is ReadResource => (port.resources as readonly string[]).includes(n))
     .flatMap((n) => {
       const t = all[n];
-      return t ? [t] : [];
+      return t ? [{ ...t, readOnly: true as const }] : [];
     });
 }
 
@@ -904,6 +910,7 @@ export async function runAgentTree(
           // it); never another model a response names (security review of #166, M1).
           costOf: (u, m) => costOf(m !== undefined && m === port.fallbackModel ? m : d.model, u),
           daily: { ledger: storeLedger(store, agentId, runId, now), usd: d.budget.usdPerDay },
+          supervise: (step) => port.supervise(runId, step),
           record: (e) => {
             store.recordEvent({ runId, ...e });
           },

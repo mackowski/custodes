@@ -51,6 +51,9 @@
       "database_id": "ca54ce4b-a3bf-4f83-9247-c204bb815e35",
     },
   ],
+  // Workers AI for the supervisor's judge, Clef (#135, ADR 0031); every call names the "custodes"
+  // AI Gateway (workersAiJudge).
+  "ai": { "binding": "AI", "remote": true },
   // Its own broker entrypoint: requests must be signed by KEYHOLDER, for self-improvement only.
   "services": [
     {

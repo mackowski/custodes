@@ -417,7 +417,7 @@ describe('one AI Gateway in the agents Worker (ADR 0015)', () => {
     eager: true,
   });
 
-  it('uses the AI binding only through ClefClient (pr-gate), WorkersAiChat and toMarkdown with the gateway (cheatsheet-review)', () => {
+  it('uses the AI binding only through ClefClient (pr-gate, the supervisor), WorkersAiChat and toMarkdown with the gateway (cheatsheet-review)', () => {
     const uses = Object.entries(sources).flatMap(([file, text]) =>
       // `env.AI`, `env['AI']`, `const { AI } = env`, or any `AI.run(`.
       (
@@ -430,7 +430,12 @@ describe('one AI Gateway in the agents Worker (ADR 0015)', () => {
     expect([...new Set(uses)].sort()).toEqual([
       '../src/agents/cheatsheet-review.ts',
       '../src/agents/pr-gate.ts',
+      '../src/agents/supervision.ts',
     ]);
+    // #135: the supervisor's judge, Clef through `workersAiJudge`, which always names the gateway.
+    expect(sources['../src/agents/supervision.ts']).toMatch(
+      /workersAiJudge\(\{[\s\S]*AI: \{ run: \(model, inputs, options\) => env\.AI\.run\(model, inputs, options\) \}[\s\S]*AI_GATEWAY_ID: env\.AI_GATEWAY_ID,/,
+    );
     // #90: one more use in cheatsheet-review, the PDF conversion, also through the gateway.
     const csr = sources['../src/agents/cheatsheet-review.ts'] ?? '';
     expect(csr.match(/\benv\.AI\b/g)).toHaveLength(2);

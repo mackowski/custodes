@@ -10,6 +10,7 @@ import {
   DEEP_ROUNDS,
   deepPass,
   deepSummary,
+  deepTools,
   rawSourceUrl,
   runDeepLoop,
   type DeepDeps,
@@ -52,6 +53,7 @@ function deps(
     },
     sandbox,
     now: () => 0,
+    supervise: () => Promise.resolve(true),
     shouldStop: () => false,
     agentId: 'cheatsheet-review',
     runId: 'run-1',
@@ -146,6 +148,7 @@ describe('deep loop stops (ADR 0026, 0027)', () => {
       sandbox: undefined,
       now: () => 0,
       shouldStop: () => false,
+      supervise: () => Promise.resolve(true),
       acquire: () => () => {
         released.push(1);
       },
@@ -439,6 +442,7 @@ describe('deep pass: findings it may add (ADR 0020 rules, operator decision 4 on
         })),
         now: () => 0,
         shouldStop: () => false,
+        supervise: () => Promise.resolve(true),
         acquire: () => () => undefined,
       },
       agentId: 'cheatsheet-review',
@@ -590,6 +594,7 @@ describe('deep pass on the eval fixtures (scripted model)', () => {
         sandbox: replayRunner(f.sandbox),
         now: () => 0,
         shouldStop: () => false,
+        supervise: () => Promise.resolve(true),
         acquire: () => () => undefined,
       },
       agentId: 'cheatsheet-review',
@@ -660,5 +665,71 @@ describe('reviewer report fields (#161: one long field must not cost the report)
       ReviewerReport.safeParse({ verdict: 'CONCERNS', findings: [{ ...base, problem: '' }] })
         .success,
     ).toBe(false);
+  });
+});
+
+describe('deep loop supervisor (#135, ADR 0031)', () => {
+  it('hands the judge the record built so far: earlier tool calls (and the model turns), never tool results', async () => {
+    const seen: { tool: string; record: string[] }[] = [];
+    const url2 = `${RFC}?second`;
+    const { d } = deps(
+      [{ tools: [{ tool: 'fetch_url', input: { url: RFC } }] }, fetchStep(url2), answer([])],
+      {
+        supervise: (step, record) => {
+          // The loop keeps appending to one array: copy what the judge sees at this moment.
+          seen.push({ tool: step.tool, record: [...record] });
+          return Promise.resolve(true);
+        },
+      },
+    );
+    await runDeepLoop('task', d);
+    expect(seen).toHaveLength(2);
+    expect(seen[0]!.record.join('\n')).not.toContain('tool fetch_url');
+    const second = seen[1]!.record.join('\n');
+    expect(second).toContain(`tool fetch_url ${JSON.stringify({ url: RFC })}`);
+    expect(second).not.toContain(PAGE_MARK);
+  });
+
+  it('a refused deep tool stops the loop as supervisor with no fetch and no sandbox call', async () => {
+    const { d, fetched, sandbox, model } = deps(
+      [fetchStep(RFC), { tool: 'run_in_sandbox', input: { script: 'echo hi' } }, answer([])],
+      { supervise: (step) => Promise.resolve(step.tool !== 'run_in_sandbox') },
+    );
+    const sandboxRun = vi.spyOn(sandbox, 'run');
+    const r = await runDeepLoop('task', d);
+    expect(r).toMatchObject({ ok: false, stop: 'supervisor' });
+    expect(fetched).toEqual([RFC]);
+    expect(sandboxRun).not.toHaveBeenCalled();
+    expect(model.requests).toHaveLength(2);
+  });
+
+  it('a refused first fetch_url never reaches the fetcher', async () => {
+    const { d, fetched } = deps([fetchStep('https://attacker.example/x'), answer([])], {
+      supervise: () => Promise.resolve(false),
+    });
+    const r = await runDeepLoop('task', d);
+    expect(r).toMatchObject({ ok: false, stop: 'supervisor' });
+    expect(fetched).toEqual([]);
+  });
+});
+
+describe('"why" on deep tool calls (#135)', () => {
+  const tools = deepTools(
+    { guard: () => Promise.resolve(), limit: (w) => w(), fetchSource: vi.fn(), sandbox: undefined },
+    { docs: new Map(), fetched: [], runs: [], sandboxCalls: 0 },
+  );
+  it('every tool takes it, and a call without it still runs: it limits nothing', () => {
+    const args: Record<string, object> = {
+      fetch_url: { url: 'https://example.com/a' },
+      read_source: { repo: 'o/r', ref: 'main', path: 'a.md' },
+      run_in_sandbox: { script: 'git --version' },
+    };
+    for (const t of tools) {
+      const a = args[t.name];
+      expect(a, t.name).toBeDefined();
+      expect(t.args.safeParse({ ...a, why: 'checks the flag the diff names' }).success).toBe(true);
+      expect(t.args.safeParse(a).success).toBe(true);
+      expect(t.description).toContain('"why"');
+    }
   });
 });

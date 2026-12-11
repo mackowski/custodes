@@ -28,11 +28,17 @@ export interface ToolResult {
   failed?: boolean;
 }
 
-/** A read tool. `run` gets validated arguments; `read` names the target it read, if any. */
+/**
+ * A tool. `run` gets validated arguments; `read` names the target it read, if any. Every call is
+ * judged by the supervisor before it runs (#135, ADR 0031) unless the tool is `readOnly`: a read
+ * through the broker or the runtime's own `delegate`. A new tool is judged unless someone says
+ * otherwise, so forgetting the flag costs a judge call, never a missed check.
+ */
 export interface RuntimeTool {
   name: string;
   description: string;
   args: z.ZodType;
+  readOnly?: true;
   run(args: unknown): Promise<ToolResult>;
 }
 
@@ -41,6 +47,7 @@ export function defineTool<A extends z.ZodType>(t: {
   name: string;
   description: string;
   args: A;
+  readOnly?: true;
   run(args: z.infer<A>): Promise<ToolResult>;
 }): RuntimeTool {
   return t;
@@ -58,6 +65,8 @@ export type StopReason =
   | 'time'
   /** The host's `shouldStop` said its stored state no longer wants this run (ADR 0026). */
   | 'superseded'
+  /** The supervisor stopped a tool call that did not fit the agent's definition (#135). */
+  | 'supervisor'
   /** Something threw (transport, a read, the store): set by the host, never with error text. */
   | 'error';
 
@@ -96,6 +105,12 @@ export interface LoopDeps {
    * ledger, so one budget covers the whole tree. Required, so a host cannot run without it.
    */
   daily: { ledger: SpendLedger; usd: number };
+  /**
+   * The supervisor (#135, ADR 0031), asked before every tool call that is not `readOnly`: false
+   * stops the run as `supervisor` without running the tool. Required, so no host can leave it out
+   * (`CustodesAgent.supervise` in agents; evals and smoke tests pass their own).
+   */
+  supervise(step: { tool: string; args: unknown }): Promise<boolean>;
   /** The run event channel (ADR 0023): one event per model turn and per tool call. Required. */
   record(e: {
     round: number;
@@ -278,6 +293,19 @@ export async function runLoop<S extends z.ZodType>(
         return stop('halted');
       }
       if (await deps.shouldStop?.()) return stop('superseded');
+      if (
+        c.tool.readOnly !== true &&
+        !(await deps.supervise({ tool: c.tool.name, args: c.args }))
+      ) {
+        await deps.record({
+          round: state.rounds,
+          tool: `supervisor:${c.tool.name}`,
+          args: c.args,
+          resultSize: 0,
+          modelText: '',
+        });
+        return stop('supervisor');
+      }
       const out = await c.tool.run(c.args);
       if (out.read) state.reads.push(out.read);
       if (out.failed === true || out.content.length > MAX_TOOL_RESULT_CHARS)

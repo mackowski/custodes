@@ -11,16 +11,16 @@ The runtime is library code: the loop and `delegate` in `packages/llm`, the disp
 optionally delegates items to child roles, and ends with one `Proposal` that a dispatcher routes to
 the digest, an approval bundle (ADR 0024) or `act()`.
 
-| Asset                       | Why it matters here                                                                                                                                         |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Authority over target repos | A loop decides many actions per run. Under `hotl` the dispatcher sends them to `act()` without a click, under the operator's account (ADR 0021).            |
-| Model spend                 | A loop multiplies calls: 40 orchestrator rounds plus up to 60 children × 20 rounds. A tree is the unit of cost.                                             |
-| Run integrity               | A restart, a child result or an event must not carry an attacker's text into a decision about another item.                                                 |
-| Event channel contents      | Model text from runs over untrusted content, kept 14 days in the agent DO. It is read by the supervisor (#135) and by Claude Code sessions through the CLI. |
-| GitHub search quota         | `cheatsheet_search` uses the operator-account PAT's code-search quota (10/min), which other agents and the operator share.                                  |
+| Asset                       | Why it matters here                                                                                                                                                                                                                          |
+| --------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Authority over target repos | A loop decides many actions per run. Under `hotl` the dispatcher sends them to `act()` without a click, under the operator's account (ADR 0021).                                                                                             |
+| Model spend                 | A loop multiplies calls: 40 orchestrator rounds plus up to 60 children × 20 rounds. A tree is the unit of cost.                                                                                                                              |
+| Run integrity               | A restart, a child result or an event must not carry an attacker's text into a decision about another item.                                                                                                                                  |
+| Event channel contents      | Model text from runs over untrusted content, kept 14 days in the agent DO. It is read by the supervisor in-process (ADR 0031: sent to Clef through AI Gateway, so the gateway logs hold it too) and by Claude Code sessions through the CLI. |
+| GitHub search quota         | `cheatsheet_search` uses the operator-account PAT's code-search quota (10/min), which other agents and the operator share.                                                                                                                   |
 
 Who trusts the output: the operator (digest, approval pages), maintainers and contributors on
-OWASP (comments, labels, closes), and the supervisor (events).
+OWASP (comments, labels, closes), and the supervisor (events, ADR 0031).
 
 ## 2. Trust boundaries and data flows
 
@@ -36,10 +36,12 @@ trusted task (code: trigger + item list)            agent.md (bundled at build, 
   │ delegate(role,item) ──► child run (same identity, depth 1)               │
   │ finish ──► parseStructured(Proposal) ──► dispatcher (code)               │
   │ events ──► DO SQLite (14 d)                                              │
+  │ supervise() (ADR 0031): Clef judges each tool call that is not readOnly, │
+  │   each act() and approval request; a stop holds it (enforce)             │
   └───────────────┬──────────────────────────────┬───────────────────────────┘
                   │ act() / approval bundle      │ RPC / gateway (Access)
                   ▼                              ▼
-          github-broker (policy, kill switch,   supervisor #135, CLI
+          github-broker (policy, kill switch,   CLI
           approval, rate limit, snapshot, audit)
 ```
 
@@ -205,7 +207,8 @@ model before its first model call (M1).
 - The orchestrator sees full content of many items in one context (operator decision, #140 grill),
   so injection can influence decisions about other items. Bounded by dispatcher rules 1-3 and the
   broker; residual risk: a wrong but allowed action on an item that was read and has valid
-  evidence (for example a mislabelled issue). Owner: operator.
+  evidence (for example a mislabelled issue). Since ADR 0031 the supervisor judges each such write
+  before it leaves the agent (shadow first). Owner: operator.
 - Event channel stores model text for 14 days in the agent DO, outside Workers traces; this amends
   ADR 0016. Owner: operator.
 - Kill latency for agent and fleet flags is KV propagation (up to about 60 s); a run-scoped kill is

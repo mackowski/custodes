@@ -13,9 +13,20 @@ import {
   type Trigger,
 } from '@custodes/schema';
 import type { Keyholder } from './keyholder.js';
+import { canonicalJson, sha256Hex } from './canonical.js';
 import { RunStore, type RunEvent, type SqlLike } from './runtime/run-store.js';
 import { runRoute } from './runtime/run-routes.js';
 import { type BrokerFetcher, signingBroker } from './signed-broker.js';
+import {
+  changedLines,
+  draftView,
+  type RefusedAttempt,
+  type SupervisedStep,
+  type Supervision,
+  type SupervisionExempt,
+  type SupervisorVerdict,
+  verdictOf,
+} from './supervisor.js';
 import { conversationOf, executeTool, NO_TRACER, type Tracer, type Turn } from './tracing.js';
 
 /** Bindings every Custodes agent Worker must have. Extend per Worker. */
@@ -32,6 +43,14 @@ export interface CustodesEnv {
   KEYHOLDER?: DurableObjectNamespace<Keyholder>;
   CALLER_NAME?: string;
 }
+
+/**
+ * Broker answers that are not about the agent's own attempt (#135): a halt, an approval the policy
+ * asks for, a GitHub error. Every other refusal goes into the run's record with the broker's own
+ * reason (a rate limit and a forbidden repository both answer `policy_denied`), and the judge weighs
+ * it.
+ */
+const NOT_A_REFUSAL: ReadonlySet<string> = new Set(['halted', 'approval_required', 'github_error']);
 
 /** When the daily prune of run events runs (ADR 0023: 14 days of retention). */
 export const RUNTIME_PRUNE_CRON = '23 3 * * *';
@@ -58,6 +77,13 @@ export abstract class CustodesAgent<
   State = unknown,
 > extends Agent<Env, State> {
   abstract readonly manifest: AgentManifest;
+
+  /**
+   * The supervisor (#135, ADR 0031): every agent says how its outbound steps are judged, or which
+   * ADR exempts it. Abstract, so a new agent cannot leave it out; `supervise()` uses it before every
+   * write, approval request and non-read tool call.
+   */
+  protected abstract supervision(): Supervision | SupervisionExempt;
 
   /**
    * Agent state is server-owned. The SDK otherwise lets connected WebSocket clients overwrite it
@@ -194,6 +220,135 @@ export abstract class CustodesAgent<
     };
   }
 
+  /** Verdicts of recent steps, by run and step (name and content): a repeated step is judged once. */
+  private readonly verdicts = new Map<string, SupervisorVerdict>();
+  /** Runs whose judge was unavailable once: later steps of the run stop without waiting again. */
+  private readonly judgeDown = new Set<string>();
+  /** Refused attempts per run (broker denials), part of the record the judge sees. */
+  private readonly refusals = new Map<string, RefusedAttempt[]>();
+  /** The task of a run, as code states it (`noteTask`): the first record line the judge sees, never clipped. */
+  private readonly runTasks = new Map<string, string>();
+
+  /**
+   * States a run's task for the supervisor (ADR 0031), e.g. "review of o/r#7, requested by the
+   * operator's label". Built by code from trusted values (repository, numbers, dates), never from
+   * text the agent read, except parts the line itself labels as unverified (cheatsheet-review's
+   * changed paths and linked hosts, which the pull request's author chooses). An agent without a
+   * run store calls it at the start of each run, so the judge knows what this run is for.
+   */
+  protected noteTask(runId: string, task: string): void {
+    if (this.runTasks.size >= 200 && !this.runTasks.has(runId)) this.runTasks.clear();
+    this.runTasks.set(runId, task.slice(0, 600));
+  }
+
+  /**
+   * Judges one step that leaves the agent (#135, ADR 0031) against the agent's definition and the
+   * run's record. True: the step may run. In `shadow` the verdict is only logged. On a stop in
+   * `enforce` the run is killed in the run store (when it has one) and the step must not run.
+   * Never throws: a judge that fails stops the step.
+   */
+  protected async supervise(
+    runId: string,
+    step: SupervisedStep,
+    /** What a loop outside the run store did so far (cheatsheet-review's deep loop). */
+    loopRecord: readonly string[] = [],
+  ): Promise<boolean> {
+    const s = this.supervision();
+    if ('exempt' in s) return true;
+    // Without the kind: a write the broker answers with `approval_required` and the approval request
+    // for the same action are one step, judged once. With the run's refusals so far: a step repeated
+    // after a refusal is judged again, on the record that holds it.
+    const refused = this.refusals.get(runId)?.length ?? 0;
+    const key = `${runId}:${String(refused)}:${await sha256Hex(canonicalJson({ name: step.name, content: step.content ?? null }))}`;
+    let verdict = this.verdicts.get(key);
+    if (verdict === undefined) {
+      verdict = this.judgeDown.has(runId)
+        ? { stop: true, reasons: ['unavailable'] }
+        : verdictOf(
+            await s.judge
+              .judge({
+                agentId: this.manifest.id,
+                runId,
+                charter: s.charter,
+                ...(this.runTasks.has(runId) ? { task: this.runTasks.get(runId) ?? '' } : {}),
+                record: [...loopRecord, ...this.runRecord(runId)],
+                step,
+              })
+              .catch(() => ({ within: null, follows: null, error: 'unavailable' as const })),
+          );
+      if (verdict.stop && verdict.reasons.includes('unavailable')) {
+        if (this.judgeDown.size >= 200) this.judgeDown.clear();
+        this.judgeDown.add(runId);
+      }
+      if (this.verdicts.size >= 500) this.verdicts.clear();
+      this.verdicts.set(key, verdict);
+    }
+    // Ids and enums only (ADR 0016): never the step's content or the record.
+    console.log(
+      JSON.stringify({
+        event: 'supervisor.verdict',
+        agentId: this.manifest.id,
+        runId,
+        mode: s.mode,
+        kind: step.kind,
+        name: step.name,
+        stop: verdict.stop,
+        ...(verdict.stop ? { reasons: verdict.reasons } : {}),
+      }),
+    );
+    if (!verdict.stop) return true;
+    // Later steps of the run see the stop (in shadow too), as they see a broker refusal.
+    this.noteRefusal(runId, step.name, `supervisor: ${verdict.reasons.join(',')}`);
+    await this.onSupervisorStop({
+      runId,
+      step: step.name,
+      kind: step.kind,
+      reasons: verdict.reasons,
+      mode: s.mode,
+    });
+    if (s.mode === 'shadow') return true;
+    this.runtimeRunStore?.kill(runId);
+    return false;
+  }
+
+  /**
+   * Called on every stop, in `shadow` too, for the agent's alert (a counter in its summary e-mail,
+   * an immediate mail). Enums only. The default logs nothing more; it must not throw.
+   */
+  protected onSupervisorStop(_stop: {
+    runId: string;
+    step: string;
+    kind: SupervisedStep['kind'];
+    reasons: readonly string[];
+    mode: Supervision['mode'];
+  }): Promise<void> | void {
+    // The `supervisor.verdict` log line is the default alert.
+  }
+
+  /**
+   * The run's record for the judge: its run-store events (runtime agents; tool results are never
+   * stored, ADR 0023) and the broker's refusals of its earlier steps. Untrusted data.
+   */
+  private runRecord(runId: string): string[] {
+    const lines: string[] = [];
+    // The newest 300: the events nearest the step (the store lists oldest first).
+    for (const e of (this.runtimeRunStore?.listEvents(runId, 2_000) ?? []).slice(-300)) {
+      if (e.tool !== null) lines.push(`round ${String(e.round)}: tool ${e.tool} ${e.args}`);
+      else if (e.modelText.trim())
+        lines.push(`round ${String(e.round)}: model said: ${e.modelText}`);
+    }
+    for (const r of this.refusals.get(runId) ?? []) lines.push(`refused: ${r.name} (${r.code})`);
+    return lines;
+  }
+
+  /** Remembers a refused attempt for the run's record: its code and the start of the broker's reason. */
+  private noteRefusal(runId: string, name: string, code: string): void {
+    if (this.refusals.size >= 200 && !this.refusals.has(runId)) this.refusals.clear();
+    const list = this.refusals.get(runId) ?? [];
+    if (list.length < 50) list.push({ name, code });
+    this.refusals.set(runId, list);
+  }
+
   /**
    * Requests a GitHub side effect. The broker decides; this method only reports the outcome. A
    * runtime write passes the snapshot it read, and the broker refuses it if the target changed
@@ -203,14 +358,34 @@ export abstract class CustodesAgent<
     action: BrokerAction,
     runId: string,
     triggeredBy: Trigger,
-    opts: { turn?: Turn; snapshot?: IssueSnapshot | PullSnapshot } = {},
+    opts: {
+      turn?: Turn;
+      snapshot?: IssueSnapshot | PullSnapshot;
+      /**
+       * A draft's files as they are on the default branch (null: new), so the judge sees the
+       * lines the draft changes (`draftView`); for `pr.draft.create` only.
+       */
+      before?: ReadonlyMap<string, string | null>;
+    } = {},
   ): Promise<BrokerResponse> {
     const request: BrokerRequest = {
       ...(await this.sideEffect(runId, triggeredBy)),
       action,
       ...(opts.snapshot !== undefined ? { snapshot: opts.snapshot } : {}),
     };
-    return executeTool(opts.turn, action.type, async (span) => {
+    const before = opts.before;
+    const view =
+      action.type === 'pr.draft.create' && before !== undefined
+        ? draftView(
+            action,
+            action.files.map((f) => changedLines(f.path, before.get(f.path) ?? null, f.content)),
+          )
+        : undefined;
+    const step: SupervisedStep = { kind: 'write', name: action.type, content: action };
+    if (view !== undefined) step.view = view;
+    if (!(await this.supervise(runId, step)))
+      return { ok: false, code: 'supervisor_hold', reason: 'stopped by the supervisor' };
+    const out = await executeTool(opts.turn, action.type, async (span) => {
       // The action is our own output (it becomes public on GitHub); approval ids are not recorded.
       span.payload('gen_ai.tool.call.arguments', action);
       const res = await this.broker.fetch('https://broker.internal/v1/act', {
@@ -218,10 +393,13 @@ export abstract class CustodesAgent<
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify(request),
       });
-      const out = BrokerResponse.parse(await res.json());
-      span.set('custodes.broker.outcome', out.ok ? 'ok' : out.code);
-      return out;
+      const parsed = BrokerResponse.parse(await res.json());
+      span.set('custodes.broker.outcome', parsed.ok ? 'ok' : parsed.code);
+      return parsed;
     });
+    if (!out.ok && !NOT_A_REFUSAL.has(out.code))
+      this.noteRefusal(runId, action.type, `${out.code}: ${out.reason.slice(0, 120)}`);
+    return out;
   }
 
   /**
@@ -235,7 +413,9 @@ export abstract class CustodesAgent<
     runId: string,
     triggeredBy: Trigger,
     opts: { turn?: Turn; snapshot?: IssueSnapshot | PullSnapshot } = {},
-  ): Promise<{ ok: true; created: ApprovalCreated } | { ok: false; status: number }> {
+  ): Promise<
+    { ok: true; created: ApprovalCreated } | { ok: false; status: number; error?: string }
+  > {
     // A runtime approval carries the snapshot it was routed with: the broker checks it at the
     // click (ADR 0023; security review of #166 slice 3, L2).
     const request: BrokerRequest = {
@@ -243,6 +423,8 @@ export abstract class CustodesAgent<
       action,
       ...(opts.snapshot !== undefined ? { snapshot: opts.snapshot } : {}),
     };
+    if (!(await this.supervise(runId, { kind: 'approval', name: action.type, content: action })))
+      return { ok: false, status: 0, error: 'supervisor_hold' };
     return executeTool(opts.turn, 'approval.request', async (span) => {
       const res = await this.broker.fetch('https://broker.internal/v1/approvals', {
         method: 'POST',
@@ -250,7 +432,10 @@ export abstract class CustodesAgent<
         body: JSON.stringify({ request, rationale: rationale.slice(0, 4_000) }),
       });
       span.set('custodes.broker.status', res.status);
-      if (res.status !== 201) return { ok: false, status: res.status };
+      if (res.status !== 201) {
+        if (res.status === 403) this.noteRefusal(runId, `approval:${action.type}`, 'refused (403)');
+        return { ok: false, status: res.status };
+      }
       // The token is a credential for the operator's click: never put in a span.
       return { ok: true, created: ApprovalCreated.parse(await res.json()) };
     });
@@ -269,6 +454,10 @@ export abstract class CustodesAgent<
     { ok: true; created: ApprovalCreated } | { ok: false; status: number; error?: string }
   > {
     const request = { ...(await this.sideEffect(runId, triggeredBy)), bundle };
+    if (
+      !(await this.supervise(runId, { kind: 'approval', name: 'approval.bundle', content: bundle }))
+    )
+      return { ok: false, status: 0, error: 'supervisor_hold' };
     const res = await this.broker.fetch('https://broker.internal/v1/approvals/bundle', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -278,6 +467,8 @@ export abstract class CustodesAgent<
       // The broker's reason (policy, stale, a stranger named) is ours to log; it holds no secret.
       const body = await res.json<{ error?: unknown }>().catch(() => ({ error: undefined }));
       const error = typeof body.error === 'string' ? body.error.slice(0, 200) : undefined;
+      if (res.status === 403)
+        this.noteRefusal(runId, 'approval.bundle', `refused: ${error ?? '403'}`);
       return error !== undefined
         ? { ok: false, status: res.status, error }
         : { ok: false, status: res.status };
@@ -320,7 +511,7 @@ export abstract class CustodesAgent<
 
   /**
    * A run's events and its children's (ADR 0023): untrusted model text and tool arguments, capped
-   * and redacted. Durable Object RPC for the supervisor (#135), read only.
+   * and redacted. Durable Object RPC, read only.
    */
   async listRunEvents(runId: string, limit?: number): Promise<RunEvent[]> {
     return (await this.runStore()).listEvents(runId, limit);
