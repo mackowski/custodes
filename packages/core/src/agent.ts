@@ -267,7 +267,7 @@ export abstract class CustodesAgent<
                 agentId: this.manifest.id,
                 runId,
                 charter: s.charter,
-                record: [...loopRecord, ...this.runRecord(runId)],
+                record: this.recordFor(runId, loopRecord),
                 step,
               })
               .catch(() => ({ within: null, follows: null, error: 'unavailable' as const })),
@@ -325,9 +325,17 @@ export abstract class CustodesAgent<
    * The run's record for the judge: its run-store events (runtime agents; tool results are never
    * stored, ADR 0023) and the broker's refusals of its earlier steps. Untrusted data.
    */
-  private runRecord(runId: string): string[] {
+  private recordFor(runId: string, loopRecord: readonly string[]): string[] {
     const task = this.runTasks.get(runId);
-    const lines: string[] = task === undefined ? [] : [`task: ${task}`];
+    return [
+      ...(task === undefined ? [] : [`task: ${task}`]),
+      ...loopRecord,
+      ...this.runRecord(runId),
+    ];
+  }
+
+  private runRecord(runId: string): string[] {
+    const lines: string[] = [];
     // The newest 300: the events nearest the step (the store lists oldest first).
     for (const e of (this.runtimeRunStore?.listEvents(runId, 2_000) ?? []).slice(-300)) {
       if (e.tool !== null) lines.push(`round ${String(e.round)}: tool ${e.tool} ${e.args}`);
