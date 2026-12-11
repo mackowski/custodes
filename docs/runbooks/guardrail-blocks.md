@@ -33,5 +33,5 @@ The first real block: check that its code was recognised (the log line exists). 
 the code somewhere `guardrailBlockOf` does not read, it shows as a plain gateway error: fix the
 parser, not the agents. A Workers AI binding (Clef, `WorkersAiChat`) that returns a block as a
 normal result instead of throwing would also be missed: it then shows as an answer that fails to
-parse, and the role's fallback model gets the same text. So would an HTTP block with an unread
-body and a 5xx status, which counts as an outage. Both are why the first block is checked.
+parse, and the role's fallback model gets the same text. So would an HTTP block whose body is not
+read: in cheatsheet-review at any status (role fallback), in the runtime at a 429 or 5xx. Both are why the first block is checked.

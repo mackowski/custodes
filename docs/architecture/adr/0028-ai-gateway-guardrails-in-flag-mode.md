@@ -225,6 +225,7 @@ Operator decisions on #136 (2026-12-11), after the measurements on #136 of the s
   answer that the guardrails block, and so stop that item's review, or several items' when one
   text reaches many prompts (a pull request title cross-referenced in many timelines): backlog-review waits for a
   change or 72 hours, cheatsheet-review posts no review. Triage puts the titles of recent issues in
-  every prompt, so text that trips a prompt check would only flag, not block; an answer block stops
-  one issue. And a Workers AI outage, which blocks every call, parks every backlog item it hit for
+  every prompt, so text that trips a prompt check would only flag, not block; an answer block usually stops
+  one issue, but a recent issue title that steers every answer into a blocked category stops triage
+  (digest: "probe refused too") until that issue is closed or leaves the 50 recent titles. And a Workers AI outage, which blocks every call, parks every backlog item it hit for
   up to 72 hours. Both are seen in the summary mail and the `llm.guardrail_blocked` count.
