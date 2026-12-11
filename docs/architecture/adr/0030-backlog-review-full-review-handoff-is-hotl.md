@@ -42,10 +42,13 @@ Comments on pull requests stay in the digest (decision of 2026-12-10, #207), and
 
 ## Consequences
 
-- Up to 3 cheatsheet-review runs a day per repository start without the operator. Every run
-  includes the deep pass (ADR 0027: model-written scripts in the sandbox, `fetch_url` to public
-  hosts the PR text can name), and cheatsheet-review has a per-run budget only, no daily one
-  (about 2 USD a pass, 5 USD worst case; its threat model D7, D9). The OWASP review each run writes
+- Up to 3 cheatsheet-review runs a day per repository start without the operator. A run whose
+  change `scope.ts` classifies as content or code has the security reviewers and so the deep pass
+  (ADR 0027: model-written scripts in the sandbox, `fetch_url` to public hosts the PR text can
+  name); a link-only change or a small edit has no security reviewer and no deep pass, and a
+  review that starts while another one of the same repository is in its deep pass skips it.
+  cheatsheet-review has per-run budgets only, no daily one (about 0.5-1.5 USD a full review plus up
+  to 2 USD for the deep pass; its threat model D7, D9). The OWASP review each run writes
   still waits for the operator's approval (ADR 0024), so nothing reaches OWASP unreviewed. On
   `mackowski/custodes-sandbox` the review posts without approval, as before.
 - The 3 a day can be used up on purpose with cheap pull requests, so real ones wait for the 72-hour
