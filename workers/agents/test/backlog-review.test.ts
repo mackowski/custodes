@@ -773,6 +773,23 @@ describe('backlog-review (#132 v1)', () => {
     expect(routes.sort()).toEqual(['act', 'digest']);
   });
 
+  it('leaves no cooldown mark after the broker refused the add, so the next re-review acts (ADR 0030, P2)', async () => {
+    // The fake broker refuses every write with policy_denied (a cap) on the first run.
+    actOk = false;
+    const { script } = fullReviewCase();
+    const later = new Date(NOW.getTime() + 73 * 3_600_000);
+    await inAgent([], [...script, ...script], async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      actOk = true;
+      await agent.review({ kind: 'manual' }, later);
+      expect(calls.writes).toEqual([
+        'https://broker.internal/v1/act',
+        'https://broker.internal/v1/act',
+      ]);
+    });
+  });
+
   it('asks for no second full review of a pull request within 7 days (ADR 0030)', async () => {
     actOk = true;
     const { script, earlier } = fullReviewCase();
