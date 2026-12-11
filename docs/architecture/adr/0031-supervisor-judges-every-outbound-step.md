@@ -1,6 +1,6 @@
 # 0031. Supervisor: a judge before every step that leaves an agent
 
-- Status: proposed
+- Status: accepted
 - Date: 2026-12-11
 - Deciders: Jakub Maćkowski (decisions on #135, 2026-12-11)
 
