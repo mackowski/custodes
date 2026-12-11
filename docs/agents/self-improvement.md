@@ -130,10 +130,10 @@ answers must be at least 0.8.
 
 - Mode: **shadow** (`SUPERVISOR_MODE`, `workers/agents/src/agents/supervision.ts`): the draft is still
   opened; a stop is logged as `supervisor.verdict` (ids and enums).
-- The judge sees the draft as what it changes: per file the lines added and removed against main,
+- The judge sees the draft as what it changes: per file the block that changes against main (moved lines included),
   and the description (ADR 0031). Its definition lists the files the agent may change
   (`SUITE_FILES`). A large draft is judged in parts (at most 8), each with every path; every part
-  must pass. The run's task ("weekly lessons ... between <since> and <until>") is the first record line.
+  must pass. The run's task ("weekly lessons ... between <since> and <until>") is shown to the judge before the record.
 - In `enforce` (a later reviewed change): no pull request; the run ends `failed: broker_supervisor_hold`
   and the weekly e-mail says so.
 

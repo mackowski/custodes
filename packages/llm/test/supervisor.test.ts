@@ -184,6 +184,28 @@ describe('clefJudge (ADR 0031)', () => {
     expect(decide).not.toHaveBeenCalled();
   });
 
+  it('shows the task before the record and keeps it when a long record is clipped', async () => {
+    const { clef, decide } = fake();
+    const record = Array.from(
+      { length: 60 },
+      (_, i) => `round ${String(i)}: model said: ${'y'.repeat(1_400)}`,
+    );
+    await clefJudge(clef).judge(input({ task: 'review of o/r#7', record }));
+    const state = JSON.stringify(decide.mock.calls[0]?.[0]);
+    expect(state).toContain('Task of this run: review of o/r#7');
+    expect(state).toContain('earlier lines left out');
+  });
+
+  it('never splits a tool call, even one whose arguments look like draft changes', async () => {
+    const { clef, decide } = fake();
+    const content = { changes: [{ path: 'a', added: ['x'.repeat(STEP_MAX_CHARS)], removed: [] }] };
+    const out = await clefJudge(clef).judge(
+      input({ step: { kind: 'tool', name: 'pr.draft.create', content } }),
+    );
+    expect(out.error).toBe('too_large');
+    expect(decide).not.toHaveBeenCalled();
+  });
+
   it('still stops a long comment as too_large: its text is the action', async () => {
     const { clef, decide } = fake();
     const comment = {

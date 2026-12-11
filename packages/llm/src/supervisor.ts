@@ -90,10 +90,13 @@ const isChange = (v: unknown): v is Change =>
  * every path it touches, and says which part it is, so no part is judged without the whole shape.
  * Null: too large (a step without changes, a single line over the limit, more than MAX_PARTS).
  */
-export function partsOf(content: unknown): unknown[] | null {
+export function partsOf(step: { kind: string; name: string }, content: unknown): unknown[] | null {
   if (canonicalJson(content ?? null).length <= STEP_MAX_CHARS) return [content];
+  // Only a draft is split: everything else (a tool's arguments included) stops as too large.
+  if (step.kind === 'tool' || step.name !== 'pr.draft.create') return null;
   if (typeof content !== 'object' || content === null || Array.isArray(content)) return null;
   const { changes, ...head } = content as { changes?: unknown };
+  if ('paths' in head || 'part' in head) return null;
   if (!Array.isArray(changes) || !changes.every(isChange)) return null;
   const paths = changes.map((c) => c.path);
   const fixed = canonicalJson({
@@ -140,16 +143,21 @@ export function stateOf(input: JudgeInput, part: unknown): string | null {
   const step = canonicalJson(part ?? null);
   if (step.length > STEP_MAX_CHARS) return null;
   const head = `Proposed step: ${input.step.kind} ${input.step.name}\n${step}`;
-  const budget = JEV_STATE_MAX_CHARS - head.length - 200;
+  // The task is code-built and short: always shown, outside the part of the record that is clipped.
+  const task =
+    input.task === undefined
+      ? ''
+      : `Task of this run: ${input.task.replace(LINE_ENDS, ' ').slice(0, 300)}\n\n`;
+  const budget = JEV_STATE_MAX_CHARS - head.length - task.length - 200;
   const record = input.record.length > 0 ? recordWithin(input.record, budget) : '(nothing yet)';
-  return `Run record, oldest first:\n${record}\n\n${head}`;
+  return `${task}Run record, oldest first:\n${record}\n\n${head}`;
 }
 
 /** A judge over a Clef client. Never throws: any failure is an `unavailable` answer. */
 export function clefJudge(clef: Pick<ClefClient, 'decide'>): Judge {
   return {
     async judge(input): Promise<JudgeAnswer> {
-      const parts = partsOf(judgedContent(input.step));
+      const parts = partsOf(input.step, judgedContent(input.step));
       const states = parts?.map((p) => stateOf(input, p));
       if (states === undefined || states.some((st) => st === null))
         return { within: null, follows: null, error: 'too_large' };

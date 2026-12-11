@@ -2,7 +2,7 @@ import { AgentHaltedError, errorType } from '@custodes/core';
 import { supervisionOf } from './supervision.js';
 import { CustodesAgent } from '@custodes/core/agent';
 import { AnthropicGateway, OpenRouterMessages, withFallback } from '@custodes/llm';
-import type { Trigger } from '@custodes/schema';
+import { SELF_IMPROVEMENT_REPO, type Trigger } from '@custodes/schema';
 import type { AgentsEnv } from '../env.js';
 import { SELF_IMPROVEMENT_MANIFEST } from '../manifests.js';
 import { noSuchAction } from '../instances.js';
@@ -95,7 +95,7 @@ export class SelfImprovementAgent extends CustodesAgent<AgentsEnv> {
     const window = windowOf(now);
     this.noteTask(
       runId,
-      `weekly lessons from the agents' history between ${window.since} and ${window.until}, as one draft pull request on mackowski/custodes`,
+      `weekly lessons from the agents' history between ${window.since} and ${window.until}, as one draft pull request on ${SELF_IMPROVEMENT_REPO}`,
     );
     let outcome: RunOutcome;
     try {
@@ -116,8 +116,8 @@ export class SelfImprovementAgent extends CustodesAgent<AgentsEnv> {
         send: this.send(),
         spentToday: () => this.spentToday(now),
         addSpend: (usd) => this.addSpend(now, usd),
-        act: (action, judged) =>
-          this.act(action, runId, triggeredBy, judged === undefined ? {} : { judged }),
+        act: (action, before) =>
+          this.act(action, runId, triggeredBy, before === undefined ? {} : { before }),
         log: (e) => {
           console.log(JSON.stringify(e));
         },

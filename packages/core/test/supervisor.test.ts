@@ -170,13 +170,22 @@ describe('judgedContent', () => {
 });
 
 describe('changedLines and draftView', () => {
-  it('lists the lines a file adds and removes, a new file as all added', () => {
-    expect(changedLines('p', 'a\nb\nc', 'a\nB\nc\nd')).toEqual({
+  it('shows the block between the shared start and end, a new file as all added', () => {
+    expect(changedLines('p', 'a\nb\nc\nz', 'a\nB\nc\nd\nz')).toEqual({
       path: 'p',
-      added: ['B', 'd'],
-      removed: ['b'],
+      added: ['B', 'c', 'd'],
+      removed: ['b', 'c'],
     });
     expect(changedLines('n', null, 'x\ny')).toEqual({ path: 'n', added: ['x', 'y'], removed: [] });
+  });
+
+  it('never hides a reorder: moved lines show as removed and added', () => {
+    expect(changedLines('p', 'a\nb', 'b\na')).toEqual({
+      path: 'p',
+      added: ['b', 'a'],
+      removed: ['a', 'b'],
+    });
+    expect(changedLines('p', 'same', 'same')).toEqual({ path: 'p', added: [], removed: [] });
   });
 
   it('judges a draft without given changes as every line added, its description first', () => {
@@ -202,9 +211,16 @@ describe('changedLines and draftView', () => {
     });
   });
 
-  it('keeps an agent-built draft view as it is', () => {
+  it('uses the step view built by the base class when there is one', () => {
     const action = { type: 'pr.draft.create', repo: 'o/r', title: 't', body: '', files: [] };
     const view = draftView(action, [changedLines('f', 'a', 'b')]);
-    expect(judgedContent({ kind: 'write', name: 'pr.draft.create', content: view })).toBe(view);
+    expect(judgedContent({ kind: 'write', name: 'pr.draft.create', content: action, view })).toBe(
+      view,
+    );
+  });
+
+  it('shapes a bundle only under its own name', () => {
+    const c = { actions: [{ type: 'issue.comment', body: 'x' }], other: 1 };
+    expect(judgedContent({ kind: 'write', name: 'issue.comment', content: c })).toBe(c);
   });
 });

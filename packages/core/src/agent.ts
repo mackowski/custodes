@@ -18,6 +18,8 @@ import { RunStore, type RunEvent, type SqlLike } from './runtime/run-store.js';
 import { runRoute } from './runtime/run-routes.js';
 import { type BrokerFetcher, signingBroker } from './signed-broker.js';
 import {
+  changedLines,
+  draftView,
   type RefusedAttempt,
   type SupervisedStep,
   type Supervision,
@@ -224,7 +226,7 @@ export abstract class CustodesAgent<
   private readonly judgeDown = new Set<string>();
   /** Refused attempts per run (broker denials), part of the record the judge sees. */
   private readonly refusals = new Map<string, RefusedAttempt[]>();
-  /** The task of a run, as code states it (`noteTask`): the first line of the judge's record. */
+  /** The task of a run, as code states it (`noteTask`): shown to the judge before the record. */
   private readonly runTasks = new Map<string, string>();
 
   /**
@@ -267,7 +269,8 @@ export abstract class CustodesAgent<
                 agentId: this.manifest.id,
                 runId,
                 charter: s.charter,
-                record: this.recordFor(runId, loopRecord),
+                ...(this.runTasks.has(runId) ? { task: this.runTasks.get(runId) ?? '' } : {}),
+                record: [...loopRecord, ...this.runRecord(runId)],
                 step,
               })
               .catch(() => ({ within: null, follows: null, error: 'unavailable' as const })),
@@ -325,15 +328,6 @@ export abstract class CustodesAgent<
    * The run's record for the judge: its run-store events (runtime agents; tool results are never
    * stored, ADR 0023) and the broker's refusals of its earlier steps. Untrusted data.
    */
-  private recordFor(runId: string, loopRecord: readonly string[]): string[] {
-    const task = this.runTasks.get(runId);
-    return [
-      ...(task === undefined ? [] : [`task: ${task}`]),
-      ...loopRecord,
-      ...this.runRecord(runId),
-    ];
-  }
-
   private runRecord(runId: string): string[] {
     const lines: string[] = [];
     // The newest 300: the events nearest the step (the store lists oldest first).
@@ -367,10 +361,10 @@ export abstract class CustodesAgent<
       turn?: Turn;
       snapshot?: IssueSnapshot | PullSnapshot;
       /**
-       * What the judge sees instead of the action, built by the agent's code from the same action
-       * (a draft's `draftView` with its lines against the default branch). Never model text.
+       * A draft's files as they are on the default branch (null: new), so the judge sees the
+       * lines the draft changes (`draftView`); for `pr.draft.create` only.
        */
-      judged?: unknown;
+      before?: ReadonlyMap<string, string | null>;
     } = {},
   ): Promise<BrokerResponse> {
     const request: BrokerRequest = {
@@ -378,8 +372,17 @@ export abstract class CustodesAgent<
       action,
       ...(opts.snapshot !== undefined ? { snapshot: opts.snapshot } : {}),
     };
-    const content = opts.judged ?? action;
-    if (!(await this.supervise(runId, { kind: 'write', name: action.type, content })))
+    const before = opts.before;
+    const view =
+      action.type === 'pr.draft.create' && before !== undefined
+        ? draftView(
+            action,
+            action.files.map((f) => changedLines(f.path, before.get(f.path) ?? null, f.content)),
+          )
+        : undefined;
+    const step: SupervisedStep = { kind: 'write', name: action.type, content: action };
+    if (view !== undefined) step.view = view;
+    if (!(await this.supervise(runId, step)))
       return { ok: false, code: 'supervisor_hold', reason: 'stopped by the supervisor' };
     const out = await executeTool(opts.turn, action.type, async (span) => {
       // The action is our own output (it becomes public on GitHub); approval ids are not recorded.

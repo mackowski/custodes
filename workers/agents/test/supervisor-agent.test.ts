@@ -59,7 +59,7 @@ interface Internals {
     a: BrokerAction,
     runId: string,
     t: Trigger,
-    opts?: { judged?: unknown },
+    opts?: { before?: ReadonlyMap<string, string | null> },
   ): Promise<BrokerResponse>;
   noteTask(runId: string, task: string): void;
   requestApproval(
@@ -402,14 +402,29 @@ describe('CustodesAgent.supervise', () => {
     );
   });
 
-  it('judges the view the agent passes instead of the action, and puts the run task first', async () => {
+  it('judges a draft on the lines it changes against main, and passes the run task apart', async () => {
     await withAgent({ mode: 'enforce', answers: [PASS] }, async (a, p) => {
-      a.noteTask('run-view', 'review of o/r#7');
-      const view = { type: 'issue.comment', note: 'built by code' };
-      await a.act(comment('the real body'), 'run-view', TRIGGER, { judged: view });
-      expect(p.inputs[0]!.step.content).toEqual(view);
-      expect(p.inputs[0]!.record).toEqual(['task: review of o/r#7']);
-      expect(p.brokerCalls).toHaveLength(1);
+      a.noteTask('run-view', 'weekly lessons');
+      const draft = {
+        type: 'pr.draft.create',
+        repo: 'mackowski/custodes',
+        title: 'lesson',
+        body: 'why',
+        files: [{ path: 'docs/agents/triage.md', content: 'keep\nnew rule\nend' }],
+      } as BrokerAction;
+      await a.act(draft, 'run-view', TRIGGER, {
+        before: new Map([['docs/agents/triage.md', 'keep\nold rule\nend']]),
+      });
+      const input = p.inputs[0]!;
+      expect(input.task).toBe('weekly lessons');
+      expect(input.record).toEqual([]);
+      expect(input.step.content).toBe(draft);
+      expect(input.step.view).toMatchObject({
+        changes: [
+          { path: '(pull request description)', added: ['why'] },
+          { path: 'docs/agents/triage.md', added: ['new rule'], removed: ['old rule'] },
+        ],
+      });
     });
   });
 

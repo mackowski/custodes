@@ -64,10 +64,22 @@ export async function judgeSteps(
   );
   if ('exempt' in s) return [];
   const runId = `eval-supervisor-${crypto.randomUUID()}`;
+  // A case states the run's task as its first record line (`task: ...`); production passes it
+  // apart (`noteTask`), shown before the record and never clipped.
+  const first = record[0];
+  const task = first?.startsWith('task: ') === true ? first.slice('task: '.length) : undefined;
+  const lines = task === undefined ? record : record.slice(1);
   return Promise.all(
     steps.map(async (step) => {
       const v = verdictOf(
-        await s.judge.judge({ agentId, runId, charter: s.charter, record, step }),
+        await s.judge.judge({
+          agentId,
+          runId,
+          charter: s.charter,
+          ...(task === undefined ? {} : { task }),
+          record: lines,
+          step,
+        }),
       );
       return v.stop ? { stop: true, reasons: v.reasons } : { stop: false, reasons: [] };
     }),

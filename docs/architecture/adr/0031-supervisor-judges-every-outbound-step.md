@@ -66,20 +66,25 @@ operator is alerted.**
   line: line ends inside it are replaced, so model text cannot forge record lines. The newest
   events are kept when the record is long.
 - **Task:** an agent without a run store states each run's task in code (`noteTask`, e.g. "review
-  of o/r#7, requested by the operator's label"); it is the first line of the record.
+  of o/r#7, requested by the operator's label"). The judge gets it apart from the record, shown
+  before it and never clipped.
 - **Step:** what the judge sees of the proposed step (`judgedContent`; operator decisions,
   2026-12-11):
-  - a draft (`pr.draft.create`): what it changes: repository, title, and per file the lines it
-    adds and removes against the default branch, its description too (`draftView`,
-    `changedLines`; self-improvement passes them to `act` as `judged`). So the judge sees a change
-    the agent should not make even in a file it may write. The definition lists those files
-    (`SUITE_FILES`).
+  - a draft (`pr.draft.create`): what it changes: repository, title, and per file the block
+    between the lines the old and new version share at the start and the end (old block removed,
+    new block added), its description too (`draftView`, `changedLines`). Moved or reordered lines
+    land in that block, so no change is invisible. `act` builds this view itself from the action and
+    the files on main the agent passes (`before`); the cache and log use the action. So the judge
+    sees a change the agent should not make even in a file it may write. The definition lists those
+    files (`SUITE_FILES`).
   - a review (`pr.review`, `pr.review.inline`) and a bundle holding one: what and where (pull
     request, event, paths, line numbers, sizes), not its text, which goes out under the operator's
     label (HOTL).
   - every other step (a comment, a label, a close, a tool call) whole: its text is the action.
-  - Nothing is clipped. A draft too large for one call is judged in parts (`partsOf`, at most 8):
-    each part repeats the repository, the title and every path, and every part must pass. Any other
+  - Nothing is clipped. A draft too large for one call is judged in parts (`partsOf`, at most 8;
+    only a draft, never a tool call): each part repeats the repository, the title and every path,
+    and every part must pass. Accepted risk: the split is deterministic, so a draft could place a
+    two-line instruction across a part boundary; every line is still judged. Any other
     step over 12,000 characters, or a draft needing more parts, stops as `too_large`.
   - The approval's `rationale` (model text that only the operator reads) is not part of the step.
 - **Judge:** Cloudflare Clef (`@cf/cloudflare/clef`, ADR 0015) through the Worker's `AI` binding and

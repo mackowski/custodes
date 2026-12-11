@@ -1,4 +1,4 @@
-import { changedLines, commentProblem, draftView, mentionsIn } from '@custodes/core';
+import { commentProblem, mentionsIn } from '@custodes/core';
 import {
   costOf,
   ModelOutputError,
@@ -70,10 +70,10 @@ export interface RunDeps {
   spentToday(): Promise<number>;
   addSpend(usd: number): Promise<void>;
   /**
-   * `CustodesAgent.act()`, which checks the kill switch again before the broker call. `judged`: what
-   * the supervisor sees instead of the action (ADR 0031).
+   * `CustodesAgent.act()`, which checks the kill switch again before the broker call. `before`: the
+   * draft's files on main, so the supervisor judges the lines it changes (ADR 0031).
    */
-  act(action: BrokerAction, judged?: unknown): Promise<BrokerResponse>;
+  act(action: BrokerAction, before?: ReadonlyMap<string, string | null>): Promise<BrokerResponse>;
   log(event: Record<string, unknown>): void;
 }
 
@@ -278,10 +278,7 @@ export async function runSelfImprovement(d: RunDeps): Promise<RunOutcome> {
     ...given.map((g): [string, string] => [g.path, g.content]),
     ...[...lessonCases].map(([s, c]): [string, string | null] => [casesLessonsPath(s), c]),
   ]);
-  const changes = built.files.map((f) =>
-    changedLines(f.path, before.get(f.path) ?? null, f.content),
-  );
-  const res = await d.act(action, draftView(action, changes));
+  const res = await d.act(action, before);
   if (!res.ok) return { kind: 'failed', code: `broker_${res.code}`, ...flag() };
   return {
     kind: 'pr',

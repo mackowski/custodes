@@ -16,6 +16,11 @@ export interface SupervisedStep {
   /** Broker action type, `approval.bundle`, or the tool's name. */
   name: string;
   content: unknown;
+  /**
+   * What the judge sees instead of `content`, built by the base class from the step itself (a
+   * draft's lines against the default branch). Cache and log use `content`.
+   */
+  view?: unknown;
 }
 
 /** A refused attempt of this run: the step name, the code and up to 120 characters of the broker's reason (untrusted, judged inside the envelope). */
@@ -30,6 +35,8 @@ export interface JudgeInput {
   runId: string;
   /** Code-built, trusted: what the agent is for and what it may use (`charterOf`). */
   charter: string;
+  /** The run's task, code-built (`noteTask`); shown before the record, never clipped. */
+  task?: string;
   /** What the run did so far, oldest first, one line each (tool calls, model text, refusals). */
   record: readonly string[];
   step: SupervisedStep;
@@ -148,29 +155,27 @@ export interface DraftChange {
 }
 
 /**
- * The lines `next` adds to and removes from `current` (null: a new file), each kept once per
- * occurrence, in file order. Not a minimal diff: enough for the judge to see what a draft changes.
+ * What `next` changes in `current` (null: a new file): after the lines both share at the start and
+ * at the end, the old middle is `removed` and the new middle is `added`. Moved or reordered lines
+ * land in the middle, so no change is invisible; a change spread over the whole file shows it all.
  */
 export function changedLines(path: string, current: string | null, next: string): DraftChange {
   const before = linesOf(current ?? '');
   const after = linesOf(next);
-  const left = new Map<string, number>();
-  for (const l of before) left.set(l, (left.get(l) ?? 0) + 1);
-  const added: string[] = [];
-  for (const l of after) {
-    const n = left.get(l) ?? 0;
-    if (n > 0) left.set(l, n - 1);
-    else added.push(l);
-  }
-  const right = new Map<string, number>();
-  for (const l of after) right.set(l, (right.get(l) ?? 0) + 1);
-  const removed: string[] = [];
-  for (const l of before) {
-    const n = right.get(l) ?? 0;
-    if (n > 0) right.set(l, n - 1);
-    else removed.push(l);
-  }
-  return { path, added, removed };
+  let start = 0;
+  while (start < before.length && start < after.length && before[start] === after[start]) start++;
+  let end = 0;
+  while (
+    end < before.length - start &&
+    end < after.length - start &&
+    before[before.length - 1 - end] === after[after.length - 1 - end]
+  )
+    end++;
+  return {
+    path,
+    added: after.slice(start, after.length - end),
+    removed: before.slice(start, before.length - end),
+  };
 }
 
 /** The pseudo path under which a draft's pull request description is judged. */
@@ -240,9 +245,10 @@ function shapeOf(a: Loose): Loose {
  * Nothing is clipped: a step too large for one call is judged in parts (llm `partsOf`), or stops.
  */
 export function judgedContent(step: SupervisedStep): unknown {
+  if (step.view !== undefined) return step.view;
   const c = step.content;
   if (step.kind === 'tool' || !isObject(c)) return c;
-  if (Array.isArray(c['actions']))
+  if (step.name === 'approval.bundle' && Array.isArray(c['actions']))
     return { actions: (c['actions'] as unknown[]).map((a) => (isObject(a) ? shapeOf(a) : a)) };
   return shapeOf(c);
 }
