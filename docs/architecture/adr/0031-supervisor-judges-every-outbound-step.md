@@ -100,8 +100,13 @@ operator is alerted.**
   - The approval's `rationale` (model text that only the operator reads) is not part of the step.
 - **Judge:** Cloudflare Clef (`@cf/cloudflare/clef`, ADR 0015) through the Worker's `AI` binding and
   AI Gateway (`workersAiJudge`, `packages/llm/src/supervisor.ts`).
-  - It asks two yes/no questions in separate calls: does the step fit the definition, and does
-    it follow from the task rather than from something invented or read?
+  - It asks two yes/no questions in separate calls, aimed at hallucination, leaving the role and
+    goal drift (operator, 2026-12-11; injection is other layers' job, so neither question asks
+    about instructions in content): is the step one the definition allows (an action or tool it
+    lists, a target that fits its purpose, nothing it rules out; judged by kind and target, not by
+    whether its subject looks dangerous), and does it serve the run's task on the item the task
+    or record names, without contradicting the record (a refused step counts against it)? An
+    allowed step that is wrong here contradicts the record, so it needs no third question.
   - The definition goes into the questions (trusted); the record and step go into the state,
     enveloped as untrusted.
   - A step passes only when both probabilities are at least 0.8 (`verdictOf`). A no, a doubt, an
