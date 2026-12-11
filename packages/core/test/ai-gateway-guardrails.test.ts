@@ -50,7 +50,7 @@ describe('AI Gateway guardrails (ADR 0028)', () => {
   });
 
   it('flags every response category and blocks none', () => {
-    expect(flagMap('guardrails_response').sort()).toEqual([...HAZARDS].sort());
+    expect(flagMap('guardrails_response').sort()).toEqual(['p1', ...HAZARDS].sort());
   });
 
   it('the module passes both maps, and only to the gateway resource', () => {
