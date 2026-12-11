@@ -91,7 +91,11 @@ describe('supervisor coverage (#135, ADR 0031)', () => {
   it('overrides none of the judged ways out in an agent (act, the approval requests, supervise)', () => {
     const own =
       /^\s*(?:protected\s+|public\s+|override\s+|async\s+)*(act|requestApproval|requestBundleApproval|supervise)\s*[(<]/m;
-    const classes = AGENT_SRC.filter((f) => /extends\s+CustodesAgent\b/.test(read(f)));
+    // Every agent class file and every base it builds on (a CustodesAgent subclass such as
+    // SpecialistAgent): files with a manifest or that extend CustodesAgent.
+    const classes = AGENT_SRC.filter((f) =>
+      /extends\s+CustodesAgent\b|readonly manifest\s*=/.test(read(f)),
+    );
     expect(classes.length).toBeGreaterThanOrEqual(7);
     expect(classes.filter((f) => own.test(code(read(f))))).toEqual([]);
   });
