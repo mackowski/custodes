@@ -146,6 +146,7 @@ describe('CustodesAgent.supervise', () => {
       expect(await a.requestApproval(comment('x'), 'why', 'run-d', TRIGGER)).toEqual({
         ok: false,
         status: 0,
+        error: 'supervisor_hold',
       });
       expect(p.brokerCalls).toEqual([]);
     });

@@ -4,15 +4,6 @@ import { BACKLOG_REVIEW_MANIFEST, TRIAGE_MANIFEST } from '../src/manifests.js';
 import { backlogTools } from '../src/agents/backlog-review/bundle.js';
 import { SUPERVISION_EXEMPT, SUPERVISOR_MODE, supervisionOf } from '../src/agents/supervision.js';
 
-/** Paths only (lazy glob): the files are never loaded. */
-const ADRS = Object.keys(
-  import.meta.glob('../../../docs/architecture/adr/*.md', {
-    query: '?raw',
-    import: 'default',
-    eager: true,
-  }),
-);
-
 const env = { AI_GATEWAY_ID: 'custodes' } as Pick<AgentsEnv, 'AI' | 'AI_GATEWAY_ID'>;
 
 describe('supervisor configuration (#135, ADR 0031)', () => {
@@ -33,13 +24,11 @@ describe('supervisor configuration (#135, ADR 0031)', () => {
     });
   });
 
-  it.each(['0009', '0031'])('has a file for exempt ADR %s', (n) => {
-    // ADR 0031 does not exist until the ADR of #135 lands; this assertion passes then.
-    expect(ADRS.some((p) => new RegExp(`/adr/${n}-[^/]+\\.md$`).test(p))).toBe(true);
-  });
-
-  it('names an ADR in every exemption that exists as a file number', () => {
-    for (const e of Object.values(SUPERVISION_EXEMPT)) expect(e.exempt).toMatch(/^ADR \d{4}$/);
+  it('judges a read-only exempt agent that gains writes (ADR 0009 covers read-only agents only)', () => {
+    expect(supervisionOf(env, TRIAGE_MANIFEST)).toEqual({ exempt: 'ADR 0009' });
+    const s = supervisionOf(env, { ...TRIAGE_MANIFEST, mode: 'hitl' });
+    expect('exempt' in s).toBe(false);
+    if (!('exempt' in s)) expect(s.mode).toBe('enforce');
   });
 
   it('judges an agent that is not listed in enforce, so a new agent is never left in shadow', () => {

@@ -240,8 +240,10 @@ export abstract class CustodesAgent<
     const s = this.supervision();
     if ('exempt' in s) return true;
     // Without the kind: a write the broker answers with `approval_required` and the approval request
-    // for the same action are one step, judged once.
-    const key = `${runId}:${await sha256Hex(canonicalJson({ name: step.name, content: step.content ?? null }))}`;
+    // for the same action are one step, judged once. With the run's refusals so far: a step repeated
+    // after a refusal is judged again, on the record that holds it.
+    const refused = this.refusals.get(runId)?.length ?? 0;
+    const key = `${runId}:${String(refused)}:${await sha256Hex(canonicalJson({ name: step.name, content: step.content ?? null }))}`;
     let verdict = this.verdicts.get(key);
     if (verdict === undefined) {
       verdict = this.judgeDown.has(runId)
@@ -257,7 +259,10 @@ export abstract class CustodesAgent<
               })
               .catch(() => ({ within: null, follows: null, error: 'unavailable' as const })),
           );
-      if (verdict.stop && verdict.reasons.includes('unavailable')) this.judgeDown.add(runId);
+      if (verdict.stop && verdict.reasons.includes('unavailable')) {
+        if (this.judgeDown.size >= 200) this.judgeDown.clear();
+        this.judgeDown.add(runId);
+      }
       if (this.verdicts.size >= 500) this.verdicts.clear();
       this.verdicts.set(key, verdict);
     }
@@ -275,6 +280,8 @@ export abstract class CustodesAgent<
       }),
     );
     if (!verdict.stop) return true;
+    // Later steps of the run see the stop (in shadow too), as they see a broker refusal.
+    this.noteRefusal(runId, step.name, `supervisor: ${verdict.reasons.join(',')}`);
     await this.onSupervisorStop({
       runId,
       step: step.name,
@@ -307,7 +314,8 @@ export abstract class CustodesAgent<
    */
   private runRecord(runId: string): string[] {
     const lines: string[] = [];
-    for (const e of this.runtimeRunStore?.listEvents(runId, 300) ?? []) {
+    // The newest 300: the events nearest the step (the store lists oldest first).
+    for (const e of (this.runtimeRunStore?.listEvents(runId, 2_000) ?? []).slice(-300)) {
       if (e.tool !== null) lines.push(`round ${String(e.round)}: tool ${e.tool} ${e.args}`);
       else if (e.modelText.trim())
         lines.push(`round ${String(e.round)}: model said: ${e.modelText}`);
@@ -316,7 +324,7 @@ export abstract class CustodesAgent<
     return lines;
   }
 
-  /** Remembers a refused attempt for the run's record (codes only). */
+  /** Remembers a refused attempt for the run's record: its code and the start of the broker's reason. */
   private noteRefusal(runId: string, name: string, code: string): void {
     if (this.refusals.size >= 200 && !this.refusals.has(runId)) this.refusals.clear();
     const list = this.refusals.get(runId) ?? [];
@@ -370,7 +378,9 @@ export abstract class CustodesAgent<
     runId: string,
     triggeredBy: Trigger,
     opts: { turn?: Turn; snapshot?: IssueSnapshot | PullSnapshot } = {},
-  ): Promise<{ ok: true; created: ApprovalCreated } | { ok: false; status: number }> {
+  ): Promise<
+    { ok: true; created: ApprovalCreated } | { ok: false; status: number; error?: string }
+  > {
     // A runtime approval carries the snapshot it was routed with: the broker checks it at the
     // click (ADR 0023; security review of #166 slice 3, L2).
     const request: BrokerRequest = {
@@ -379,7 +389,7 @@ export abstract class CustodesAgent<
       ...(opts.snapshot !== undefined ? { snapshot: opts.snapshot } : {}),
     };
     if (!(await this.supervise(runId, { kind: 'approval', name: action.type, content: action })))
-      return { ok: false, status: 0 };
+      return { ok: false, status: 0, error: 'supervisor_hold' };
     return executeTool(opts.turn, 'approval.request', async (span) => {
       const res = await this.broker.fetch('https://broker.internal/v1/approvals', {
         method: 'POST',
@@ -466,7 +476,7 @@ export abstract class CustodesAgent<
 
   /**
    * A run's events and its children's (ADR 0023): untrusted model text and tool arguments, capped
-   * and redacted. Durable Object RPC for the supervisor (#135), read only.
+   * and redacted. Durable Object RPC, read only.
    */
   async listRunEvents(runId: string, limit?: number): Promise<RunEvent[]> {
     return (await this.runStore()).listEvents(runId, limit);

@@ -88,6 +88,14 @@ describe('supervisor coverage (#135, ADR 0031)', () => {
     expect(code(read('packages/schema/src/audit.ts'))).not.toMatch(/\/v1\/approvals\b/);
   });
 
+  it('overrides none of the judged ways out in an agent (act, the approval requests, supervise)', () => {
+    const own =
+      /^\s*(?:protected\s+|public\s+|override\s+|async\s+)*(act|requestApproval|requestBundleApproval|supervise)\s*[(<]/m;
+    const classes = AGENT_SRC.filter((f) => /extends\s+CustodesAgent\b/.test(read(f)));
+    expect(classes.length).toBeGreaterThanOrEqual(7);
+    expect(classes.filter((f) => own.test(code(read(f))))).toEqual([]);
+  });
+
   it('has no agent class that extends the Agents SDK directly: every agent is a CustodesAgent', () => {
     const extendsOf = new Map<string, string>();
     for (const f of AGENT_SRC) {

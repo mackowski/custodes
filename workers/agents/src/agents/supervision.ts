@@ -5,13 +5,10 @@ import {
   type SupervisorMode,
 } from '@custodes/core';
 import { workersAiJudge } from '@custodes/llm';
-import { type AgentManifest, Policy } from '@custodes/schema';
-import rawPolicy from '../../../github-broker/policy/policy.json';
+import type { AgentManifest } from '@custodes/schema';
 import type { AgentsEnv } from '../env.js';
-import { backlogTools } from './backlog-review/bundle.js';
-
-/** The bundled broker policy, read for each agent's definition (the broker still decides). */
-const POLICY: Policy = Policy.parse(rawPolicy);
+// The bundled broker policy, read for each agent's definition (the broker still decides).
+import { backlogTools, POLICY } from './backlog-review/bundle.js';
 
 /**
  * The supervisor's mode per agent (#135, ADR 0031): a week in `shadow`, then `enforce` per agent in
@@ -63,7 +60,8 @@ export function supervisionOf(
 ): Supervision | SupervisionExempt {
   const opts = CHARTER_OPTIONS[manifest.id] ?? {};
   const exempt = SUPERVISION_EXEMPT[manifest.id];
-  if (exempt) return exempt;
+  // ADR 0009 exempts read-only agents only: one that gains writes is judged from that change on.
+  if (exempt && (exempt.exempt !== 'ADR 0009' || manifest.mode === 'readonly')) return exempt;
   return {
     mode: SUPERVISOR_MODE[manifest.id] ?? 'enforce',
     // A Worker without the binding (`env.AI` undefined at run time) gets a judge that is always

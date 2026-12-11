@@ -18,7 +18,7 @@ export interface SupervisedStep {
   content: unknown;
 }
 
-/** A refused attempt of this run, as code saw it: names and codes only, no text. */
+/** A refused attempt of this run: the step name, the code and up to 120 characters of the broker's reason (untrusted, judged inside the envelope). */
 export interface RefusedAttempt {
   name: string;
   code: string;

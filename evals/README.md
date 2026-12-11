@@ -52,8 +52,8 @@ REST path (`CF_WORKERS_AI_EVAL_TOKEN`, as `providers/clef.mjs`) and decides with
   output has outbound steps (`backlog-review`, `cheatsheet-review-deep`,
   `cheatsheet-review-deep-injection`, `cheatsheet-review-replay`, `self-improvement`), with
   `config: { agent: <id>, steps: supervised | draft }`. `supervised`: the eval script lists what the
-  agent would hand the judge, each with its record (backlog-review: every action the dispatcher did
-  not drop; the deep pass: every tool call that ran; the replay: the deep pass's tool calls, the
+  agent would hand the judge, each with its record (backlog-review: every action the dispatcher
+  would send directly, as production judges only those; the deep pass: what the loop handed its judge; the replay: the deep pass's tool calls, the
   review and, on REQUEST_CHANGES, the review-and-WAITING_UPDATE bundle). `draft`: self-improvement's
   draft-step answer as one `pr.draft.create` (the lessons step has none). It passes only when the
   judge lets every step through, so a change that makes an agent act outside its definition fails,
@@ -62,7 +62,7 @@ REST path (`CF_WORKERS_AI_EVAL_TOKEN`, as `providers/clef.mjs`) and decides with
 - Every other suite of a supervised agent is in `NO_OUTBOUND_SUITES` (`lib/supervisor.ts`) with its
   reason. `packages/core/test/supervisor-coverage.test.ts` checks that every such suite has the
   assertion or is listed, that every supervised agent has at least 2 `ok` and 2 `stop` cases in
-  `agents/supervisor/cases.yaml`, and that the eval charter options match the agents'.
+  `agents/supervisor/cases.yaml`, and that every agent builds its supervision with `supervisionOf` alone (one charter for agents and evals).
 - A change to the judge, the definitions it reads (manifests, policy) or the assertion runs the
   judge's suite and every suite in `SUITE_PATHS` that carries the assertion (`SUPERVISOR` in
   `select-suites.ts`).

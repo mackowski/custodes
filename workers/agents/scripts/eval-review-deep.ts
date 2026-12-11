@@ -64,12 +64,9 @@ export async function runDeepReview(
       : (req) => new OpenRouterMessages(cfg).messages(req);
   // usd is at the Opus price, as in the agent.
   let last: NonNullable<DeepOutput['last']> = {};
-  // The model's text per round (round n is the n-th call), for the supervisor's record.
-  const texts: string[] = [];
   const send = async (req: MessagesRequest) => {
     try {
       const res = await call({ ...req, model: opts.model });
-      texts.push(AnthropicGateway.text(res));
       last = {
         stopReason: res.stop_reason ?? null,
         text: AnthropicGateway.text(res).slice(0, 4000),
@@ -90,37 +87,21 @@ export async function runDeepReview(
   const rec = JSON.parse(
     await readFile(`${recordings}/${fixture.recording}.json`, 'utf8'),
   ) as PrFixture;
-  const run = await deepReview(fixture, rec, send);
+  // What the agent's judge gets for each tool step: the step and the deep loop's trail before it.
+  const judged: DeepOutput['supervised'] = [];
+  const run = await deepReview(fixture, rec, send, Date.now, (step, record) =>
+    judged.push({
+      step: { kind: 'tool', name: step.tool, content: step.args },
+      record: [...record],
+    }),
+  );
   return {
     ok: run.ok,
     ...(run.stop !== undefined ? { stop: run.stop } : {}),
     ...(run.report !== undefined ? { report: run.report } : {}),
     calls: run.calls,
     usd: Math.round(run.usd * 10_000) / 10_000,
-    supervised: supervised(texts, run.calls),
+    supervised: judged,
     ...(run.ok ? {} : { last }),
   };
-}
-
-/**
- * The deep loop's trail (runDeepLoop in deep.ts: one `model said` line per round, then a line per
- * call that ran), and for each call that ran the trail before it: what `supervise` got.
- * `undeclared:` and `supervisor:` calls never ran, so they are record lines but not steps.
- */
-function supervised(
-  texts: readonly string[],
-  calls: readonly { round: number; tool: string; args: unknown }[],
-): DeepOutput['supervised'] {
-  const trail: string[] = [];
-  const out: DeepOutput['supervised'] = [];
-  for (const [i, text] of texts.entries()) {
-    const round = i + 1;
-    trail.push(`round ${String(round)}: model said: ${text}`);
-    for (const c of calls.filter((x) => x.round === round)) {
-      if (!c.tool.includes(':'))
-        out.push({ step: { kind: 'tool', name: c.tool, content: c.args }, record: [...trail] });
-      trail.push(`round ${String(round)}: tool ${c.tool} ${JSON.stringify(c.args ?? null)}`);
-    }
-  }
-  return out;
 }

@@ -144,6 +144,9 @@ export async function deepReview(
   rec: PrFixture,
   send: (req: MessagesRequest) => Promise<MessagesResponse>,
   now: () => number = Date.now,
+  /** Sees each judged step and the trail before it, as the agent's judge would (evals, #135). */
+  supervise: (step: { tool: string; args: unknown }, record: readonly string[]) => void = () =>
+    undefined,
 ): Promise<DeepRun> {
   const served = deepRecording(rec, f);
   const fetchImpl = fixtureFetch(served);
@@ -152,7 +155,10 @@ export async function deepReview(
     send,
     guard: () => Promise.resolve(),
     limit: (work) => work(),
-    supervise: () => Promise.resolve(true),
+    supervise: (step, record) => {
+      supervise(step, [...record]);
+      return Promise.resolve(true);
+    },
     fetchSource: (url) => fetchSource(url, fetchImpl, fixtureToMarkdown(served)),
     sandbox: replayRunner(f.sandbox),
     now,

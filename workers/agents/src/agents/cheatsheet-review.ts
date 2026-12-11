@@ -718,8 +718,8 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
             repo,
             pull,
             why:
-              asked.status === 0
-                ? "the supervisor stopped the approval request: it did not fit the agent's definition (#135)"
+              'error' in asked && asked.error === 'supervisor_hold'
+                ? 'the supervisor stopped the approval request (#135; its reason is in the supervisor.verdict log)'
                 : `the broker refused the approval request (HTTP ${asked.status})`,
             outcomes: result.outcomes,
             decision: d,
@@ -780,7 +780,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
           pull,
           why:
             posted.code === 'supervisor_hold'
-              ? "the supervisor stopped the review: it did not fit the agent's definition (#135)"
+              ? 'the supervisor stopped the review (#135; its reason is in the supervisor.verdict log)'
               : `the broker refused the review (${posted.code})`,
           outcomes: result.outcomes,
           decision: d,

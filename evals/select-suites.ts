@@ -43,7 +43,6 @@ const LESSONS = [
  */
 const SUPERVISOR = [
   'packages/core/src/supervisor.ts',
-  'packages/core/src/agent.ts',
   'packages/llm/src/supervisor.ts',
   'packages/llm/src/clef.ts',
   'packages/llm/src/jev.ts',

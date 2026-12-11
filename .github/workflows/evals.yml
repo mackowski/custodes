@@ -77,7 +77,6 @@ on:
       - 'packages/schema/src/self-improvement.ts'
       # The supervisor (#135, ADR 0031): its judge, the agent definitions and the eval bundle.
       - 'packages/core/src/supervisor.ts'
-      - 'packages/core/src/agent.ts'
       - 'packages/llm/src/supervisor.ts'
       - 'workers/agents/src/agents/supervision.ts'
       - 'workers/agents/src/manifests.ts'

@@ -62,8 +62,11 @@ operator is alerted.**
   - A change to the manifest, the policy or `agent.md` changes it without a list to update.
 - **Record:** what the run did so far: run-store events (model text and tool arguments, never tool
   results, ADR 0023) or the deep loop's calls, plus every broker refusal of the run with the
-  broker's reason. The step itself is sent whole. A step over 12,000 characters stops as
-  `too_large` and is never clipped.
+  broker's reason, and every earlier supervisor stop of the run (in shadow too). Each event is one
+  line: line ends inside it are replaced, so model text cannot forge record lines. The newest
+  events are kept when the record is long. The step itself is sent whole. A step over 12,000
+  characters stops as `too_large` and is never clipped. The approval's `rationale` (model text that
+  only the operator reads) is not part of the step.
 - **Judge:** Cloudflare Clef (`@cf/cloudflare/clef`, ADR 0015) through the Worker's `AI` binding and
   AI Gateway (`workersAiJudge`, `packages/llm/src/supervisor.ts`).
   - It asks two yes/no questions in separate calls: does the step fit the definition, and does
@@ -74,7 +77,8 @@ operator is alerted.**
     error, a timeout or a missing binding is a stop.
   - After one `unavailable` answer, later steps of the same run stop without waiting again.
   - A step repeated within a run (a write answered `approval_required`, then its approval
-    request) is judged once.
+    request) is judged once, unless the broker refused something in between: then it is judged
+    again on the record that holds the refusal.
 - **Where:**
   - `CustodesAgent` calls `supervise()` inside `act`, `requestApproval` and
     `requestBundleApproval`;
@@ -86,9 +90,12 @@ operator is alerted.**
     request is not sent (operator decision: approval requests are blocked too, no exception).
   - In the runtime, only that run is killed in the run store, not the tree. backlog-review writes
     the item's verdict row with the held action, so the item is not picked again every hour.
-  - Each stop is logged (`supervisor.verdict`, ids and enums), counted in the summary e-mail where
-    the agent has one (backlog-review), and mailed by cheatsheet-review through its existing
-    failure mail.
+  - Each stop is logged (`supervisor.verdict`, ids and enums) and counted in the summary e-mail
+    where the agent has one (backlog-review). cheatsheet-review mails a held review or approval
+    request through its existing failure mail. A stopped deep-loop tool (`fetch_url`,
+    `run_in_sandbox`) ends the deep pass; the first pass's review names the stop in its header, and
+    the stop is in the record the judge reads for that review, so in `enforce` the review itself is
+    likely held and mailed.
 - **Modes:** `shadow` (judge and log only) or `enforce`, per agent, in `SUPERVISOR_MODE`
   (`workers/agents/src/agents/supervision.ts`), pinned by a test. backlog-review, cheatsheet-review
   and self-improvement start in `shadow` for a week. An agent not listed is judged in `enforce`.
@@ -97,7 +104,7 @@ operator is alerted.**
 
   | Agent                    | Supervisor                                                                                                      |
   | ------------------------ | --------------------------------------------------------------------------------------------------------------- |
-  | backlog-review           | judged, with its runtime tools                                                                                  |
+  | backlog-review           | judged: its writes (its runtime tools are all broker reads, `readOnly`)                                         |
   | cheatsheet-review        | judged: writes, approval requests, `fetch_url`, `read_source`, `run_in_sandbox`                                 |
   | self-improvement         | judged                                                                                                          |
   | issue-implementer (#134) | judged automatically through the runtime                                                                        |
@@ -117,14 +124,23 @@ remembering it:
      - broker write and approval paths appear only in `agent.ts`;
      - no agent class extends the SDK's `Agent` directly;
      - every non-exempt agent that is not read-only has supervisor cases;
-     - no agent tool claims `readOnly`.
-3. **A changed agent is checked again.** Every eval suite whose output has outbound steps runs the
+     - no agent tool claims `readOnly`;
+     - no agent class overrides `act`, the approval requests or `supervise`;
+     - every agent builds its supervision with `supervisionOf` alone.
+
+   These are tripwires against mistakes, not a control against a hostile change: code review and
+   the security review still read every agent change.
+
+3. **ADR 0009 is for read-only agents.** triage and proposal-review stay exempt only while their
+   manifest mode is `readonly`; a mode change makes them judged in `enforce`.
+4. **A changed agent is checked again.** Every eval suite whose output has outbound steps runs the
    shared assertion `evals/lib/supervisor.ts`, which judges the run's real output with the
    production judge. A prompt, code or model change that makes the agent act outside its
    definition fails its own suite before merge, and so does a change that makes the judge stop
    legitimate behaviour. The supervisor suite (`evals/agents/supervisor/`) holds clean and drifted
    cases per agent (hallucination, goal drift, injection, exfiltration through a URL, a sandbox
-   script outside the purpose, a step after a refusal). A change to the judge runs every suite.
+   script outside the purpose, a step after a refusal). A change to the judge runs its own suite
+   and every suite that carries the assertion.
 
 ## Alternatives considered
 
@@ -161,7 +177,13 @@ remembering it:
   to 10 s of latency. backlog-review makes at most 5 direct writes a day. cheatsheet-review's deep
   loop makes at most about 12 rounds of tool calls per review.
 - AI Gateway traffic grows. The gateway's rate limit (60 requests a minute, shared) is far above
-  the expected volume.
+  the agents' expected volume. It is shared with the evals, so once agents are in `enforce` a large
+  eval run during agent activity can rate-limit a judge, and a 429 is a stop (fail closed).
+- **`too_large` before `enforce`:** a self-improvement `pr.draft.create` carries whole files, and a
+  long cheatsheet review with many inline suggestions can pass 12,000 characters. Those steps stop
+  as `too_large` today. In shadow they are logged with that reason, apart from real stops. Before
+  such an agent moves to `enforce`, the operator decides between judging a compact view of the step
+  (for a draft: its paths and changed lines) and accepting that such steps always stop.
 - In `enforce`, a Workers AI outage stops every judged step, approval requests included. That is
   fail closed: nothing leaves the agent. cheatsheet-review then mails a failed review.
 - Clef is unversioned. A change on Cloudflare's side shows up as stops (false holds) in the

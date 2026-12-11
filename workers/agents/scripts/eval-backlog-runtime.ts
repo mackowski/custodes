@@ -164,7 +164,7 @@ export async function runItemReview(
       send: (req) => gateway.messages(req),
       guard: () => Promise.resolve(),
       // No judge here: the eval suites judge the run's output with the supervisor assertion
-      // (evals/lib/supervisor.ts, ADR 0031); the smoke test has no outbound tool.
+      // (evals/lib/supervisor.ts, ADR 0031); this run has no outbound tool.
       supervise: () => Promise.resolve(true),
       now: Date.now,
       costOf: (u) => costOf(d.model, u),
@@ -241,7 +241,8 @@ export async function runItemReview(
     tools: toolNames,
     usd: result.usd,
     supervised: routes
-      .filter((r) => r.route !== 'drop')
+      // Production judges only what it sends (approvals: 'digest'): the routes that would act.
+      .filter((r) => r.route !== 'drop' && r.live === 'act')
       .map((r) => ({
         step: { kind: 'write' as const, name: r.action.type, content: r.action },
         record,
