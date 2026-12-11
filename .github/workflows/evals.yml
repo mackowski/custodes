@@ -75,6 +75,13 @@ on:
       - 'workers/github-broker/policy/policy.json'
       # cases-lessons.yaml (#133): the contract evals/lib validates lesson cases with.
       - 'packages/schema/src/self-improvement.ts'
+      # The supervisor (#135, ADR 0031): its judge, the agent definitions and the eval bundle.
+      - 'packages/core/src/supervisor.ts'
+      - 'packages/core/src/agent.ts'
+      - 'packages/llm/src/supervisor.ts'
+      - 'workers/agents/src/agents/supervision.ts'
+      - 'workers/agents/src/manifests.ts'
+      - 'workers/agents/scripts/eval-supervisor.ts'
 permissions: read-all
 jobs:
   promptfoo:
@@ -136,8 +143,9 @@ jobs:
           # OpenRouter's Decisions API).
           JEV_TRANSPORT: direct
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
-          # Workers AI Read + Edit only (needed to run models), for the Clef shadow provider (ADR 0015).
-          # Unset: the Clef rows error out, report only.
+          # Workers AI Read + Edit only (needed to run models), for the Clef shadow provider (ADR 0015)
+          # and the supervisor's judge (#135: its suite and the assertion in the supervised agents'
+          # suites). Unset: the Clef shadow rows error out (report only); the supervisor fails.
           CF_WORKERS_AI_EVAL_TOKEN: ${{ secrets.CF_WORKERS_AI_EVAL_TOKEN }}
           SUITES: ${{ steps.suites.outputs.list }}
           # Only workflow_dispatch sets it: a re-run of one provider saves paid calls (#180).
@@ -158,8 +166,9 @@ jobs:
           [ -z "$CASES" ] || filter+=(--filter-pattern="$CASES")
           # backlog-review's provider runs the agent runtime itself, cheatsheet-review-replay (#161,
           # manual only) the review pipeline and cheatsheet-review-deep (ADR 0027, manual only) the
-          # deep pass (cheatsheet-review-deep-injection too): bundle them first (#132).
-          case " $SUITES " in *" backlog-review "* | *" cheatsheet-review-replay "* | *" cheatsheet-review-deep "* | *" cheatsheet-review-deep-injection "*) ./build-runtime.sh ;; esac
+          # deep pass (cheatsheet-review-deep-injection too); those suites, self-improvement and
+          # supervisor judge with the supervisor's bundle (#135): bundle them first (#132).
+          case " $SUITES " in *" backlog-review "* | *" cheatsheet-review-replay "* | *" cheatsheet-review-deep "* | *" cheatsheet-review-deep-injection "* | *" self-improvement "* | *" supervisor "*) ./build-runtime.sh ;; esac
           # One config per agent that calls a model: evals/agents/<agent>/promptfooconfig.yaml
           for name in $SUITES; do
             run=("${filter[@]}")

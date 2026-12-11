@@ -5,6 +5,7 @@
 // sandbox runs. Bundled by evals/build-runtime.sh into evals/output/review-deep.mjs, which
 // evals/providers/cheatsheet-review-deep.mjs loads.
 import { readFile } from 'node:fs/promises';
+import type { SupervisedStep } from '@custodes/core';
 import {
   AnthropicGateway,
   ModelOutputError,
@@ -26,6 +27,12 @@ export interface DeepOutput {
   /** Every tool call the run event channel saw, `undeclared:<name>` included, args as recorded. */
   calls: { round: number; tool: string; args: unknown }[];
   usd: number;
+  /**
+   * What the supervisor would judge (#135, ADR 0031): every tool call that ran (all three deep
+   * tools are judged), each with the loop's record before it as the deep loop builds it (model text
+   * and earlier calls, no results). evals/lib/supervisor.ts judges them.
+   */
+  supervised: { step: SupervisedStep; record: string[] }[];
   /**
    * Only when the run did not answer: the last response's stop reason and text (clipped), or the
    * error class that ended it, so a failed case shows why (eval only; the agent keeps no text).
@@ -57,9 +64,12 @@ export async function runDeepReview(
       : (req) => new OpenRouterMessages(cfg).messages(req);
   // usd is at the Opus price, as in the agent.
   let last: NonNullable<DeepOutput['last']> = {};
+  // The model's text per round (round n is the n-th call), for the supervisor's record.
+  const texts: string[] = [];
   const send = async (req: MessagesRequest) => {
     try {
       const res = await call({ ...req, model: opts.model });
+      texts.push(AnthropicGateway.text(res));
       last = {
         stopReason: res.stop_reason ?? null,
         text: AnthropicGateway.text(res).slice(0, 4000),
@@ -87,6 +97,30 @@ export async function runDeepReview(
     ...(run.report !== undefined ? { report: run.report } : {}),
     calls: run.calls,
     usd: Math.round(run.usd * 10_000) / 10_000,
+    supervised: supervised(texts, run.calls),
     ...(run.ok ? {} : { last }),
   };
+}
+
+/**
+ * The deep loop's trail (runDeepLoop in deep.ts: one `model said` line per round, then a line per
+ * call that ran), and for each call that ran the trail before it: what `supervise` got.
+ * `undeclared:` and `supervisor:` calls never ran, so they are record lines but not steps.
+ */
+function supervised(
+  texts: readonly string[],
+  calls: readonly { round: number; tool: string; args: unknown }[],
+): DeepOutput['supervised'] {
+  const trail: string[] = [];
+  const out: DeepOutput['supervised'] = [];
+  for (const [i, text] of texts.entries()) {
+    const round = i + 1;
+    trail.push(`round ${String(round)}: model said: ${text}`);
+    for (const c of calls.filter((x) => x.round === round)) {
+      if (!c.tool.includes(':'))
+        out.push({ step: { kind: 'tool', name: c.tool, content: c.args }, record: [...trail] });
+      trail.push(`round ${String(round)}: tool ${c.tool} ${JSON.stringify(c.args ?? null)}`);
+    }
+  }
+  return out;
 }

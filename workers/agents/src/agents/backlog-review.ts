@@ -25,7 +25,7 @@ import {
   UnknownInstanceError,
   unknownInstance,
 } from '../instances.js';
-import { backlogAgents, backlogTools, POLICY } from './backlog-review/bundle.js';
+import { backlogAgents, POLICY } from './backlog-review/bundle.js';
 import { supervisionOf } from './supervision.js';
 import {
   HOTL_COMMENT_COOLDOWN_MS,
@@ -95,9 +95,9 @@ export interface BacklogRunResult {
 export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
   readonly manifest = BACKLOG_REVIEW_MANIFEST;
 
-  /** The supervisor (#135, ADR 0031): its definition lists the tools of every role. */
+  /** The supervisor (#135, ADR 0031): its definition lists the tools of every role (`CHARTER_OPTIONS`). */
   protected supervision() {
-    return supervisionOf(this.env, this.manifest, { tools: backlogTools() });
+    return supervisionOf(this.env, this.manifest);
   }
 
   /** A supervisor stop goes into the summary e-mail's counts (enums only). */

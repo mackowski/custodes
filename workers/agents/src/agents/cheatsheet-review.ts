@@ -94,11 +94,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
 
   /** The supervisor (#135, ADR 0031): the review's writes and the deep loop's three tools. */
   protected supervision() {
-    return supervisionOf(this.env, this.manifest, {
-      tools: ['fetch_url', 'read_source', 'run_in_sandbox'],
-      notes:
-        'It reviews one cheat sheet pull request when the operator adds the trigger label: one review with inline suggestions, labels for that pull request, and reading public pages and source files that the pull request cites.',
-    });
+    return supervisionOf(this.env, this.manifest);
   }
   override initialState: CheatsheetReviewState = { lastRunAt: null, lastErrors: [] };
 

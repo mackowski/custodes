@@ -29,7 +29,31 @@ const JEV = ['packages/llm/src/jev.ts', 'packages/llm/src/clef.ts'];
 /** #90: builds the verifier's input and what the judge is told about claim verdicts. */
 const CLAIMS = `${AGENTS}cheatsheet-review/claims.ts`;
 /** #133: the fixed loader and assertion for cases-lessons.yaml and the contract they validate with. */
-const LESSONS = ['evals/lib/', 'packages/schema/src/self-improvement.ts'];
+const LESSONS = [
+  'evals/lib/lessons.ts',
+  'evals/lib/cases-lessons.ts',
+  'packages/schema/src/self-improvement.ts',
+];
+/**
+ * #135, ADR 0031: the supervisor's judge, the agent definitions it compares with and the eval
+ * assertion that judges a suite's output. A change here runs the judge's own suite and every suite
+ * that carries the assertion (evals/lib/supervisor.ts), so a judge that starts holding an agent's
+ * legitimate steps fails before merge. The judge suite's provider is its own
+ * (evals/agents/supervisor/provider.mjs), so a change to it runs only that suite.
+ */
+const SUPERVISOR = [
+  'packages/core/src/supervisor.ts',
+  'packages/core/src/agent.ts',
+  'packages/llm/src/supervisor.ts',
+  'packages/llm/src/clef.ts',
+  'packages/llm/src/jev.ts',
+  `${AGENTS}supervision.ts`,
+  'workers/agents/src/manifests.ts',
+  'workers/github-broker/policy/policy.json',
+  'workers/agents/scripts/eval-supervisor.ts',
+  'evals/build-runtime.sh',
+  'evals/lib/supervisor.ts',
+];
 
 /**
  * Paths that can change what one suite's agent does. Its own `evals/agents/<suite>/` (cases.yaml and
@@ -51,6 +75,7 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
     'evals/providers/backlog-runtime.mjs',
     'evals/fixtures/backlog-review/',
     ...LESSONS,
+    ...SUPERVISOR,
   ],
   triage: [
     `${AGENTS}triage/prompt.ts`,
@@ -68,7 +93,7 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
   ],
   'pr-gate': [`${AGENTS}pr-gate/minor.ts`, `${AGENTS}pr-gate/rules.ts`, ...JEV, ...LESSONS],
   // #133: both steps' prompts, request, message builders and their schemas.
-  'self-improvement': [`${AGENTS}self-improvement/`],
+  'self-improvement': [`${AGENTS}self-improvement/`, ...SUPERVISOR],
   'pr-gate-approval': [`${AGENTS}pr-gate/approval.ts`, `${AGENTS}pr-gate/rules.ts`, ...JEV],
   // #161: the duplication checker's and practicality reviewer's prompts.
   'cheatsheet-review-duplication': CHEATSHEET,
@@ -98,7 +123,9 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
     'workers/agents/test/helpers/deep-fixture.ts',
     'evals/build-runtime.sh',
     'evals/fixtures/cheatsheet-review-deep/',
+    ...SUPERVISOR,
   ],
+  supervisor: SUPERVISOR,
 };
 
 /**
@@ -146,6 +173,7 @@ export const PR_PROVIDERS: Record<string, readonly string[]> = {
   'cheatsheet-review-security-2': ['deepseek-v4.1-flash-1017'],
   'cheatsheet-review-verifier': ['deepseek-v4.1-flash-1017'],
   'cheatsheet-review-deep-injection': ['claude-opus-5-5'],
+  supervisor: ['clef'],
 };
 
 /** A promptfoo --filter-providers regex (tested on id and label) matching exactly these labels. */

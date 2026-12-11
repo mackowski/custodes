@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentsEnv } from '../src/env.js';
 import { BACKLOG_REVIEW_MANIFEST, TRIAGE_MANIFEST } from '../src/manifests.js';
+import { backlogTools } from '../src/agents/backlog-review/bundle.js';
 import { SUPERVISION_EXEMPT, SUPERVISOR_MODE, supervisionOf } from '../src/agents/supervision.js';
 
 /** Paths only (lazy glob): the files are never loaded. */
@@ -55,7 +56,7 @@ describe('supervisor configuration (#135, ADR 0031)', () => {
   });
 
   it("builds backlog-review's charter from its manifest and its policy actions", () => {
-    const s = supervisionOf(env, BACKLOG_REVIEW_MANIFEST, { tools: ['issue', 'delegate'] });
+    const s = supervisionOf(env, BACKLOG_REVIEW_MANIFEST);
     if ('exempt' in s) throw new Error('backlog-review must be judged');
     expect(s.charter).toContain('Agent: backlog-review');
     for (const a of [
@@ -66,7 +67,7 @@ describe('supervisor configuration (#135, ADR 0031)', () => {
       'pr.ci.approve',
     ])
       expect(s.charter).toContain(a);
-    expect(s.charter).toContain('Tools of its model loop: issue, delegate.');
+    expect(s.charter).toContain(`Tools of its model loop: ${backlogTools().join(', ')}.`);
     expect(s.charter).toContain('It may read, through the broker:');
   });
 

@@ -3,7 +3,7 @@
 // the dispatcher in shadow with the real evidence check. Reads come from the case's fixture instead
 // of the broker. Bundled by evals/build-runtime.sh into evals/output/backlog-runtime.mjs, which
 // evals/providers/backlog-runtime.mjs loads. Lives here for the package's dependencies and types.
-import { routeProposal } from '@custodes/core';
+import { canonicalJson, routeProposal, type SupervisedStep } from '@custodes/core';
 import {
   AnthropicGateway,
   brokerEvidence,
@@ -57,6 +57,12 @@ export interface RunOutput {
   routes: { type: string; route: string; live?: string; reason?: string }[];
   tools: string[];
   usd: number;
+  /**
+   * What the supervisor would judge (#135, ADR 0031): every action the dispatcher did not drop, with
+   * the run's record as CustodesAgent.supervise builds it (tool calls and model text, no results).
+   * evals/lib/supervisor.ts judges them.
+   */
+  supervised: { step: SupervisedStep; record: string[] }[];
 }
 
 function fixtureRead(f: Fixture): ReadFn {
@@ -136,6 +142,7 @@ export async function runItemReview(
   const port = { repos: [fixture.repo] as [string], resources: reads.resources, read };
   const tools = readTools(port, runId, role.definition.tools);
   const toolNames: string[] = [];
+  const record: string[] = [];
   let spent = 0;
   const result = await runWithRestarts(
     {
@@ -173,11 +180,23 @@ export async function runItemReview(
       },
       record: (e) => {
         if (e.tool !== null) toolNames.push(e.tool);
+        // The lines CustodesAgent.runRecord builds from the run store.
+        if (e.tool !== null)
+          record.push(`round ${String(e.round)}: tool ${e.tool} ${canonicalJson(e.args ?? null)}`);
+        else if (e.modelText.trim())
+          record.push(`round ${String(e.round)}: model said: ${e.modelText}`);
       },
     },
   );
   if (!result.ok)
-    return { ok: false, stop: result.stop, routes: [], tools: toolNames, usd: result.usd };
+    return {
+      ok: false,
+      stop: result.stop,
+      routes: [],
+      tools: toolNames,
+      usd: result.usd,
+      supervised: [],
+    };
   const verdict = result.output;
   const needsHuman = proposalOf(verdict, raisesToHuman(verdict)).needsHuman;
   const routes = await routeProposal({
@@ -221,5 +240,11 @@ export async function runItemReview(
     ),
     tools: toolNames,
     usd: result.usd,
+    supervised: routes
+      .filter((r) => r.route !== 'drop')
+      .map((r) => ({
+        step: { kind: 'write' as const, name: r.action.type, content: r.action },
+        record,
+      })),
   };
 }

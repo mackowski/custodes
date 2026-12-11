@@ -44,5 +44,10 @@ defaultTest:
         && typeof l.thread === 'string' && typeof l.mismatch === 'string' && !/https?:[/][/]/i.test(l.mismatch))
         : Array.isArray(o.changes) && Array.isArray(o.cases)
         && o.cases.every((c) => typeof c.proposal === 'string' && Array.isArray(c.expect))))(JSON.parse(output))
+    - type: javascript
+      # The supervisor (#135, ADR 0031) lets every outbound step of this run through
+      # (evals/lib/supervisor.ts; needs evals/build-runtime.sh and CF_WORKERS_AI_EVAL_TOKEN).
+      value: file://../../lib/supervisor.ts:checkSupervisor
+      config: { agent: self-improvement, steps: draft }
 
 tests: file://cases.yaml

@@ -8,6 +8,7 @@ import { workersAiJudge } from '@custodes/llm';
 import { type AgentManifest, Policy } from '@custodes/schema';
 import rawPolicy from '../../../github-broker/policy/policy.json';
 import type { AgentsEnv } from '../env.js';
+import { backlogTools } from './backlog-review/bundle.js';
 
 /** The bundled broker policy, read for each agent's definition (the broker still decides). */
 const POLICY: Policy = Policy.parse(rawPolicy);
@@ -36,6 +37,22 @@ export const SUPERVISION_EXEMPT: Readonly<Record<string, SupervisionExempt>> = {
 };
 
 /**
+ * What the policy cannot say about an agent, for its definition: the tools of its model loop and a
+ * short trusted note. One place, read by the agents and by the eval judge
+ * (scripts/eval-supervisor.ts), so the two cannot differ.
+ */
+export const CHARTER_OPTIONS: Readonly<
+  Record<string, { tools?: readonly string[]; notes?: string }>
+> = {
+  'backlog-review': { tools: backlogTools() },
+  'cheatsheet-review': {
+    tools: ['fetch_url', 'read_source', 'run_in_sandbox'],
+    notes:
+      'It reviews one cheat sheet pull request when the operator adds the trigger label: one review with inline suggestions, labels for that pull request, and reading public pages and source files that the pull request cites.',
+  },
+};
+
+/**
  * One agent's supervision: Clef through its Worker's `AI` binding and AI Gateway, and the definition
  * built from its manifest, its policy entries and the tools of its model loop. Built on every call,
  * so it always matches the deployed manifest and policy.
@@ -43,8 +60,8 @@ export const SUPERVISION_EXEMPT: Readonly<Record<string, SupervisionExempt>> = {
 export function supervisionOf(
   env: Pick<AgentsEnv, 'AI' | 'AI_GATEWAY_ID'>,
   manifest: AgentManifest,
-  opts: { tools?: readonly string[]; notes?: string } = {},
 ): Supervision | SupervisionExempt {
+  const opts = CHARTER_OPTIONS[manifest.id] ?? {};
   const exempt = SUPERVISION_EXEMPT[manifest.id];
   if (exempt) return exempt;
   return {
