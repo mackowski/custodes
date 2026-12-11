@@ -56,7 +56,7 @@ Comments on pull requests stay in the digest (decision of 2026-12-10, #207), and
   still waits for the operator's approval (ADR 0024), so nothing reaches OWASP unreviewed. On
   `mackowski/custodes-sandbox` the review posts without approval, as before.
 - The 3 a day can be used up on purpose with cheap pull requests, so real ones wait for the 72-hour
-  re-review. That costs availability only. Both risks wait for the operator's acceptance on #212.
+  re-review. That costs availability only. Both risks accepted by the operator on #212 (2026-12-11).
 - With about 30 new pull requests a week and 3 adds a day, some pull requests still reach a
   maintainer before the full review. The 72-hour retry keeps the code simple.
 - A pull request whose verdict has `needsHuman` (for example CI held for files other than cheat
