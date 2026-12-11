@@ -890,6 +890,44 @@ describe('security-review fixes (ADR 0024)', () => {
       });
       expect(gh.writes).toEqual([]);
     });
+    it('refuses a HELP_WANTED removal sent with an issue snapshot on a pull request number (#207, CI review nit)', async () => {
+      // Grant the label here, so the request gets past the label check to the thread check.
+      const agent = policy.agents['backlog-review'];
+      if (!agent) throw new Error('fixture');
+      const saved = agent.labels;
+      agent.labels = [...(saved ?? []), 'HELP_WANTED'];
+      try {
+        const gh = fakeGithub({ pull: true });
+        const r = await act(
+          testEnv,
+          {
+            ...request({
+              type: 'issue.label.remove',
+              repo: REPO,
+              issue: 7,
+              labels: ['HELP_WANTED'],
+            }),
+            snapshot: {
+              state: 'open',
+              labels: ['HELP_WANTED'],
+              assignees: [],
+              comments: 0,
+              updatedAt: '2020-01-01T00:00:00Z',
+              commentsDigest: '0'.repeat(64),
+            },
+          },
+          nextNow(),
+        );
+        expect(r).toMatchObject({
+          ok: false,
+          code: 'policy_denied',
+          reason: 'cannot check the thread: not an issue',
+        });
+        expect(gh.writes).toEqual([]);
+      } finally {
+        agent.labels = saved;
+      }
+    });
     it('is refused on a pull request number even with no mentions, and writes nothing', async () => {
       const gh = fakeGithub({ pull: true });
       const r = await act(testEnv, request(close('Closing, thanks.')), nextNow());
