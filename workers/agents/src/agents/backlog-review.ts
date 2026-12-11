@@ -301,6 +301,8 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
                 this.markHotl(r.target.number, o.action, now);
           // A guardrail block (ADR 0028, #136) is recorded as a stopped row: the same text would be
           // blocked again, so the item waits for a change or the 72-hour re-review, not the next hour.
+          // shortcut: a Workers AI outage (fail-closed) parks every item it hit the same way; accepted
+          // on #216 (2026-12-11), seen as child:guardrail_blocked in the summary mail.
           if (
             !r.ok &&
             r.stop !== 'guardrail_blocked' &&
