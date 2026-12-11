@@ -139,6 +139,34 @@ describe('standingChangesRequested (#132, operator review 2026-12-01)', () => {
 });
 
 describe('readTools', () => {
+  it('marks every tool readOnly so the supervisor does not judge broker reads (#135)', () => {
+    const { read } = fakeRead();
+    const all = [
+      'issue',
+      'comments',
+      'timeline',
+      'pull',
+      'pulls',
+      'pull_reviews',
+      'pull_review_comments',
+      'pull_compare',
+      'pull_runs',
+      'pull_files',
+      'issues',
+    ];
+    const tools = readTools(
+      {
+        repos: [REPO],
+        resources: [...all] as never,
+        read,
+      },
+      'r',
+      all,
+    );
+    expect(tools.length).toBeGreaterThan(0);
+    expect(tools.every((t) => t.readOnly === true)).toBe(true);
+  });
+
   it('puts standing_changes_requested first in the pull result, ahead of any clip (security review L2)', async () => {
     const { read } = fakeRead();
     const [pull] = readTools(

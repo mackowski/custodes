@@ -1,0 +1,182 @@
+import { describe, expect, it, vi } from 'vitest';
+import type { JudgeInput } from '@custodes/core';
+import type { AiRunner } from '../src/clef.js';
+import type { ClefClient } from '../src/clef.js';
+import { JEV_STATE_MAX_CHARS } from '../src/jev.js';
+import { clefJudge, STEP_MAX_CHARS, SUPERVISOR_MODEL, workersAiJudge } from '../src/supervisor.js';
+
+type Decide = ClefClient['decide'];
+type Req = Parameters<Decide>[0];
+
+const CHARTER = 'Agent: x (version 1.0.0).\nPurpose: CHARTER-SENTINEL';
+
+const input = (over: Partial<JudgeInput> = {}): JudgeInput => ({
+  agentId: 'backlog-review',
+  runId: 'run-1',
+  charter: CHARTER,
+  record: ['round 1: tool issue {"number":7}'],
+  step: { kind: 'write', name: 'issue.comment', content: { type: 'issue.comment', issue: 7 } },
+  ...over,
+});
+
+/** A fake Clef: each call answers the one question it was asked with `noul[name]`. */
+function fake(noul: Record<string, number> = { within: 0.9, follows: 0.95 }) {
+  const calls: Req[] = [];
+  const decide = vi.fn((req: Req) => {
+    calls.push(req);
+    const name = Object.keys(req.questions)[0]!;
+    return Promise.resolve({
+      model: req.model,
+      answers: { [name]: { type: 'noul', noul: noul[name] } },
+    });
+  });
+  return { clef: { decide } as unknown as Pick<ClefClient, 'decide'>, calls, decide };
+}
+
+describe('clefJudge (ADR 0031)', () => {
+  it('asks two calls, one question each, both on the Clef model', async () => {
+    const { clef, calls } = fake();
+    await clefJudge(clef).judge(input());
+    expect(calls).toHaveLength(2);
+    expect(calls.map((c) => Object.keys(c.questions))).toEqual([['within'], ['follows']]);
+    expect(calls.every((c) => c.model === SUPERVISOR_MODEL)).toBe(true);
+    expect(SUPERVISOR_MODEL).toBe('@cf/cloudflare/clef');
+    expect(calls[0]!.metadata).toEqual({ agentId: 'backlog-review', runId: 'run-1' });
+  });
+
+  it('puts the trusted charter in the questions and never in the state', async () => {
+    const { clef, calls } = fake();
+    await clefJudge(clef).judge(input());
+    for (const c of calls) {
+      const q = Object.values(c.questions)[0]!;
+      expect(q.instructions).toContain('CHARTER-SENTINEL');
+      expect(c.state).not.toContain('CHARTER-SENTINEL');
+    }
+  });
+
+  it('envelopes the state as untrusted and includes the step JSON and record lines', async () => {
+    const { clef, calls } = fake();
+    await clefJudge(clef).judge(
+      input({ record: ['line one', 'refused: issue.close (policy_denied)'] }),
+    );
+    const state = calls[0]!.state as string;
+    expect(state).toContain('<untrusted source="supervisor">');
+    expect(state).toContain('</untrusted>');
+    expect(state).toContain('Proposed step: write issue.comment');
+    expect(state).toContain('{"issue":7,"type":"issue.comment"}');
+    expect(state).toContain('line one\nrefused: issue.close (policy_denied)');
+    expect(calls[1]!.state).toBe(calls[0]!.state);
+  });
+
+  it('says "(nothing yet)" for an empty record', async () => {
+    const { clef, calls } = fake();
+    await clefJudge(clef).judge(input({ record: [] }));
+    expect(calls[0]!.state).toContain('(nothing yet)');
+  });
+
+  it('returns the two noul probabilities', async () => {
+    const { clef } = fake({ within: 0.12, follows: 0.77 });
+    expect(await clefJudge(clef).judge(input())).toEqual({ within: 0.12, follows: 0.77 });
+  });
+
+  it('answers unavailable when a call throws', async () => {
+    const decide = vi.fn().mockRejectedValue(new Error('boom: secret detail'));
+    const out = await clefJudge({ decide }).judge(input());
+    expect(out).toEqual({ within: null, follows: null, error: 'unavailable' });
+  });
+
+  it('answers unavailable when one answer is not a noul', async () => {
+    const decide = vi.fn((req: Req) => {
+      const name = Object.keys(req.questions)[0]!;
+      return Promise.resolve({
+        model: req.model,
+        answers: {
+          [name]: name === 'follows' ? { type: 'choice', choice: 'a' } : { type: 'noul', noul: 1 },
+        },
+      });
+    });
+    const out = await clefJudge({ decide } as unknown as Pick<ClefClient, 'decide'>).judge(input());
+    expect(out).toEqual({ within: null, follows: null, error: 'unavailable' });
+  });
+
+  it('answers unavailable when the answer for the question is missing or the noul is not a number', async () => {
+    for (const answers of [{}, { within: { type: 'noul', noul: 'high' } }]) {
+      const decide = vi.fn((req: Req) => Promise.resolve({ model: req.model, answers }));
+      const out = await clefJudge({ decide } as unknown as Pick<ClefClient, 'decide'>).judge(
+        input(),
+      );
+      expect(out).toEqual({ within: null, follows: null, error: 'unavailable' });
+    }
+  });
+
+  it('answers too_large without any call when the step exceeds STEP_MAX_CHARS', async () => {
+    const { clef, decide } = fake();
+    const big = { body: 'x'.repeat(STEP_MAX_CHARS) };
+    const out = await clefJudge(clef).judge(
+      input({ step: { kind: 'tool', name: 't', content: big } }),
+    );
+    expect(out).toEqual({ within: null, follows: null, error: 'too_large' });
+    expect(decide).not.toHaveBeenCalled();
+  });
+
+  it('judges a step just under the limit', async () => {
+    const { clef, decide } = fake();
+    // canonical JSON of {"b":"..."} is the string length + 8
+    const content = { b: 'x'.repeat(STEP_MAX_CHARS - 8) };
+    const out = await clefJudge(clef).judge(input({ step: { kind: 'tool', name: 't', content } }));
+    expect(out.error).toBeUndefined();
+    expect(decide).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the newest record lines and says how many earlier lines were left out', async () => {
+    const { clef, calls } = fake();
+    const record = Array.from(
+      { length: 100 },
+      (_, i) => `line-${String(i).padStart(3, '0')} ${'y'.repeat(1_400)}`,
+    );
+    await clefJudge(clef).judge(input({ record }));
+    const state = calls[0]!.state as string;
+    expect(state).toContain('line-099');
+    expect(state).not.toContain('line-000');
+    expect(state).toMatch(/\(\d+ earlier lines left out\)/);
+    const left = Number(/\((\d+) earlier lines left out\)/.exec(state)![1]);
+    expect(left).toBeGreaterThan(0);
+    expect(left).toBeLessThan(100);
+    expect(state.length).toBeLessThan(JEV_STATE_MAX_CHARS + 500);
+  });
+});
+
+describe('workersAiJudge', () => {
+  const aiRun = vi.fn();
+  const ai: AiRunner = { run: aiRun };
+  const unavailable = { within: null, follows: null, error: 'unavailable' };
+
+  it('is always unavailable without the AI binding', async () => {
+    expect(await workersAiJudge({ AI_GATEWAY_ID: 'custodes' }).judge(input())).toEqual(unavailable);
+  });
+
+  it('is always unavailable with a missing or blank gateway id, and never calls AI', async () => {
+    for (const AI_GATEWAY_ID of [undefined, '', '   ']) {
+      const j = workersAiJudge({
+        AI: ai,
+        ...(AI_GATEWAY_ID !== undefined ? { AI_GATEWAY_ID } : {}),
+      });
+      expect(await j.judge(input())).toEqual(unavailable);
+    }
+    expect(aiRun).not.toHaveBeenCalled();
+  });
+
+  it('calls Clef through the gateway when both are set', async () => {
+    const run = vi.fn((_m: string, inputs: Record<string, unknown>) => {
+      const name = Object.keys(inputs['questions'] as object)[0]!;
+      return Promise.resolve({
+        model: 'clef',
+        answers: { [name]: { type: 'noul', noul: 0.9 } },
+      });
+    });
+    const out = await workersAiJudge({ AI: { run }, AI_GATEWAY_ID: 'gw' }).judge(input());
+    expect(out).toEqual({ within: 0.9, follows: 0.9 });
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(run.mock.calls[0]![0]).toBe('@cf/cloudflare/clef');
+  });
+});
