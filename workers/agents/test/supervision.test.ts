@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import type { AgentsEnv } from '../src/env.js';
 import { BACKLOG_REVIEW_MANIFEST, TRIAGE_MANIFEST } from '../src/manifests.js';
 import { backlogTools } from '../src/agents/backlog-review/bundle.js';
-import { SUPERVISION_EXEMPT, SUPERVISOR_MODE, supervisionOf } from '../src/agents/supervision.js';
+import {
+  CHARTER_OPTIONS,
+  SUPERVISION_EXEMPT,
+  SUPERVISOR_MODE,
+  supervisionOf,
+} from '../src/agents/supervision.js';
 
 const env = { AI_GATEWAY_ID: 'custodes' } as Pick<AgentsEnv, 'AI' | 'AI_GATEWAY_ID'>;
 
@@ -42,6 +47,10 @@ describe('supervisor configuration (#135, ADR 0031)', () => {
     const s = supervisionOf(env, BACKLOG_REVIEW_MANIFEST);
     expect('exempt' in s).toBe(false);
     if (!('exempt' in s)) expect(s.mode).toBe('shadow');
+  });
+
+  it("keeps backlog-review's charter tools equal to its agent.md files", () => {
+    expect(CHARTER_OPTIONS['backlog-review']?.tools).toEqual(backlogTools());
   });
 
   it("builds backlog-review's charter from its manifest and its policy actions", () => {

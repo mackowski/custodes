@@ -5,10 +5,12 @@ import {
   type SupervisorMode,
 } from '@custodes/core';
 import { workersAiJudge } from '@custodes/llm';
-import type { AgentManifest } from '@custodes/schema';
+import { type AgentManifest, Policy } from '@custodes/schema';
+import rawPolicy from '../../../github-broker/policy/policy.json';
 import type { AgentsEnv } from '../env.js';
-// The bundled broker policy, read for each agent's definition (the broker still decides).
-import { backlogTools, POLICY } from './backlog-review/bundle.js';
+
+/** The bundled broker policy, read for each agent's definition (the broker still decides). */
+const POLICY: Policy = Policy.parse(rawPolicy);
 
 /**
  * The supervisor's mode per agent (#135, ADR 0031): a week in `shadow`, then `enforce` per agent in
@@ -41,7 +43,22 @@ export const SUPERVISION_EXEMPT: Readonly<Record<string, SupervisionExempt>> = {
 export const CHARTER_OPTIONS: Readonly<
   Record<string, { tools?: readonly string[]; notes?: string }>
 > = {
-  'backlog-review': { tools: backlogTools() },
+  // The tools of its agent.md files, written out: importing backlog-review/bundle.ts here would put
+  // its prompts in every agent Worker's bundle. A test keeps this equal to `backlogTools()`.
+  'backlog-review': {
+    tools: [
+      'delegate',
+      'issue',
+      'timeline',
+      'pull',
+      'pull_files',
+      'pull_review_comments',
+      'pull_compare',
+      'pull_runs',
+      'cheatsheet',
+      'cheatsheet_search',
+    ],
+  },
   'cheatsheet-review': {
     tools: ['fetch_url', 'read_source', 'run_in_sandbox'],
     notes:
