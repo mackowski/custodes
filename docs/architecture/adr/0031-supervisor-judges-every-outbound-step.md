@@ -88,12 +88,12 @@ operator is alerted.**
 - **Stop:**
   - In `enforce`, the step does not run. The write returns `supervisor_hold`, and an approval
     request is not sent (operator decision: approval requests are blocked too, no exception).
-  - In the runtime, only that run is killed in the run store, not the tree. backlog-review writes
+  - In the runtime, the run that proposed the step (with its direct children, as `RunStore.kill` does) is killed in the run store, never every run of the agent. backlog-review writes
     the item's verdict row with the held action, so the item is not picked again every hour.
   - Each stop is logged (`supervisor.verdict`, ids and enums) and counted in the summary e-mail
     where the agent has one (backlog-review). cheatsheet-review mails a held review or approval
     request through its existing failure mail. A stopped deep-loop tool (`fetch_url`,
-    `run_in_sandbox`) ends the deep pass; the first pass's review names the stop in its header, and
+    `run_in_sandbox`) ends the deep pass; the first pass's review stands and its deep line names the stop, and
     the stop is in the record the judge reads for that review, so in `enforce` the review itself is
     likely held and mailed.
 - **Modes:** `shadow` (judge and log only) or `enforce`, per agent, in `SUPERVISOR_MODE`

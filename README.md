@@ -20,6 +20,9 @@ CLI ──── Cloudflare Access ▶ gateway ─────┘               
 
 - **Agents** (Cloudflare Agents SDK) read issues and PRs, reason with Claude through Cloudflare AI
   Gateway, and _propose_ actions. They hold no credentials.
+- **A supervisor** judges every step before it leaves an agent (a GitHub write, an approval request,
+  a tool that is not a read) against the agent's definition and what its run did so far, with
+  Cloudflare Clef; a step that does not fit does not run ([ADR 0031](docs/architecture/adr/0031-supervisor-judges-every-outbound-step.md), in shadow first).
 - **The broker** decides. It holds one fine-grained GitHub token per agent, checks a committed
   policy, the kill switch, human approvals and rate limits, executes the action, and signs an audit
   record. Every comment an agent posts ends with an attestation id you can verify.

@@ -120,18 +120,35 @@ request link and lesson count; or "no lessons" with the number of proposals chec
 or `open_pr` when an earlier agent pull request is still open; or the failure code; plus the
 injection warning line when a model step flagged one. Ids, counts and code-written words only. A halted agent sends nothing.
 
+## Supervisor (ADR 0031)
+
+Before `pr.draft.create`, `CustodesAgent.act()` asks the supervisor: Clef (`@cf/cloudflare/clef`)
+through the Worker's `AI` binding (added by #135) and the `custodes` AI Gateway judges the step
+against the agent's definition (`charterOf`: manifest, policy action, read policy; it has no model
+loop tools) and the run's record (earlier broker refusals and supervisor stops of the run). Both
+answers must be at least 0.8.
+
+- Mode: **shadow** (`SUPERVISOR_MODE`, `workers/agents/src/agents/supervision.ts`): the draft is still
+  opened; a stop is logged as `supervisor.verdict` (ids and enums).
+- A draft carries whole files, so it is usually over the judge's 12,000-character step limit and
+  stops as `too_large` (logged apart from real stops). ADR 0031 asks the operator to decide, before
+  `enforce`, between judging a compact view of the draft and accepting that it always stops.
+- In `enforce` (a later reviewed change): no pull request; the run ends `failed: broker_supervisor_hold`
+  and the weekly e-mail says so.
+
 ## Failure modes and what happens
 
-| Failure                                       | Result                                                    |
-| --------------------------------------------- | --------------------------------------------------------- |
-| Halted (kill switch)                          | Stops at the next `guard()`; no read, act or e-mail after |
-| An agent pull request is still open           | `open_pr`, no model call                                  |
-| History grant missing for an agent            | That agent is skipped (log `history_not_granted`)         |
-| Broker, read or D1 error                      | `failed` with a code (e.g. `read_timeline_github_error`)  |
-| Daily budget spent                            | `failed: budget`, no model call                           |
-| Model answer fails the schema / refused / cut | `failed: model_output_lessons` etc.                       |
-| Draft refused by the checks above             | `failed: draft_<code>`, no pull request                   |
-| Broker refuses `pr.draft.create`              | `failed: broker_<code>` (the broker deletes the branch)   |
+| Failure                                       | Result                                                                                                       |
+| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| Halted (kill switch)                          | Stops at the next `guard()`; no read, act or e-mail after                                                    |
+| An agent pull request is still open           | `open_pr`, no model call                                                                                     |
+| History grant missing for an agent            | That agent is skipped (log `history_not_granted`)                                                            |
+| Broker, read or D1 error                      | `failed` with a code (e.g. `read_timeline_github_error`)                                                     |
+| Daily budget spent                            | `failed: budget`, no model call                                                                              |
+| Model answer fails the schema / refused / cut | `failed: model_output_lessons` etc.                                                                          |
+| Draft refused by the checks above             | `failed: draft_<code>`, no pull request                                                                      |
+| Broker refuses `pr.draft.create`              | `failed: broker_<code>` (the broker deletes the branch)                                                      |
+| Supervisor stops `pr.draft.create`            | shadow: logged, the draft is opened; `enforce`: `failed: broker_supervisor_hold`, no branch, no pull request |
 
 Logs (`self-improvement.lessons`, `.draft`, `.run`, `cron`) carry ids, counts and codes only.
 
@@ -166,3 +183,8 @@ those files are Worker TypeScript (threat model T4), so read their diff.
 See [threat-model-self-improvement.md](../architecture/threat-model-self-improvement.md) and ADR 0029,
 "Security considerations" (persistent prompt poisoning, reward hacking, CI secrets via eval data and
 agent code, path escapes, open-PR spam, history leakage, D1 read-only, kill switch).
+
+Supervisor (ADR 0031): the draft is judged against the agent's definition before it leaves the
+agent, in shadow first. It only takes away: the broker's path allowlist, `agent-pr-guard` and the
+operator's review of the draft still decide, and ADR 0029's exceptions no longer cover the
+supervisor control.

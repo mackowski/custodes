@@ -34,6 +34,14 @@ After the change ships, it is folded into that file.
 - The operator trusts the audit log and `/verify`.
 - The public trusts the trailers on OWASP comments.
 
+**Since ADR 0031 (#135):** the supervisor runs inside each agent Worker (`CustodesAgent.supervise()`),
+so it bounds what the agent's model does, not a compromised Worker: code running in the Worker can
+skip it, and S1 and E1 below are unchanged (the broker's signature, entrypoint and policy checks
+remain the control). `custodes-backlog-review` and `custodes-self-improvement` gain an `AI` binding
+for its judge, like `custodes-cheatsheet-review` and `custodes-pr-gate`; the binding holds no secret,
+and a compromised Worker could use it to spend Workers AI credit outside AI Gateway (as E2 for
+`AI_GATEWAY_TOKEN`).
+
 ## 2. Trust boundaries and data flows
 
 ```

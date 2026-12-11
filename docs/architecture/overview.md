@@ -21,7 +21,7 @@ GitHub (target repos)         Email (Cloudflare Email Service)         Operator 
 │ custodes-self-improvement (drafts, ADR 0029)         │  │                                              │
 │ Durable Object per instance (Agents SDK)             │  │ PATs (Secrets Store) · rate limit            │
 │ own Keyholder key signs every broker call            │  │ audit log (D1) · Ed25519 attestation         │
-│ LLM via AI Gateway · guard() · e-mail to operators   │  │ → api.github.com (the only place)            │
+│ LLM via AI Gateway · guard() · supervise() · e-mail  │  │ → api.github.com (the only place)            │
 └──────────────────────────────────────────────────────┘  └──────────────────────────────────────────────┘
 ```
 
@@ -91,6 +91,27 @@ outcome event id were in the model's input. If one survives, it opens at most on
 request on `mackowski/custodes` through `pr.draft.create` (prompt fixes plus data-only lesson cases
 in `cases-lessons.yaml`), checked by the broker's explicit path allowlist (the `SUITE_FILES` prompt and rule files, agent pages, append-only `cases-lessons.yaml` and new lesson fixtures) and by CI's `agent-pr-guard`. The
 operator reads the diff, marks it ready and merges. It e-mails the operator after every run.
+
+### Supervisor (ADR 0031)
+
+Before every step that leaves an agent, a judge compares the run's record with the agent's
+definition; a step that does not fit does not run. The steps are a GitHub write (`act`), an approval
+request (`requestApproval`, `requestBundleApproval`) and a runtime tool that is not `readOnly`
+(broker reads and `delegate` are). The judge is Cloudflare Clef through the Worker's `AI` binding and
+AI Gateway: two yes/no questions, both at least 0.8 to pass; a no, a doubt, an error or a missing
+binding stops the step. The definition is built by code (`charterOf`: manifest, policy, read policy,
+tools); the record holds run events and broker refusals, never tool results.
+
+- `shadow` logs a stop only; `enforce` holds the step (`supervisor_hold`) and kills the run that
+  proposed it in the run store, not every run of the agent. backlog-review, cheatsheet-review and self-improvement start in `shadow`; an agent not
+  listed in `SUPERVISOR_MODE` is judged in `enforce`.
+- pr-gate and triage-apply are exempt (ADR 0031); triage and proposal-review while read-only (ADR
+  0009).
+- `CustodesAgent.supervision()` is abstract, CI tests check that no agent reaches the broker's write
+  paths another way, and every eval suite with outbound steps judges its output with the production
+  judge (`evals/lib/supervisor.ts`).
+
+The judge only takes away: the broker still decides every write.
 
 ### workers/github-broker
 
