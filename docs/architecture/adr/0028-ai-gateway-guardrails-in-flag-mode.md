@@ -38,7 +38,8 @@ dashboard or API update that leaves them out.
 We will turn on AI Gateway Guardrails on the gateway `custodes` in FLAG mode for every category
 provider 5.25.0 accepts: P1 and S1–S13 on prompts, S1–S13 on responses. P1 is not set on responses:
 the schema accepts it, but Cloudflare documents Prompt Guard as a prompt check only, so a response
-value would have no documented meaning. Terraform is the only owner of the setting:
+value would have no documented meaning (changed 2026-12-11: P1 is now set on responses too, to measure
+it; see the update below). Terraform is the only owner of the setting:
 `infra/terraform/envs/prod/main.tf` holds one map per direction, `modules/ai-gateway` validates the
 keys and values, and `packages/core/test/ai-gateway-guardrails.test.ts` fails if any category is
 missing or set to BLOCK. Moving a category to BLOCK is a one-line Terraform change, but it needs an
@@ -52,7 +53,7 @@ DLP and spend limits stay off; each is a separate decision.
 | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Anthropic Messages through the gateway (triage, specialists, cheatsheet-review, backlog-review, the runtime) | yes (Anthropic is in Cloudflare's list)                                                                                                                   |
 | Workers AI through the gateway (Clef, ADR 0015; cheatsheet-review's Workers AI models)                       | yes (Workers AI is in Cloudflare's list)                                                                                                                  |
-| OpenRouter through the gateway (Sol, Luna, Astra, Muse Spark: the runtime fallback, cheatsheet-review)       | unconfirmed: OpenRouter is not in Cloudflare's list; the review step below checks the logs                                                                |
+| OpenRouter through the gateway (Sol, Luna, Astra, Muse Spark: the runtime fallback, cheatsheet-review)       | yes, confirmed in the gateway logs on 2026-12-09 (#136), although OpenRouter is not in Cloudflare's list                                                  |
 | Jev (pr-gate's deciding model)                                                                               | no: `JEV_TRANSPORT` is `direct` in `workers/pr-gate/wrangler.jsonc`, it bypasses the gateway (ADR 0011, ADR 0015); Jev writes no text, only typed answers |
 | `env.AI.toMarkdown` (cheatsheet-review PDF conversion)                                                       | probably not: it is a conversion, not a text-generation call                                                                                              |
 | CI evals and the deploy smoke test (`agentId` `evals` / `smoke`)                                             | yes: they call the same gateway, and the injection evals send attack strings on purpose                                                                   |
@@ -117,7 +118,7 @@ On or after 2026-12-22, and at least two weeks after the apply that turns guardr
 
 ## Consequences
 
-- Every gateway request gets a Llama Guard (and Prompt Guard for prompts) evaluation: about 500 ms
+- Every gateway request gets a Llama Guard and Prompt Guard evaluation: about 500 ms
   more per request, more for long content that is evaluated in chunks. Agents never stream, so
   nothing breaks on streaming. The evaluation is billed as Workers AI usage (Llama Guard 3 8B at
   $0.484 per million input tokens); prompts here are long, so this is a real cost to watch at the
