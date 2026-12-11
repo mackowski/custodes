@@ -143,6 +143,11 @@ TypeScript on the draft without secrets). Review the diff on GitHub before marki
 ready (ready runs the evals with eval secrets) and never check an agent branch out locally before
 merge.
 
+Its pull requests carry no "Architecture and data flow" section: `pr-architecture.yml` skips a
+`custodes/self-improvement/*` branch of this repository, because `agent-pr-guard` (required) limits
+it to prompt, rule, page and eval-data files: no binding, route, secret, grant or workflow. Three of
+those files are Worker TypeScript (threat model T4), so read their diff.
+
 ## Known limits
 
 - The triage, proposal-review and pr-gate suites test a copy of each prompt (`system.txt`; for

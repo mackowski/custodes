@@ -3,7 +3,11 @@ name: Agent PR guard
 # branch starts with custodes/self-improvement/, every changed file must be one the agent may write
 # (packages/schema/src/self-improvement.ts: draftPathProblem, existingFileProblem, size caps); on
 # every pull request, every evals/agents/*/cases-lessons.yaml must pass the fixed interpreter
-# (evals/lib/cases-lessons.ts). Free, no secrets, drafts included; a required check once the operator adds it to the ruleset (CONTRIBUTING.md).
+# (evals/lib/cases-lessons.ts). Free, no secrets, drafts included; a required check on `main` since
+# 2026-12-10. The branch prefix matches in any case (fail closed; pr-architecture.yml exempts
+# only the exact lowercase prefix). `edited` re-runs it when the base is retargeted: its verdict
+# is relative to the merge base, and a stale green on the head commit would still satisfy the
+# ruleset.
 #
 # Base versus head: the event is pull_request (not pull_request_target: no base-context token or
 # secrets for an untrusted head), but the job checks out the BASE commit and runs the guard from
@@ -14,6 +18,7 @@ name: Agent PR guard
 # PAT_SELF_IMPROVEMENT does not have (and the broker refuses .github/ anyway).
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
 permissions:
   contents: read
 concurrency:
@@ -45,7 +50,7 @@ jobs:
         run: |
           if [ -f scripts/agent-pr-guard.ts ]; then
             echo "run=true" >> "$GITHUB_OUTPUT"
-          elif [[ "$HEAD_REF" == custodes/self-improvement/* ]]; then
+          elif [[ "${HEAD_REF,,}" == custodes/self-improvement/* ]]; then
             echo "::error::agent branch but the base has no agent-pr-guard"
             exit 1
           else

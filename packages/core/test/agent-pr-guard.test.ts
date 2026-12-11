@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { formatLessonCase } from '../../../evals/lib/cases-lessons.js';
 import {
@@ -149,6 +150,14 @@ describe('agent-pr-guard: every pull request', () => {
     expect(guard('feat/133-self-improvement', [add('.github/workflows/ci.yml')], t)).toEqual([]);
   });
 
+  it('treats the agent prefix in any case as an agent branch (fail closed)', () => {
+    const t = tree({}, { '.github/workflows/ci.yml': 'x' });
+    for (const ref of ['Custodes/self-improvement/x', 'CUSTODES/SELF-IMPROVEMENT/x'])
+      expect(guard(ref, [add('.github/workflows/ci.yml')], t), ref).toEqual([
+        '".github/workflows/ci.yml": path_dot_segment',
+      ]);
+  });
+
   it('still validates every cases-lessons.yaml and its fixtures in the head tree', () => {
     expect(lessonsProblems(tree({}, { [CASES]: ONE, [FIXTURE]: vars }))).toEqual([]);
     expect(lessonsProblems(tree({}, { [CASES]: ONE }))).toEqual([
@@ -176,5 +185,29 @@ describe('parseNameStatus', () => {
       { status: 'R087', from: 'old name.ts', path: 'new\nname.ts' },
       { status: 'A', path: 'b.json' },
     ]);
+  });
+});
+
+describe('workflow wiring', () => {
+  // The architecture-section exemption is safe only while every branch it skips is one
+  // agent-pr-guard restricts: both workflows must spell the schema's prefix.
+  const wf = (name: string) =>
+    readFileSync(new URL(`../../../.github/workflows/${name}`, import.meta.url), 'utf8');
+
+  it("pr-architecture exempts only this repository's branches with the agent prefix", () => {
+    // The whole condition: the && between prefix and same-repo is what makes it safe.
+    expect(wf('pr-architecture.yml')).toContain(
+      `if [[ "$HEAD_REF" == ${SELF_IMPROVEMENT_BRANCH_PREFIX}* && "$HEAD_REPO" == "$GITHUB_REPOSITORY" ]]; then`,
+    );
+  });
+
+  it('agent-pr-guard restricts the same prefix, any case', () => {
+    expect(wf('agent-pr-guard.yml')).toContain(
+      `"\${HEAD_REF,,}" == ${SELF_IMPROVEMENT_BRANCH_PREFIX}*`,
+    );
+  });
+
+  it('claude-review forces the security review for the same prefix', () => {
+    expect(wf('claude-review.yml')).toContain(`"$HEAD_REF" == ${SELF_IMPROVEMENT_BRANCH_PREFIX}*`);
   });
 });

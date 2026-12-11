@@ -1,7 +1,8 @@
 name: PR architecture
 # Every pull request carries the "Architecture and data flow" section the /ship-pr skill writes:
 # diagrams before and after, the data-flow verdict, the security table and the documentation list
-# (.claude/skills/ship-pr/SKILL.md). The operator reviews architecture from it. Dependabot is exempt.
+# (.claude/skills/ship-pr/SKILL.md). The operator reviews architecture from it. Dependabot is exempt,
+# and so are self-improvement drafts (ADR 0029): see the body check.
 on:
   pull_request:
     types: [opened, edited, synchronize, reopened, ready_for_review]
@@ -10,7 +11,8 @@ permissions:
 jobs:
   architecture-section:
     # Exempt only when Dependabot opened the PR and made this push: a human's push to a Dependabot
-    # PR is checked (review of #123, L2).
+    # PR is checked (review of #123, L2). Self-improvement drafts are exempted in the body check
+    # below, not here: expression comparisons ignore case, the step's bash match is exact.
     if: github.event.pull_request.user.login != 'dependabot[bot]' || github.actor != 'dependabot[bot]'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -46,6 +48,20 @@ jobs:
           PR_BODY: ${{ github.event.pull_request.body }}
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
+        # Exempt: a `custodes/self-improvement/*` branch of this repository, matched byte for byte
+        # (#133, ADR 0029). The agent writes no architecture section, and on that branch the required
+        # check agent-pr-guard (which matches the prefix in any case, so every branch exempted here is
+        # also one it bounds) refuses every path but its prompt, rule and page files and its eval
+        # data: no binding, route, secret, grant or workflow. Three of those files are Worker
+        # TypeScript (threat model T4): the operator reads their diff instead of a section. A
+        # .github/ path on such a branch is itself a stop sign (the guard's workflow file comes from
+        # the head). A fork's branch of that name is checked as usual.
         run: |
+          if [[ "$HEAD_REF" == custodes/self-improvement/* && "$HEAD_REPO" == "$GITHUB_REPOSITORY" ]]; then
+            echo "self-improvement draft: no architecture section required (ADR 0029)"
+            exit 0
+          fi
           git diff --name-only "$BASE_SHA...$HEAD_SHA" > "$RUNNER_TEMP/changed.txt"
           node --experimental-strip-types scripts/pr-architecture.ts "$RUNNER_TEMP/changed.txt"
