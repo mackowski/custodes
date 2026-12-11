@@ -16,7 +16,11 @@ export const PING_QUIET_MS = 5 * 24 * 3_600_000;
 export const PING_COOLDOWN_MS = 5 * 24 * 3_600_000;
 export const LABEL_COOLDOWN_MS = 90 * 24 * 3_600_000;
 export const HOTL_WRITES_PER_DAY = 5;
-const HOTL_TYPES = ['issue.comment', 'issue.label.remove'] as const;
+/** The one label backlog-review adds without an approval (operator decisions on #132, 2026-12-11). */
+export const FULL_REVIEW_LABEL = 'custodes_cheatsheet_review';
+/** One direct full-review label add per pull request in 7 days. */
+export const FULL_REVIEW_COOLDOWN_MS = 7 * 24 * 3_600_000;
+const HOTL_TYPES = ['issue.comment', 'issue.label.remove', 'issue.label.add'] as const;
 
 /**
  * Why a direct (no approval) write by backlog-review breaks its class limits, or null. Runs after
@@ -31,18 +35,44 @@ export async function hotlProblem(
   const a = req.action;
   const snap = req.snapshot;
   // Every other action of this agent needs an approval in its policy.
-  if (a.type !== 'issue.comment' && a.type !== 'issue.label.remove') return null;
+  if (a.type !== 'issue.comment' && a.type !== 'issue.label.remove' && a.type !== 'issue.label.add')
+    return null;
   if (snap === undefined) return 'hotl: a direct write needs the snapshot the agent read';
-  // Issues only, for both classes: on a pull request a waiting_author comment can name a failed
-  // check (contributor text) or list open review points, which the class cannot tell from a status
-  // question, and HELP_WANTED removal is no designed pull-request move (security review of #207,
-  // passes 3 and 4; operator decision 2026-12-10, option a).
-  if ('headSha' in snap) return 'hotl: direct writes go on issues only';
   // Check-then-act: the counts below read audit rows written after GitHub is called. They hold
   // because each agent instance runs one run at a time (`busy`) and the runtime runs tool calls in
   // order; re-check if dispatch ever runs writes in parallel (security review of #188, Info).
   const audit = new AuditStore(env.AUDIT);
   const since = (ms: number) => new Date(now.getTime() - ms).toISOString();
+  /** Whether this agent wrote this action type on this item within `ms` (its cooldown). */
+  const recent = async (ms: number) =>
+    (await audit.countActionsSince(req.agentId, a.repo, [a.type], since(ms), a.issue)) > 0;
+  const dailyCap = async () =>
+    (await audit.countActionsSince(req.agentId, a.repo, HOTL_TYPES, since(86_400_000))) >=
+    HOTL_WRITES_PER_DAY
+      ? `hotl: daily cap of ${HOTL_WRITES_PER_DAY} on ${a.repo} reached`
+      : null;
+
+  // The full-review handoff (operator decisions on #132, 2026-12-11, option a): the trigger label
+  // alone, added to an open pull request that does not carry it, once per pull request in 7 days.
+  // act() caps it at 3 a day (TRIGGER_LABEL_DAILY_CAP) before this runs; the OWASP review it
+  // starts still waits for the operator's approval (ADR 0024). The 7 days bound the once-per-head
+  // evidence check's `committed`-date shortcut (runtime-host `brokerEvidence`).
+  if (a.type === 'issue.label.add') {
+    if (a.labels.length !== 1 || a.labels[0]?.toLowerCase() !== FULL_REVIEW_LABEL)
+      return `hotl: only ${FULL_REVIEW_LABEL}, alone, may be added`;
+    if (!('headSha' in snap)) return 'hotl: the full-review label goes on pull requests only';
+    if (snap.state !== 'open') return 'hotl: target not open';
+    if (snap.labels.some((l) => l.toLowerCase() === FULL_REVIEW_LABEL))
+      return `hotl: target already carries ${FULL_REVIEW_LABEL}`;
+    if (await recent(FULL_REVIEW_COOLDOWN_MS))
+      return 'hotl: full-review label cooldown (7 days per pull request)';
+    return dailyCap();
+  }
+  // Issues only, for both other classes: on a pull request a waiting_author comment can name a
+  // failed check (contributor text) or list open review points, which the class cannot tell from a
+  // status question, and HELP_WANTED removal is no designed pull-request move (security review of
+  // #207, passes 3 and 4; operator decision 2026-12-10, option a).
+  if ('headSha' in snap) return 'hotl: direct writes go on issues only';
 
   if (a.type === 'issue.comment') {
     if (a.body.length > PING_MAX_CHARS)
@@ -57,37 +87,16 @@ export async function hotlProblem(
     // Written so a date that does not parse (NaN) refuses.
     if (!(now.getTime() - Date.parse(snap.updatedAt) >= PING_QUIET_MS))
       return 'hotl: target not quiet for 5 days';
-    if (
-      (await audit.countActionsSince(
-        req.agentId,
-        a.repo,
-        [a.type],
-        since(PING_COOLDOWN_MS),
-        a.issue,
-      )) > 0
-    )
-      return 'hotl: status ping cooldown (5 days per item)';
+    if (await recent(PING_COOLDOWN_MS)) return 'hotl: status ping cooldown (5 days per item)';
   } else {
     if (a.labels.length !== 1 || a.labels[0]?.toLowerCase() !== 'help_wanted')
       return 'hotl: only HELP_WANTED, alone, may be removed';
     if (snap.assignees.length === 0) return 'hotl: target not assigned';
     if (!snap.labels.some((l) => l.toLowerCase() === 'help_wanted'))
       return 'hotl: target does not carry HELP_WANTED';
-    if (
-      (await audit.countActionsSince(
-        req.agentId,
-        a.repo,
-        [a.type],
-        since(LABEL_COOLDOWN_MS),
-        a.issue,
-      )) > 0
-    )
+    if (await recent(LABEL_COOLDOWN_MS))
       return 'hotl: HELP_WANTED removal cooldown (90 days per item)';
   }
-  if (
-    (await audit.countActionsSince(req.agentId, a.repo, HOTL_TYPES, since(86_400_000))) >=
-    HOTL_WRITES_PER_DAY
-  )
-    return `hotl: daily cap of ${HOTL_WRITES_PER_DAY} on ${a.repo} reached`;
-  return null;
+  // Every class shares the 5 direct writes a rolling day per repository.
+  return dailyCap();
 }

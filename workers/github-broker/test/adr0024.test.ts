@@ -5,6 +5,7 @@ import { canonicalJson } from '@custodes/core';
 import {
   AgentPolicy,
   ReadPolicy,
+  TRIGGER_LABEL_GRANTS,
   type ApprovalBundle,
   type BrokerAction,
   type BundleApprovalAsk,
@@ -40,6 +41,9 @@ let saved: {
   reads: typeof policy.reads;
   maintainers: typeof policy.maintainers;
 };
+/** A copy of the test backlog-review entry, without its HOTL class limits (ADR 0030). */
+const CAP_AGENT = 'backlog-trigger-test';
+
 beforeAll(() => {
   testEnv = {
     ...env,
@@ -69,6 +73,16 @@ beforeAll(() => {
     ],
     labels,
   });
+  // The trigger-label cap tests add the label directly on an issue: backlog-review's own HOTL
+  // limits (ADR 0030, tested in hotl.test.ts) would refuse that, so they run as a copy of its entry
+  // under another id, granted the trigger label for this file only.
+  policy.agents[CAP_AGENT] = policy.agents['backlog-review'];
+  (TRIGGER_LABEL_GRANTS as Record<string, readonly string[]>)[CAP_AGENT] = [TRIGGER];
+  policy.reads[CAP_AGENT] = ReadPolicy.parse({
+    tokenBinding: 'PAT_READONLY',
+    repos,
+    resources: ['issue', 'comments', 'pull', 'pull_reviews', 'pull_files'],
+  });
   // The same actions behind an approval, for bundles.
   policy.agents['backlog-bundle'] = AgentPolicy.parse({
     tokenBinding: 'PAT_BACKLOG_REVIEW',
@@ -94,6 +108,7 @@ beforeAll(() => {
     });
 });
 afterAll(() => {
+  Reflect.deleteProperty(TRIGGER_LABEL_GRANTS, CAP_AGENT);
   policy.agents = saved.agents;
   policy.reads = saved.reads;
   policy.maintainers = saved.maintainers;
@@ -386,7 +401,7 @@ describe('mentions in a hotl comment (ADR 0024)', () => {
 
 describe('trigger-label daily cap (ADR 0024)', () => {
   const add = (now: Date, labels = [TRIGGER], repo = REPO) =>
-    act(testEnv, request(addLabels(labels, repo)), now);
+    act(testEnv, request(addLabels(labels, repo), CAP_AGENT), now);
   const hours = (d: Date, h: number) => new Date(d.getTime() + h * 3_600_000);
 
   it('allows three adds on a repository in 24 hours and denies the fourth', async () => {
@@ -581,13 +596,17 @@ describe('pull request bundles (ADR 0024)', () => {
   ];
 
   it('keeps a bundle pending when its trigger label is past the daily cap (lean review)', async () => {
-    const agent = policy.agents['backlog-review'];
+    const agent = policy.agents[CAP_AGENT];
     if (!agent) throw new Error('fixture');
     const gh = fakeGithub({ commenters: ['carol'] });
     const now = nextNow();
     for (const h of [3, 2, 1])
       expect(
-        await act(testEnv, request(addLabels([TRIGGER])), new Date(now.getTime() - h * 3_600_000)),
+        await act(
+          testEnv,
+          request(addLabels([TRIGGER]), CAP_AGENT),
+          new Date(now.getTime() - h * 3_600_000),
+        ),
       ).toMatchObject({ ok: true });
     const saved = agent.mode;
     agent.mode = 'hitl';
@@ -595,7 +614,7 @@ describe('pull request bundles (ADR 0024)', () => {
       const snap = await snapshotNow();
       const created = await createBundleApproval(
         testEnv,
-        askFor('backlog-review', [addLabels([TRIGGER]), comment('Full review requested.')], snap),
+        askFor(CAP_AGENT, [addLabels([TRIGGER]), comment('Full review requested.')], snap),
         now,
       );
       if (!created.ok) throw new Error(created.error);
@@ -1037,12 +1056,12 @@ describe('security-review fixes (ADR 0024)', () => {
       for (const h of [-3, -2, -1]) {
         const r = await act(
           testEnv,
-          request(addLabels([TRIGGER])),
+          request(addLabels([TRIGGER]), CAP_AGENT),
           new Date(now.getTime() + h * 3_600_000),
         );
         expect(r).toMatchObject({ ok: false, code: 'github_error' });
       }
-      const r = await act(testEnv, request(addLabels([TRIGGER])), now);
+      const r = await act(testEnv, request(addLabels([TRIGGER]), CAP_AGENT), now);
       expect(r).toMatchObject({ ok: false, code: 'policy_denied' });
       if (!r.ok) expect(r.reason).toContain('daily cap');
       expect(gh.writes).toHaveLength(3);

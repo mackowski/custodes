@@ -6,7 +6,7 @@ of this diagram it touches, before and after, and updates this file when the flo
 (`docs/sdlc.md`, `.github/workflows/pr-architecture.yml`). Derived from the Workers' `wrangler.jsonc` files, the broker policy and the
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
-Last checked against the code: 2026-12-11 (#135, ADR 0031: the supervisor. Before every step that leaves backlog-review, cheatsheet-review or self-improvement (a broker write, an approval request, a runtime tool that is not a broker read), the agent Worker asks Clef (`@cf/cloudflare/clef`) through its `AI` binding and the `custodes` AI Gateway to judge it against a code-built definition and the run's record; all three in shadow (log only). New `AI` binding on `custodes-backlog-review` and `custodes-self-improvement` (cheatsheet-review and pr-gate had one); pr-gate and triage-apply exempt, triage and proposal-review read-only; no new Worker, route, secret, policy grant or broker change). Before that, 2026-12-10 (#132: OWASP added to `LIVE_INSTANCES` and its `requiresApprovalOn` entry for backlog-review removed, operator decision on #132, 2026-12-10: the two HOTL classes now write on OWASP issues too, never on pull requests; no new Worker, binding or edge). Before that, 2026-12-10 (#133, ADR 0029, broker side: new signed entrypoint
+Last checked against the code: 2026-12-11 (#135, ADR 0031: the supervisor. Before every step that leaves backlog-review, cheatsheet-review or self-improvement (a broker write, an approval request, a runtime tool that is not a broker read), the agent Worker asks Clef (`@cf/cloudflare/clef`) through its `AI` binding and the `custodes` AI Gateway to judge it against a code-built definition and the run's record; all three in shadow (log only). New `AI` binding on `custodes-backlog-review` and `custodes-self-improvement` (cheatsheet-review and pr-gate had one); pr-gate and triage-apply exempt, triage and proposal-review read-only; no new Worker, route, secret, policy grant or broker change). Before that, 2026-12-10 (#132: OWASP added to `LIVE_INSTANCES` and its `requiresApprovalOn` entry for backlog-review removed, operator decision on #132, 2026-12-10: the two HOTL classes now write on OWASP issues too, never on pull requests; no new Worker, binding or edge). Before that, 2026-12-11 (#132, ADR 0030: backlog-review's `custodes_cheatsheet_review` add on a `needs_full_review` pull request becomes its third HOTL class, a direct `/v1/act` write the broker narrows to that label alone on an open pull request, once per pull request per 7 days, within the 3/day trigger cap; it starts cheatsheet-review as before (operator's account, label webhook), whose OWASP review still waits for the operator; no new Worker, binding or edge). Before that, 2026-12-10 (#132: OWASP added to `LIVE_INSTANCES` and its `requiresApprovalOn` entry for backlog-review removed, operator decision on #132, 2026-12-10: the two HOTL classes now write on OWASP issues too, never on pull requests; no new Worker, binding or edge). Before that, 2026-12-10 (#133, ADR 0029, broker side: new signed entrypoint
 `SelfImprovementBroker` for `custodes-self-improvement`; new broker route `/v1/history` (audit and
 approval rows of the agents in the reader's `history` grant, ids, statuses and action JSON only); new
 read resource `contents` (text files of `mackowski/custodes` on its default branch, paths bounded by
@@ -17,8 +17,8 @@ cron, `AI_GATEWAY_TOKEN` only, gateway route behind Access where service tokens 
 the D1 `custodes-backlog` through `BACKLOG_READ`, weekly e-mail to the operator). Before that, 2026-12-09 (#132 cutover, operator decisions 2026-12-03 and
 2026-12-09: two new
 edges. `custodes-backlog-review` writes through the broker (`/v1/act` on `BacklogReviewBroker`, run
-on `PAT_BACKLOG_REVIEW`) for its two HOTL classes only, the author status ping and `HELP_WANTED`
-removal, capped at 5 a day, with the class limits enforced again by the broker
+on `PAT_BACKLOG_REVIEW`) for its HOTL classes only, the author status ping and `HELP_WANTED`
+removal (and since ADR 0030 the full-review label on a pull request), capped at 5 a day, with the class limits enforced again by the broker
 (`workers/github-broker/src/hotl.ts`, from its own read and audit; ADR 0021), on instances in
 `LIVE_INSTANCES` (the sandbox; OWASP stays in shadow
 until the sandbox e2e); every other action still goes to its D1 digest, and it asks for no approval
@@ -133,7 +133,7 @@ flowchart LR
     TAP["custodes-triage-apply<br/>no model, no secret"]
     PRG["custodes-pr-gate<br/>crons and queue<br/>secrets: AI_GATEWAY_TOKEN, OPENROUTER_API_KEY"]:::secret
     CSR["custodes-cheatsheet-review (T3)<br/>queue; secret: AI_GATEWAY_TOKEN<br/>Workers AI toMarkdown for PDF sources<br/>review runs in its own Workflow (ADR 0026)<br/>deep pass: tool loop (ADR 0027)<br/>supervisor: Clef via AI binding (ADR 0031, shadow)"]:::secret
-    BLR["custodes-backlog-review<br/>runtime agent (ADR 0023); HOTL for two classes<br/>on LIVE_INSTANCES (sandbox, OWASP)<br/>hourly cron (OWASP), summary cron and on demand; secret: AI_GATEWAY_TOKEN<br/>supervisor: Clef via AI binding (ADR 0031, shadow)"]:::secret
+    BLR["custodes-backlog-review<br/>runtime agent (ADR 0023); HOTL for three classes<br/>on LIVE_INSTANCES (sandbox, OWASP)<br/>hourly cron (OWASP), summary cron and on demand; secret: AI_GATEWAY_TOKEN<br/>supervisor: Clef via AI binding (ADR 0031, shadow)"]:::secret
     SIM["custodes-self-improvement (T2, ADR 0029)<br/>weekly cron; secret: AI_GATEWAY_TOKEN<br/>supervisor: Clef via AI binding (ADR 0031, shadow)"]:::secret
   end
 
@@ -175,7 +175,7 @@ flowchart LR
   GW -- "/agents/:class after Access: run, summary, run kill, events" --> BLR
   BLR -- "signed, BacklogReviewBroker: reads (issues, pulls, pull_files,<br/>pull_compare, pull_runs, pull_review_comments;<br/>cheatsheet_search limited)" --> BR
   BLR -- "untrusted text inside untrusted();<br/>OpenRouter (GPT-6.2 Sol), Anthropic as fallback" --> AIG
-  BLR -- "signed, BacklogReviewBroker /v1/act: HOTL only, issues only (status ping,<br/>HELP_WANTED removal), 5/day, snapshot checked;<br/>class limits enforced by the broker (hotl.ts, C29); no approval requests" --> BR
+  BLR -- "signed, BacklogReviewBroker /v1/act: HOTL only (status ping, HELP_WANTED removal on issues;<br/>full-review label on a PR, ADR 0030), 5/day, snapshot checked;<br/>class limits enforced by the broker (hotl.ts, C29); no approval requests" --> BR
   BLR -- "verdicts, routes (act, digest); reported_at" --> BLD
   BLR -- "summary 07:00 and 16:00 Warsaw: HOTL actions, inert reasons,<br/>digest counts by state, stops" --> OUTMAIL
   BLD -- "Cloudflare API, SELECT only: untrusted data" --> SESS

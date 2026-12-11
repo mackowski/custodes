@@ -737,8 +737,9 @@ export function brokerEvidence(
       // already had its full review asked for. The timeline is in GitHub's order.
       // shortcut: if GitHub places `committed` events by their (client-set) commit date, a commit
       // written before a label and pushed after it reads as "already asked at this head" (no new
-      // full review), and a future-dated commit reads as a new head; the broker's 3/day cap bounds
-      // the second. Revisit before the label leaves shadow (owner: operator, #132).
+      // full review), and a future-dated commit reads as a new head. The add is HOTL since ADR 0030;
+      // the broker's one add per pull request per 7 days and its 3/day cap bound the second, and the
+      // first only fails safe (no new review).
       // A merge commit ("Update branch", more than one parent) is not a new head for this: the
       // author could otherwise renew the label ask with a click (Claude review of #180, L1).
       const events = timeline.items as {

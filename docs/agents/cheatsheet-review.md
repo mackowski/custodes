@@ -1,6 +1,6 @@
 # cheatsheet-review
 
-- Tier: **T3** (ADR 0021, ADR 0027) · Version: 0.3.0 · Mode: **hotl** (every run is started by the operator's label; ADR 0017)
+- Tier: **T3** (ADR 0021, ADR 0027) · Version: 0.3.0 · Mode: **hotl** (a run is started by the operator's label, or by backlog-review's from the same account since ADR 0030; ADR 0017)
 - Repositories: mackowski/custodes-sandbox (posts directly) and OWASP/CheatSheetSeries (every
   review waits for the operator's approval on the e-mailed link)
 - Class: `workers/agents/src/agents/cheatsheet-review.ts` · Logic: `workers/agents/src/agents/cheatsheet-review/`
@@ -248,10 +248,12 @@ published: the operator gets the partial review by e-mail and the label stays on
 ## Schedule / triggers
 
 1. The operator (`reviewTrigger.actor` in `workers/agents/src/instances.ts`) adds the label
-   (`reviewTrigger.label`). Since ADR 0024 an agent granted the label (only backlog-review, #132,
-   not yet in the policy) may add it too, from the same account, capped at 3 per repository per
-   day. The agent does not tell the two apart: on OWASP every review still waits for the operator's
-   approval, which the policy schema ties to that grant.
+   (`reviewTrigger.label`). Since ADR 0024 an agent granted the label (only backlog-review, #132)
+   may add it too, from the same account, capped at 3 per repository per day; since ADR 0030 it
+   does so without the operator for a `needs_full_review` pull request (one per run, none while a
+   review runs). The agent does not tell the two apart: on OWASP every review still waits for the
+   operator's approval, which the policy schema ties to that grant; on `mackowski/custodes-sandbox`
+   an agent-started review posts with no human at any step.
 2. GitHub sends `pull_request.labeled`; the gateway verifies the HMAC and queues the label name.
 3. `dispatch.ts` routes it only if the label and the sender match the instance; the agent starts
    the review as a Cloudflare Workflow (ADR 0026): one step, no retries, 30 minutes at most, which
@@ -263,7 +265,9 @@ published: the operator gets the partial review by e-mail and the label stays on
    if the pull request is open, the label is still on it, and the **latest** `labeled` event for the
    label was made by the actor. Each label event is reviewed once (`reviews` table).
 
-No cron. There is no daily cap: the operator chooses what to label and accepts the cost
+No cron. There is no daily cap: the operator chooses what to label, and since ADR 0030
+backlog-review adds up to 3 a day per repository on its own (accepted by the operator on #212); the
+operator accepts the cost
 (about $0.5–1.5 for a full review, plus up to $2 for the security reviewer's deep pass, ADR 0027; cents for a link fix). The broker's 20 actions an hour per
 repository is a fuse against a bug.
 

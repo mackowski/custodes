@@ -30,6 +30,9 @@ import { supervisionOf } from './supervision.js';
 import {
   HOTL_COMMENT_COOLDOWN_MS,
   HOTL_LABEL_COOLDOWN_MS,
+  FULL_REVIEW_LABEL_COOLDOWN_MS,
+  FULL_REVIEW_LABELS_PER_RUN,
+  fullReviewRunning,
   HOTL_WRITES_PER_DAY,
   hotlClass,
 } from './backlog-review/hotl.js';
@@ -201,10 +204,18 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       // Read from D1 and from this Durable Object's own marks, written before the D1 row, so a
       // failed D1 write cannot reopen a cooldown (security review r3 of #188).
       const ago = (ms: number) => new Date(now.getTime() - ms);
-      const done = async (type: 'issue.comment' | 'issue.label.remove', since: Date) =>
+      const done = async (
+        type: 'issue.comment' | 'issue.label.remove' | 'issue.label.add',
+        since: Date,
+      ) =>
         new Set([...(await store.recentHotl(repo, since, type)), ...this.hotlMarks(type, since)]);
       const pinged = await done('issue.comment', ago(HOTL_COMMENT_COOLDOWN_MS));
       const unlabelled = await done('issue.label.remove', ago(HOTL_LABEL_COOLDOWN_MS));
+      const reviewAsked = await done('issue.label.add', ago(FULL_REVIEW_LABEL_COOLDOWN_MS));
+      // One full-review add per run, none while a review runs (option D on #212): each review
+      // started by the agent gets cheatsheet-review's one deep pass per repository (ADR 0027).
+      const reviewRunning = fullReviewRunning(pulls, now);
+      let reviewAdds = 0;
 
       const { root, roles } = backlogAgents(repo);
       const reads = POLICY.reads[this.manifest.id];
@@ -280,8 +291,16 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
             now,
             maintainers: POLICY.maintainers[repo] ?? [],
           });
-          const done = c === 'status_ping' ? pinged : unlabelled;
-          return c !== undefined && !done.has(v.target.number);
+          const done =
+            c === 'status_ping' ? pinged : c === 'full_review_label' ? reviewAsked : unlabelled;
+          if (c === undefined || done.has(v.target.number)) return false;
+          if (c === 'full_review_label') {
+            // Held adds go to the digest with no cooldown: the PR comes back at the 72-hour
+            // re-review (decision P2).
+            if (reviewRunning || reviewAdds >= FULL_REVIEW_LABELS_PER_RUN) return false;
+            reviewAdds++;
+          }
+          return true;
         },
         // Each verdict is written as its child finishes, so a run cut short keeps what it paid for.
         onResult: async (r) => {
@@ -293,7 +312,8 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           if (!r.ok) this.addCounts({ [`child:${r.stop}`]: 1 });
           if (r.ok)
             for (const o of r.outcomes)
-              if (o.route === 'act') this.markHotl(r.target.number, o.action, now);
+              if (o.route === 'act' && !capRefusedLabelAdd(o.action, o.detail))
+                this.markHotl(r.target.number, o.action, now);
           if (!r.ok && (r.rounds === 0 || r.stop === 'halted' || r.stop === 'error')) {
             counts.unrecorded++;
             return;
@@ -396,6 +416,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
     this.hotlMarksTable();
     this
       .sql`INSERT INTO hotl_marks (issue, type, at) VALUES (${issue}, ${type}, ${now.toISOString()})`;
+    // The longest cooldown (90 days) bounds every mark, the 7-day label add included.
     const cutoff = new Date(now.getTime() - HOTL_LABEL_COOLDOWN_MS).toISOString();
     this.sql`DELETE FROM hotl_marks WHERE at < ${cutoff}`;
   }
@@ -499,4 +520,15 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       Response.json({ agent: this.manifest.id, shadow: inShadow(this.name) })
     );
   }
+}
+
+/**
+ * A full-review label add the broker refused (`policy_denied`, always before anything runs on
+ * GitHub: the 3/day trigger cap, the 5/day HOTL cap or its own cooldown) starts no agent-side
+ * cooldown, so the pull request comes back at the usual 72-hour re-review (operator decision P2 on
+ * #132, 2026-12-11; lean review of #212). The broker still counts and enforces its own cooldown.
+ * Pings and HELP_WANTED removals keep "whatever the broker answered" (security review r3 of #188).
+ */
+export function capRefusedLabelAdd(type: string, detail: string): boolean {
+  return type === 'issue.label.add' && detail === 'policy_denied';
 }

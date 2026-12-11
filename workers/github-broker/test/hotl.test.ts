@@ -3,9 +3,14 @@ import type { BrokerAction, BrokerRequest } from '@custodes/schema';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { act } from '../src/act.js';
 import type { BrokerEnv } from '../src/env.js';
-import { HOTL_WRITES_PER_DAY, hotlProblem, PING_MAX_CHARS } from '../src/hotl.js';
+import {
+  FULL_REVIEW_LABEL,
+  HOTL_WRITES_PER_DAY,
+  hotlProblem,
+  PING_MAX_CHARS,
+} from '../src/hotl.js';
 import { policy } from '../src/policy.js';
-import { readIssueThread } from '../src/thread.js';
+import { readIssueThread, readPullThread } from '../src/thread.js';
 
 // backlog-review's HOTL class limits in the broker (ADR 0021; operator decision on #188,
 // 2026-12-09, option B), on the real policy entry: direct writes on the sandbox.
@@ -23,6 +28,8 @@ interface Item {
   assignees?: string[];
   updatedAt: string;
   state?: 'open' | 'closed';
+  /** Served as a pull request (`/pulls/N` with a head, no reviews). */
+  pull?: boolean;
 }
 
 let testEnv: BrokerEnv;
@@ -50,11 +57,12 @@ function fakeGithub(items: Record<number, Item>) {
     const url = new URL(typeof input === 'string' ? input : (input as Request).url);
     const method = init?.method ?? 'GET';
     const path = url.pathname.replace(/^\/repos\/[^/]+\/[^/]+/, '');
-    const m = /^\/issues\/(\d+)(\/comments)?$/.exec(path);
-    const item = m ? items[Number(m[1])] : undefined;
+    const m = /^\/(issues|pulls)\/(\d+)(\/comments|\/reviews|\/labels)?$/.exec(path);
+    const item = m ? items[Number(m[2])] : undefined;
     if (method === 'GET') {
-      if (!m || !item) return Promise.resolve(new Response('not found', { status: 404 }));
-      if (m[2]) return Promise.resolve(Response.json([]));
+      if (!m || !item || (m[1] === 'pulls' && !item.pull))
+        return Promise.resolve(new Response('not found', { status: 404 }));
+      if (m[3]) return Promise.resolve(Response.json([]));
       return Promise.resolve(
         Response.json({
           state: item.state ?? 'open',
@@ -63,11 +71,18 @@ function fakeGithub(items: Record<number, Item>) {
           assignees: (item.assignees ?? []).map((login) => ({ login })),
           comments: 0,
           updated_at: item.updatedAt,
+          ...(item.pull && m[1] === 'issues' ? { pull_request: {} } : {}),
+          ...(item.pull && m[1] === 'pulls'
+            ? {
+                head: { sha: 'a'.repeat(40), ref: 'fix', repo: { full_name: 'alice/fork' } },
+                base: { ref: 'main', repo: { default_branch: 'main' } },
+              }
+            : {}),
         }),
       );
     }
     writes.push(`${method} ${path}`);
-    if (m?.[2])
+    if (m?.[3] === '/comments')
       return Promise.resolve(
         Response.json({ html_url: 'https://github.com/x/y/issues/1#c1' }, { status: 201 }),
       );
@@ -78,8 +93,14 @@ function fakeGithub(items: Record<number, Item>) {
 
 const quiet = (now: Date, days = 6) => new Date(now.getTime() - days * DAY).toISOString();
 
-async function request(action: BrokerAction, issue: number): Promise<BrokerRequest> {
-  const thread = await readIssueThread(testEnv, 'backlog-review', runId, REPO, issue);
+async function request(action: BrokerAction, issue: number, pull = false): Promise<BrokerRequest> {
+  const thread = await (pull ? readPullThread : readIssueThread)(
+    testEnv,
+    'backlog-review',
+    runId,
+    REPO,
+    issue,
+  );
   if (!thread.ok) throw new Error(thread.reason);
   return {
     agentId: 'backlog-review',
@@ -256,6 +277,91 @@ describe('HELP_WANTED removal limits in the broker', () => {
   });
 });
 
+describe('full-review label limits in the broker (ADR 0030)', () => {
+  const addLabels = (issue: number, labels: string[]): BrokerAction => ({
+    type: 'issue.label.add',
+    repo: REPO,
+    issue,
+    labels,
+  });
+
+  it('adds the full-review label to an open pull request without it', async () => {
+    const now = nextNow();
+    const { writes } = fakeGithub({ 40: { updatedAt: quiet(now, 0), pull: true } });
+    expect(
+      await act(testEnv, await request(addLabels(40, [FULL_REVIEW_LABEL]), 40, true), now),
+    ).toMatchObject({ ok: true });
+    expect(writes).toEqual(['POST /issues/40/labels']);
+  });
+
+  it('refuses any other label, the label with another, and the label on an issue', async () => {
+    const now = nextNow();
+    const { writes } = fakeGithub({
+      41: { updatedAt: quiet(now), pull: true },
+      42: { updatedAt: quiet(now) },
+    });
+    const only = refused(`hotl: only ${FULL_REVIEW_LABEL}, alone, may be added`);
+    expect(
+      await act(testEnv, await request(addLabels(41, ['WAITING_UPDATE']), 41, true), now),
+    ).toMatchObject(only);
+    expect(
+      await act(
+        testEnv,
+        await request(addLabels(41, [FULL_REVIEW_LABEL, 'WAITING_UPDATE']), 41, true),
+        now,
+      ),
+    ).toMatchObject(only);
+    expect(
+      await act(testEnv, await request(addLabels(42, ['WAITING_UPDATE']), 42), now),
+    ).toMatchObject(only);
+    expect(
+      await act(testEnv, await request(addLabels(42, [FULL_REVIEW_LABEL]), 42), now),
+    ).toMatchObject(refused('hotl: the full-review label goes on pull requests only'));
+    expect(writes).toEqual([]);
+  });
+
+  it('refuses on a closed pull request and on one that carries the label', async () => {
+    const now = nextNow();
+    const { writes } = fakeGithub({
+      43: { updatedAt: quiet(now), pull: true, state: 'closed' },
+      44: { updatedAt: quiet(now), pull: true, labels: [FULL_REVIEW_LABEL] },
+    });
+    expect(
+      await act(testEnv, await request(addLabels(43, [FULL_REVIEW_LABEL]), 43, true), now),
+    ).toMatchObject(refused('hotl: target not open'));
+    expect(
+      await act(testEnv, await request(addLabels(44, [FULL_REVIEW_LABEL]), 44, true), now),
+    ).toMatchObject(refused(`hotl: target already carries ${FULL_REVIEW_LABEL}`));
+    expect(writes).toEqual([]);
+  });
+
+  it('refuses a second add on the same pull request within 7 days, not on another', async () => {
+    const now = nextNow();
+    fakeGithub({
+      45: { updatedAt: quiet(now), pull: true },
+      46: { updatedAt: quiet(now), pull: true },
+    });
+    const at = (h: number) => new Date(now.getTime() + h * 3_600_000);
+    expect(
+      await act(testEnv, await request(addLabels(45, [FULL_REVIEW_LABEL]), 45, true), at(0)),
+    ).toMatchObject({ ok: true });
+    // The label is gone again (cheatsheet-review finished), and a new head came: still refused.
+    expect(
+      await act(testEnv, await request(addLabels(45, [FULL_REVIEW_LABEL]), 45, true), at(2)),
+    ).toMatchObject(refused('hotl: full-review label cooldown (7 days per pull request)'));
+    expect(
+      await act(testEnv, await request(addLabels(46, [FULL_REVIEW_LABEL]), 46, true), at(3)),
+    ).toMatchObject({ ok: true });
+    expect(
+      await act(
+        testEnv,
+        await request(addLabels(45, [FULL_REVIEW_LABEL]), 45, true),
+        at(7 * 24 + 1),
+      ),
+    ).toMatchObject({ ok: true });
+  });
+});
+
 describe('daily cap in the broker', () => {
   it(`allows ${HOTL_WRITES_PER_DAY} direct writes a rolling day per repository, then refuses`, async () => {
     const now = nextNow();
@@ -274,6 +380,37 @@ describe('daily cap in the broker', () => {
     ).toMatchObject(refused(`hotl: daily cap of ${HOTL_WRITES_PER_DAY} on ${REPO} reached`));
     // 25 hours after the first write, the oldest left the window.
     expect(await act(testEnv, await request(ping(next), next), at(25))).toMatchObject({ ok: true });
+  });
+
+  it('caps full-review label adds at 3 a day and counts them in the shared 5 (ADR 0030)', async () => {
+    const now = nextNow();
+    const items: Record<number, Item> = {};
+    for (let i = 60; i < 63; i++) items[i] = { updatedAt: quiet(now), pull: true };
+    items[66] = { updatedAt: quiet(now), pull: true };
+    for (let i = 63; i < 66; i++) items[i] = { updatedAt: quiet(now) };
+    fakeGithub(items);
+    const at = (h: number) => new Date(now.getTime() + h * 3_600_000);
+    const add = (n: number): BrokerAction => ({
+      type: 'issue.label.add',
+      repo: REPO,
+      issue: n,
+      labels: [FULL_REVIEW_LABEL],
+    });
+    for (let i = 0; i < 3; i++)
+      expect(await act(testEnv, await request(add(60 + i), 60 + i, true), at(i))).toMatchObject({
+        ok: true,
+      });
+    // A fourth add on a fourth PR: the trigger cap of 3 a day (ADR 0024) holds the real agent too.
+    expect(await act(testEnv, await request(add(66), 66, true), at(3))).toMatchObject(
+      refused(`daily cap of 3 for label ${FULL_REVIEW_LABEL} on ${REPO} reached`),
+    );
+    for (let i = 0; i < 2; i++)
+      expect(await act(testEnv, await request(ping(63 + i), 63 + i), at(3 + i))).toMatchObject({
+        ok: true,
+      });
+    expect(await act(testEnv, await request(ping(65), 65), at(5))).toMatchObject(
+      refused(`hotl: daily cap of ${HOTL_WRITES_PER_DAY} on ${REPO} reached`),
+    );
   });
 
   it('refuses a direct write without the snapshot the agent read', async () => {

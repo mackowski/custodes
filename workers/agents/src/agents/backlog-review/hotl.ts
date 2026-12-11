@@ -6,12 +6,47 @@ import type { BacklogVerdict, BrokerAction, IssueSnapshot, PullSnapshot } from '
  * that run directly through the broker. Everything else goes to the D1 digest. Decided by code
  * from typed fields only (the verdict's state and evidence enums, the action's type and labels),
  * never from free text; the enums are still chosen by the model, so an injection can choose them
- * too (threat model H1). The policy lets every `issue.comment` and `issue.label.remove` act
- * (`mode: hotl` with the rest in `requiresApproval`); this narrows both to one class each. The
+ * too (threat model H1). The policy lets every `issue.comment`, `issue.label.remove` and
+ * `issue.label.add` act (`mode: hotl` with the rest in `requiresApproval`); this narrows each to
+ * one class (the label add since the operator decisions on #132 of 2026-12-11). The
  * broker repeats these limits on every direct write (`workers/github-broker/src/hotl.ts`, ADR 0021):
  * keep both in step.
  */
-export type HotlClass = 'status_ping' | 'help_wanted_removal';
+export type HotlClass = 'status_ping' | 'help_wanted_removal' | 'full_review_label';
+
+/** The trigger label of the full-review handoff (ADR 0024): the only label backlog-review adds on its own. */
+export const FULL_REVIEW_LABEL = 'custodes_cheatsheet_review';
+/**
+ * At most one HOTL full-review label add per pull request in 7 days (operator decisions on #132,
+ * 2026-12-11): bounds the once-per-head check's `committed`-date shortcut (`brokerEvidence`).
+ */
+export const FULL_REVIEW_LABEL_COOLDOWN_MS = 7 * 24 * 3_600_000;
+/**
+ * At most one full-review label add per run (operator decision on #212, 2026-12-11, option D):
+ * cheatsheet-review runs one deep pass per repository at a time (ADR 0027, decision 1), so reviews
+ * started side by side would skip it. Runs are hourly and a review is capped at 30 minutes.
+ */
+export const FULL_REVIEW_LABELS_PER_RUN = 1;
+/**
+ * A pull request carrying the full-review label and changed within this window means a review is
+ * running (the add itself changes `updated_at`; the review ends within 30 minutes, ADR 0026). A
+ * label left behind by a failed review stops counting after it, so it cannot block adds for good.
+ */
+export const REVIEW_IN_FLIGHT_MS = 3_600_000;
+
+/** Whether a cheatsheet-review run is likely in progress in this repository (code only). */
+export function fullReviewRunning(
+  pulls: readonly { labels: readonly { name: string }[]; updated_at: string }[],
+  now: Date,
+): boolean {
+  const label = FULL_REVIEW_LABEL.toLowerCase();
+  return pulls.some(
+    (p) =>
+      p.labels.some((l) => l.name.toLowerCase() === label) &&
+      // Written so a date that does not parse (NaN) counts as running: fails safe (no add).
+      !(now.getTime() - Date.parse(p.updated_at) >= REVIEW_IN_FLIGHT_MS),
+  );
+}
 
 /** A status question is short (backlog rules: "one short status question"). */
 export const STATUS_PING_MAX_CHARS = 600;
@@ -42,8 +77,9 @@ export interface HotlContext {
 const NOT_A_PING = new Set(['merged_pr', 'unresolved_thread', 'ci_fail', 'review']);
 
 /**
- * The HOTL class of one action of one verdict, or undefined (digest). Issues only for both classes
- * (security review of #207, passes 3 and 4): every pull-request action goes to the digest.
+ * The HOTL class of one action of one verdict, or undefined (digest). The ping and the removal go
+ * on issues only (security review of #207, passes 3 and 4); the full-review label is the only
+ * pull-request action that acts (ADR 0030), everything else on a pull request goes to the digest.
  * - `status_ping`: the only comment of a `waiting_author` verdict whose evidence is the
  *   `last_activity` that made it due and nothing that marks a review, a failed check or a close,
  *   that mentions none of the repository's listed `maintainers` (a ping asks the author; the
@@ -62,6 +98,8 @@ export function hotlClass(
   a: BrokerAction,
   ctx: HotlContext,
 ): HotlClass | undefined {
+  if (a.type === 'issue.label.add')
+    return isFullReviewLabel(v, a, ctx) ? 'full_review_label' : undefined;
   if (a.type === 'issue.label.remove')
     // Issues only (security review of #207, pass 4): no designed pull-request move.
     return v.target.kind === 'issue' &&
@@ -76,6 +114,30 @@ export function hotlClass(
       ? 'help_wanted_removal'
       : undefined;
   return a.type === 'issue.comment' && isStatusPing(v, a, ctx) ? 'status_ping' : undefined;
+}
+
+/**
+ * `full_review_label` (operator decisions on #132, 2026-12-11, option a): the single label add of a
+ * `needs_full_review` verdict on an open pull request, adding only the full-review trigger label the
+ * broker read as absent. The broker's 3 a day cap (`TRIGGER_LABEL_DAILY_CAP`) and the once-per-head
+ * evidence check still apply; the OWASP review it starts waits for the operator (ADR 0024).
+ */
+function isFullReviewLabel(
+  v: BacklogVerdict,
+  a: Extract<BrokerAction, { type: 'issue.label.add' }>,
+  ctx: HotlContext,
+): boolean {
+  const label = FULL_REVIEW_LABEL.toLowerCase();
+  return (
+    v.target.kind === 'pull' &&
+    'headSha' in ctx.snapshot &&
+    ctx.snapshot.state === 'open' &&
+    v.state === 'needs_full_review' &&
+    v.actions.filter((x) => x.type === 'issue.label.add').length === 1 &&
+    a.labels.length === 1 &&
+    a.labels[0]?.toLowerCase() === label &&
+    !ctx.snapshot.labels.some((l) => l.toLowerCase() === label)
+  );
 }
 
 function isStatusPing(
@@ -103,5 +165,6 @@ function isStatusPing(
 /** The class shown for a HOTL action in the summary e-mail and the digest (by its type). */
 export function hotlLabel(type: string): string {
   // The class, not a past tense: a row may say `halted` or `stale` (security review r7 of #188).
-  return type === 'issue.comment' ? 'status ping' : 'HELP_WANTED removal';
+  if (type === 'issue.comment') return 'status ping';
+  return type === 'issue.label.add' ? 'full review requested' : 'HELP_WANTED removal';
 }
