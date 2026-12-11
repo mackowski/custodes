@@ -91,6 +91,11 @@ output. FLAG gives the data first without that cost.
 
 ### Review step
 
+Replaced on 2026-12-11 (operator, #136): the measurements of that day and update 2 below took
+its place, and there is no separate review. Blocks are followed in the operator's mails
+(cheatsheet-review, backlog-review summary, triage digest) and in the `llm.guardrail_blocked` log;
+flags (FLAG categories) only in the gateway logs, read when needed. The original plan:
+
 On or after 2026-12-22, and at least two weeks after the apply that turns guardrails on:
 
 1. Count flags per category and per agent (gateway logs, `cf-aig-metadata` agentId), prompt and
