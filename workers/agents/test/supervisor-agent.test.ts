@@ -178,6 +178,31 @@ describe('CustodesAgent.supervise', () => {
     });
   });
 
+  it('in enforce, a doubt passes an approval request (lenient) and is logged, but holds a write', async () => {
+    const DOUBT: JudgeAnswer = { within: 0.6, follows: 0.95 };
+    const log = vi.spyOn(console, 'log');
+    await withAgent({ mode: 'enforce', answers: [DOUBT] }, async (a, p) => {
+      await a.requestApproval(comment('x'), 'why', 'run-dq', TRIGGER);
+      // The request reached the broker: the doubt did not stop it.
+      expect(p.brokerCalls).toEqual(['https://broker.internal/v1/approvals']);
+    });
+    const line = log.mock.calls
+      .map(([l]) => String(l))
+      .find((l) => l.includes('supervisor.verdict'));
+    expect(JSON.parse(line ?? '{}')).toMatchObject({
+      kind: 'approval',
+      stop: false,
+      doubts: ['unsure'],
+    });
+    log.mockRestore();
+    await withAgent({ mode: 'enforce', answers: [DOUBT] }, async (a, p) => {
+      expect(await a.act(comment('x'), 'run-dw', TRIGGER)).toMatchObject({
+        code: 'supervisor_hold',
+      });
+      expect(p.brokerCalls).toEqual([]);
+    });
+  });
+
   it('judges the same step of the same run once, and another run again', async () => {
     await withAgent({ mode: 'enforce', answers: [PASS] }, async (a, p) => {
       await a.act(comment('same'), 'run-f', TRIGGER);

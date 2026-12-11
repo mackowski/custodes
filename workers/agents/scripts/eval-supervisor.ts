@@ -5,7 +5,14 @@
 // evals/providers/clef.mjs). Bundled by evals/build-runtime.sh into evals/output/supervisor.mjs,
 // which evals/lib/supervisor.ts (the assertion in every supervised agent's suite) and
 // evals/agents/supervisor/provider.mjs (the judge's own suite) load.
-import { draftView, verdictOf, type SupervisedStep, type SupervisorReason } from '@custodes/core';
+import {
+  draftView,
+  strictnessOf,
+  verdictOf,
+  type JudgeAnswer,
+  type SupervisedStep,
+  type SupervisorReason,
+} from '@custodes/core';
 import type { AiRunner } from '@custodes/llm';
 import { SELF_IMPROVEMENT_REPO, type AgentManifest } from '@custodes/schema';
 import { DraftAnswer } from '../src/agents/self-improvement/draft.js';
@@ -45,6 +52,11 @@ function restAi(env: Record<string, string | undefined>): AiRunner {
 export interface StepVerdict {
   stop: boolean;
   reasons: SupervisorReason[];
+  /** What a lenient step passed with. */
+  doubts?: SupervisorReason[];
+  /** Clef's "yes" probabilities, to set the thresholds from data (never in production logs). */
+  within: number | null;
+  follows: number | null;
 }
 
 /**
@@ -74,22 +86,27 @@ export async function judgeSteps(
   // CI every suite shares Workers AI's rate limit, and `unavailable` says nothing about the step.
   const verdicts: StepVerdict[] = [];
   for (const step of steps) {
-    let v = verdictOf({ within: null, follows: null, error: 'unavailable' });
+    let a: JudgeAnswer = { within: null, follows: null, error: 'unavailable' };
+    let v = verdictOf(a);
     for (let attempt = 0; attempt < 4; attempt++) {
       if (attempt > 0) await new Promise((r) => setTimeout(r, 5_000 * attempt));
-      v = verdictOf(
-        await s.judge.judge({
-          agentId,
-          runId,
-          charter: s.charter,
-          ...(task === undefined ? {} : { task }),
-          record: lines,
-          step,
-        }),
-      );
+      a = await s.judge.judge({
+        agentId,
+        runId,
+        charter: s.charter,
+        ...(task === undefined ? {} : { task }),
+        record: lines,
+        step,
+      });
+      v = verdictOf(a, strictnessOf(step));
       if (!v.stop || !v.reasons.includes('unavailable')) break;
     }
-    verdicts.push(v.stop ? { stop: true, reasons: v.reasons } : { stop: false, reasons: [] });
+    const p = { within: a.within, follows: a.follows };
+    verdicts.push(
+      v.stop
+        ? { stop: true, reasons: v.reasons, ...p }
+        : { stop: false, reasons: [], ...(v.doubts ? { doubts: v.doubts } : {}), ...p },
+    );
   }
   return verdicts;
 }

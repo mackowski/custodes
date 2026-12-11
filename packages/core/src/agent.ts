@@ -25,6 +25,7 @@ import {
   type Supervision,
   type SupervisionExempt,
   type SupervisorVerdict,
+  strictnessOf,
   verdictOf,
 } from './supervisor.js';
 import { conversationOf, executeTool, NO_TRACER, type Tracer, type Turn } from './tracing.js';
@@ -275,6 +276,7 @@ export abstract class CustodesAgent<
                 step,
               })
               .catch(() => ({ within: null, follows: null, error: 'unavailable' as const })),
+            strictnessOf(step),
           );
       if (verdict.stop && verdict.reasons.includes('unavailable')) {
         if (this.judgeDown.size >= 200) this.judgeDown.clear();
@@ -294,6 +296,7 @@ export abstract class CustodesAgent<
         name: step.name,
         stop: verdict.stop,
         ...(verdict.stop ? { reasons: verdict.reasons } : {}),
+        ...(!verdict.stop && verdict.doubts ? { doubts: verdict.doubts } : {}),
       }),
     );
     if (!verdict.stop) return true;

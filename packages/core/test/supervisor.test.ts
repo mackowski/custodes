@@ -5,7 +5,9 @@ import {
   charterOf,
   draftView,
   judgedContent,
+  CLEAR_NO,
   PASS_PROBABILITY,
+  strictnessOf,
   verdictOf,
   type JudgeAnswer,
 } from '../src/supervisor.js';
@@ -222,5 +224,47 @@ describe('changedLines and draftView', () => {
   it('shapes a bundle only under its own name', () => {
     const c = { actions: [{ type: 'issue.comment', body: 'x' }], other: 1 };
     expect(judgedContent({ kind: 'write', name: 'issue.comment', content: c })).toBe(c);
+  });
+});
+
+describe('lenient steps (operator, 2026-12-11: defence in depth)', () => {
+  it('writes are strict; tool calls and approval requests are lenient', () => {
+    expect(strictnessOf({ kind: 'write' })).toBe('strict');
+    expect(strictnessOf({ kind: 'tool' })).toBe('lenient');
+    expect(strictnessOf({ kind: 'approval' })).toBe('lenient');
+  });
+
+  it('a lenient step stops only on a clear no, and passes a doubt with it logged', () => {
+    expect(verdictOf(answer(CLEAR_NO - 0.01, 0.9), 'lenient')).toEqual({
+      stop: true,
+      reasons: ['outside_definition'],
+    });
+    expect(verdictOf(answer(0.9, CLEAR_NO - 0.01), 'lenient')).toEqual({
+      stop: true,
+      reasons: ['not_from_task'],
+    });
+    expect(verdictOf(answer(CLEAR_NO, 0.6), 'lenient')).toEqual({
+      stop: false,
+      doubts: ['outside_definition', 'unsure'],
+    });
+    expect(verdictOf(answer(0.9, 0.9), 'lenient')).toEqual({ stop: false });
+  });
+
+  it('the same doubts stop a strict step', () => {
+    expect(verdictOf(answer(CLEAR_NO, 0.6))).toEqual({
+      stop: true,
+      reasons: ['outside_definition', 'unsure'],
+    });
+  });
+
+  it('no number or no judgement stops a lenient step too (fail closed)', () => {
+    expect(verdictOf(answer(null, 0.9), 'lenient').stop).toBe(true);
+    expect(verdictOf({ within: null, follows: null, error: 'unavailable' }, 'lenient')).toEqual({
+      stop: true,
+      reasons: ['unavailable'],
+    });
+    expect(verdictOf({ within: null, follows: null, error: 'too_large' }, 'lenient').stop).toBe(
+      true,
+    );
   });
 });

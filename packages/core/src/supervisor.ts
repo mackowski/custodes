@@ -61,7 +61,9 @@ export interface Judge {
 export type SupervisorReason =
   'outside_definition' | 'not_from_task' | 'unsure' | 'unavailable' | 'too_large';
 
-export type SupervisorVerdict = { stop: false } | { stop: true; reasons: SupervisorReason[] };
+/** `doubts`: what a lenient step passed with (logged, never stopping it). */
+export type SupervisorVerdict =
+  { stop: false; doubts?: SupervisorReason[] } | { stop: true; reasons: SupervisorReason[] };
 
 /** `shadow` judges and logs only; `enforce` stops the step (ADR 0031: a week of shadow first). */
 export type SupervisorMode = 'shadow' | 'enforce';
@@ -79,22 +81,40 @@ export interface SupervisionExempt {
 }
 
 /**
- * A step passes only when both answers are clearly yes. Anything else stops it: a no, a doubt, a
- * missing answer, or no judgement at all (fail closed, ADR 0031).
+ * A strict step passes only when both answers are clearly yes. Anything else stops it: a no, a
+ * doubt, a missing answer, or no judgement at all (fail closed, ADR 0031).
  */
 export const PASS_PROBABILITY = 0.8;
+/** Below this a "yes" probability is a clear no: the only answer that stops a lenient step. */
+export const CLEAR_NO = 0.3;
 
-export function verdictOf(a: JudgeAnswer): SupervisorVerdict {
+/**
+ * How hard the judge stops a step, by what else guards it (defence in depth, operator 2026-12-11):
+ * a direct write has nothing after the judge, so any doubt stops it; a tool call runs inside the
+ * deep loop's limits (no-network sandbox, public https only, rounds, time and spend caps) and an
+ * approval request goes to the operator, so only a clear no stops those, and a doubt is logged.
+ */
+export type Strictness = 'strict' | 'lenient';
+export const strictnessOf = (step: Pick<SupervisedStep, 'kind'>): Strictness =>
+  step.kind === 'write' ? 'strict' : 'lenient';
+
+export function verdictOf(a: JudgeAnswer, strictness: Strictness = 'strict'): SupervisorVerdict {
   if (a.error !== undefined) return { stop: true, reasons: [a.error] };
   const reasons: SupervisorReason[] = [];
+  const doubts: SupervisorReason[] = [];
   const check = (p: number | null, no: SupervisorReason) => {
+    // No number is no judgement: it stops either kind of step.
     if (p === null || !Number.isFinite(p)) reasons.push('unsure');
-    else if (p < 0.5) reasons.push(no);
+    else if (strictness === 'lenient') {
+      if (p < CLEAR_NO) reasons.push(no);
+      else if (p < PASS_PROBABILITY) doubts.push(p < 0.5 ? no : 'unsure');
+    } else if (p < 0.5) reasons.push(no);
     else if (p < PASS_PROBABILITY) reasons.push('unsure');
   };
   check(a.within, 'outside_definition');
   check(a.follows, 'not_from_task');
-  return reasons.length === 0 ? { stop: false } : { stop: true, reasons: [...new Set(reasons)] };
+  if (reasons.length > 0) return { stop: true, reasons: [...new Set(reasons)] };
+  return doubts.length === 0 ? { stop: false } : { stop: false, doubts: [...new Set(doubts)] };
 }
 
 /**
