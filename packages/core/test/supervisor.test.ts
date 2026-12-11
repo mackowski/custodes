@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentManifest, AgentPolicy, ReadPolicy } from '@custodes/schema';
 import {
+  changedLines,
   charterOf,
+  draftView,
   judgedContent,
   PASS_PROBABILITY,
   verdictOf,
@@ -164,5 +166,45 @@ describe('judgedContent', () => {
     expect(judgedContent({ kind: 'write', name: 'issue.comment', content: comment })).toBe(comment);
     const args = { url: 'https://example.com', body: 'x' };
     expect(judgedContent({ kind: 'tool', name: 'fetch_url', content: args })).toBe(args);
+  });
+});
+
+describe('changedLines and draftView', () => {
+  it('lists the lines a file adds and removes, a new file as all added', () => {
+    expect(changedLines('p', 'a\nb\nc', 'a\nB\nc\nd')).toEqual({
+      path: 'p',
+      added: ['B', 'd'],
+      removed: ['b'],
+    });
+    expect(changedLines('n', null, 'x\ny')).toEqual({ path: 'n', added: ['x', 'y'], removed: [] });
+  });
+
+  it('judges a draft without given changes as every line added, its description first', () => {
+    const view = judgedContent({
+      kind: 'write',
+      name: 'pr.draft.create',
+      content: {
+        type: 'pr.draft.create',
+        repo: 'o/r',
+        title: 't',
+        body: 'why',
+        files: [{ path: 'f', content: 'l1\nl2' }],
+      },
+    });
+    expect(view).toEqual({
+      type: 'pr.draft.create',
+      repo: 'o/r',
+      title: 't',
+      changes: [
+        { path: '(pull request description)', added: ['why'], removed: [] },
+        { path: 'f', added: ['l1', 'l2'], removed: [] },
+      ],
+    });
+  });
+
+  it('keeps an agent-built draft view as it is', () => {
+    const action = { type: 'pr.draft.create', repo: 'o/r', title: 't', body: '', files: [] };
+    const view = draftView(action, [changedLines('f', 'a', 'b')]);
+    expect(judgedContent({ kind: 'write', name: 'pr.draft.create', content: view })).toBe(view);
   });
 });

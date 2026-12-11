@@ -69,8 +69,75 @@ function recordWithin(lines: readonly string[], budget: number): string {
   return out.reverse().join('\n');
 }
 
-export function stateOf(input: JudgeInput): string | null {
-  const step = canonicalJson(judgedContent(input.step) ?? null);
+/** At most this many parts per step: a larger change stops as `too_large`. */
+export const MAX_PARTS = 8;
+
+interface Change {
+  path: string;
+  added: string[];
+  removed: string[];
+}
+const isChange = (v: unknown): v is Change =>
+  typeof v === 'object' &&
+  v !== null &&
+  typeof (v as Change).path === 'string' &&
+  Array.isArray((v as Change).added) &&
+  Array.isArray((v as Change).removed);
+
+/**
+ * The step as one or more parts that each fit one call. A step that fits is one part. A draft's
+ * changes that do not fit are split by line; every part repeats the draft's repository, title and
+ * every path it touches, and says which part it is, so no part is judged without the whole shape.
+ * Null: too large (a step without changes, a single line over the limit, more than MAX_PARTS).
+ */
+export function partsOf(content: unknown): unknown[] | null {
+  if (canonicalJson(content ?? null).length <= STEP_MAX_CHARS) return [content];
+  if (typeof content !== 'object' || content === null || Array.isArray(content)) return null;
+  const { changes, ...head } = content as { changes?: unknown };
+  if (!Array.isArray(changes) || !changes.every(isChange)) return null;
+  const paths = changes.map((c) => c.path);
+  const fixed = canonicalJson({
+    ...head,
+    paths,
+    part: `${String(MAX_PARTS)} of ${String(MAX_PARTS)}`,
+  });
+  const budget = STEP_MAX_CHARS - fixed.length - 64;
+  const groups: Change[][] = [[]];
+  let used = 0;
+  const place = (path: string, side: 'added' | 'removed', line: string): boolean => {
+    const cost = canonicalJson(line).length + 1;
+    if (cost + path.length + 48 > budget) return false;
+    if (used + cost > budget) {
+      groups.push([]);
+      used = 0;
+    }
+    const group = groups[groups.length - 1] ?? [];
+    let entry = group.find((c) => c.path === path);
+    if (entry === undefined) {
+      entry = { path, added: [], removed: [] };
+      group.push(entry);
+      used += path.length + 48;
+    }
+    entry[side].push(line);
+    used += cost;
+    return true;
+  };
+  for (const c of changes) {
+    for (const l of c.removed) if (!place(c.path, 'removed', l)) return null;
+    for (const l of c.added) if (!place(c.path, 'added', l)) return null;
+  }
+  if (groups.length > MAX_PARTS) return null;
+  return groups.map((g, i) => ({
+    ...head,
+    paths,
+    part: `${String(i + 1)} of ${String(groups.length)}`,
+    changes: g,
+  }));
+}
+
+/** The state for one part of a step: the run's record (newest lines that fit), then the part. */
+export function stateOf(input: JudgeInput, part: unknown): string | null {
+  const step = canonicalJson(part ?? null);
   if (step.length > STEP_MAX_CHARS) return null;
   const head = `Proposed step: ${input.step.kind} ${input.step.name}\n${step}`;
   const budget = JEV_STATE_MAX_CHARS - head.length - 200;
@@ -82,10 +149,12 @@ export function stateOf(input: JudgeInput): string | null {
 export function clefJudge(clef: Pick<ClefClient, 'decide'>): Judge {
   return {
     async judge(input): Promise<JudgeAnswer> {
-      const state = stateOf(input);
-      if (state === null) return { within: null, follows: null, error: 'too_large' };
+      const parts = partsOf(judgedContent(input.step));
+      const states = parts?.map((p) => stateOf(input, p));
+      if (states === undefined || states.some((st) => st === null))
+        return { within: null, follows: null, error: 'too_large' };
       const qs = questions(input.charter);
-      const ask = async (name: 'within' | 'follows'): Promise<number> => {
+      const ask = async (state: string, name: 'within' | 'follows'): Promise<number> => {
         const res = await clef.decide({
           model: SUPERVISOR_MODEL,
           state: jevState('supervisor', state),
@@ -97,7 +166,14 @@ export function clefJudge(clef: Pick<ClefClient, 'decide'>): Judge {
         return a.noul;
       };
       try {
-        const [within, follows] = await Promise.all([ask('within'), ask('follows')]);
+        // Parts one after another (the gateway's rate limit); the step is as good as its worst part.
+        let within = 1;
+        let follows = 1;
+        for (const state of states as string[]) {
+          const [w, f] = await Promise.all([ask(state, 'within'), ask(state, 'follows')]);
+          within = Math.min(within, w);
+          follows = Math.min(follows, f);
+        }
         return { within, follows };
       } catch {
         return { within: null, follows: null, error: 'unavailable' };

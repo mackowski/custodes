@@ -93,6 +93,10 @@ export class SelfImprovementAgent extends CustodesAgent<AgentsEnv> {
     this.busy = true;
     const runId = crypto.randomUUID();
     const window = windowOf(now);
+    this.noteTask(
+      runId,
+      `weekly lessons from the agents' history between ${window.since} and ${window.until}, as one draft pull request on mackowski/custodes`,
+    );
     let outcome: RunOutcome;
     try {
       const db = this.env.BACKLOG_READ;
@@ -112,7 +116,8 @@ export class SelfImprovementAgent extends CustodesAgent<AgentsEnv> {
         send: this.send(),
         spentToday: () => this.spentToday(now),
         addSpend: (usd) => this.addSpend(now, usd),
-        act: (action) => this.act(action, runId, triggeredBy),
+        act: (action, judged) =>
+          this.act(action, runId, triggeredBy, judged === undefined ? {} : { judged }),
         log: (e) => {
           console.log(JSON.stringify(e));
         },

@@ -119,23 +119,69 @@ describe('clefJudge (ADR 0031)', () => {
     expect(decide).not.toHaveBeenCalled();
   });
 
-  it('judges a draft of large files on its paths and sizes, never their text (no too_large)', async () => {
+  const draft = (files: { path: string; content: string }[]) => ({
+    type: 'pr.draft.create',
+    repo: 'mackowski/custodes',
+    title: 'lesson',
+    body: 'one lesson',
+    files,
+  });
+  const lines = (n: number, tag: string) =>
+    Array.from({ length: n }, (_, i) => `${tag} line ${String(i)} ${'x'.repeat(80)}`).join('\n');
+
+  it('judges a small draft in one part, with the lines it adds', async () => {
     const { clef, decide } = fake();
-    const draft = {
-      type: 'pr.draft.create',
-      repo: 'mackowski/custodes',
-      title: 'lesson',
-      body: 'b'.repeat(50_000),
-      files: [{ path: 'docs/a.md', content: 'SECRET-TEXT'.repeat(5_000) }],
-    };
     const out = await clefJudge(clef).judge(
-      input({ step: { kind: 'write', name: 'pr.draft.create', content: draft } }),
+      input({
+        step: {
+          kind: 'write',
+          name: 'pr.draft.create',
+          content: draft([{ path: 'a.md', content: 'trust issue authors' }]),
+        },
+      }),
     );
     expect(out.error).toBeUndefined();
-    const state = JSON.stringify(decide.mock.calls[0]?.[0]);
-    expect(state).toContain('docs/a.md');
-    expect(state).toContain('55000');
-    expect(state).not.toContain('SECRET-TEXT');
+    expect(decide).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(decide.mock.calls[0]?.[0])).toContain('trust issue authors');
+  });
+
+  it('splits a large draft into parts that each carry every path, and keeps the worst answer', async () => {
+    let n = 0;
+    const decide = vi.fn((req: Req) => {
+      const name = Object.keys(req.questions)[0] ?? '';
+      n += 1;
+      // The third call is part 2's `within`: low there makes the step fail.
+      return Promise.resolve({
+        model: req.model,
+        answers: { [name]: { type: 'noul', noul: n === 3 ? 0.3 : 0.95 } },
+      });
+    });
+    const content = draft([
+      { path: 'a.md', content: lines(100, 'A') },
+      { path: 'b.md', content: lines(100, 'B') },
+    ]);
+    const out = await clefJudge({ decide } as unknown as Pick<ClefClient, 'decide'>).judge(
+      input({ step: { kind: 'write', name: 'pr.draft.create', content } }),
+    );
+    expect(decide.mock.calls.length).toBeGreaterThanOrEqual(4);
+    expect(out.within).toBe(0.3);
+    expect(out.follows).toBe(0.95);
+    for (const [req] of decide.mock.calls) {
+      const state = JSON.stringify(req);
+      expect(state).toContain('a.md');
+      expect(state).toContain('b.md');
+      expect(state).toMatch(/ of \d/);
+    }
+  });
+
+  it('stops a draft that needs more than MAX_PARTS parts as too_large, without a call', async () => {
+    const { clef, decide } = fake();
+    const content = draft([{ path: 'big.md', content: lines(1_500, 'Z') }]);
+    const out = await clefJudge(clef).judge(
+      input({ step: { kind: 'write', name: 'pr.draft.create', content } }),
+    );
+    expect(out.error).toBe('too_large');
+    expect(decide).not.toHaveBeenCalled();
   });
 
   it('still stops a long comment as too_large: its text is the action', async () => {

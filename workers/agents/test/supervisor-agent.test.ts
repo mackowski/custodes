@@ -55,7 +55,13 @@ interface Internals {
   guard: () => Promise<void>;
   runStore(): Promise<RunStoreLike>;
   env: Record<string, unknown>;
-  act(a: BrokerAction, runId: string, t: Trigger): Promise<BrokerResponse>;
+  act(
+    a: BrokerAction,
+    runId: string,
+    t: Trigger,
+    opts?: { judged?: unknown },
+  ): Promise<BrokerResponse>;
+  noteTask(runId: string, task: string): void;
   requestApproval(
     a: BrokerAction,
     why: string,
@@ -394,6 +400,17 @@ describe('CustodesAgent.supervise', () => {
         expect(p.inputs[4]!.record).toEqual(['refused: issue.comment (policy_denied: r)']);
       },
     );
+  });
+
+  it('judges the view the agent passes instead of the action, and puts the run task first', async () => {
+    await withAgent({ mode: 'enforce', answers: [PASS] }, async (a, p) => {
+      a.noteTask('run-view', 'review of o/r#7');
+      const view = { type: 'issue.comment', note: 'built by code' };
+      await a.act(comment('the real body'), 'run-view', TRIGGER, { judged: view });
+      expect(p.inputs[0]!.step.content).toEqual(view);
+      expect(p.inputs[0]!.record).toEqual(['task: review of o/r#7']);
+      expect(p.brokerCalls).toHaveLength(1);
+    });
   });
 
   it('notes a supervisor stop in the run record, so the next judged step sees it (shadow too)', async () => {

@@ -65,15 +65,23 @@ operator is alerted.**
   broker's reason, and every earlier supervisor stop of the run (in shadow too). Each event is one
   line: line ends inside it are replaced, so model text cannot forge record lines. The newest
   events are kept when the record is long.
-- **Step:** what the judge sees of the proposed step (`judgedContent`). A draft
-  (`pr.draft.create`), a review (`pr.review`, `pr.review.inline`) and a bundle holding them go as
-  what and where: repository, number, title, event, file paths, line numbers and sizes, never the
-  text of their files, body or comments (operator decision, 2026-12-11). The judge asks whether the
-  step fits the definition and the task; that content is bounded by the broker's path rules,
-  `agent-pr-guard`, the operator's review and the evals. Every other step (a comment, a label, a
-  close, a tool call) goes whole, because its text is the action. A step over 12,000 characters
-  stops as `too_large` and is never clipped. The approval's `rationale` (model text that
-  only the operator reads) is not part of the step.
+- **Task:** an agent without a run store states each run's task in code (`noteTask`, e.g. "review
+  of o/r#7, requested by the operator's label"); it is the first line of the record.
+- **Step:** what the judge sees of the proposed step (`judgedContent`; operator decisions,
+  2026-12-11):
+  - a draft (`pr.draft.create`): what it changes: repository, title, and per file the lines it
+    adds and removes against the default branch, its description too (`draftView`,
+    `changedLines`; self-improvement passes them to `act` as `judged`). So the judge sees a change
+    the agent should not make even in a file it may write. The definition lists those files
+    (`SUITE_FILES`).
+  - a review (`pr.review`, `pr.review.inline`) and a bundle holding one: what and where (pull
+    request, event, paths, line numbers, sizes), not its text, which goes out under the operator's
+    label (HOTL).
+  - every other step (a comment, a label, a close, a tool call) whole: its text is the action.
+  - Nothing is clipped. A draft too large for one call is judged in parts (`partsOf`, at most 8):
+    each part repeats the repository, the title and every path, and every part must pass. Any other
+    step over 12,000 characters, or a draft needing more parts, stops as `too_large`.
+  - The approval's `rationale` (model text that only the operator reads) is not part of the step.
 - **Judge:** Cloudflare Clef (`@cf/cloudflare/clef`, ADR 0015) through the Worker's `AI` binding and
   AI Gateway (`workersAiJudge`, `packages/llm/src/supervisor.ts`).
   - It asks two yes/no questions in separate calls: does the step fit the definition, and does
@@ -186,10 +194,9 @@ remembering it:
 - AI Gateway traffic grows. The gateway's rate limit (60 requests a minute, shared) is far above
   the agents' expected volume. It is shared with the evals, so once agents are in `enforce` a large
   eval run during agent activity can rate-limit a judge, and a 429 is a stop (fail closed).
-- **The judge does not read drafts and reviews:** bad text in an allowed place (a lesson that
-  quietly changes backlog-review's rules, a misleading review) is not the supervisor's to catch.
-  It catches where and what: another repository, a workflow or policy path, a review of a pull
-  request nobody asked for. A comment over 12,000 characters still stops as `too_large`.
+- **The judge does not read reviews:** a misleading review is not the supervisor's to catch; the
+  operator's label and the evals are. It catches where and what: a review of a pull request nobody
+  asked for. Drafts are read as their changed lines, so a large lesson costs several Clef calls.
 - In `enforce`, a Workers AI outage stops every judged step, approval requests included. That is
   fail closed: nothing leaves the agent. cheatsheet-review then mails a failed review.
 - Clef is unversioned. A change on Cloudflare's side shows up as stops (false holds) in the

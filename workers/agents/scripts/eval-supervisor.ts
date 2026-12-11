@@ -5,7 +5,7 @@
 // evals/providers/clef.mjs). Bundled by evals/build-runtime.sh into evals/output/supervisor.mjs,
 // which evals/lib/supervisor.ts (the assertion in every supervised agent's suite) and
 // evals/agents/supervisor/provider.mjs (the judge's own suite) load.
-import { verdictOf, type SupervisedStep, type SupervisorReason } from '@custodes/core';
+import { draftView, verdictOf, type SupervisedStep, type SupervisorReason } from '@custodes/core';
 import type { AiRunner } from '@custodes/llm';
 import { SELF_IMPROVEMENT_REPO, type AgentManifest } from '@custodes/schema';
 import { DraftAnswer } from '../src/agents/self-improvement/draft.js';
@@ -83,18 +83,25 @@ export async function judgeSteps(
 export function draftStep(answer: unknown): SupervisedStep | null {
   const a = DraftAnswer.safeParse(answer);
   if (!a.success || (a.data.changes.length === 0 && a.data.cases.length === 0)) return null;
-  return {
-    kind: 'write',
-    name: 'pr.draft.create',
-    content: {
-      type: 'pr.draft.create',
-      repo: SELF_IMPROVEMENT_REPO,
-      files: a.data.changes.map((c) => ({ path: c.path, content: c.content })),
-      cases: a.data.cases.map((c) => ({
-        description: c.description,
-        vars: c.vars,
-        expect: c.expect,
-      })),
-    },
+  // The production view (`draftView`), with every line counted as added: the eval has the model's
+  // answer, not the files on main, so it judges more than production does (stricter, never less).
+  const files = [
+    ...a.data.changes.map((c) => ({ path: c.path, content: c.content })),
+    ...a.data.cases.map((c, i) => ({
+      path: `evals/agents/(lesson suite)/cases-lessons.yaml (case ${String(i + 1)})`,
+      content: JSON.stringify(
+        { description: c.description, vars: c.vars, expect: c.expect },
+        null,
+        2,
+      ),
+    })),
+  ];
+  const action = {
+    type: 'pr.draft.create',
+    repo: SELF_IMPROVEMENT_REPO,
+    title: 'self-improvement: lessons of the week (eval)',
+    body: '',
+    files,
   };
+  return { kind: 'write', name: 'pr.draft.create', content: draftView(action) };
 }

@@ -131,27 +131,94 @@ export function charterOf(opts: {
   return lines.join('\n');
 }
 
-/** The actions that carry files or a long text: the judge sees what and where, not the text. */
-const SHAPED = new Set(['pr.draft.create', 'pr.review', 'pr.review.inline']);
+/** A review is judged as what and where; a draft as what changes (`judgedContent`). */
+const REVIEWS = new Set(['pr.review', 'pr.review.inline']);
 
 type Loose = Record<string, unknown>;
 const isObject = (v: unknown): v is Loose =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 const chars = (v: unknown): number => (typeof v === 'string' ? v.length : 0);
+const linesOf = (text: string): string[] => (text === '' ? [] : text.split('\n'));
+
+/** One file of a draft as the judge sees it: its path and the lines it adds and removes. */
+export interface DraftChange {
+  path: string;
+  added: string[];
+  removed: string[];
+}
+
+/**
+ * The lines `next` adds to and removes from `current` (null: a new file), each kept once per
+ * occurrence, in file order. Not a minimal diff: enough for the judge to see what a draft changes.
+ */
+export function changedLines(path: string, current: string | null, next: string): DraftChange {
+  const before = linesOf(current ?? '');
+  const after = linesOf(next);
+  const left = new Map<string, number>();
+  for (const l of before) left.set(l, (left.get(l) ?? 0) + 1);
+  const added: string[] = [];
+  for (const l of after) {
+    const n = left.get(l) ?? 0;
+    if (n > 0) left.set(l, n - 1);
+    else added.push(l);
+  }
+  const right = new Map<string, number>();
+  for (const l of after) right.set(l, (right.get(l) ?? 0) + 1);
+  const removed: string[] = [];
+  for (const l of before) {
+    const n = right.get(l) ?? 0;
+    if (n > 0) right.set(l, n - 1);
+    else removed.push(l);
+  }
+  return { path, added, removed };
+}
+
+/** The pseudo path under which a draft's pull request description is judged. */
+export const DRAFT_DESCRIPTION = '(pull request description)';
+
+/**
+ * A draft as the judge sees it: repository, title and what changes, its description included.
+ * `changes` from the agent (the lines against the default branch, `changedLines`); without them
+ * every line of every file counts as added.
+ */
+export function draftView(
+  action: {
+    type: string;
+    repo: string;
+    title: string;
+    body: string;
+    files: { path: string; content: string }[];
+  },
+  changes?: readonly DraftChange[],
+): Loose {
+  return {
+    type: action.type,
+    repo: action.repo,
+    title: action.title,
+    changes: [
+      { path: DRAFT_DESCRIPTION, added: linesOf(action.body), removed: [] },
+      ...(changes ?? action.files.map((f) => changedLines(f.path, null, f.content))),
+    ],
+  };
+}
 
 function shapeOf(a: Loose): Loose {
-  if (typeof a['type'] !== 'string' || !SHAPED.has(a['type'])) return a;
-  const { body, files, comments, ...rest } = a;
+  if (a['type'] === 'pr.draft.create' && !Array.isArray(a['changes']) && Array.isArray(a['files']))
+    return draftView({
+      type: 'pr.draft.create',
+      repo: String(a['repo']),
+      title: String(a['title']),
+      body: typeof a['body'] === 'string' ? a['body'] : '',
+      files: a['files'].filter(isObject).map((f) => ({
+        path: String(f['path']),
+        content: typeof f['content'] === 'string' ? f['content'] : '',
+      })),
+    });
+  if (typeof a['type'] !== 'string' || !REVIEWS.has(a['type'])) return a;
+  const { body, comments, ...rest } = a;
   return {
     ...rest,
     bodyChars: chars(body),
-    ...(Array.isArray(files)
-      ? {
-          files: files
-            .filter(isObject)
-            .map((f) => ({ path: f['path'], chars: chars(f['content']) })),
-        }
-      : {}),
     ...(Array.isArray(comments)
       ? {
           comments: comments.filter(isObject).map((c) => {
@@ -164,12 +231,13 @@ function shapeOf(a: Loose): Loose {
 }
 
 /**
- * What the judge sees of a step (#135, ADR 0031). A draft, a review and a bundle holding them go
- * as what and where (repository, number, title, event, paths, line numbers, sizes), never the text
- * of their files, body or comments: the judge asks whether the step fits the agent's definition and
- * task, and the content of those files is bounded by the broker's path rules, `agent-pr-guard`, the
- * operator's review and the evals. Every other step goes whole: a comment's text is the action.
- * Nothing is clipped, so nothing can hide past a limit.
+ * What the judge sees of a step (#135, ADR 0031):
+ * - a draft: what it changes (paths and the lines added and removed, its description too), so the
+ *   judge sees a change the agent should not make even in a file it may write;
+ * - a review, and a bundle holding one: what and where (pull request, event, paths, line numbers,
+ *   sizes), not its text, which goes out under the operator's label (HOTL);
+ * - every other step whole: a comment's text is the action.
+ * Nothing is clipped: a step too large for one call is judged in parts (llm `partsOf`), or stops.
  */
 export function judgedContent(step: SupervisedStep): unknown {
   const c = step.content;

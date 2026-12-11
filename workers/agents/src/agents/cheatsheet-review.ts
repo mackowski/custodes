@@ -402,6 +402,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       return { ok: false, status: 'no_trigger', detail: 'instance has no review trigger' };
     const repo = this.repo;
     const runId = crypto.randomUUID();
+    this.noteTask(runId, `review of ${repo}#${String(pull)}, requested by the operator's label`);
     const turn = this.turn(repo, pull, runId);
     try {
       await this.guard();

@@ -224,6 +224,19 @@ export abstract class CustodesAgent<
   private readonly judgeDown = new Set<string>();
   /** Refused attempts per run (broker denials), part of the record the judge sees. */
   private readonly refusals = new Map<string, RefusedAttempt[]>();
+  /** The task of a run, as code states it (`noteTask`): the first line of the judge's record. */
+  private readonly runTasks = new Map<string, string>();
+
+  /**
+   * States a run's task for the supervisor (ADR 0031), e.g. "review of o/r#7, requested by the
+   * operator's label". Built by code from trusted values (repository, numbers, dates), never from
+   * text the agent read. An agent without a run store calls it at the start of each run, so the
+   * judge knows what this run is for.
+   */
+  protected noteTask(runId: string, task: string): void {
+    if (this.runTasks.size >= 200 && !this.runTasks.has(runId)) this.runTasks.clear();
+    this.runTasks.set(runId, task.slice(0, 300));
+  }
 
   /**
    * Judges one step that leaves the agent (#135, ADR 0031) against the agent's definition and the
@@ -313,7 +326,8 @@ export abstract class CustodesAgent<
    * stored, ADR 0023) and the broker's refusals of its earlier steps. Untrusted data.
    */
   private runRecord(runId: string): string[] {
-    const lines: string[] = [];
+    const task = this.runTasks.get(runId);
+    const lines: string[] = task === undefined ? [] : [`task: ${task}`];
     // The newest 300: the events nearest the step (the store lists oldest first).
     for (const e of (this.runtimeRunStore?.listEvents(runId, 2_000) ?? []).slice(-300)) {
       if (e.tool !== null) lines.push(`round ${String(e.round)}: tool ${e.tool} ${e.args}`);
@@ -341,14 +355,23 @@ export abstract class CustodesAgent<
     action: BrokerAction,
     runId: string,
     triggeredBy: Trigger,
-    opts: { turn?: Turn; snapshot?: IssueSnapshot | PullSnapshot } = {},
+    opts: {
+      turn?: Turn;
+      snapshot?: IssueSnapshot | PullSnapshot;
+      /**
+       * What the judge sees instead of the action, built by the agent's code from the same action
+       * (a draft's `draftView` with its lines against the default branch). Never model text.
+       */
+      judged?: unknown;
+    } = {},
   ): Promise<BrokerResponse> {
     const request: BrokerRequest = {
       ...(await this.sideEffect(runId, triggeredBy)),
       action,
       ...(opts.snapshot !== undefined ? { snapshot: opts.snapshot } : {}),
     };
-    if (!(await this.supervise(runId, { kind: 'write', name: action.type, content: action })))
+    const content = opts.judged ?? action;
+    if (!(await this.supervise(runId, { kind: 'write', name: action.type, content })))
       return { ok: false, code: 'supervisor_hold', reason: 'stopped by the supervisor' };
     const out = await executeTool(opts.turn, action.type, async (span) => {
       // The action is our own output (it becomes public on GitHub); approval ids are not recorded.
