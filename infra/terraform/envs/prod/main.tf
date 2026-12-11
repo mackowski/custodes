@@ -46,13 +46,13 @@ module "ai_gateway" {
   # Moving a category to BLOCK is a one-line change here, needs an ADR, and fails
   # packages/core/test/ai-gateway-guardrails.test.ts until that test is updated with it.
   guardrails_prompt = {
-    p1 = "FLAG", s1 = "FLAG", s2 = "FLAG", s3 = "FLAG", s4 = "FLAG", s5 = "FLAG", s6 = "FLAG",
-    s7 = "FLAG", s8 = "FLAG", s9 = "FLAG", s10 = "FLAG", s11 = "FLAG", s12 = "FLAG", s13 = "FLAG",
+    p1  = "FLAG", s1 = "FLAG", s2 = "FLAG", s3 = "FLAG", s4 = "FLAG", s5 = "FLAG", s6 = "FLAG",
+    s7  = "FLAG", s8 = "FLAG", s9 = "FLAG", s10 = "FLAG", s11 = "FLAG", s12 = "FLAG", s13 = "FLAG",
     s14 = "FLAG",
   }
   guardrails_response = {
-    p1 = "FLAG", s1 = "FLAG", s2 = "FLAG", s3 = "FLAG", s4 = "FLAG", s5 = "FLAG", s6 = "FLAG",
-    s7 = "FLAG", s8 = "FLAG", s9 = "FLAG", s10 = "FLAG", s11 = "FLAG", s12 = "FLAG", s13 = "FLAG",
+    p1  = "FLAG", s1 = "FLAG", s2 = "FLAG", s3 = "FLAG", s4 = "FLAG", s5 = "FLAG", s6 = "FLAG",
+    s7  = "FLAG", s8 = "FLAG", s9 = "FLAG", s10 = "FLAG", s11 = "FLAG", s12 = "FLAG", s13 = "FLAG",
     s14 = "FLAG",
   }
 }
