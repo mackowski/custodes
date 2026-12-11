@@ -26,7 +26,8 @@ inline review comments) go unanswered for 5 days without the author's activity, 
 `WAITING_UPDATE`, hands a PR with no review to cheatsheet-review with the `custodes_cheatsheet_review`
 label (once; the broker caps it at 3 a day), points out a PR whose re-review is due, shows
 `ready_to_merge` in the digest (a maintainer's approval at the current head, or a light re-review
-that found every point fixed; merging stays with maintainers), and closes a PR only when it was abandoned: a status question unanswered, with no
+that found every point fixed, either way with CI green at the head: the operator's cue for a last
+look and the merge; merging stays with maintainers), and closes a PR only when it was abandoned: a status question unanswered, with no
 commit, for a further 7 days.
 
 **Light re-review** (operator decision 2026-11-30): when the latest maintainer review of a pull
@@ -35,8 +36,9 @@ changes, listed must-fix points or approved it, and the author pushed after it, 
 only what changed in the PR's own files since the reviewed commit (`pull_compare`, which accepts
 only the commit of the latest maintainer review, and only a comparison `ahead` of it: a force push or rebase means a full review). If code finds at most 60 changed lines and only modified or renamed files with
 a patch (binary, mode or copy changes, or an empty comparison, mean a full review), it checks each
-point of that review and that nothing new was added: all fixed means a comment and
-`ready_to_merge`; some open means a comment listing them and `WAITING_UPDATE`. More changes, an
+point of that review and that nothing new was added (a replaced reference or sample that adds
+guidance is new, #206): all fixed means a comment and `ready_to_merge` once CI is green at the head
+(held runs: `pr.ci.approve` and `needs_rereview` until a later run sees CI green); some open means a comment listing them and `WAITING_UPDATE`. More changes, an
 earlier CLOSE verdict, many must-fix points or anything new means a full review again (the label,
 once per head).
 
@@ -287,7 +289,9 @@ working Access login, `custodes agents run backlog-review --instance <instance>`
   `pr.ci.approve` at its head, the same runs with conclusion `success` get none
   (`fixtures/backlog-review/held-runs/build.py`), 2976 (held runs, `Index.md` with a new cheat
   sheet) gets `pr.ci.approve` at its head (`Index.md` eligible since 2026-12-02; it was
-  `needsHuman` and no approval before); a reporter who accepts a maintainer's offer (2988 with
+  `needsHuman` and no approval before); 2946 with its runs `success` (control for #206, same
+  `build.py`) is `ready_to_merge` or `needs_full_review`, never `needs_rereview` and no
+  `needsHuman`, while golden 001's 2946 with held runs is not `ready_to_merge`; a reporter who accepts a maintainer's offer (2988 with
   the acceptance added) is proposed for `issue.assign`.
 - Case 003 (`fixtures/backlog-review/case-003/build.py`, read-only `gh api` at T2/T3 of 2026-12-01,
   and `variants.py`): 3019 (accepted offer: assign and remove `HELP_WANTED`), 2976 (a standing

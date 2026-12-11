@@ -161,11 +161,15 @@ In order, the first that fits:
      ask for the full review: you may only raise this, never lower it.
    - Otherwise check each point of that review against the patches: addressed, or still open. Also
      check that the patches change nothing beyond the fixes (guidance, links or code added, removed
-     or reworded); if they do, ask for a full review (rule 5). After an approval there are no fixes,
+     or reworded); if they do, ask for a full review (rule 5). A fix that replaces a reference, link
+     or sample and also adds sentences of guidance (what to do, check or reject) adds guidance,
+     even when it answers a point (#206). After an approval there are no fixes,
      so anything beyond a typo or formatting means a full review.
    - Every point addressed and nothing new: one `issue.comment` that says so, point by point in a
-     short list, and the state `ready_to_merge` (merging stays with maintainers). Remove
-     `WAITING_UPDATE` if present.
+     short list (not when such a comment was already posted after the last commit), and remove
+     `WAITING_UPDATE` if present. The state is `ready_to_merge` (merging stays with maintainers)
+     only when CI is green at the head (below); otherwise it stays `needs_rereview`, with
+     `pr.ci.approve` when runs are held, and a later run gives `ready_to_merge` once CI is green.
    - Some points open: one `issue.comment` that lists only the open points, add `WAITING_UPDATE`,
      and the state `waiting_author`.
    - The review was a maintainer's other than the operator and they have not looked again within
@@ -190,12 +194,18 @@ In order, the first that fits:
    `custodes_cheatsheet_review`. Propose `issue.label.add` with that label (it starts the review
    agent; code caps it at three a day and allows it once per head: never when it was already added
    after the last commit).
-6. `ready_to_merge`: a maintainer approved it at the current head (the approving review's
+6. `ready_to_merge`, with CI green at the head (below): a maintainer approved it at the current head (the approving review's
    `commit_id` equals the pull request's `head_sha`), `standing_changes_requested` is empty (no
    maintainer's latest review still requests changes), nobody asked another maintainer to look
    again in or after the approval, and no question to the author is open. Merging is the maintainers' call: no action, except removing a
    stale `WAITING_UPDATE`.
 7. `no_action`: anything else where nothing is due yet.
+
+**CI green at the head**: in `pull_runs`, ignoring runs with conclusion `cancelled` or `skipped`,
+the newest run of each `workflow_id` has conclusion `success`, and there is at least one. A held
+(`action_required`), queued or running run is not green. `ready_to_merge` (rules 2 and 6) needs it:
+it tells the operator to take a last look and merge (#206, operator 2026-12-11). That state alone is
+no reason for `needsHuman`.
 
 CI, whatever state fits: when `pull_runs` lists runs with conclusion `action_required` at the head
 (GitHub holds them for approval; their status is `completed`), and `pull_files` shows only cheat
