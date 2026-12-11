@@ -26,7 +26,7 @@ resource "cloudflare_ai_gateway" "this" {
   zdr = false
   # Secrets Store holding the BYOK provider keys; unsetting it breaks stored-key authentication.
   store_id = var.store_id
-  # Llama Guard 3 (s1..s14) and Prompt Guard 2 (p1) on every request through the
+  # Llama Guard 3 (s1..s13) and Prompt Guard 2 (p1) on every request through the
   # gateway. FLAG marks the request in the gateway logs and fails open; BLOCK fails closed with
   # error 2016 (prompt) or 2017 (response).
   guardrails = {

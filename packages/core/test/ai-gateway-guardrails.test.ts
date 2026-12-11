@@ -8,7 +8,7 @@ import { describe, expect, it } from 'vitest';
  */
 const TERRAFORM = new URL('../../../infra/terraform/', import.meta.url);
 
-const HAZARDS = Array.from({ length: 14 }, (_, i) => `s${i + 1}`);
+const HAZARDS = Array.from({ length: 13 }, (_, i) => `s${i + 1}`);
 
 /**
  * Terraform source with `#` and `//` comments removed. A cut inside a string (a URL) only removes

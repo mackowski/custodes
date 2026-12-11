@@ -56,8 +56,9 @@ The guardrail actions per category are in `envs/prod/main.tf` (`guardrails_promp
 `guardrails_response`), all `FLAG` (ADR 0028). Change them only here: the gateway API replaces the
 whole configuration on update, so a dashboard edit is undone by the next apply, and a dashboard or
 API update that leaves guardrails out deletes them. `BLOCK` needs an ADR and fails
-`packages/core/test/ai-gateway-guardrails.test.ts` until that test changes with it. Provider 5.30
-manages S14 and P1 on responses (ADR 0028, update of 2026-12-11).
+`packages/core/test/ai-gateway-guardrails.test.ts` until that test changes with it. Provider 5.25
+has no `s14` attribute, so S14 is not managed (5.30 has it, but 5.27+ breaks the Secrets Store
+apply: PR #51, #215).
 
 ## Workflow
 
