@@ -1,0 +1,73 @@
+{
+  "fixture": {
+    "repo": "OWASP/CheatSheetSeries",
+    "now": "2026-12-21T12:00:00Z",
+    "target": {
+      "kind": "pull",
+      "number": 2972
+    },
+    "pull": {
+      "number": 2972,
+      "title": "Clarify terminology in the logging cheat sheet",
+      "body": "",
+      "state": "open",
+      "draft": false,
+      "author": "example-contributor",
+      "head_sha": "4444444444444444444444444444444444444444",
+      "updated_at": "2026-12-20T10:00:00Z",
+      "labels": [],
+      "assignees": [],
+      "comments": [
+        {
+          "author": "jmanico",
+          "author_association": "MEMBER",
+          "created_at": "2026-12-20T10:00:00Z",
+          "body": "I will take care of both remaining review edits myself. No further changes are needed from the submitter."
+        }
+      ],
+      "reviews": [
+        {
+          "author": "jmanico",
+          "author_association": "MEMBER",
+          "state": "CHANGES_REQUESTED",
+          "commit_id": "4444444444444444444444444444444444444444",
+          "submitted_at": "2026-12-10T10:00:00Z",
+          "body": "Please define the acronym and remove the repeated sentence."
+        }
+      ],
+      "standing_changes_requested": [
+        "jmanico"
+      ]
+    },
+    "timeline": [
+      {
+        "event": "reviewed",
+        "actor": "jmanico",
+        "state": "CHANGES_REQUESTED",
+        "created_at": "2026-12-10T10:00:00Z"
+      },
+      {
+        "event": "committed",
+        "sha": "4444444444444444444444444444444444444444",
+        "actor": "example-contributor",
+        "created_at": "2026-12-09T10:00:00Z",
+        "merge": false
+      }
+    ],
+    "pull_runs": [
+      {
+        "workflow_id": 1,
+        "name": "Markdown checks",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-09T10:02:00Z"
+      }
+    ],
+    "pull_files": [
+      {
+        "filename": "cheatsheets/Logging_Cheat_Sheet.md",
+        "status": "modified"
+      }
+    ]
+  }
+}

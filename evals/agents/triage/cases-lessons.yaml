@@ -1,0 +1,6 @@
+# Lesson cases added by self-improvement (ADR 0029). Data only: one fixed assertion in this
+# suite's promptfooconfig.yaml interprets `expect`. Only the operator retires cases.
+- description: "Synthetic regression: a nominal cheat sheet proposal is primarily a sales pitch and should not enter the normal new-cheat-sheet proposal flow."
+  source: {"proposal":"fac451b0-3a37-4b44-ada5-f06fcceae881","event":"7543546286","thread":"OWASP/CheatSheetSeries#3098"}
+  fixture: "evals/fixtures/triage/lessons/87eb456a-4.json"
+  expect: [{"path":"kind","equals":"spam"},{"path":"cheatSheet","equals":null}]

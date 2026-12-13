@@ -1,0 +1,61 @@
+{
+  "fixture": {
+    "repo": "OWASP/CheatSheetSeries",
+    "now": "2026-12-21T12:00:00Z",
+    "target": {
+      "kind": "pull",
+      "number": 3108
+    },
+    "pull": {
+      "number": 3108,
+      "title": "Clarify key rotation terminology",
+      "body": "",
+      "state": "open",
+      "draft": false,
+      "author": "example-contributor",
+      "head_sha": "2222222222222222222222222222222222222222",
+      "updated_at": "2026-12-20T10:00:00Z",
+      "labels": [],
+      "assignees": [],
+      "comments": [],
+      "reviews": [],
+      "standing_changes_requested": []
+    },
+    "timeline": [
+      {
+        "event": "committed",
+        "sha": "2222222222222222222222222222222222222222",
+        "actor": "example-contributor",
+        "created_at": "2026-12-20T10:00:00Z",
+        "merge": false
+      },
+      {
+        "event": "unlabeled",
+        "actor": "mackowski",
+        "label": "custodes_cheatsheet_review",
+        "created_at": "2026-12-19T12:00:00Z"
+      },
+      {
+        "event": "labeled",
+        "actor": "mackowski",
+        "label": "custodes_cheatsheet_review",
+        "created_at": "2026-12-19T10:00:00Z"
+      }
+    ],
+    "pull_runs": [
+      {
+        "workflow_id": 1,
+        "name": "Markdown checks",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-20T10:02:00Z"
+      }
+    ],
+    "pull_files": [
+      {
+        "filename": "cheatsheets/Key_Management_Cheat_Sheet.md",
+        "status": "modified"
+      }
+    ]
+  }
+}

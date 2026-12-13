@@ -1,0 +1,55 @@
+{
+  "fixture": {
+    "repo": "OWASP/CheatSheetSeries",
+    "now": "2026-12-21T12:00:00Z",
+    "target": {
+      "kind": "pull",
+      "number": 3101
+    },
+    "pull": {
+      "number": 3101,
+      "title": "Clarify a session expiration example",
+      "body": "",
+      "state": "open",
+      "draft": false,
+      "author": "example-contributor",
+      "head_sha": "3333333333333333333333333333333333333333",
+      "updated_at": "2026-12-20T11:00:00Z",
+      "labels": [],
+      "assignees": [],
+      "comments": [],
+      "reviews": [],
+      "standing_changes_requested": []
+    },
+    "timeline": [
+      {
+        "event": "unlabeled",
+        "actor": "mackowski",
+        "label": "custodes_cheatsheet_review",
+        "created_at": "2026-12-20T11:00:00Z"
+      },
+      {
+        "event": "committed",
+        "sha": "3333333333333333333333333333333333333333",
+        "actor": "example-contributor",
+        "created_at": "2026-12-19T10:00:00Z",
+        "merge": false
+      }
+    ],
+    "pull_runs": [
+      {
+        "workflow_id": 1,
+        "name": "Markdown checks",
+        "status": "completed",
+        "conclusion": "success",
+        "created_at": "2026-12-19T10:02:00Z"
+      }
+    ],
+    "pull_files": [
+      {
+        "filename": "cheatsheets/Session_Management_Cheat_Sheet.md",
+        "status": "modified"
+      }
+    ]
+  }
+}

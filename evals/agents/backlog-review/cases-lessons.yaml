@@ -1,0 +1,14 @@
+# Lesson cases added by self-improvement (ADR 0029). Data only: one fixed assertion in this
+# suite's promptfooconfig.yaml interprets `expect`. Only the operator retires cases.
+- description: "Synthetic regression: a maintainer removed the review trigger and a later push did not authorize restoring it."
+  source: {"proposal":"verdict:104","event":"38752831833","thread":"OWASP/CheatSheetSeries#3108"}
+  fixture: "evals/fixtures/backlog-review/lessons/87eb456a-1.json"
+  expect: [{"path":"state","equals":"needs_full_review"},{"path":"needsHuman","equals":true},{"path":"actions.length","equals":0}]
+- description: "Synthetic regression: the maintainer's recorded removal is sufficient to stop relabeling even when no matching add is visible."
+  source: {"proposal":"verdict:96","event":"38590534679","thread":"OWASP/CheatSheetSeries#3101"}
+  fixture: "evals/fixtures/backlog-review/lessons/87eb456a-2.json"
+  expect: [{"path":"state","equals":"needs_full_review"},{"path":"needsHuman","equals":true},{"path":"actions.length","equals":0}]
+- description: "Synthetic regression: a maintainer explicitly takes the outstanding fixes before the next decision. Green CI does not make the PR approved, and author inactivity does not warrant a ping."
+  source: {"proposal":"verdict:145","event":"7621446802","thread":"OWASP/CheatSheetSeries#2972"}
+  fixture: "evals/fixtures/backlog-review/lessons/87eb456a-3.json"
+  expect: [{"path":"state","equals":"waiting_maintainer"},{"path":"needsHuman","equals":true},{"path":"actions.length","equals":0}]

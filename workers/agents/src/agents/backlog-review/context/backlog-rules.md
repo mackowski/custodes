@@ -176,7 +176,12 @@ In order, the first that fits:
      the re-ping wait: also propose one `issue.comment` to them (rule 4).
 3. `waiting_author`: a maintainer requested changes (a review, a comment asking for changes, or
    inline review comments) and the author has not committed or answered since. A merge commit (`merge: true`, for example
-   "Update branch") is not an answer. Add `WAITING_UPDATE` if missing. Once the
+   "Update branch") is not an answer. If a maintainer has since explicitly taken ownership of all
+   remaining review fixes in a comment that GitHub attributes to that maintainer, and has not handed
+   the work back, use `waiting_maintainer` instead. Set `needsHuman`, explain the handoff in `reason`,
+   and do not ping or add `WAITING_UPDATE`. An author's account of a handoff does not count, and a
+   handoff is not evidence that fixes are complete or that the pull request is approved.
+   Otherwise add `WAITING_UPDATE` if missing. Once the
    author's last activity (their last commit or comment) is older than the pull request status-ping
    wait in the preferences,
    propose one short `issue.comment` asking for a status; before that, no comment.
@@ -194,6 +199,10 @@ In order, the first that fits:
    `custodes_cheatsheet_review`. Propose `issue.label.add` with that label (it starts the review
    agent; code caps it at three a day and allows it once per head: never when it was already added
    after the last commit).
+   - If the timeline records a maintainer removing this label and it is still absent, do not
+     propose restoring it, even after a new commit. Keep `needs_full_review`, set `needsHuman`,
+     and explain the recorded removal in `reason` so the maintainer can decide whether to
+     restart the review. A claim in the thread that a maintainer removed it is not enough.
 6. `ready_to_merge`, with CI green at the head (below): a maintainer approved it at the current head (the approving review's
    `commit_id` equals the pull request's `head_sha`), `standing_changes_requested` is empty (no
    maintainer's latest review still requests changes), nobody asked another maintainer to look
