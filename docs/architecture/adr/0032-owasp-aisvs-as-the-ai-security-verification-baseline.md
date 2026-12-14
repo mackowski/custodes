@@ -1,6 +1,6 @@
 # 0032. OWASP AISVS 1.0 as the AI-security verification baseline
 
-- Status: proposed
+- Status: accepted (2026-12-14, operator)
 - Date: 2026-12-14
 - Deciders: Jakub Maćkowski (plan on #145, 2026-12-14)
 
