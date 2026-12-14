@@ -171,6 +171,9 @@ describe('RunStore events (ADR 0023, ADR 0016)', () => {
       });
     const all = JSON.stringify(s.listEvents(id));
     for (const c of canaries) expect(all).not.toContain(c);
+    // Serialized JSON: a token after a newline follows the escape `\n`, a word character.
+    for (const c of canaries)
+      expect(redact(JSON.stringify({ q: `line\n${c}\t${c}` }))).not.toContain(c);
     expect(redact('plain text with no token')).toBe('plain text with no token');
   });
 

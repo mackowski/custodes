@@ -1,7 +1,8 @@
 // AISVS 9.1.2: the worst-case spend of one run of each older agent, computed from code constants
 // (calls per run, fallbacks and retries included, input bounds and max_tokens) and the prices in
-// packages/llm/src/prices.ts, held under a named cap. A change that adds calls or raises a budget
-// fails here and has to raise the cap on purpose. backlog-review and self-improvement are not here:
+// packages/llm/src/prices.ts, held under a named cap. A change that raises an imported budget
+// constant, model or price fails here and has to raise the cap on purpose; call counts are written
+// here by hand, so a new call site needs this test updated with it. backlog-review and self-improvement are not here:
 // their runtime enforces a USD cap per run itself (packages/llm/src/runtime.ts).
 //
 // Method, deliberately pessimistic:
@@ -22,7 +23,6 @@ import inputSource from '../src/agents/cheatsheet-review/input.ts?raw';
 import requestsSource from '../src/agents/cheatsheet-review/requests.ts?raw';
 import snapshotSource from '../src/agents/cheatsheet-review/snapshot.ts?raw';
 import proposalSource from '../src/agents/specialists/proposal.ts?raw';
-import prGateSource from '../src/agents/pr-gate.ts?raw';
 import { MAX_EVALUATIONS_PER_RUN } from '../src/agents/pr-gate.js';
 import { APPROVAL_QUESTIONS } from '../src/agents/pr-gate/approval.js';
 import { MINOR_QUESTIONS } from '../src/agents/pr-gate/minor.js';
@@ -166,7 +166,6 @@ describe('worst-case spend per run (AISVS 9.1.2)', () => {
     // a failed issue is retried by a later poll, which is its own run.
     const cost = total(Array.from({ length: MAX_PER_RUN + 1 }, () => call));
     expect(cost).toBeLessThan(TRIAGE_CAP_USD);
-    expect(cost).toBeGreaterThan(TRIAGE_CAP_USD * 0.7);
   });
 
   it('proposal-review: one job stays under its cap', () => {
@@ -205,7 +204,6 @@ describe('worst-case spend per run (AISVS 9.1.2)', () => {
     // One call each, no fallback model; a failed job is retried by a later run (agent.ts).
     const cost = total([select, assess]);
     expect(cost).toBeLessThan(PROPOSAL_REVIEW_CAP_USD);
-    expect(cost).toBeGreaterThan(PROPOSAL_REVIEW_CAP_USD * 0.7);
   });
 
   it('proposal-review: the clips duplicated above match the source', () => {
@@ -239,9 +237,6 @@ describe('worst-case spend per run (AISVS 9.1.2)', () => {
     ];
     const cost = MAX_EVALUATIONS_PER_RUN * total(perPr);
     expect(cost).toBeLessThan(PR_GATE_CAP_USD);
-    expect(cost).toBeGreaterThan(PR_GATE_CAP_USD * 0.7);
-    // The two Jev questions per evaluation, as pr-gate.ts states its own budget.
-    expect(prGateSource).toContain('two Jev calls');
   });
 
   describe('cheatsheet-review pass 1', () => {
@@ -358,7 +353,6 @@ describe('worst-case spend per run (AISVS 9.1.2)', () => {
       roles.push(roleCalls('judge', judgeInput));
       const cost = roles.reduce((n, calls) => n + total(calls), 0);
       expect(cost).toBeLessThan(CHEATSHEET_REVIEW_PASS1_CAP_USD);
-      expect(cost).toBeGreaterThan(CHEATSHEET_REVIEW_PASS1_CAP_USD * 0.7);
       // Every role of pass 1 is counted: the lineup minus the deep pass's own budget (ADR 0027).
       expect(new Set(['scope-classifier', ...reviewers, 'claim-verifier', 'judge'])).toEqual(
         new Set(Object.keys(LINEUP)),

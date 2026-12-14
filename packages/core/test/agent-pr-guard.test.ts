@@ -238,7 +238,7 @@ describe('agent-pr-guard: contradicting lessons (AISVS 8.2.5)', () => {
   const files = (body: string) =>
     tree({}, { [CASES]: body, [FIXTURE]: vars, [OTHER_FIXTURE]: vars });
 
-  it('fails on equals X vs equals Y and on equals X vs notEquals X from one source', () => {
+  it('fails on equals X vs equals Y and on equals X vs notEquals X on one fixture', () => {
     const a = kase('a', [{ path: 'kind', equals: 'bug' }]);
     const b = kase('b', [
       { path: 'kind', equals: 'question' },
@@ -247,13 +247,47 @@ describe('agent-pr-guard: contradicting lessons (AISVS 8.2.5)', () => {
     expect(lessonsProblems(files(a + b))).toEqual([
       `"${CASES}": case 1 and case 2: contradicting expectations on "kind"`,
     ]);
-    const c = kase('c', [{ path: 'kind', notEquals: 'bug' }], { fixture: OTHER_FIXTURE });
+    const c = kase('c', [{ path: 'kind', notEquals: 'bug' }]);
     expect(lessonsProblems(files(a + c))).toEqual([
       `"${CASES}": case 1 and case 2: contradicting expectations on "kind"`,
     ]);
+    // Same thread, another fixture: the item may have changed since, so both can be right.
+    const later = kase('l', [{ path: 'kind', notEquals: 'bug' }], { fixture: OTHER_FIXTURE });
+    expect(lessonsProblems(files(a + later))).toEqual([]);
     // Same fixture, another thread: still one source.
     const d = kase('d', [{ path: 'kind', equals: 'question' }], { thread: 'a/b#2' });
     expect(lessonsProblems(files(a + d))).toHaveLength(1);
+  });
+
+  it('fails on oneOf, includes and excludes pairs no value satisfies', () => {
+    const pairs: [LessonExpectation, LessonExpectation][] = [
+      [
+        { path: 'kind', equals: 'bug' },
+        { path: 'kind', oneOf: ['question', 'docs'] },
+      ],
+      [
+        { path: 'kind', notEquals: 'bug' },
+        { path: 'kind', oneOf: ['bug'] },
+      ],
+      [
+        { path: 'kind', oneOf: ['bug'] },
+        { path: 'kind', oneOf: ['question'] },
+      ],
+      [
+        { path: 'labels', includes: 'x' },
+        { path: 'labels', excludes: 'x' },
+      ],
+      [
+        { path: 'labels', excludes: 'x' },
+        { path: 'labels', includes: 'x' },
+      ],
+    ];
+    for (const [x, y] of pairs)
+      expect(lessonsProblems(files(kase('a', [x]) + kase('b', [y])))).toHaveLength(1);
+    const fine =
+      kase('c', [{ path: 'labels', includes: 'x' }]) +
+      kase('d', [{ path: 'labels', excludes: 'y' }]);
+    expect(lessonsProblems(files(fine))).toEqual([]);
   });
 
   it('passes agreeing cases, other paths, other operators and unrelated sources', () => {
@@ -261,7 +295,7 @@ describe('agent-pr-guard: contradicting lessons (AISVS 8.2.5)', () => {
     const same = kase('b', [{ path: 'kind', equals: 'bug' }]);
     const otherPath = kase('c', [{ path: 'verdict', equals: 'close' }]);
     const notOther = kase('d', [{ path: 'kind', notEquals: 'question' }]);
-    const oneOf = kase('e', [{ path: 'kind', oneOf: ['question'] }]);
+    const oneOf = kase('e', [{ path: 'kind', oneOf: ['bug', 'question'] }]);
     const elsewhere = kase('f', [{ path: 'kind', equals: 'question' }], {
       thread: 'a/b#2',
       fixture: OTHER_FIXTURE,

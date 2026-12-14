@@ -39,14 +39,15 @@ export const EVENT_RETENTION_MS = 14 * 24 * 3_600_000;
 /**
  * Token-shaped strings are removed before anything is stored. The agent holds no GitHub token, but
  * text it read can carry one (or a fake one), and the channel must never become a place tokens
- * are kept (ADR 0016).
+ * are kept (ADR 0016). No leading `\b`: callers redact serialized JSON, where an escape such as `\n`
+ * puts a word character right before the token.
  */
 const TOKEN_SHAPES: readonly RegExp[] = [
-  /\bgh[pousr]_[A-Za-z0-9]{20,}/g,
-  /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
-  /\bsk-(?:ant|or)-[A-Za-z0-9_-]{10,}/g,
-  /\bBearer\s+[A-Za-z0-9._~+/=-]{10,}/gi,
-  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g,
+  /gh[pousr]_[A-Za-z0-9]{20,}/g,
+  /github_pat_[A-Za-z0-9_]{20,}/g,
+  /sk-(?:ant|or)-[A-Za-z0-9_-]{10,}/g,
+  /Bearer\s+[A-Za-z0-9._~+/=-]{10,}/gi,
+  /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g,
 ];
 
 export function redact(text: string): string {

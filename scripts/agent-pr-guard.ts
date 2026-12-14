@@ -164,9 +164,8 @@ export function lessonsProblems(tree: Tree): string[] {
 }
 
 /**
- * Lessons that contradict each other (AISVS 8.2.5): two cases from the same source (same
- * `source.thread` or same fixture) that check the same `expect.path` with `equals` X and `equals` Y,
- * or `equals` X and `notEquals` X. Both cannot pass, so one of them taught the agent the wrong
+ * Lessons that contradict each other (AISVS 8.2.5): two cases on the same fixture whose expectations on one `expect.path` no value can satisfy
+ * together (see `contradicts`). Both cannot pass, so one of them taught the agent the wrong
  * thing; the operator removes or quarantines one. Quarantined cases do not run, so they are skipped.
  */
 export function contradictionProblems(cases: readonly LessonCase[]): string[] {
@@ -174,7 +173,7 @@ export function contradictionProblems(cases: readonly LessonCase[]): string[] {
   const live = cases.map((c, i) => ({ c, n: i + 1 })).filter(({ c }) => c.quarantined !== true);
   for (const [i, a] of live.entries()) {
     for (const b of live.slice(i + 1)) {
-      if (a.c.source.thread !== b.c.source.thread && a.c.fixture !== b.c.fixture) continue;
+      if (a.c.fixture !== b.c.fixture) continue;
       const paths = new Set<string>();
       for (const x of a.c.expect)
         for (const y of b.c.expect) if (x.path === y.path && contradicts(x, y)) paths.add(x.path);
@@ -185,12 +184,26 @@ export function contradictionProblems(cases: readonly LessonCase[]): string[] {
   return problems;
 }
 
-/** Same path assumed: `equals` X vs `equals` Y (X !== Y), or `equals` X vs `notEquals` X. */
+/**
+ * Same path assumed: true when no value can satisfy both expectations (`equals`, `notEquals`,
+ * `oneOf` narrow a value; `includes` X and `excludes` X exclude each other).
+ */
 function contradicts(x: LessonExpectation, y: LessonExpectation): boolean {
-  if ('equals' in x && 'equals' in y) return x.equals !== y.equals;
-  if ('equals' in x && 'notEquals' in y) return x.equals === y.notEquals;
-  if ('notEquals' in x && 'equals' in y) return x.notEquals === y.equals;
+  if ('includes' in x && 'excludes' in y) return x.includes === y.excludes;
+  if ('excludes' in x && 'includes' in y) return x.excludes === y.includes;
+  const ax = allowed(x);
+  const ay = allowed(y);
+  if (ax !== null && ay !== null) return !ax.some((v) => ay.includes(v));
+  if (ax !== null && 'notEquals' in y) return ax.every((v) => v === y.notEquals);
+  if (ay !== null && 'notEquals' in x) return ay.every((v) => v === x.notEquals);
   return false;
+}
+
+/** The values an `equals` or `oneOf` expectation accepts; null for the other kinds. */
+function allowed(e: LessonExpectation): readonly unknown[] | null {
+  if ('equals' in e) return [e.equals];
+  if ('oneOf' in e) return e.oneOf;
+  return null;
 }
 
 export function isAgentBranch(headRef: string): boolean {

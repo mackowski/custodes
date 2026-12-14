@@ -17,6 +17,7 @@ import {
   MODELS,
   PRICES_USD_PER_MTOK,
   REVIEW_MODELS,
+  SUPERVISOR_MODEL,
   type MessagesRequest,
 } from '../packages/llm/src/index.js';
 import { parseAgentMd } from '../packages/schema/src/index.js';
@@ -227,6 +228,9 @@ export function uses(): (AiBomUse & { id: string })[] {
     'primary',
   );
   add(SELF_IMPROVEMENT_FALLBACK, 'self-improvement', 'lessons-and-draft', 'fallback');
+
+  // The supervisor judge (ADR 0031) runs before every outbound step of the supervised agents.
+  add(SUPERVISOR_MODEL, 'supervisor', 'judge', 'primary');
   return out;
 }
 

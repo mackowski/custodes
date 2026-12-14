@@ -340,8 +340,8 @@ export class PrGateAgent extends CustodesAgent<AgentsEnv, PrGateState> {
       return { ok: false, detail };
     }
     // Gateway metadata (ids only): the repository attributes token cost per repository (AISVS
-    // 12.2.5). Jev's and Clef's request types name only agentId and runId, but both send the whole
-    // object through gatewayMetadata(), so the extra key reaches the gateway logs.
+    // 12.2.5). It reaches the gateway logs through the Clef shadow only: Jev runs direct in
+    // production (JEV_TRANSPORT) and sends only its trace ids.
     const metadata = { agentId: this.manifest.id, runId, repo: this.repo };
     const clef = this.clef();
     // A hanging Clef must not stretch the poll towards POLL_LOCK_MS: it gets a time budget per poll
