@@ -221,8 +221,10 @@ export abstract class CustodesAgent<
     };
   }
 
-  /** Verdicts of recent steps, by run and step (name and content): a repeated step is judged once. */
-  /** Raw judge answers, not verdicts: strictness comes from each call site (`strictnessOf`). */
+  /**
+   * Clef's answers for recent steps, by run, refusal count and step (name and content): a repeated
+   * step is judged once. Answers, not verdicts: each call reads one with its own `strictnessOf`.
+   */
   private readonly verdicts = new Map<string, JudgeAnswer>();
   /** Runs whose judge was unavailable once: later steps of the run stop without waiting again. */
   private readonly judgeDown = new Set<string>();
