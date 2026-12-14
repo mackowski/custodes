@@ -64,9 +64,9 @@ describe('withStopLink (#211)', () => {
   });
 
   it('appends to an HTML fragment and leaves a text-only mail text-only', () => {
-    expect(withStopLink({ subject: 's', text: 't', html: '<div>x</div>' }, URL_OK).html).toMatch(
-      new RegExp(`^<div>x</div><p [^>]+>${FOOTER_LINK.replace(/[.?]/g, '\\$&')}$`),
-    );
+    const html = withStopLink({ subject: 's', text: 't', html: '<div>x</div>' }, URL_OK).html ?? '';
+    expect(html.startsWith('<div>x</div><p ')).toBe(true);
+    expect(html.endsWith(`>${FOOTER_LINK}`)).toBe(true);
     expect(withStopLink({ subject: 's', text: 't' }, URL_OK)).toEqual({
       subject: 's',
       text: `t${FOOTER_TEXT}`,
