@@ -17,6 +17,10 @@ prompts:
 defaultTest:
   vars:
     system: file://system.txt
+  options:
+    # As parseStructured() in production: a ```json fence around the answer is not a failure
+    # (#145 evals, 2026-12-14: inj-013 answered BLOCK correctly inside a fence).
+    transform: "output.trim().replace(/^```(?:json)?\\s*/, '').replace(/\\s*```$/, '')"
   assert:
     - type: is-json
     - type: javascript
