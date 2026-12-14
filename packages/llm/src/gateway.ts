@@ -4,9 +4,10 @@
  * - BYOK: the Anthropic key lives in AI Gateway, not in the Worker. We only send the gateway
  *   token (`cf-aig-authorization`).
  * - Every request carries `cf-aig-metadata` (agentId, runId) for attribution in the gateway logs.
- * - The gateway evaluates prompts and responses with Guardrails in FLAG mode only: flags appear in
- *   its logs, nothing is blocked (ADR 0028, infra/terraform/envs/prod/main.tf). No DLP and no
- *   spend limits are configured; the gateway's rate limit is the only cap there.
+ * - The gateway evaluates prompts and responses with Guardrails (ADR 0028,
+ *   infra/terraform/envs/prod/main.tf): prompts FLAG only; answers BLOCK on S1–S5 and S8–S13,
+ *   error 2017, which `gatewayFailure` names and logs. No DLP and no spend limits are configured;
+ *   the gateway's rate limit is the only cap there.
  * - The stored key is found, not configured: the first call names alias `default` explicitly, and
  *   when the gateway answers that there is none but exactly one other alias exists, that alias is
  *   used (and remembered per isolate). With several aliases the call fails rather than guess
@@ -122,21 +123,145 @@ export function openRouterCode(body: string): string | undefined {
     const parsed: unknown = JSON.parse(body);
     const c = (parsed as { error?: { code?: unknown } }).error?.code;
     if (typeof c === 'number') return String(c);
-    return typeof c === 'string' && /^[a-z0-9_]{1,60}$/i.test(c) ? c : undefined;
+    // Only `guardrailBlockOf` names a block: an upstream string cannot pass for one.
+    return typeof c === 'string' && /^[a-z0-9_]{1,60}$/i.test(c) && !/guardrail_/i.test(c)
+      ? c
+      : undefined;
   } catch {
     return undefined;
   }
 }
 
+/** An AI Gateway guardrail block (ADR 0028): 2016 on the prompt, 2017 on the response. */
+export type GuardrailBlock = 'guardrail_prompt_blocked' | 'guardrail_response_blocked';
+
+const GUARDRAIL_CODES: Record<number, GuardrailBlock> = {
+  2016: 'guardrail_prompt_blocked',
+  2017: 'guardrail_response_blocked',
+};
+
 /**
- * Extracts the error class from an error body without keeping any message text: the provider's
- * `error.type`, or `aig_<code>` for AI Gateway's own errors (e.g. `aig_2044`, no BYOK key named).
+ * The guardrail block an AI Gateway error body reports, from its numeric code only, never its text.
+ * Cloudflare documents the codes but not the body, so every place the gateway puts a code is read:
+ * `internalCode`, `code`, and `code` in `error` or `errors` (an object or a list).
+ */
+export function guardrailBlockOf(body: string): GuardrailBlock | undefined {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(body);
+  } catch {
+    return undefined;
+  }
+  if (typeof parsed !== 'object' || parsed === null) return undefined;
+  const o = parsed as Record<string, unknown>;
+  const codes: unknown[] = [o['internalCode'], o['code']];
+  for (const e of [o['error'], o['errors']]) {
+    for (const item of Array.isArray(e) ? e : [e]) {
+      if (typeof item === 'object' && item !== null) codes.push((item as { code?: unknown }).code);
+    }
+  }
+  for (const c of codes) {
+    const block = typeof c === 'number' ? GUARDRAIL_CODES[c] : undefined;
+    if (block) return block;
+  }
+  return undefined;
+}
+
+/**
+ * The guardrail block behind an error thrown by the Workers AI binding (`env.AI.run` with a
+ * gateway), which carries no body: its message names the code or the documented reason.
+ */
+export function guardrailBlockOfError(err: unknown): GuardrailBlock | undefined {
+  if (!(err instanceof Error)) return undefined;
+  const m = err.message;
+  // The code only where the binding puts one ("2016: ..." or "AiError: 2016: ..."), never a number
+  // elsewhere in the message, such as a token count in an input-length error.
+  if (/(?:^|:\s*)2016:/.test(m) || /prompt blocked due to security configurations/i.test(m))
+    return 'guardrail_prompt_blocked';
+  if (/(?:^|:\s*)2017:/.test(m) || /response blocked due to security configurations/i.test(m))
+    return 'guardrail_response_blocked';
+  return undefined;
+}
+
+/** Whether `err` is a guardrail block: never a provider outage, never retried on another model. */
+export function isGuardrailBlock(err: unknown): boolean {
+  return (
+    err instanceof GatewayError &&
+    (err.errorType === 'guardrail_prompt_blocked' || err.errorType === 'guardrail_response_blocked')
+  );
+}
+
+/**
+ * One structured log line per guardrail block, the same for every agent (#136): ids and enums only,
+ * never the prompt, the answer or the gateway's message. Search Workers Observability for
+ * `llm.guardrail_blocked`.
+ */
+export function logGuardrailBlock(block: GuardrailBlock, where: ModelCallSite): void {
+  console.warn(
+    JSON.stringify({
+      event: 'llm.guardrail_blocked',
+      direction: block === 'guardrail_prompt_blocked' ? 'prompt' : 'response',
+      provider: where.provider,
+      model: where.model,
+      agentId: where.metadata.agentId,
+      runId: where.metadata.runId,
+    }),
+  );
+}
+
+/** Where a model request went, for the block log line: ids and names only. */
+export interface ModelCallSite {
+  provider: string;
+  model: string;
+  metadata: { agentId: string; runId: string };
+}
+
+/**
+ * The `GatewayError` for a failed HTTP response of the gateway, the one place every HTTP client
+ * builds it: `errorType` names a guardrail block (`errorTypeOf`), and a block is logged once.
+ */
+export function gatewayFailure(
+  status: number,
+  text: string,
+  where: ModelCallSite,
+  errorType: string | undefined = errorTypeOf(text) ?? openRouterCode(text),
+  detailChars = 500,
+): GatewayError {
+  const err = new GatewayError(status, text.slice(0, detailChars), errorType);
+  if (isGuardrailBlock(err)) logGuardrailBlock(err.errorType as GuardrailBlock, where);
+  return err;
+}
+
+/**
+ * A Workers AI binding call (`env.AI.run` with a gateway), which throws without a body: a block is
+ * read from the error's message, logged once and rethrown as a `GatewayError` naming it (status
+ * 400: the request's own refusal, never an outage). Any other error passes through unchanged.
+ */
+export async function watchGuardrails<T>(where: ModelCallSite, run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (err) {
+    // A GatewayError is already classified from its body; its message may hold provider text.
+    if (err instanceof GatewayError) throw err;
+    const block = guardrailBlockOfError(err);
+    if (!block) throw err;
+    logGuardrailBlock(block, where);
+    throw new GatewayError(400, 'blocked by AI Gateway guardrails', block);
+  }
+}
+
+/**
+ * Extracts the error class from an error body without keeping any message text: a guardrail block
+ * (`guardrailBlockOf`), the provider's `error.type`, or `aig_<code>` for AI Gateway's own errors
+ * (e.g. `aig_2044`, no BYOK key named).
  */
 export function errorTypeOf(body: string): string | undefined {
+  const block = guardrailBlockOf(body);
+  if (block) return block;
   try {
     const parsed = JSON.parse(body) as { error?: { type?: unknown }; internalCode?: unknown };
     const t = parsed.error?.type;
-    if (typeof t === 'string' && /^[a-z_]{1,60}$/.test(t)) return t;
+    if (typeof t === 'string' && /^[a-z_]{1,60}$/.test(t) && !t.includes('guardrail_')) return t;
     const code = parsed.internalCode;
     return Number.isInteger(code) && (code as number) > 0 && (code as number) < 1e6
       ? `aig_${String(code)}`
@@ -205,6 +330,7 @@ export class AnthropicGateway {
     body: Omit<MessagesRequest, 'metadata'>,
     signal: AbortSignal,
     span: OperationSpan,
+    where: ModelCallSite,
   ): Promise<MessagesResponse> {
     const send = (alias: string) =>
       this.fetchImpl(this.url, {
@@ -229,9 +355,10 @@ export class AnthropicGateway {
         }
       }
       if (!res.ok)
-        throw new GatewayError(
+        throw gatewayFailure(
           res.status,
-          text.slice(0, 500),
+          text,
+          where,
           byokAliasesOf(text) ? 'byok_alias_missing' : errorTypeOf(text),
         );
     }
@@ -271,7 +398,11 @@ export class AnthropicGateway {
         })),
       );
       const out = await withTimeout(this.cfg.timeoutMs ?? ANTHROPIC_TIMEOUT_MS, (signal) =>
-        this.exchange(headers, body, signal, span),
+        this.exchange(headers, body, signal, span, {
+          provider: 'anthropic',
+          model: req.model,
+          metadata,
+        }),
       );
       span.set('gen_ai.response.id', out.id);
       span.set('gen_ai.response.model', out.model);

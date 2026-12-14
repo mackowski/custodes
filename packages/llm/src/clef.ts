@@ -9,6 +9,7 @@
  */
 import { z } from 'zod';
 import { chat, type Turn } from '@custodes/core';
+import { watchGuardrails } from './gateway.js';
 import { gatewayMetadata } from './metadata.js';
 import { withTimeout } from './timeout.js';
 import {
@@ -87,18 +88,22 @@ export class ClefClient {
     if (!selector) throw new Error(`not a Clef model: ${req.model}`);
     return chat(turn, { provider: 'cloudflare.workers_ai', model: req.model }, async (span) => {
       span.payload('gen_ai.input.messages', decisionInput(req));
-      const raw: unknown = await withTimeout(
-        this.timeoutMs,
-        (signal) =>
-          this.cfg.ai.run(
-            req.model,
-            { model: selector, state: req.state, questions: req.questions },
-            {
-              gateway: { id: this.cfg.gatewayId, metadata: gatewayMetadata(req.metadata) },
-              signal,
-            },
+      const raw: unknown = await watchGuardrails(
+        { provider: 'cloudflare.workers_ai', model: req.model, metadata: req.metadata },
+        () =>
+          withTimeout(
+            this.timeoutMs,
+            (signal) =>
+              this.cfg.ai.run(
+                req.model,
+                { model: selector, state: req.state, questions: req.questions },
+                {
+                  gateway: { id: this.cfg.gatewayId, metadata: gatewayMetadata(req.metadata) },
+                  signal,
+                },
+              ),
+            () => new ClefTimeoutError(),
           ),
-        () => new ClefTimeoutError(),
       );
       const parsed = ClefResponse.safeParse(raw);
       if (!parsed.success) throw new JevOutputError('(response)');

@@ -6,10 +6,10 @@
  * the same whichever model answered.
  */
 import {
-  errorTypeOf,
   GatewayError,
+  gatewayFailure,
+  isGuardrailBlock,
   ModelOutputError,
-  openRouterCode,
   type MessagesRequest,
   type MessagesResponse,
 } from './gateway.js';
@@ -177,11 +177,11 @@ export class OpenRouterMessages {
       return { ok: r.ok, status: r.status, text: await r.text() };
     });
     if (!res.ok)
-      throw new GatewayError(
-        res.status,
-        res.text.slice(0, 500),
-        errorTypeOf(res.text) ?? openRouterCode(res.text),
-      );
+      throw gatewayFailure(res.status, res.text, {
+        provider: 'openrouter',
+        model: req.model,
+        metadata: req.metadata,
+      });
     return fromChatCompletion(JSON.parse(res.text) as unknown, req.model);
   }
 }
@@ -225,6 +225,9 @@ export function withFallback(
  */
 export function isProviderOutage(err: unknown): boolean {
   if (err instanceof ModelOutputError) return false;
+  // The gateway's guardrails refused this text (ADR 0028): another model would get the same text,
+  // and text must not pick the model, whatever HTTP status the block comes with (#136).
+  if (isGuardrailBlock(err)) return false;
   if (!(err instanceof GatewayError)) return true;
   if (err.status === 429 || err.status >= 500) return true;
   // Every 4xx is the request's. Not OpenRouter's 402: it also answers 402 when one request's maximum

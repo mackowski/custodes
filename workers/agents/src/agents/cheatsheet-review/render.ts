@@ -7,7 +7,7 @@
 import { inertText } from '@custodes/llm';
 import { INLINE_COMMENT_BODY_MAX } from '@custodes/schema';
 import { inOneHunk, type Hunk } from './diff.js';
-import { LINEUP, model, type Role, type RoleOutcome } from './lineup.js';
+import { model, type Role, type RoleOutcome } from './lineup.js';
 import type { ChangeClass } from './scope.js';
 import type { Dimension, Item, ReviewDecision } from './types.js';
 import { publicLogTail, runName, type ProcessItem } from './process.js';
@@ -273,6 +273,10 @@ export function dimensionsNotRun(outcomes: readonly RoleOutcome[]): Set<Dimensio
 /** Error classes (never error text) in words an operator reads at a glance. */
 export function readableWhy(why: string): string {
   const parts = why.split('; ').map((p) => {
+    if (p.includes('guardrail_prompt_blocked'))
+      return 'blocked by the AI Gateway guardrails (input)';
+    if (p.includes('guardrail_response_blocked'))
+      return 'blocked by the AI Gateway guardrails (answer)';
     if (p.includes('max_tokens')) return 'reasoning used the whole token budget';
     if (p.includes('refusal')) return 'the model refused';
     if (/\b429\b/.test(p)) return 'rate limited';
@@ -291,7 +295,7 @@ export function modelLine(o: RoleOutcome): string {
     case 'fallback':
       return `${label}: ~~${model(o.failed).id}~~ (unavailable: ${readableWhy(o.why)}) → ${model(o.model).id}`;
     case 'unavailable':
-      return `${label}: unavailable (${LINEUP[o.role].primary}, ${LINEUP[o.role].fallback}: ${readableWhy(o.why)})`;
+      return `${label}: unavailable (${o.tried.join(', ')}: ${readableWhy(o.why)})`;
   }
 }
 
