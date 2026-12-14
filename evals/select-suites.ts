@@ -52,11 +52,7 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
     'evals/fixtures/backlog-review/',
     ...LESSONS,
   ],
-  triage: [
-    `${AGENTS}triage/prompt.ts`,
-    `${AGENTS}triage/model.ts`,
-    `${AGENTS}triage/assess.ts`,
-  ],
+  triage: [`${AGENTS}triage/prompt.ts`, `${AGENTS}triage/model.ts`, `${AGENTS}triage/assess.ts`],
   'proposal-review': [
     `${AGENTS}specialists/proposal.ts`,
     // The system prompt as a text file, its builder and the script that writes it for the evals.

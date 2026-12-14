@@ -12,6 +12,9 @@ import {
   LessonSource,
   type DraftFile,
 } from '@custodes/schema';
+import type { IssueComment, PublicIssue } from '../triage/github.js';
+import { isSafeName } from '../triage/prompt.js';
+import { buildProposalMessage } from '../specialists/proposal.js';
 import type { Lesson } from './lessons.js';
 import { INJECTION_WARNING } from './mail.js';
 import type { Window } from './proposals.js';
@@ -19,10 +22,10 @@ import {
   countTopLevelItems,
   fixtureVarsProblem,
   formatLessonCase,
-  LESSON_SUITES,
   suiteCaseLimit,
   templateProblem,
 } from '../../../../../evals/lib/cases-lessons.js';
+import { PROMPT_FILES, promptFromTemplate } from '../../../../../evals/lib/prompt-template.js';
 import { casesLessonsPath } from './suites.js';
 
 /** One file the model may rewrite, as read from `main` this run. */
@@ -48,10 +51,6 @@ export const DraftAnswer = z.object({
       z.object({
         proposal: LessonSource.shape.proposal,
         description: z.string().min(1).max(200),
-        vars: z.record(
-          z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,40}$/),
-          z.union([z.string().max(20_000), z.record(z.string(), z.unknown())]),
-        ),
         expect: z.array(LessonExpectation).min(1).max(10),
       }),
     )
@@ -75,10 +74,110 @@ export type DraftRefusal =
   | 'file_too_large'
   | 'too_large'
   | 'frontmatter_changed'
+  | 'case_without_input'
+  | 'prompt_template'
   | `path:${string}`;
 
 export type DraftResult =
   { ok: true; files: DraftFile[]; cases: number } | { ok: false; code: DraftRefusal };
+
+/** Prompt text files (ADR 0029): a rewrite must still build into a prompt the evals accept. */
+const PROMPT_TEXT_FILES: ReadonlySet<string> = new Set(Object.values(PROMPT_FILES));
+
+/**
+ * Template syntax in real thread text (promptfoo renders string vars, ADR 0029) is broken up, not
+ * refused: anyone can write `{{` in a comment, and that must not cost every lesson of a run.
+ */
+export function neutralizeTemplates(s: string): string {
+  return s.replace(/\{(?=[{%#])/g, '{ ');
+}
+
+/** Label names in a proposal's action JSON (`labels: [...]`, bundles included). */
+function actionLabels(detail: string): string[] {
+  const out: string[] = [];
+  const walk = (v: unknown): void => {
+    if (Array.isArray(v)) v.forEach(walk);
+    else if (typeof v === 'object' && v !== null)
+      for (const [k, x] of Object.entries(v))
+        if (k === 'labels' && Array.isArray(x))
+          out.push(...x.filter((l): l is string => typeof l === 'string'));
+        else walk(x);
+  };
+  try {
+    walk(JSON.parse(detail));
+  } catch {
+    // No labels from a broken record.
+  }
+  return out;
+}
+
+/**
+ * proposal-review's input for a lesson, rebuilt by code from the thread as it was when the
+ * proposal was made: the opening post, the comments before it, the labels set before it, with the
+ * agent's own message builder (2026-12-14: #217's cases were written by the model, one of them
+ * with a comment the thread never had). Approximate: no cheat sheet text, referenced issues or
+ * linked pull requests (self-improvement does not read them), and the opening post as it is now.
+ * Null when the opening post could not be read.
+ */
+export function proposalReviewInput(l: Lesson): string | null {
+  const issue = l.context.issue;
+  if (issue === null) return null;
+  const [repo] = l.thread.split('#');
+  const before = Date.parse(l.proposal.at);
+  const earlier = [...l.context.before, ...l.context.events]
+    .filter((e) => e.at !== null && Date.parse(e.at) < before)
+    .sort((a, b) => Date.parse(a.at ?? '') - Date.parse(b.at ?? ''));
+  const comments: IssueComment[] = earlier
+    .filter((e) => e.kind === 'comment' && e.at !== null)
+    .map((e) => ({
+      user: e.actor === null ? null : { login: e.actor },
+      body: e.body ?? '',
+      created_at: e.at ?? '',
+      ...(e.association !== null ? { author_association: e.association } : {}),
+    }));
+  const current = new Set<string>();
+  const known = new Set<string>(actionLabels(l.proposal.detail));
+  for (const e of earlier) {
+    if (e.label === null) continue;
+    known.add(e.label);
+    if (e.kind === 'labeled') current.add(e.label);
+    if (e.kind === 'unlabeled') current.delete(e.label);
+  }
+  for (const c of current) known.add(c);
+  const publicIssue: PublicIssue = {
+    number: issue.number,
+    title: issue.title,
+    body: issue.body,
+    html_url: `https://github.com/${repo ?? ''}/issues/${String(issue.number)}`,
+    state: 'open',
+    user: issue.author === null ? null : { login: issue.author },
+    labels: [...current].filter(isSafeName),
+    created_at: issue.createdAt,
+    updated_at: issue.createdAt,
+    comments: comments.length,
+    assignees: [],
+  };
+  const message = buildProposalMessage(
+    repo ?? '',
+    publicIssue,
+    comments,
+    [...known].filter(isSafeName).sort(),
+    new Map(),
+    { assignees: [], linkedPrs: [], coversEnd: true, referenced: [], asked: null },
+  );
+  return neutralizeTemplates(message);
+}
+
+/** Suites whose case input code can rebuild; a lesson of any other suite gets no case. */
+export const CASE_INPUTS: Readonly<Record<string, (l: Lesson) => Record<string, string> | null>> = {
+  'proposal-review': (l) => {
+    const user = proposalReviewInput(l);
+    return user === null ? null : { user };
+  },
+};
+
+/** Marks a case whose input code rebuilt from the thread (CASE_INPUTS). */
+const APPROXIMATE = ' [input rebuilt from the thread]';
 
 /** A fresh `cases-lessons.yaml` starts with this comment; the cases follow it. */
 export const CASES_LESSONS_HEADER =
@@ -93,8 +192,11 @@ const bytes = (s: string) => new TextEncoder().encode(s).length;
  * the size caps) run here first, so a
  * refused draft costs no broker call; on top of them:
  * - a change may only rewrite a file the model was given, and must cite surviving lessons;
- * - each case cites a surviving lesson, and code, not the model, writes its source, suite and paths;
- * - every change under `workers/agents/src/` comes with at least one new case of its suite;
+ * - each case cites a surviving lesson, and code, not the model, writes its source, suite, paths and
+ *   input (CASE_INPUTS, from the real thread): a suite without an input builder gets no case;
+ * - a prompt or rule change of a suite with an input builder comes with a new case of that suite
+ *   (backlog-review's rule files may change without one: its suite runs on ready all the same);
+ * - a prompt text file still builds into a prompt the evals accept (placeholder, no templates);
  */
 export function buildDraft(
   answer: DraftAnswer,
@@ -117,14 +219,17 @@ export function buildDraft(
     const lesson = lessonOf.get(c.proposal);
     if (lesson === undefined) return { ok: false, code: 'uncited_case' };
     const suite = lesson.proposal.suite;
+    const inputOf = Object.hasOwn(CASE_INPUTS, suite) ? CASE_INPUTS[suite] : undefined;
+    const vars = inputOf?.(lesson) ?? null;
+    if (vars === null) return { ok: false, code: 'case_without_input' };
     const fixture = `evals/fixtures/${suite}/lessons/${runId.slice(0, 8)}-${String(i + 1)}.json`;
     const parsed = LessonCase.safeParse({
-      description: c.description,
+      description: `${c.description.slice(0, 200 - APPROXIMATE.length)}${APPROXIMATE}`,
       source: { proposal: lesson.proposal.id, event: lesson.event.id, thread: lesson.thread },
       fixture,
       expect: c.expect,
     });
-    const fixtureJson = `${JSON.stringify(c.vars, null, 2)}\n`;
+    const fixtureJson = `${JSON.stringify(vars, null, 2)}\n`;
     // The CI loader's own checks (evals/lib/cases-lessons.ts, fs-free): vars and template syntax.
     if (!parsed.success || fixtureVarsProblem(suite, fixtureJson) !== null)
       return { ok: false, code: 'invalid_case' };
@@ -156,8 +261,19 @@ export function buildDraft(
         code: fileProblem === 'frontmatter_changed' ? fileProblem : `path:${fileProblem}`,
       };
     if (!ch.lessons.every((id) => lessonOf.has(id))) return { ok: false, code: 'uncited_change' };
-    if (ch.path.startsWith('workers/agents/src/') && !suitesWithCases.has(g.suite))
+    if (
+      ch.path.startsWith('workers/agents/src/') &&
+      Object.hasOwn(CASE_INPUTS, g.suite) &&
+      !suitesWithCases.has(g.suite)
+    )
       return { ok: false, code: 'prompt_change_without_case' };
+    if (PROMPT_TEXT_FILES.has(ch.path)) {
+      try {
+        promptFromTemplate(ch.content);
+      } catch {
+        return { ok: false, code: 'prompt_template' };
+      }
+    }
     if (files.some((f) => f.path === ch.path)) return { ok: false, code: 'path_not_given' };
     files.push({ path: ch.path, content: ch.content });
   }
@@ -217,15 +333,18 @@ export function buildDraftMessage(
         `### ${casesLessonsPath(suite)}\n${untrusted(`file:${suite}`, clip(text ?? '', 20_000))}`,
     )
     .join('\n\n');
-  const suites = [...new Set(lessons.map((l) => l.proposal.suite))];
-  const vars = suites
-    .map((suite) => {
-      const spec = LESSON_SUITES[suite] ?? {};
-      const names = Object.entries(spec).map(([k, kind]) => `${k} (${kind})`);
-      return `- suite ${suite}: ${names.join(', ') || 'takes no cases'}`;
+  const inputs = lessons
+    .map((l) => {
+      const inputOf = Object.hasOwn(CASE_INPUTS, l.proposal.suite)
+        ? CASE_INPUTS[l.proposal.suite]
+        : undefined;
+      const vars = inputOf?.(l) ?? null;
+      const head = `### Case input for proposal ${l.proposal.id} (suite ${l.proposal.suite})`;
+      if (vars === null) return `${head}\nNo case: code cannot rebuild this suite's input.`;
+      return `${head}\n${untrusted(`case-input:${l.proposal.id}`, clip(JSON.stringify(vars, null, 2), 12_000))}`;
     })
-    .join('\n');
-  return `Lessons:\n${ls}\n\nCase vars per suite (exactly these, nothing else):\n${vars}\n\nFiles you may change:\n${fs}\n\nExisting lesson cases:\n${cs || '(none)'}`;
+    .join('\n\n');
+  return `Lessons:\n${ls}\n\nCase inputs (built by code from each thread as it was before the proposal):\n${inputs}\n\nFiles you may change:\n${fs}\n\nExisting lesson cases:\n${cs || '(none)'}`;
 }
 
 /**

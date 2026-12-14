@@ -129,7 +129,10 @@ describe('agent-pr-guard: an agent branch', () => {
     expect(agentChangeProblems([add(PROMPT)], tree({}, { [PROMPT]: latin1 }))).toEqual([
       `"${PROMPT}": not UTF-8`,
     ]);
-    const many = Array.from({ length: 13 }, (_, i) => `evals/fixtures/proposal-review/lessons/n${i}.json`);
+    const many = Array.from(
+      { length: 13 },
+      (_, i) => `evals/fixtures/proposal-review/lessons/n${i}.json`,
+    );
     expect(
       agentChangeProblems(many.map(add), tree({}, Object.fromEntries(many.map((p) => [p, 'x'])))),
     ).toContain('more than 12 files');

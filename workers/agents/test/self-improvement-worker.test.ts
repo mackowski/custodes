@@ -23,7 +23,7 @@ const testEnv = env as AgentsEnv;
 const NOW = new Date('2026-12-14T06:00:00.000Z');
 const OWASP = 'OWASP/CheatSheetSeries';
 const P1 = 'aaaaaaaa-0000-4000-8000-000000000001';
-const PROMPT = 'workers/agents/src/agents/triage/prompt.ts';
+const PROMPT = 'workers/agents/src/agents/specialists/proposal-system.md';
 
 const DB = () => {
   if (!testEnv.BACKLOG_READ) throw new Error('BACKLOG_READ not bound');
@@ -122,13 +122,12 @@ const lessonAnswer = {
   injectionDetected: false,
 };
 const draftAnswer = {
-  changes: [{ path: PROMPT, content: 'new prompt\n', lessons: [P1] }],
+  changes: [{ path: PROMPT, content: 'new prompt\n\n[[UNTRUSTED_DATA_RULES]]\n', lessons: [P1] }],
   cases: [
     {
       proposal: P1,
       description: 'typo is not a bug',
-      vars: { user: 'Issue #100: typo' },
-      expect: [{ path: 'labels', excludes: 'bug' }],
+      expect: [{ path: 'addLabels', excludes: 'bug' }],
     },
   ],
   injectionDetected: false,
@@ -217,12 +216,27 @@ async function inAgent(
                 ],
               });
             if (r === 'pulls') return Response.json({ ok: true, data: pulls });
+            if (r === 'issue')
+              return Response.json({
+                ok: true,
+                data: {
+                  number: 100,
+                  title: 'Typo in a cheat sheet',
+                  body: 'A typo.',
+                  user: { login: 'reporter' },
+                  created_at: '2026-11-18T00:00:00Z',
+                },
+              });
             if (r === 'contents' && body['path'] === PROMPT)
               return Response.json({
                 ok: true,
-                data: { path: PROMPT, sha: 'abc', text: 'old prompt\n' },
+                data: {
+                  path: PROMPT,
+                  sha: 'abc',
+                  text: 'old prompt\n\n[[UNTRUSTED_DATA_RULES]]\n',
+                },
               });
-            if (r === 'contents' && body['path'] === 'evals/agents/triage/cases.yaml')
+            if (r === 'contents' && body['path'] === 'evals/agents/proposal-review/cases.yaml')
               return Response.json({
                 ok: true,
                 data: { path: body['path'], sha: 'def', text: '- description: a\n' },

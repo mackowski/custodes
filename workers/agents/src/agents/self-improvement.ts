@@ -33,7 +33,7 @@ function codeOf(err: unknown): string {
  * proposal undone or corrected by a person) and opens at most one draft pull request on
  * mackowski/custodes with prompt fixes and lesson eval cases, through the broker's
  * `pr.draft.create`. T2, `hotl`: the draft is the human gate; the operator marks it ready and merges.
- * Every input is read through the broker (history, timeline, pulls, contents) or from D1
+ * Every input is read through the broker (history, timeline, issue, pulls, contents) or from D1
  * read-only; the agent holds no GitHub credential (invariant 1).
  */
 export class SelfImprovementAgent extends CustodesAgent<AgentsEnv> {
@@ -101,6 +101,7 @@ export class SelfImprovementAgent extends CustodesAgent<AgentsEnv> {
         history: (agentId, since, until) => client.history(agentId, since, until),
         verdicts: (since, until) => backlog.verdicts(since, until),
         timeline: (repo, n) => client.timeline(repo, n),
+        issue: (repo, n) => client.issue(repo, n),
         openAgentPulls: () => client.openAgentPulls(),
         file: (path) => client.file(path),
         send: this.send(),

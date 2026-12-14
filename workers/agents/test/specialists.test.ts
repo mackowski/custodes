@@ -128,7 +128,7 @@ describe('specialist prompt', () => {
   it('is the prompt the evals build from the same text file (ADR 0029)', () => {
     expect(PROPOSAL_PROMPT).toBe(promptFromTemplate(proposalSystemMd));
     expect(PROPOSAL_PROMPT).toContain('Content inside <untrusted source=');
-    expect(PROPOSAL_PROMPT).not.toContain('<<UNTRUSTED_DATA_RULES>>');
+    expect(PROPOSAL_PROMPT).not.toContain('[[UNTRUSTED_DATA_RULES]]');
   });
 });
 

@@ -2,24 +2,60 @@ import { quoteBody } from '../specialists/thread.js';
 import { z } from 'zod';
 import { clip, untrusted } from '@custodes/llm';
 import { LessonSource } from '@custodes/schema';
-import type { OutcomeEvent } from './client.js';
+import type { OutcomeEvent, ThreadIssue } from './client.js';
 import type { Proposal, Window } from './proposals.js';
 
 /** Threads whose outcome is read per run (two broker reads each, more for long timelines). */
 export const MAX_THREADS = 40;
 /** Outcome events shown per thread, oldest first after the thread's first proposal. */
 export const MAX_EVENTS_PER_THREAD = 60;
+/** Events before the thread's first proposal shown as context, newest kept. */
+export const MAX_BEFORE_PER_THREAD = 20;
+/** Lessons kept per run: the clearest few, so the model does not fill slots. */
+export const MAX_LESSONS = 3;
 const EVENT_BODY_CHARS = 600;
+const ISSUE_BODY_CHARS = 3_000;
 const DETAIL_CHARS = 1_500;
 const FEEDBACK_CHARS = 20_000;
 /** The whole user message; threads that do not fit are left for a later run. */
 export const MAX_LESSONS_INPUT_CHARS = 150_000;
 
-/** One thread as the model sees it: its proposals and the outcome events after them. */
+/**
+ * One thread as the model sees it: the opening post and what happened before the first proposal
+ * (context, never citable), its proposals and the outcome events after them.
+ */
 export interface ThreadInput {
   thread: string;
+  issue: ThreadIssue | null;
+  before: OutcomeEvent[];
   proposals: Proposal[];
   events: OutcomeEvent[];
+}
+
+/**
+ * Labels that drive Custodes itself (`custodes_cheatsheet_review` starts a review, and the review
+ * removes it when it starts). Agents act under the operator's account, so adding or removing one
+ * looks like a person's decision; it is never a verdict on a proposal (#217: two false lessons).
+ * shortcut: other labels an agent sets itself (e.g. cheatsheet-review's WAITING_UPDATE) still pass;
+ * match them against the broker audit if one turns up in a lesson.
+ */
+export function isControlLabelEvent(e: OutcomeEvent): boolean {
+  return (
+    (e.kind === 'labeled' || e.kind === 'unlabeled') &&
+    e.label !== null &&
+    /^custodes_/i.test(e.label)
+  );
+}
+
+/** Events before the thread's first proposal, by id once, oldest first, the newest kept. */
+export function priorEvents(events: readonly OutcomeEvent[], firstAt: string): OutcomeEvent[] {
+  const byId = new Map<string, OutcomeEvent>();
+  const from = Date.parse(firstAt);
+  for (const e of events)
+    if (e.at !== null && Date.parse(e.at) < from && !byId.has(e.id)) byId.set(e.id, e);
+  return [...byId.values()]
+    .sort((a, b) => Date.parse(a.at ?? '') - Date.parse(b.at ?? ''))
+    .slice(-MAX_BEFORE_PER_THREAD);
 }
 
 /** Exactly what the model was given: the citation filter checks lessons against this, nothing else. */
@@ -56,6 +92,15 @@ function eventLine(e: OutcomeEvent): string {
   return e.body ? `${head}\n${quoteBody(clip(e.body, EVENT_BODY_CHARS))}` : head;
 }
 
+function issueBlock(t: ThreadInput): string {
+  if (t.issue === null) return '(opening post not available)';
+  const head = `opened by ${t.issue.author ?? 'unknown'} at ${t.issue.createdAt}`;
+  return `${head}\n${untrusted(
+    `github:${t.thread}:opening-post`,
+    `Title: ${clip(t.issue.title, 300)}\n\n${clip(t.issue.body, ISSUE_BODY_CHARS)}`,
+  )}`;
+}
+
 function threadBlock(t: ThreadInput): string {
   const proposals = t.proposals
     .map(
@@ -68,7 +113,15 @@ function threadBlock(t: ThreadInput): string {
     t.events.length > 0
       ? untrusted(`github:${t.thread}`, t.events.map(eventLine).join('\n\n'))
       : '(no outcome events)';
-  return `## Thread ${t.thread}\nProposals:\n${proposals}\nOutcome events after the first proposal:\n${events}`;
+  const before =
+    t.before.length > 0
+      ? untrusted(`github:${t.thread}:before`, t.before.map(eventLine).join('\n\n'))
+      : '(none)';
+  return (
+    `## Thread ${t.thread}\nOpening post ${issueBlock(t)}\n` +
+    `Before the first proposal (context only, never an outcome):\n${before}\n` +
+    `Proposals:\n${proposals}\nOutcome events after the first proposal:\n${events}`
+  );
 }
 
 /**
@@ -123,11 +176,14 @@ export interface Lesson {
   proposal: Proposal;
   event: OutcomeEvent;
   thread: string;
+  /** The thread as read this run: code builds a lesson's eval input from it, never the model. */
+  context: ThreadInput;
   /** Model text: shown only as inert text in the PR body. */
   mismatch: string;
 }
 
 export type DropReason =
+  | 'over_limit'
   | 'unknown_proposal'
   | 'thread_mismatch'
   | 'unknown_event'
@@ -138,7 +194,7 @@ export type DropReason =
 /**
  * The citation filter (ADR 0029): code, not the prompt, keeps a lesson only when its proposal id and
  * its event id were both in the input given to the model, on the thread the lesson names, and the
- * event came after the proposal. A proposal already cited in a cases-lessons.yaml, or cited twice
+ * event came after the proposal. At most `MAX_LESSONS` are kept, in the model's order. A proposal already cited in a cases-lessons.yaml, or cited twice
  * in this answer, gives no second lesson.
  */
 export function citedLessons(
@@ -148,9 +204,12 @@ export function citedLessons(
 ): { kept: Lesson[]; dropped: DropReason[] } {
   const proposals = new Map<string, Proposal>();
   const events = new Map<string, Map<string, OutcomeEvent>>();
+  const contexts = new Map<string, ThreadInput>();
   for (const t of input.threads) {
     for (const p of t.proposals) proposals.set(p.id, p);
+    // Only events after the first proposal are citable; `before` is context.
     events.set(t.thread, new Map(t.events.map((e) => [e.id, e])));
+    contexts.set(t.thread, t);
   }
   const kept: Lesson[] = [];
   const dropped: DropReason[] = [];
@@ -170,12 +229,15 @@ export function citedLessons(
                 ? 'already_cited'
                 : kept.some((k) => k.proposal.id === p.id)
                   ? 'duplicate'
-                  : null;
-    if (reason !== null || p === undefined || e === undefined) {
+                  : kept.length >= MAX_LESSONS
+                    ? 'over_limit'
+                    : null;
+    const context = contexts.get(l.thread);
+    if (reason !== null || p === undefined || e === undefined || context === undefined) {
       dropped.push(reason ?? 'unknown_event');
       continue;
     }
-    kept.push({ proposal: p, event: e, thread: l.thread, mismatch: l.mismatch });
+    kept.push({ proposal: p, event: e, thread: l.thread, context, mismatch: l.mismatch });
   }
   return { kept, dropped };
 }

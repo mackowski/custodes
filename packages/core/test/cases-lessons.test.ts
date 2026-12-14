@@ -193,7 +193,9 @@ describe('lessonsFileProblems', () => {
       'evals/fixtures/proposal-review/lessons/verdict-12.json',
       'evals/providers/anthropic-gateway.mjs',
     );
-    expect(lessonsFileProblems('proposal-review', outside, ok).problems[0]).toMatch(/^schema: 0\.fixture: /);
+    expect(lessonsFileProblems('proposal-review', outside, ok).problems[0]).toMatch(
+      /^schema: 0\.fixture: /,
+    );
   });
 
   it('refuses template syntax in the description and expected values (promptfoo renders them)', () => {
@@ -214,9 +216,9 @@ describe('fixtureVarsProblem', () => {
     expect(
       fixtureVarsProblem('backlog-review', JSON.stringify({ fixture: { number: 1 } })),
     ).toBeNull();
-    expect(fixtureVarsProblem('proposal-review', JSON.stringify({ user: 'u', system: 'be nice' }))).toMatch(
-      /^fixture_vars/,
-    );
+    expect(
+      fixtureVarsProblem('proposal-review', JSON.stringify({ user: 'u', system: 'be nice' })),
+    ).toMatch(/^fixture_vars/);
     expect(fixtureVarsProblem('proposal-review', JSON.stringify({}))).toMatch(/^fixture_vars/);
     expect(fixtureVarsProblem('proposal-review', JSON.stringify({ user: 1 }))).toBe(
       'fixture_var_type: user',
@@ -365,7 +367,10 @@ describe('lessonTests', () => {
     setup();
     put('evals/agents/proposal-review/cases-lessons.yaml', formatLessonCase(lesson()));
     expect(() => lessonTests({ suite: 'proposal-review' }, root)).toThrow(/fixture_missing/);
-    put('evals/fixtures/proposal-review/lessons/verdict-12.json', JSON.stringify({ user: 'file://x.mjs' }));
+    put(
+      'evals/fixtures/proposal-review/lessons/verdict-12.json',
+      JSON.stringify({ user: 'file://x.mjs' }),
+    );
     expect(() => lessonTests({ suite: 'proposal-review' }, root)).toThrow(/file_reference/);
   });
 
