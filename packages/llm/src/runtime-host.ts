@@ -152,7 +152,11 @@ export interface ChildHook<T extends Proposal> {
    * this answer act directly, sends it for an approval, or defers it. Absent: every action the
    * policy lets act may. When set, the orchestrator's own proposals are dropped.
    */
-  hotl?(out: T, action: BrokerAction, snapshot: IssueSnapshot | PullSnapshot): HotlDecision;
+  hotl?(
+    out: T,
+    action: BrokerAction,
+    snapshot: IssueSnapshot | PullSnapshot,
+  ): HotlDecision | Promise<HotlDecision>;
   onResult?(
     r: { rootRunId: string; runId: string; target: ProposalTarget } &
       /** `halted`: the tree was halted (kill switch, a port call threw) when this answer was routed. */
@@ -894,6 +898,11 @@ export async function runAgentTree(
     allowTarget?: (t: ProposalTarget) => boolean;
     /** HOTL writes of the agent per rolling day, on top of MAX_HOTL_WRITES_PER_TREE (#132: 5). */
     hotlPerDay?: number;
+    /**
+     * Action types whose direct writes take no HOTL slot (backlog-review: `pr.ci.approve`, which
+     * the agent and the broker cap at 10 a day on their own, ADR 0032).
+     */
+    hotlExempt?: readonly BrokerAction['type'][];
   },
 ): Promise<TreeResult> {
   // A model without a price is refused before the first paid call, not after it.
@@ -989,7 +998,10 @@ export async function runAgentTree(
     runId: string,
     proposal: Proposal,
     reads: readonly TargetRead[],
-    hotl: (a: BrokerAction, s: IssueSnapshot | PullSnapshot) => HotlDecision,
+    hotl: (
+      a: BrokerAction,
+      s: IssueSnapshot | PullSnapshot,
+    ) => HotlDecision | Promise<HotlDecision>,
   ) => {
     const guard = runGuard(store, runId, () => port.brokerGuard());
     const record = (r: Route, detail: string) =>
@@ -1026,7 +1038,11 @@ export async function runAgentTree(
         shadow: opts.shadow,
         checkEvidence: brokerEvidence((req) => port.read(runId, req)),
         guard,
-        takeHotlSlot: () => store.takeHotlSlot(runId, MAX_HOTL_WRITES_PER_TREE, opts.hotlPerDay),
+        // An exempt type is capped by the agent itself and by the broker (ADR 0032), outside the
+        // tree's slots and the daily count.
+        takeHotlSlot: (a) =>
+          opts.hotlExempt?.includes(a.type) === true ||
+          store.takeHotlSlot(runId, MAX_HOTL_WRITES_PER_TREE, opts.hotlPerDay),
         hotl,
       });
     } catch {

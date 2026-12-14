@@ -7,12 +7,14 @@ import { createBundleApproval, decideApproval } from '../src/approvals.js';
 import { LLM_DISCLOSURE_SUMMARY } from '@custodes/github';
 import type { BrokerEnv } from '../src/env.js';
 import {
+  CI_APPROVALS_PER_DAY,
   FULL_REVIEW_LABEL,
   HOTL_WRITES_PER_DAY,
   hotlProblem,
   PING_MAX_CHARS,
 } from '../src/hotl.js';
 import { policy } from '../src/policy.js';
+import { AuditStore } from '../src/store.js';
 import { readIssueThread, readPullThread } from '../src/thread.js';
 
 // backlog-review's HOTL class limits in the broker (ADR 0021; operator decision on #188,
@@ -37,6 +39,8 @@ interface Item {
   pull?: boolean;
   /** The pull request's head commit; `a` × 40 when unset. */
   head?: string;
+  /** The issue's timeline events (the HELP_WANTED add rules, ADR 0032). */
+  timeline?: unknown[];
 }
 
 let testEnv: BrokerEnv;
@@ -66,11 +70,12 @@ function fakeGithub(items: Record<number, Item>) {
     const url = new URL(typeof input === 'string' ? input : (input as Request).url);
     const method = init?.method ?? 'GET';
     const path = url.pathname.replace(/^\/repos\/[^/]+\/[^/]+/, '');
-    const m = /^\/(issues|pulls)\/(\d+)(\/comments|\/reviews|\/labels)?$/.exec(path);
+    const m = /^\/(issues|pulls)\/(\d+)(\/comments|\/reviews|\/labels|\/timeline)?$/.exec(path);
     const item = m ? items[Number(m[2])] : undefined;
     if (method === 'GET') {
       if (!m || !item || (m[1] === 'pulls' && !item.pull))
         return Promise.resolve(new Response('not found', { status: 404 }));
+      if (m[3] === '/timeline') return Promise.resolve(Response.json(item.timeline ?? []));
       if (m[3]) return Promise.resolve(Response.json([]));
       return Promise.resolve(
         Response.json({
@@ -294,14 +299,14 @@ describe('HELP_WANTED removal limits in the broker', () => {
   });
 });
 
-describe('full-review label limits in the broker (ADR 0030)', () => {
-  const addLabels = (issue: number, labels: string[]): BrokerAction => ({
-    type: 'issue.label.add',
-    repo: REPO,
-    issue,
-    labels,
-  });
+const addLabels = (issue: number, labels: string[]): BrokerAction => ({
+  type: 'issue.label.add',
+  repo: REPO,
+  issue,
+  labels,
+});
 
+describe('full-review label limits in the broker (ADR 0030)', () => {
   it('adds the full-review label to an open pull request without it', async () => {
     const now = nextNow();
     const { writes } = fakeGithub({ 40: { updatedAt: quiet(now, 0), pull: true } });
@@ -317,7 +322,7 @@ describe('full-review label limits in the broker (ADR 0030)', () => {
       41: { updatedAt: quiet(now), pull: true },
       42: { updatedAt: quiet(now) },
     });
-    const only = refused(`hotl: only ${FULL_REVIEW_LABEL}, alone, may be added`);
+    const only = refused(`hotl: only ${FULL_REVIEW_LABEL} or HELP_WANTED, alone, may be added`);
     expect(
       await act(testEnv, await request(addLabels(41, ['WAITING_UPDATE']), 41, true), now),
     ).toMatchObject(only);
@@ -563,18 +568,107 @@ describe('approvals for backlog-review (ADR 0032)', () => {
       body: 'Done.',
       stateReason: 'completed',
     };
-    const ci: BrokerAction = {
-      type: 'pr.ci.approve',
-      repo: REPO,
-      pull: 24,
-      headSha: 'a'.repeat(40),
-    };
     expect(await hotlProblem(testEnv, { ...req, action: close }, now)).toBe(
       'hotl: issue.close needs an approval',
     );
-    expect(await hotlProblem(testEnv, { ...req, action: ci }, now)).toBe(
-      'hotl: pr.ci.approve needs an approval',
+  });
+
+  it('lets a CI approval through only on an open pull request at the head read, 10 a day (ADR 0032)', async () => {
+    const now = nextNow();
+    fakeGithub({
+      51: { updatedAt: quiet(now), pull: true },
+      52: { updatedAt: quiet(now), pull: true, state: 'closed' },
+      53: { updatedAt: quiet(now) },
+    });
+    const ci = (pull: number, headSha = 'a'.repeat(40)): BrokerAction => ({
+      type: 'pr.ci.approve',
+      repo: REPO,
+      pull,
+      headSha,
+    });
+    const open = await request(ci(51), 51, true);
+    expect(await hotlProblem(testEnv, open, now)).toBeNull();
+    expect(await hotlProblem(testEnv, { ...open, action: ci(51, 'b'.repeat(40)) }, now)).toBe(
+      'hotl: CI approval is not for the head read',
     );
+    expect(await hotlProblem(testEnv, await request(ci(52), 52, true), now)).toBe(
+      'hotl: target not open',
+    );
+    expect(await hotlProblem(testEnv, await request(ci(53), 53), now)).toBe(
+      'hotl: CI approval goes on pull requests only',
+    );
+    const { snapshot: _s, ...bare } = open;
+    expect(await hotlProblem(testEnv, bare, now)).toBe(
+      'hotl: a direct write needs the snapshot the agent read',
+    );
+    // The cap counts direct CI approvals only, apart from the 5 HOTL writes.
+    const count = vi
+      .spyOn(AuditStore.prototype, 'countActionsSince')
+      .mockResolvedValue(CI_APPROVALS_PER_DAY);
+    expect(await hotlProblem(testEnv, open, now)).toBe(
+      `hotl: daily CI approval cap of ${CI_APPROVALS_PER_DAY} on ${REPO} reached`,
+    );
+    expect(count).toHaveBeenCalledWith(
+      'backlog-review',
+      REPO,
+      ['pr.ci.approve'],
+      expect.any(String),
+      undefined,
+      { directOnly: true },
+    );
+  });
+
+  it('adds HELP_WANTED directly to an open, unassigned, unlinked issue only (ADR 0032)', async () => {
+    const now = nextNow();
+    policy.maintainers = { ...policy.maintainers, [REPO]: ['mackowski'] };
+    const unlabeled = (login: string) => ({
+      event: 'unlabeled',
+      label: { name: 'HELP_WANTED' },
+      actor: { login },
+    });
+    const { writes } = fakeGithub({
+      61: { updatedAt: quiet(now, 1) },
+      62: { updatedAt: quiet(now), assignees: ['volunteer'] },
+      63: { updatedAt: quiet(now), labels: ['HELP_WANTED'] },
+      64: { updatedAt: quiet(now), timeline: [unlabeled('mackowski')] },
+      65: {
+        updatedAt: quiet(now),
+        timeline: [
+          {
+            event: 'cross-referenced',
+            source: { issue: { number: 9, state: 'open', pull_request: {} } },
+          },
+        ],
+      },
+      66: { updatedAt: quiet(now), timeline: [unlabeled('drive-by')] },
+      67: { updatedAt: quiet(now), pull: true },
+    });
+    const add = (issue: number) => addLabels(issue, ['HELP_WANTED']);
+    expect(await act(testEnv, await request(add(61), 61), now)).toMatchObject({ ok: true });
+    expect(writes).toEqual(['POST /issues/61/labels']);
+    writes.length = 0;
+    expect(await act(testEnv, await request(add(62), 62), now)).toMatchObject(
+      refused('hotl: target is assigned'),
+    );
+    expect(await act(testEnv, await request(add(63), 63), now)).toMatchObject(
+      refused('hotl: target already carries HELP_WANTED'),
+    );
+    expect(await act(testEnv, await request(add(64), 64), now)).toMatchObject(
+      refused('hotl: a maintainer removed HELP_WANTED'),
+    );
+    expect(await act(testEnv, await request(add(65), 65), now)).toMatchObject(
+      refused('hotl: an open pull request links the issue'),
+    );
+    expect(await act(testEnv, await request(add(67), 67, true), now)).toMatchObject(
+      refused('hotl: HELP_WANTED goes on issues only'),
+    );
+    // A removal by someone who is not a maintainer does not block the add.
+    expect(await act(testEnv, await request(add(66), 66), now)).toMatchObject({ ok: true });
+    // One add per item per 90 days.
+    expect(await act(testEnv, await request(add(61), 61), now)).toMatchObject(
+      refused('hotl: HELP_WANTED add cooldown (90 days per item)'),
+    );
+    expect(writes).toEqual(['POST /issues/66/labels']);
   });
 });
 

@@ -259,14 +259,15 @@ describe('ApprovalBundle for pull requests and closing actions (ADR 0024)', () =
       false,
     );
   });
-  it('takes CI approval on a pull request only, before the comment (#132 v2)', () => {
+  it('takes CI approval on a pull request only, before label changes and the comment (#132 v2, ADR 0032)', () => {
     const ci = {
       type: 'pr.ci.approve' as const,
       repo: prClose.repo,
       pull: prClose.pull,
       headSha: sha,
     };
-    expect(pullBundle([add, ci, prClose]).success).toBe(true);
+    expect(pullBundle([ci, add, prClose]).success).toBe(true);
+    expect(pullBundle([add, ci, prClose]).success).toBe(false);
     expect(pullBundle([prClose, ci]).success).toBe(false);
     expect(bundle([{ ...ci, pull: 7 }]).success).toBe(false);
   });

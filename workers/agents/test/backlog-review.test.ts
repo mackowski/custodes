@@ -649,6 +649,53 @@ describe('backlog-review (#132 v1)', () => {
     });
   });
 
+  it('adds HELP_WANTED directly to an unclaimed issue, unless a maintainer removed it (ADR 0032)', async () => {
+    actOk = true;
+    const unclaimed = { ...issue, labels: [{ name: 'ACK_OBTAINED' }], assignees: [] };
+    extraReads = { issue: unclaimed };
+    const add: BacklogVerdict = {
+      ...verdict,
+      state: 'waiting_maintainer',
+      evidence: [],
+      actions: [{ type: 'issue.label.add', repo: REPO, issue: 7, labels: ['HELP_WANTED'] }],
+    };
+    await inAgent([unclaimed], itemScript(add), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      expect(calls.reads).toContain('timeline');
+    });
+    await DB().exec('DELETE FROM verdict_actions; DELETE FROM verdicts;');
+    extraReads = {
+      issue: { ...unclaimed, number: 8 },
+      timeline: [{ event: 'unlabeled', label: { name: 'HELP_WANTED' }, actor: { login: 'x' } }],
+    };
+    const eight = { ...unclaimed, number: 8 };
+    const on8 = {
+      ...add,
+      target: { ...add.target, number: 8 },
+      actions: [{ type: 'issue.label.add', repo: REPO, issue: 8, labels: ['HELP_WANTED'] }],
+    };
+    const script = [
+      toolUse(0, 'delegate', { role: 'item-review', target: on8.target }),
+      toolUse(1, 'issue', { repo: REPO, number: 8 }),
+      answer(2, on8),
+      answer(3, { proposals: [] }),
+    ];
+    // The policy's maintainer list decides whose removal counts (the sandbox lists none).
+    const saved = POLICY.maintainers[REPO];
+    POLICY.maintainers[REPO] = ['x'];
+    try {
+      await inAgent([eight], script, async (agent, calls) => {
+        await agent.review({ kind: 'manual' }, NOW);
+        expect(calls.writes).toEqual([]);
+        expect(calls.approvals).toEqual([['issue.label.add']]);
+      });
+    } finally {
+      if (saved === undefined) Reflect.deleteProperty(POLICY.maintainers, REPO);
+      else POLICY.maintainers[REPO] = saved;
+    }
+  });
+
   it('stops before the write when the kill switch is set after the answer (#132 cutover)', async () => {
     actOk = true;
     const script = [
@@ -943,6 +990,47 @@ describe('backlog-review (#132 v1)', () => {
     };
     return { script, earlier };
   };
+
+  it('approves CI first and adds the full-review label at the next run, with no model call (ADR 0032)', async () => {
+    actOk = true;
+    const { script } = fullReviewCase();
+    const v = JSON.parse((script[2] as { content: { text: string }[] }).content[0]!.text) as {
+      actions: unknown[];
+    };
+    const ci = { type: 'pr.ci.approve', repo: REPO, pull: 12, headSha: 'c'.repeat(40) };
+    const withCi = [
+      script[0],
+      script[1],
+      answer(2, { ...v, actions: [...v.actions, ci] }),
+      script[3],
+    ];
+    await inAgent([], withCi, async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      // One direct write: the CI approval; no approval request.
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      expect(calls.approvals).toEqual([]);
+    });
+    const types = async () =>
+      (await actionRows()).map((a) => [
+        (JSON.parse(a['action'] as string) as { type: string }).type,
+        a['route'],
+        a['detail'],
+      ]);
+    expect(await types()).toEqual([
+      ['issue.label.add', 'drop', 'deferred:next_run'],
+      ['pr.ci.approve', 'act', 'ok'],
+    ]);
+    const later = new Date(NOW.getTime() + 3_600_000);
+    await inAgent([], [], async (agent, calls, model) => {
+      await agent.review({ kind: 'manual' }, later);
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      expect(model.calls).toBe(0);
+    });
+    expect(await types()).toEqual([
+      ['issue.label.add', 'act', 'ok'],
+      ['pr.ci.approve', 'act', 'ok'],
+    ]);
+  });
 
   it('holds the add while another pull request carries the label from the last hour (option D)', async () => {
     actOk = true;

@@ -1,4 +1,10 @@
-import { errorType, MAX_HOTL_WRITES_PER_TREE, type RunStore } from '@custodes/core';
+import {
+  errorType,
+  helpWantedAddProblem,
+  MAX_HOTL_WRITES_PER_TREE,
+  readAllPages,
+  type RunStore,
+} from '@custodes/core';
 import { CustodesAgent } from '@custodes/core/agent';
 import {
   AnthropicGateway,
@@ -39,6 +45,7 @@ import {
   DEFER_REASONS,
   HOTL_CLASSES,
   HOTL_COMMENT_COOLDOWN_MS,
+  HOTL_EXEMPT_TYPES,
   HOTL_LABEL_COOLDOWN_MS,
   FULL_REVIEW_LABEL_COOLDOWN_MS,
   fullReviewRunning,
@@ -223,15 +230,20 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       const pinged = await done('issue.comment', ago(HOTL_COMMENT_COOLDOWN_MS));
       const unlabelled = await done('issue.label.remove', ago(HOTL_LABEL_COOLDOWN_MS));
       const reviewAsked = await done('issue.label.add', ago(FULL_REVIEW_LABEL_COOLDOWN_MS));
+      const labelled = await done('issue.label.add', ago(HOTL_LABEL_COOLDOWN_MS));
       const cooled: Record<HotlClass, Set<number>> = {
         status_ping: pinged,
         help_wanted_removal: unlabelled,
         full_review_label: reviewAsked,
+        ci_approve: new Set(),
+        help_wanted_add: labelled,
       };
+      // Direct CI approvals of the last 24 hours (ADR 0032): the agent's copy of the broker's cap.
+      const ciBefore = this.countMarks('pr.ci.approve', ago(24 * 3_600_000));
       // One full-review add per run, none while a review runs (option D on #212): each review
       // started by the agent gets cheatsheet-review's one deep pass per repository (ADR 0027).
       const reviewRunning = fullReviewRunning(pulls, now);
-      const run = { reviewAdds: 0 };
+      const run = { reviewAdds: 0, ci: 0 };
       /** The guard of class `c` on item `n` now (ADR 0032): why it must wait, or null. */
       const guardOf = (c: HotlClass, n: number, snapshot: IssueSnapshot | PullSnapshot) =>
         hotlGuard(c, {
@@ -240,7 +252,24 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           inCooldown: cooled[c].has(n),
           reviewRunning,
           reviewAdds: run.reviewAdds,
+          ciToday: ciBefore + run.ci,
         });
+      /** Whether the issue's timeline rules out a HOTL HELP_WANTED add (or cannot be read). */
+      const helpWantedBlocked = async (n: number) => {
+        const read = this.readFn();
+        const timeline = await readAllPages((page) =>
+          read(listRunId, {
+            repo,
+            resource: 'timeline',
+            number: n,
+            query: { per_page: 100, page },
+          }),
+        );
+        return (
+          !timeline.ok ||
+          helpWantedAddProblem(timeline.items, POLICY.maintainers[repo] ?? []) !== null
+        );
+      };
       const runStore = await this.runStore();
       const shadow = inShadow(this.name);
       const deferred = new DeferredStore(this.sql.bind(this));
@@ -256,6 +285,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
             runStore,
             updatedAt,
             guardOf,
+            helpWantedBlocked,
             run,
             triggeredBy,
             now,
@@ -337,12 +367,9 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         raiseNeedsHuman: raisesToHuman,
         // The HOTL classes (shape) and their guards, from typed fields and the broker's read only
         // (ADR 0032): a class whose guard fails is deferred, anything else asks for an approval.
-        hotl: (v, a, snapshot) => {
-          const c = hotlClass(v, a, {
-            snapshot,
-            now,
-            maintainers: POLICY.maintainers[repo] ?? [],
-          });
+        hotl: async (v, a, snapshot) => {
+          const ctx = { snapshot, now, maintainers: POLICY.maintainers[repo] ?? [] };
+          const c = hotlClass(v, a, ctx);
           if (c === undefined) return 'approval';
           // The fallback model has not passed the eval suite (#168 M1): once any call of this run
           // was answered by it, nothing acts directly and nothing is deferred for a replay; the
@@ -350,10 +377,22 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           // 2026-12-10). `fallbacks` counts before the fallback's answer returns: fails safe.
           if (fallbacks > 0) return 'approval';
           const n = v.target.number;
+          // An open linked pull request or a maintainer's removal is no case for a direct add.
+          if (c === 'help_wanted_add' && (await helpWantedBlocked(n))) return 'approval';
           deferInfo.set(deferKey(n, a), { cls: c, updatedAt: snapshot.updatedAt });
+          // One HOTL write per verdict, the CI approval first (ADR 0032): the full-review label
+          // waits for the next run.
+          if (
+            c === 'full_review_label' &&
+            v.actions.some(
+              (x) => x.type === 'pr.ci.approve' && hotlClass(v, x, ctx) === 'ci_approve',
+            )
+          )
+            return { defer: 'next_run' };
           const reason = guardOf(c, n, snapshot);
           if (reason !== null) return { defer: reason };
           if (c === 'full_review_label') run.reviewAdds++;
+          if (c === 'ci_approve') run.ci++;
           return 'act';
         },
         // Each verdict is written as its child finishes, so a run cut short keeps what it paid for.
@@ -457,6 +496,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       const task = `Today is ${now.toISOString().slice(0, 10)}. Review these open items of ${repo}. Issues (target kind "issue"): ${list(dueIssues)}. Pull requests (target kind "pull"): ${list(duePulls)}. Delegate them at most ${String(DELEGATE_BATCH)} per response.`;
       const result = await runAgentTree(port, root, roles, task, {
         shadow,
+        hotlExempt: HOTL_EXEMPT_TYPES,
         hotlPerDay: HOTL_WRITES_PER_DAY,
         child: hook,
         // Only the items code selected, each as its own kind: the caps, triage's stream and the
@@ -516,7 +556,8 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
     runStore: RunStore;
     updatedAt: ReadonlyMap<number, string>;
     guardOf: (c: HotlClass, n: number, s: IssueSnapshot | PullSnapshot) => DeferReason | null;
-    run: { reviewAdds: number };
+    helpWantedBlocked: (n: number) => Promise<boolean>;
+    run: { reviewAdds: number; ci: number };
     triggeredBy: Trigger;
     now: Date;
   }): Promise<Set<number>> {
@@ -562,8 +603,16 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           );
           continue;
         }
+        // The timeline may have changed without the item's updated_at (a cross-reference).
+        if (row.hotl_class === 'help_wanted_add' && (await ctx.helpWantedBlocked(row.issue))) {
+          deferred.remove(row.id);
+          continue;
+        }
         await this.guard();
-        if (!ctx.runStore.takeHotlSlot(runId, MAX_HOTL_WRITES_PER_TREE, HOTL_WRITES_PER_DAY)) {
+        if (
+          !(HOTL_EXEMPT_TYPES as readonly string[]).includes(action.type) &&
+          !ctx.runStore.takeHotlSlot(runId, MAX_HOTL_WRITES_PER_TREE, HOTL_WRITES_PER_DAY)
+        ) {
           deferred.reschedule(
             row.id,
             'daily_cap',
@@ -572,6 +621,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           continue;
         }
         if (row.hotl_class === 'full_review_label') ctx.run.reviewAdds++;
+        if (row.hotl_class === 'ci_approve') ctx.run.ci++;
         this.noteTask(
           runId,
           `replay of a deferred ${action.type} on ${repo}#${String(row.issue)}, proposed by backlog-review on ${row.first_at.slice(0, 10)}; the item has not changed since; no model call`,
@@ -672,6 +722,14 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
     // The longest cooldown (90 days) bounds every mark, the 7-day label add included.
     const cutoff = new Date(now.getTime() - HOTL_LABEL_COOLDOWN_MS).toISOString();
     this.sql`DELETE FROM hotl_marks WHERE at < ${cutoff}`;
+  }
+
+  /** How many HOTL writes of `type` this instance attempted since `since` (the CI cap). */
+  private countMarks(type: string, since: Date): number {
+    this.hotlMarksTable();
+    const [row] = this.sql<{ n: number }>`SELECT COUNT(*) AS n FROM hotl_marks
+      WHERE type = ${type} AND at >= ${since.toISOString()}`;
+    return row?.n ?? 0;
   }
 
   private hotlMarks(type: string, since: Date): number[] {

@@ -17,9 +17,11 @@ export const BUNDLE_ORDER = [
   'pr.review.approve',
   'issue.assign',
   'issue.unassign',
+  // ADR 0032: CI approval before label changes, so backlog-review's direct CI approval runs
+  // before a full-review label in the same verdict (the label is deferred to the next run).
+  'pr.ci.approve',
   'issue.label.add',
   'issue.label.remove',
-  'pr.ci.approve',
   'issue.comment',
   'issue.close',
   'pr.close',

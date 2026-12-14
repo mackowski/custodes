@@ -29,7 +29,7 @@ interface Base {
 function pages(
   env: BrokerEnv,
   base: Base,
-  resource: 'comments' | 'pull_reviews' | 'pull_files',
+  resource: 'comments' | 'pull_reviews' | 'pull_files' | 'timeline',
   fetchImpl?: typeof fetch,
 ) {
   return readAllPages(async (page) => {
@@ -38,6 +38,18 @@ function pages(
       ? { ok: true as const, data: c.data }
       : { ok: false as const, reason: `${resource} read failed: ${c.code}` };
   });
+}
+
+/** Every timeline event of an issue through the agent's read policy (backlog-review's HELP_WANTED add). */
+export function readTimeline(
+  env: BrokerEnv,
+  agentId: string,
+  runId: string,
+  repo: string,
+  issue: number,
+  fetchImpl?: typeof fetch,
+) {
+  return pages(env, { agentId, runId, repo, number: issue }, 'timeline', fetchImpl);
 }
 
 /** Reads the issue and its comments through the agent's read policy (read-only token). */
@@ -187,18 +199,21 @@ export function llmDisclosureProblem(
 }
 
 /**
- * A cheat sheet or draft in Markdown, or the generated root `Index.md`: the only files a CI
- * approval may run on (#132 v2; `Index.md` operator decision 2026-12-02, #132: data, never run).
+ * A Markdown file at any path: the only files a CI approval may run on (#132 v2; widened from the
+ * cheat sheets and the root `Index.md` by ADR 0032, operator decision 2026-12-14). Accepted
+ * residual (threat model E4): a workflow or tool may read Markdown (`.github/**\/*.md`, a symlink
+ * named `.md`); a fork's workflow run gets no secrets.
  */
-const SHEET = /^(cheatsheets(_draft)?\/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}\.md|Index\.md)$/;
+const MARKDOWN_SUFFIX = '.md';
 /** More files than this is not a Markdown edit to approve CI for. */
 const MAX_CI_FILES = 100;
 
 /**
- * Why `pr.ci.approve` may not run, or null (#132 v2): the pull request must be open, its head must
- * still be the commit the action names (read before and after its files, so a push in between
- * refuses), and every file it changes, renamed-from paths included, must be a cheat sheet in
- * Markdown or the root `Index.md`. A workflow run of a fork pull request uses the workflow files of its branch.
+ * Why `pr.ci.approve` may not run, or null (#132 v2): the pull request must be open against the
+ * default branch, its head must still be the commit the action names (read before and after its
+ * files, so a push in between refuses), and every file it changes, renamed-from paths included,
+ * must be Markdown (`*.md`, ADR 0032), at most MAX_CI_FILES. A workflow run of a fork pull
+ * request uses the workflow files of its branch, so a changed workflow is never approved.
  */
 export async function ciApproveProblem(
   env: BrokerEnv,
@@ -232,7 +247,7 @@ export async function ciApproveProblem(
   for (const f of files.items) {
     const x = f as { filename?: unknown; previous_filename?: unknown };
     const names = [x.filename, ...(x.previous_filename !== undefined ? [x.previous_filename] : [])];
-    if (!names.every((n) => typeof n === 'string' && SHEET.test(n)))
+    if (!names.every((n) => typeof n === 'string' && n.endsWith(MARKDOWN_SUFFIX)))
       return 'not a Markdown-only change';
   }
   if ((await head()) !== headSha) return 'pull request changed while it was checked';

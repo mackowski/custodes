@@ -1242,9 +1242,35 @@ describe('runtime writes carry the snapshot the agent read (ADR 0023)', () => {
 });
 
 describe('pr.ci.approve through act() (#132 v2)', () => {
-  // Under the copy of the entry: backlog-review's HOTL limits refuse a direct CI approval
-  // (hotlProblem refuses types it does not handle, ADR 0032); its own tests are in hotl.test.ts.
+  // Under the copy of the entry: no HOTL limits; backlog-review's own (open, head read, 10 a day,
+  // ADR 0032) are tested below and in hotl.test.ts.
   const ci: BrokerAction = { type: 'pr.ci.approve', repo: REPO, pull: 7, headSha: SHA_A };
+
+  it('approves CI directly for backlog-review on any Markdown, with the snapshot it read (ADR 0032)', async () => {
+    const gh = fakeGithub({ pull: true, files: ['.github/skills/review.md', 'docs/a.md'] });
+    const read = await readPullThread(testEnv, 'backlog-review', runId, REPO, 7);
+    if (!read.ok) throw new Error(read.reason);
+    const direct = { ...request(ci), snapshot: read.snapshot };
+    expect(await act(testEnv, direct, nextNow())).toMatchObject({ ok: true });
+    expect(gh.writes.map((w) => w.method + ' ' + w.path)).toEqual([
+      'POST /actions/runs/41/approve',
+    ]);
+    // Without the snapshot: refused by the HOTL limits before any file is read.
+    expect(await act(testEnv, request(ci), nextNow())).toMatchObject({
+      ok: false,
+      reason: 'hotl: a direct write needs the snapshot the agent read',
+    });
+  });
+
+  it('refuses backlog-review a direct CI approval when a workflow changed', async () => {
+    const gh = fakeGithub({ pull: true, files: ['README.md', '.github/workflows/ci.yml'] });
+    const read = await readPullThread(testEnv, 'backlog-review', runId, REPO, 7);
+    if (!read.ok) throw new Error(read.reason);
+    expect(
+      await act(testEnv, { ...request(ci), snapshot: read.snapshot }, nextNow()),
+    ).toMatchObject({ ok: false, code: 'policy_denied', reason: 'not a Markdown-only change' });
+    expect(gh.writes).toEqual([]);
+  });
 
   it('approves the held runs of a Markdown-only pull request at that head', async () => {
     const gh = fakeGithub({ pull: true, files: ['cheatsheets/A.md', 'cheatsheets_draft/B.md'] });

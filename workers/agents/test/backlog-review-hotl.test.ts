@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import type { BacklogVerdict, BrokerAction, IssueSnapshot } from '@custodes/schema';
+import { helpWantedAddProblem } from '@custodes/core';
 import {
+  CI_APPROVALS_PER_DAY,
   FULL_REVIEW_LABEL,
   fullReviewRunning,
   hotlClass,
@@ -247,10 +249,33 @@ describe('full_review_label class (ADR 0030)', () => {
 
   it('takes the single trigger label add of a needs_full_review pull request', () => {
     expect(h(full, add([FULL_REVIEW_LABEL]), pullCtx)).toBe('full_review_label');
-    // Letter case as GitHub compares labels; CI approval stays in the digest.
+    // Letter case as GitHub compares labels; the CI approval is its own class (ADR 0032).
     expect(h(full, add(['Custodes_CheatSheet_Review']), pullCtx)).toBe('full_review_label');
-    expect(h(full, ci, pullCtx)).toBeUndefined();
+    expect(h(full, ci, pullCtx)).toBe('ci_approve');
     expect(hotlLabel('issue.label.add')).toBe('full review requested');
+    expect(hotlLabel('pr.ci.approve')).toBe('CI approval');
+  });
+
+  it('takes the single CI approval on an open pull request at the head read (ADR 0032)', () => {
+    expect(h(full, { ...ci, headSha: 'b'.repeat(40) }, pullCtx)).toBeUndefined();
+    const closed = { ...pullCtx, snapshot: { ...pullCtx.snapshot, state: 'closed' as const } };
+    expect(h(full, ci, closed)).toBeUndefined();
+    expect(h({ ...full, target: { ...full.target, kind: 'issue' } }, ci, pullCtx)).toBeUndefined();
+    expect(h(full, ci, ctx)).toBeUndefined();
+    expect(h({ ...full, actions: [ci, ci] }, ci, pullCtx)).toBeUndefined();
+    // The CI cap is the guard's: 10 direct approvals a day.
+    const g = { snapshot: pullCtx.snapshot, now: ctx.now, inCooldown: false };
+    expect(
+      hotlGuard('ci_approve', { ...g, reviewRunning: false, reviewAdds: 0, ciToday: 9 }),
+    ).toBeNull();
+    expect(
+      hotlGuard('ci_approve', {
+        ...g,
+        reviewRunning: false,
+        reviewAdds: 0,
+        ciToday: CI_APPROVALS_PER_DAY,
+      }),
+    ).toBe('daily_cap');
   });
 
   it('refuses any other label, state, kind or snapshot', () => {
@@ -273,6 +298,67 @@ describe('full_review_label class (ADR 0030)', () => {
     // Two label adds in one verdict: neither is HOTL.
     const two = { ...full, actions: [add([FULL_REVIEW_LABEL]), add(['WAITING_UPDATE'])] };
     expect(h(two, add([FULL_REVIEW_LABEL]), pullCtx)).toBeUndefined();
+  });
+});
+
+describe('help_wanted_add class (ADR 0032)', () => {
+  const add = (labels: string[]) => ({
+    type: 'issue.label.add' as const,
+    repo: REPO,
+    issue: 7,
+    labels,
+  });
+  const unclaimed: HotlContext = { ...ctx, snapshot: { ...snapshot, labels: [], assignees: [] } };
+  const v: BacklogVerdict = {
+    ...verdict,
+    state: 'waiting_maintainer',
+    actions: [add(['HELP_WANTED'])],
+  };
+
+  it('takes HELP_WANTED alone on an open, unassigned issue without it', () => {
+    expect(h(v, add(['HELP_WANTED']), unclaimed)).toBe('help_wanted_add');
+    expect(h(v, add(['help_wanted']), unclaimed)).toBe('help_wanted_add');
+  });
+
+  it('refuses an assigned, labelled or closed issue, a pull request, or an assignment', () => {
+    expect(h(v, add(['HELP_WANTED']), ctx)).toBeUndefined();
+    const closed = { ...unclaimed, snapshot: { ...unclaimed.snapshot, state: 'closed' as const } };
+    expect(h(v, add(['HELP_WANTED']), closed)).toBeUndefined();
+    const labelled = { ...unclaimed, snapshot: { ...unclaimed.snapshot, labels: ['HELP_WANTED'] } };
+    expect(h(v, add(['HELP_WANTED']), labelled)).toBeUndefined();
+    expect(h(v, add(['HELP_WANTED', 'docker']), unclaimed)).toBeUndefined();
+    const assign = { type: 'issue.assign' as const, repo: REPO, issue: 7, assignees: ['x'] };
+    expect(
+      h({ ...v, actions: [add(['HELP_WANTED']), assign] }, add(['HELP_WANTED']), unclaimed),
+    ).toBeUndefined();
+    expect(
+      h({ ...v, target: { ...v.target, kind: 'pull' } }, add(['HELP_WANTED']), unclaimed),
+    ).toBeUndefined();
+  });
+
+  it('reads the timeline: an open linked pull request or a maintainer removal rules it out', () => {
+    const removed = (login: unknown) => ({
+      event: 'unlabeled',
+      label: { name: 'help_wanted' },
+      actor: login === undefined ? null : { login },
+    });
+    const pr = (state: string) => ({
+      event: 'cross-referenced',
+      source: { issue: { number: 9, state, pull_request: {} } },
+    });
+    expect(helpWantedAddProblem([], ['mackowski'])).toBeNull();
+    expect(helpWantedAddProblem([pr('closed'), removed('drive-by')], ['mackowski'])).toBeNull();
+    expect(helpWantedAddProblem([pr('open')], ['mackowski'])).toBe('open_linked_pr');
+    expect(helpWantedAddProblem([removed('MacKowski')], ['mackowski'])).toBe('maintainer_removed');
+    // No actor: fails safe.
+    expect(helpWantedAddProblem([removed(undefined)], [])).toBe('maintainer_removed');
+    // An issue (not a pull request) cross-referencing it does not count.
+    expect(
+      helpWantedAddProblem(
+        [{ event: 'cross-referenced', source: { issue: { number: 9, state: 'open' } } }],
+        [],
+      ),
+    ).toBeNull();
   });
 });
 

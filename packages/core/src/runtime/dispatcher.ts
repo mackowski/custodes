@@ -69,7 +69,7 @@ export interface DispatchInput {
    * Takes one of the run tree's MAX_HOTL_WRITES_PER_TREE direct-write slots, counted on the root
    * run in the store (`RunStore.takeHotlSlot`); false once the tree has used them all.
    */
-  takeHotlSlot: () => boolean | Promise<boolean>;
+  takeHotlSlot: (action: BrokerAction) => boolean | Promise<boolean>;
   /**
    * The agent's own HOTL classes and guards, decided by code from typed fields (never model text):
    * an action the policy lets act directly but this answers `approval` needs a human, and `defer`
@@ -77,7 +77,10 @@ export interface DispatchInput {
    * this run's read of the target (its age, its assignees). When set, an action over the run
    * tree's HOTL slots is deferred (`daily_cap`), not sent for an approval.
    */
-  hotl?: (action: BrokerAction, snapshot: IssueSnapshot | PullSnapshot) => HotlDecision;
+  hotl?: (
+    action: BrokerAction,
+    snapshot: IssueSnapshot | PullSnapshot,
+  ) => HotlDecision | Promise<HotlDecision>;
 }
 
 /**
@@ -167,7 +170,7 @@ export async function routeProposal(input: DispatchInput): Promise<Route[]> {
     // 4. Mode from policy; needsHuman and the agent's HOTL classes only raise.
     const decision: HotlDecision =
       live && !proposal.needsHuman && !needsApproval(agent, action.repo, action.type)
-        ? (input.hotl?.(action, snapshot) ?? 'act')
+        ? ((await input.hotl?.(action, snapshot)) ?? 'act')
         : 'approval';
     const mode = typeof decision === 'string' ? decision : 'defer';
     if (input.shadow || !live) {
@@ -185,7 +188,7 @@ export async function routeProposal(input: DispatchInput): Promise<Route[]> {
     // At most MAX_HOTL_WRITES_PER_TREE direct writes (and the agent's daily cap, if it has one).
     if (decision === 'act') {
       await input.guard();
-      if (!(await input.takeHotlSlot())) {
+      if (!(await input.takeHotlSlot(action))) {
         routes.push(
           input.hotl !== undefined
             ? { action, route: 'defer', snapshot, reason: 'daily_cap' }

@@ -79,13 +79,12 @@
         "pr.ci.approve",
         "pr.review.approve"
       ],
-      "$comment_requiresApproval": "issue.label.add left with ADR 0030 (operator decisions on #132, 2026-12-11): the broker lets a direct add through only for custodes_cheatsheet_review alone on an open pull request (workers/github-broker/src/hotl.ts).",
+      "$comment_requiresApproval": "issue.label.add left with ADR 0030 (operator decisions on #132, 2026-12-11): the broker lets a direct add through only for custodes_cheatsheet_review alone on an open pull request, and (ADR 0032) HELP_WANTED alone on an open unassigned issue (workers/github-broker/src/hotl.ts). pr.ci.approve left with ADR 0032 (operator decision 2026-12-14): direct only for a Markdown-only pull request at the head read (ciApproveProblem), 10 a day per repository (hotl.ts CI_APPROVALS_PER_DAY).",
       "requiresApproval": [
         "issue.assign",
         "issue.unassign",
         "issue.close",
         "pr.close",
-        "pr.ci.approve",
         "pr.review.approve"
       ],
       "rateLimitPerHour": 30,

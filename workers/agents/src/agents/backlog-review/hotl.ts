@@ -14,8 +14,16 @@ import type { BacklogVerdict, BrokerAction, IssueSnapshot, PullSnapshot } from '
  * broker repeats these limits on every direct write (`workers/github-broker/src/hotl.ts`, ADR 0021):
  * keep both in step.
  */
-export const HOTL_CLASSES = ['status_ping', 'help_wanted_removal', 'full_review_label'] as const;
+export const HOTL_CLASSES = [
+  'status_ping',
+  'help_wanted_removal',
+  'full_review_label',
+  'ci_approve',
+  'help_wanted_add',
+] as const;
 export type HotlClass = (typeof HOTL_CLASSES)[number];
+/** Classes whose direct writes take no HOTL slot (the runtime's `hotlExempt`). */
+export const HOTL_EXEMPT_TYPES = ['pr.ci.approve'] as const;
 
 /** The trigger label of the full-review handoff (ADR 0024): the only label backlog-review adds on its own. */
 export const FULL_REVIEW_LABEL = 'custodes_cheatsheet_review';
@@ -63,6 +71,11 @@ export const HOTL_LABEL_COOLDOWN_MS = 90 * 24 * 3_600_000;
 /** HOTL writes a day for a start (decisions 2026-12-03), on top of MAX_HOTL_WRITES_PER_TREE. */
 export const HOTL_WRITES_PER_DAY = 5;
 /**
+ * Direct CI approvals a rolling day (ADR 0032, operator decision 2026-12-14), outside
+ * HOTL_WRITES_PER_DAY; the broker holds the same cap (`CI_APPROVALS_PER_DAY` in its hotl.ts).
+ */
+export const CI_APPROVALS_PER_DAY = 10;
+/**
  * A status ping only on an item quiet this long by the broker's read (`updated_at`), not by the
  * model's evidence (operator preferences: the author gets 5 days; security review r4 of #188).
  */
@@ -101,8 +114,13 @@ export function hotlClass(
   a: BrokerAction,
   ctx: HotlContext,
 ): HotlClass | undefined {
+  if (a.type === 'pr.ci.approve') return isCiApprove(v, a, ctx) ? 'ci_approve' : undefined;
   if (a.type === 'issue.label.add')
-    return isFullReviewLabel(v, a, ctx) ? 'full_review_label' : undefined;
+    return isFullReviewLabel(v, a, ctx)
+      ? 'full_review_label'
+      : isHelpWantedAdd(v, a, ctx)
+        ? 'help_wanted_add'
+        : undefined;
   if (a.type === 'issue.label.remove')
     // Issues only (security review of #207, pass 4): no designed pull-request move.
     return v.target.kind === 'issue' &&
@@ -143,6 +161,51 @@ function isFullReviewLabel(
   );
 }
 
+/**
+ * `ci_approve` (ADR 0032, operator decision 2026-12-14): the single CI approval of a verdict on an
+ * open pull request, for the head the broker read. The broker checks that every changed file is
+ * Markdown (`ciApproveProblem`) and refuses otherwise; a refusal is the e-mail's to show.
+ */
+function isCiApprove(
+  v: BacklogVerdict,
+  a: Extract<BrokerAction, { type: 'pr.ci.approve' }>,
+  ctx: HotlContext,
+): boolean {
+  return (
+    v.target.kind === 'pull' &&
+    'headSha' in ctx.snapshot &&
+    ctx.snapshot.state === 'open' &&
+    ctx.snapshot.headSha === a.headSha &&
+    v.actions.filter((x) => x.type === 'pr.ci.approve').length === 1
+  );
+}
+
+/**
+ * `help_wanted_add` (ADR 0032, operator decision 2026-12-14): adding `HELP_WANTED` alone to an
+ * open issue nobody is assigned to and that does not carry it, as the verdict's only label add and
+ * with no assignment or close proposed. The timeline rules (no open linked pull request, never after a
+ * maintainer removed it: `helpWantedAddProblem`) are read by the agent before it acts.
+ */
+function isHelpWantedAdd(
+  v: BacklogVerdict,
+  a: Extract<BrokerAction, { type: 'issue.label.add' }>,
+  ctx: HotlContext,
+): boolean {
+  return (
+    v.target.kind === 'issue' &&
+    !('headSha' in ctx.snapshot) &&
+    ctx.snapshot.state === 'open' &&
+    ctx.snapshot.assignees.length === 0 &&
+    v.actions.filter((x) => x.type === 'issue.label.add').length === 1 &&
+    !v.actions.some(
+      (x) => x.type === 'issue.assign' || x.type === 'issue.unassign' || x.type === 'issue.close',
+    ) &&
+    a.labels.length === 1 &&
+    a.labels[0]?.toLowerCase() === 'help_wanted' &&
+    !ctx.snapshot.labels.some((l) => l.toLowerCase() === 'help_wanted')
+  );
+}
+
 function isStatusPing(
   v: BacklogVerdict,
   a: Extract<BrokerAction, { type: 'issue.comment' }>,
@@ -168,6 +231,7 @@ function isStatusPing(
 export function hotlLabel(type: string): string {
   // The class, not a past tense: a row may say `halted` or `stale` (security review r7 of #188).
   if (type === 'issue.comment') return 'status ping';
+  if (type === 'pr.ci.approve') return 'CI approval';
   return type === 'issue.label.add' ? 'full review requested' : 'HELP_WANTED removal';
 }
 
@@ -199,6 +263,9 @@ export const HOTL_COOLDOWN_MS: Readonly<Record<HotlClass, number>> = {
   status_ping: HOTL_COMMENT_COOLDOWN_MS,
   help_wanted_removal: HOTL_LABEL_COOLDOWN_MS,
   full_review_label: FULL_REVIEW_LABEL_COOLDOWN_MS,
+  // No cooldown: CI approvals are bounded by the head (one per head) and the daily cap.
+  ci_approve: 0,
+  help_wanted_add: HOTL_LABEL_COOLDOWN_MS,
 };
 
 /** What the guard knows besides the class: the broker's read, the clock and this run's state. */
@@ -211,6 +278,8 @@ export interface GuardState {
   reviewRunning: boolean;
   /** Full-review label adds this run so far. */
   reviewAdds: number;
+  /** Direct CI approvals in the last 24 hours, this run's included. */
+  ciToday?: number;
 }
 
 /** Why `c` may not act now, or null (the guard). Code only, from the broker's read and counts. */
@@ -226,6 +295,7 @@ export function hotlGuard(c: HotlClass, g: GuardState): DeferReason | null {
     if (g.reviewRunning) return 'review_running';
     if (g.reviewAdds >= FULL_REVIEW_LABELS_PER_RUN) return 'run_cap';
   }
+  if (c === 'ci_approve' && (g.ciToday ?? 0) >= CI_APPROVALS_PER_DAY) return 'daily_cap';
   return null;
 }
 
