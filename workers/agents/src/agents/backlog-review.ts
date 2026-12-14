@@ -26,6 +26,7 @@ import {
   unknownInstance,
 } from '../instances.js';
 import { backlogAgents, POLICY } from './backlog-review/bundle.js';
+import { mailSupervisorStop, type SupervisorStop, supervisionOf } from './supervision.js';
 import {
   HOTL_COMMENT_COOLDOWN_MS,
   HOTL_LABEL_COOLDOWN_MS,
@@ -96,6 +97,19 @@ export interface BacklogRunResult {
  */
 export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
   readonly manifest = BACKLOG_REVIEW_MANIFEST;
+
+  /** The supervisor (#135, ADR 0031): its definition lists the tools of every role (`CHARTER_OPTIONS`). */
+  protected supervision() {
+    return supervisionOf(this.env, this.manifest);
+  }
+
+  /** A supervisor stop e-mails the operator at once and goes into the summary e-mail's counts. */
+  protected override async onSupervisorStop(stop: SupervisorStop): Promise<void> {
+    this.addCounts(
+      Object.fromEntries(stop.reasons.map((r) => [`supervisor:${stop.kind}:${r}`, 1])),
+    );
+    await mailSupervisorStop(this.env, this.manifest.id, stop, () => this.guard());
+  }
   private busy = false;
   /** Tests replace the model transport (deterministic, no network); production uses `fetch`. */
   private modelFetch: typeof fetch | undefined;
@@ -228,6 +242,8 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         resources: reads.resources,
         store: runStore,
         brokerGuard: () => this.guard(),
+        supervise: (runId, step) =>
+          this.supervise(runId, { kind: 'tool', name: step.tool, content: step.args }),
         read: this.readFn(),
         fallbackModel: FALLBACK_MODEL,
         send: withFallback(
@@ -297,7 +313,13 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           if (!r.ok) this.addCounts({ [`child:${r.stop}`]: 1 });
           if (r.ok)
             for (const o of r.outcomes)
-              if (o.route === 'act' && !capRefusedLabelAdd(o.action, o.detail))
+              // A supervisor hold (ADR 0031) wrote nothing: no cooldown, so the item can act at its
+              // next re-review, also after a Workers AI outage (security review of 1386ec4).
+              if (
+                o.route === 'act' &&
+                o.detail !== 'supervisor_hold' &&
+                !capRefusedLabelAdd(o.action, o.detail)
+              )
                 this.markHotl(r.target.number, o.action, now);
           // A guardrail block (ADR 0028, #136) is recorded as a stopped row: the same text would be
           // blocked again, so the item waits for a change or the 72-hour re-review, not the next hour.

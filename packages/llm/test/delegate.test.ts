@@ -25,6 +25,10 @@ function proposal(n: number): Proposal {
 }
 
 describe('delegateTool (ADR 0023)', () => {
+  it('is readOnly: the child run is judged step by step, not the delegation (#135)', () => {
+    expect(delegateTool({ roles: ['r'], repos: ['o/r'], runChild: vi.fn() }).readOnly).toBe(true);
+  });
+
   it('returns only structured fields: never the child reason or action bodies', async () => {
     const tool = delegateTool({
       roles: ['issue-reviewer'],
@@ -141,6 +145,7 @@ describe('runLoop with a tree-wide daily budget and the event channel', () => {
     const r = await runLoop(base, {
       send,
       guard: () => Promise.resolve(),
+      supervise: () => Promise.resolve(true),
       now: () => 0,
       costOf: () => 0.04,
       daily: { ledger, usd: 3 },
@@ -164,6 +169,7 @@ describe('runLoop with a tree-wide daily budget and the event channel', () => {
     const r = await runLoop(base, {
       send,
       guard: () => Promise.resolve(),
+      supervise: () => Promise.resolve(true),
       now: () => 0,
       costOf: () => 0,
       daily: { ledger: freeLedger, usd: 3 },
@@ -193,6 +199,7 @@ describe('runLoop with a tree-wide daily budget and the event channel', () => {
           ),
         // The round guard passes; the kill lands before the tool runs.
         guard: () => (calls++ === 0 ? Promise.resolve() : Promise.reject(new Error('run killed'))),
+        supervise: () => Promise.resolve(true),
         now: () => 0,
         costOf: () => 0,
         daily: { ledger: freeLedger, usd: 3 },

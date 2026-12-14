@@ -34,6 +34,10 @@ Work through the checklist in the security-reviewer system prompt. Also verify:
   cite an ADR or issue.
 - New `BrokerAction` variants have a denial test.
 - New agent classes: registry, wrangler bindings, migration tag, docs page, evals all present.
+- Supervisor (ADR 0031): every new write, approval request or tool reaches the judge (`act` and the
+  approval methods, `runLoop` without `readOnly`); no new `readOnly` tool that sends data out or runs
+  code; changes to `SUPERVISOR_MODE` (moving to `enforce`, or back) or `SUPERVISION_EXEMPT` cite a
+  decision; suites with outbound steps keep the `checkSupervisor` assertion.
 - `.claude/settings.json` or hooks changed: does anything weaken the deny list?
 - GitHub Actions: SHA-pinned, `permissions` minimal, no secrets on `pull_request` from forks.
 - Terraform: no widening of Access policies; service tokens have durations.

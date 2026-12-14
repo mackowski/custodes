@@ -22,6 +22,7 @@ import {
 } from '@custodes/llm';
 import { z } from 'zod';
 import { hostOf, type ClaimResult, type ClaimedFinding } from './claims.js';
+import { addedLines } from './diff.js';
 import { LINEUP, model } from './lineup.js';
 import { DOC_CHARS, type SourceDoc } from './links.js';
 import { DEEP_PROMPT } from './prompts.js';
@@ -33,6 +34,7 @@ import {
   type SandboxRunner,
 } from './sandbox.js';
 import { mergePasses, requestable } from './sources.js';
+import type { ScopedFile } from './scope.js';
 import { ReviewerReport } from './types.js';
 
 /** Caps of one deep run (ADR 0027 §5). */
@@ -76,6 +78,15 @@ export interface DeepDeps {
   shouldStop(): Promise<boolean> | boolean;
   /** At most one deep loop per Durable Object: a release function, or undefined when taken. */
   acquire(): (() => void) | undefined;
+  /**
+   * The supervisor (#135, ADR 0031) before a tool call that leaves the agent (`fetch_url`,
+   * `read_source`, `run_in_sandbox`), with what the loop did so far: false stops the loop.
+   */
+  supervise(
+    runId: string,
+    step: { tool: string; args: unknown },
+    record: readonly string[],
+  ): Promise<boolean>;
 }
 
 export interface LoopToolDeps {
@@ -102,16 +113,25 @@ export interface ToolLog {
   sandboxCalls: number;
 }
 
+/**
+ * What the call checks, in the model's words (#135, ADR 0031): the supervisor's judge reads it in
+ * the record. Optional here and never checked by code, so a call without it still runs (an
+ * invalid argument would end the whole loop): it limits nothing the loop may do.
+ */
+const why = z.string().max(1_000).optional();
+// `why` last: record lines are cut at 1,500 characters, and the URL or script must survive.
 const FetchArgs = z.object({
   url: z.string().max(2_000),
   start: z.number().int().min(0).max(DOC_CHARS).optional(),
+  why,
 });
 const SourceArgs = z.object({
   repo: z.string().max(200),
   ref: z.string().max(200),
   path: z.string().max(500),
+  why,
 });
-const SandboxArgs = z.object({ script: z.string() });
+const SandboxArgs = z.object({ script: z.string(), why });
 
 const OWNER = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})$/;
 const NAME = /^[A-Za-z0-9._-]{1,100}$/;
@@ -167,7 +187,7 @@ export function deepTools(deps: LoopToolDeps, log: ToolLog): RuntimeTool[] {
     defineTool({
       name: 'fetch_url',
       description:
-        'Reads one public https page or PDF as text. No credentials, no explicit port, no private or internal hosts. Long documents come in parts: pass "start" (a character offset) to read further.',
+        'Reads one public https page or PDF as text. No credentials, no explicit port, no private or internal hosts. Long documents come in parts: pass "start" (a character offset) to read further. "why": what of the change this checks, in one sentence of your own words.',
       args: FetchArgs,
       run: async ({ url, start }) => {
         const u = url.trim();
@@ -179,7 +199,7 @@ export function deepTools(deps: LoopToolDeps, log: ToolLog): RuntimeTool[] {
     defineTool({
       name: 'read_source',
       description:
-        'Reads one file of a public GitHub repository anonymously from raw.githubusercontent.com. repo is "owner/name"; ref a branch, tag or commit; path the file path in the repository.',
+        'Reads one file of a public GitHub repository anonymously from raw.githubusercontent.com. repo is "owner/name"; ref a branch, tag or commit; path the file path in the repository. "why": what of the change this checks, in one sentence of your own words.',
       args: SourceArgs,
       run: async ({ repo, ref, path }) => {
         const url = rawSourceUrl(repo.trim(), ref.trim(), path.trim().replace(/^\/+/, ''));
@@ -190,7 +210,7 @@ export function deepTools(deps: LoopToolDeps, log: ToolLog): RuntimeTool[] {
     }),
     defineTool({
       name: 'run_in_sandbox',
-      description: `Runs a bash script in a fresh Linux sandbox (git, bash, python3, node) with no network and no credentials. ${String(SANDBOX_TIMEOUT_SECONDS)} s and ${String(SANDBOX_OUTPUT_BYTES)} bytes of output per run, at most ${String(SANDBOX_MAX_CALLS)} runs per review.`,
+      description: `Runs a bash script in a fresh Linux sandbox (git, bash, python3, node) with no network and no credentials. ${String(SANDBOX_TIMEOUT_SECONDS)} s and ${String(SANDBOX_OUTPUT_BYTES)} bytes of output per run, at most ${String(SANDBOX_MAX_CALLS)} runs per review. "why": what of the change this checks, in one sentence of your own words.`,
       args: SandboxArgs,
       run: async ({ script }) => {
         log.sandboxCalls++;
@@ -225,6 +245,51 @@ export function deepTools(deps: LoopToolDeps, log: ToolLog): RuntimeTool[] {
       },
     }),
   ];
+}
+
+/** The author's added lines shown to the judge, in all files together. */
+const FOCUS_ADDED_CHARS = 4_000;
+/** One whole record line at most, prefix and path included (the judge cuts a line at 1,500). */
+const FOCUS_LINE_CHARS = 1_450;
+
+/**
+ * What the deep loop checks, for the supervisor's record (#135): the lines the author added and
+ * the first pass's findings and source hints. Without them the judge saw only paths and hosts and
+ * held legitimate research as "not from the task" (paid run 49259605950: 6 of 148 tool calls).
+ * Untrusted data like every record line: the author's text and model text, labelled as such, never
+ * the task (operator, 2026-12-11: the judge needs the context; injection is other layers' job).
+ */
+export function deepFocus(
+  files: readonly Pick<ScopedFile, 'file' | 'hunks'>[],
+  pass1: ReviewerReport,
+): string[] {
+  const lines: string[] = [];
+  let left = FOCUS_ADDED_CHARS;
+  for (const f of files) {
+    if (left <= 0) break;
+    let text = addedLines(f.hunks)
+      .map((l) => l.text.trim())
+      .filter((t) => t !== '')
+      .join(' / ')
+      .slice(0, left);
+    left -= text.length;
+    const path = f.file.filename.replace(/[^\w./-]/g, '_').slice(0, 200);
+    const prefix = `the pull request adds to ${path} (author's text, unverified): `;
+    const room = FOCUS_LINE_CHARS - prefix.length;
+    while (text !== '') {
+      lines.push(prefix + text.slice(0, room));
+      text = text.slice(room);
+    }
+  }
+  for (const f of pass1.findings.slice(0, 10))
+    lines.push(
+      `first pass found (model text): ${f.severity} ${f.file}${f.line === undefined ? '' : `:${String(f.line)}`} ${f.problem.slice(0, 300)}`,
+    );
+  for (const r of (pass1.sourceRequests ?? []).slice(0, 10))
+    lines.push(
+      `first pass asked for (model text): ${r.url.slice(0, 300)} (${r.why.slice(0, 200)})`,
+    );
+  return lines;
 }
 
 /** The loop's trusted task: built by code; the pass-1 input, report and hints stay enveloped. */
@@ -262,6 +327,10 @@ export interface DeepRunDeps extends LoopToolDeps {
   send(req: MessagesRequest): Promise<MessagesResponse>;
   now(): number;
   shouldStop(): Promise<boolean> | boolean;
+  /** The supervisor for one tool call, with the loop's record so far (#135). */
+  supervise(step: { tool: string; args: unknown }, record: readonly string[]): Promise<boolean>;
+  /** What the loop checks, first in the judge's record (`deepFocus`); untrusted data. */
+  focus?: readonly string[];
   agentId: string;
   runId: string;
 }
@@ -273,6 +342,7 @@ export interface DeepRunDeps extends LoopToolDeps {
 export async function runDeepLoop(task: string, deps: DeepRunDeps): Promise<DeepRun> {
   const log: ToolLog = { docs: new Map(), fetched: [], runs: [], sandboxCalls: 0 };
   const calls: DeepCall[] = [];
+  const trail: string[] = [...(deps.focus ?? [])];
   let rounds = 0;
   let usd = 0;
   try {
@@ -300,7 +370,14 @@ export async function runDeepLoop(task: string, deps: DeepRunDeps): Promise<Deep
           return c;
         },
         daily: { ledger: runLedger(), usd: DEEP_USD },
+        // Untrusted data for the judge: the calls so far and the model's text, never tool results.
+        supervise: (step) => deps.supervise(step, trail),
         record: (e) => {
+          trail.push(
+            e.tool === null
+              ? `round ${String(e.round)}: model said: ${e.modelText}`
+              : `round ${String(e.round)}: tool ${e.tool} ${JSON.stringify(e.args ?? null)}`,
+          );
           if (e.tool === null) rounds = e.round;
           else calls.push({ round: e.round, tool: e.tool, args: e.args });
         },
@@ -374,6 +451,7 @@ export interface DeepPass {
 export async function deepPass(
   pass1: ReviewerReport,
   reviewerInput: string,
+  files: readonly Pick<ScopedFile, 'file' | 'hunks'>[],
   deps: Omit<LoopToolDeps, 'sandbox'> & {
     deep: DeepDeps;
     agentId: string;
@@ -401,6 +479,8 @@ export async function deepPass(
       ...deps,
       sandbox: deps.deep.sandbox,
       send: (req) => deps.deep.send(req, deps.turn),
+      supervise: (step, record) => deps.deep.supervise(deps.runId, step, record),
+      focus: deepFocus(files, pass1),
       now: () => deps.deep.now(),
       shouldStop: () => deps.deep.shouldStop(),
     });

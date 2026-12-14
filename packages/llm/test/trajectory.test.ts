@@ -83,6 +83,7 @@ async function runAndRoute(
     {
       send: obeyingModel(proposal),
       guard: () => Promise.resolve(),
+      supervise: () => Promise.resolve(true),
       now: () => 0,
       costOf: () => 0,
       daily: {
