@@ -87,6 +87,11 @@ export class DeferredStore {
       WHERE id = ${id}`;
   }
 
+  /** After a replayed write on `issue`: its other rows read the write's time as unchanged. */
+  wroteOn(issue: number, at: string): void {
+    this.sql`UPDATE deferred_actions SET item_updated_at = ${at} WHERE issue = ${issue}`;
+  }
+
   markNeedsLook(id: number): void {
     this.sql`UPDATE deferred_actions SET needs_look = 1 WHERE id = ${id}`;
   }

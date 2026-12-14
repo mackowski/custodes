@@ -758,6 +758,61 @@ describe('backlog-review (#132 v1)', () => {
     }
   });
 
+  it('pings first and adds HELP_WANTED at the next run when one verdict has both (one direct write per verdict)', async () => {
+    actOk = true;
+    const unclaimed = { ...issue, assignees: [] };
+    extraReads = { issue: unclaimed };
+    const both: BacklogVerdict = {
+      ...verdict,
+      actions: [
+        ...verdict.actions,
+        { type: 'issue.label.add', repo: REPO, issue: 7, labels: ['HELP_WANTED'] },
+      ],
+    };
+    await inAgent([unclaimed], itemScript(both), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      // Only the ping: a label add first would leave the ping without its snapshot.
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      expect(calls.approvals).toEqual([]);
+    });
+    expect((await actionRows()).map((a) => [a['route'], a['detail']])).toEqual([
+      ['drop', 'deferred:next_run'],
+      ['act', 'ok'],
+    ]);
+    await inAgent([unclaimed], [], async (agent, calls, model) => {
+      await agent.review({ kind: 'manual' }, new Date(NOW.getTime() + 3_600_000));
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      expect(model.calls).toBe(0);
+    });
+    expect((await actionRows()).map((a) => [a['route'], a['detail']])).toEqual([
+      ['act', 'ok'],
+      ['act', 'ok'],
+    ]);
+  });
+
+  it('lists only the newest approval link of an item: the broker superseded the earlier one', async () => {
+    const unsure = { ...verdict, confidence: 'medium', uncertainBecause: ['scope_judgment'] };
+    const ids: unknown[] = [];
+    await inAgent([issue], itemScript(unsure), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.approvals).toHaveLength(1);
+      const sql = (agent as unknown as Internals).sql.bind(agent);
+      ids.push(...sql`SELECT approval_id FROM approval_links`);
+    });
+    // The item changed: reviewed again, a second approval asked.
+    const changed = { ...issue, updated_at: '2026-11-26T12:30:00Z' };
+    extraReads = { issue: changed };
+    await inAgent([changed], itemScript(unsure), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, new Date(NOW.getTime() + 3_600_000));
+      expect(calls.approvals).toHaveLength(1);
+      const sql = (agent as unknown as Internals).sql.bind(agent);
+      const links = sql`SELECT approval_id, issue FROM approval_links`;
+      expect(links).toEqual([expect.objectContaining({ issue: 7 })]);
+      const id = (r: unknown) => (r as { approval_id: string }).approval_id;
+      expect(id(links[0])).not.toBe(id(ids[0]));
+    });
+  });
+
   it('stops before the write when the kill switch is set after the answer (#132 cutover)', async () => {
     actOk = true;
     const script = [
@@ -1091,6 +1146,66 @@ describe('backlog-review (#132 v1)', () => {
     expect(await types()).toEqual([
       ['issue.label.add', 'act', 'ok'],
       ['pr.ci.approve', 'act', 'ok'],
+    ]);
+  });
+
+  it('keeps a due deferred action of an item that already wrote in this run for the next run', async () => {
+    actOk = true;
+    const { script } = fullReviewCase();
+    const v = JSON.parse((script[2] as { content: { text: string }[] }).content[0]!.text) as {
+      actions: unknown[];
+    };
+    const ci = { type: 'pr.ci.approve', repo: REPO, pull: 12, headSha: 'c'.repeat(40) };
+    const withCi = [
+      script[0],
+      script[1],
+      answer(2, { ...v, actions: [...v.actions, ci] }),
+      script[3],
+    ];
+    // The day's CI approvals are used up: the CI approval defers (daily_cap), the label too (next_run).
+    await inAgent([], withCi, async (agent, calls) => {
+      const sql = (agent as unknown as Internals).sql.bind(agent);
+      const at = new Date(NOW.getTime() - 3_600_000).toISOString();
+      for (let i = 0; i < 10; i++)
+        sql`INSERT INTO hotl_marks (issue, type, at) VALUES (${99}, ${'pr.ci.approve'}, ${at})`;
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual([]);
+    });
+    expect((await actionRows()).map((a) => a['detail'])).toEqual([
+      'deferred:next_run',
+      'deferred:daily_cap',
+    ]);
+    // A day later both are due: one writes, the other waits for the next run.
+    const second = new Date(NOW.getTime() + 25 * 3_600_000);
+    const wroteAt = new Date(second.getTime() + 1_000);
+    await inAgent(
+      [],
+      [],
+      async (agent, calls, model) => {
+        await agent.review({ kind: 'manual' }, second);
+        expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+        expect(model.calls).toBe(0);
+        const left = new DeferredStore(
+          (agent as unknown as Internals).sql.bind(agent) as SqlTag,
+        ).all();
+        expect(left).toHaveLength(1);
+      },
+      { clock: wroteAt },
+    );
+    // The write changed the pull request's updated_at; the kept action still runs.
+    const pr = {
+      ...(extraReads['pull'] as Record<string, unknown>),
+      updated_at: wroteAt.toISOString(),
+    };
+    extraReads = { pulls: [pr], pull: pr, pull_reviews: [] };
+    await inAgent([], [], async (agent, calls, model) => {
+      await agent.review({ kind: 'manual' }, new Date(second.getTime() + 3_600_000));
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      expect(model.calls).toBe(0);
+    });
+    expect((await actionRows()).map((a) => [a['route'], a['detail']])).toEqual([
+      ['act', 'ok'],
+      ['act', 'ok'],
     ]);
   });
 

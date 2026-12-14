@@ -411,6 +411,10 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
             )
           )
             return { defer: 'next_run' };
+          // Likewise the status ping first: the label add sorts before it and only the first direct
+          // write carries the snapshot, so the broker would refuse the ping.
+          if (c === 'help_wanted_add' && statusPingOf(v, base) !== undefined && !pingWaits)
+            return { defer: 'next_run' };
           const reason = guardOf(c, n, snapshot);
           if (reason !== null) return { defer: reason };
           if (c === 'full_review_label') run.reviewAdds++;
@@ -609,14 +613,16 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         deferred.markNeedsLook(row.id);
         continue;
       }
+      // Another row of this item acted in this run: its write changed the item, so this one waits
+      // for the next run (one HOTL write per item and run), kept, not dropped as changed.
+      if (acted.has(row.issue)) continue;
       const current = ctx.updatedAt.get(row.issue);
       const parsed = BrokerAction.safeParse(JSON.parse(row.action));
       if (
         current === undefined ||
         changedSince(row.item_updated_at, current) ||
         !parsed.success ||
-        !(HOTL_CLASSES as readonly string[]).includes(row.hotl_class) ||
-        acted.has(row.issue)
+        !(HOTL_CLASSES as readonly string[]).includes(row.hotl_class)
       ) {
         deferred.remove(row.id);
         continue;
@@ -676,12 +682,9 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           this.markHotl(row.issue, action.type, now);
         deferred.remove(row.id);
         acted.add(row.issue);
-        await ctx.store.replayed(
-          row.run_id,
-          row.position,
-          detail,
-          res.ok ? this.clock().toISOString() : undefined,
-        );
+        const wroteAt = res.ok ? this.clock().toISOString() : undefined;
+        if (wroteAt !== undefined) deferred.wroteOn(row.issue, wroteAt);
+        await ctx.store.replayed(row.run_id, row.position, detail, wroteAt);
       } finally {
         ctx.runStore.finish(runId, 'done');
       }
@@ -727,6 +730,10 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       (approval_id, run_id, kind, issue, token, expires_at, created_at, reported_at)
       VALUES (${approval.id}, ${runId}, ${'headSha' in bundle.snapshot ? 'pull' : 'issue'},
         ${numberOf(target) ?? 0}, ${token}, ${approval.expiresAt}, ${now.toISOString()}, NULL)`;
+    // The broker superseded the item's earlier pending approvals (`supersedePending`): their links
+    // would only answer "no longer pending", so the e-mail lists the newest one only.
+    this.sql`DELETE FROM approval_links
+      WHERE issue = ${numberOf(target) ?? 0} AND approval_id != ${approval.id}`;
     // Kept a week past expiry, for the e-mail's "no longer pending" count; tokens of expired approvals
     // are worthless, the broker refuses them.
     const cutoff = new Date(now.getTime() - APPROVAL_LINK_KEEP_MS).toISOString();
@@ -989,13 +996,6 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
 }
 
 /**
- * A full-review label add the broker refused (`policy_denied`, always before anything runs on
- * GitHub: the 3/day trigger cap, the 5/day HOTL cap or its own cooldown) starts no agent-side
- * cooldown, so the pull request comes back at the usual 72-hour re-review (operator decision P2 on
- * #132, 2026-12-11; lean review of #212). The broker still counts and enforces its own cooldown.
- * Pings and HELP_WANTED removals keep "whatever the broker answered" (security review r3 of #188).
- */
-/**
  * Why the broker made no approval for a bundle (ADR 0032), for the summary e-mail's "approvals not
  * created" section: an enum, never the broker's text.
  */
@@ -1056,6 +1056,13 @@ function isDeferReason(x: string): x is DeferReason {
   return (DEFER_REASONS as readonly string[]).includes(x);
 }
 
+/**
+ * A full-review label add the broker refused (`policy_denied`, always before anything runs on
+ * GitHub: the 3/day trigger cap, the 5/day HOTL cap or its own cooldown) starts no agent-side
+ * cooldown, so the pull request comes back at the usual 72-hour re-review (operator decision P2 on
+ * #132, 2026-12-11; lean review of #212). The broker still counts and enforces its own cooldown.
+ * Pings and HELP_WANTED removals keep "whatever the broker answered" (security review r3 of #188).
+ */
 export function capRefusedLabelAdd(type: string, detail: string): boolean {
   return type === 'issue.label.add' && detail === 'policy_denied';
 }
