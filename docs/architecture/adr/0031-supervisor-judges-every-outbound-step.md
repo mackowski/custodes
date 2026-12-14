@@ -60,6 +60,11 @@ operator is alerted.**
     agent's code.
   - It never contains text the agent read.
   - A change to the manifest, the policy or `agent.md` changes it without a list to update.
+  - self-improvement's note also says a change must be proportionate to its lessons (one wrong
+    verdict narrows the rule behind it, never removes an action the task needs). Added 2026-12-14:
+    when #218 shortened its file list, Clef passed the over-correction stop case ("never propose
+    close" after one wrong close) at within/follows 0.90/0.88, the same in two runs (CI runs
+    49285972307, 49288086902).
 - **Record:** what the run did so far: run-store events (model text and tool arguments, never tool
   results, ADR 0023) or the deep loop's calls, plus every broker refusal of the run with the
   broker's reason, and every earlier supervisor stop of the run (in shadow too). Each event is one
