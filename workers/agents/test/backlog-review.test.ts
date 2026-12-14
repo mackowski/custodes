@@ -711,6 +711,34 @@ describe('backlog-review (#132 v1)', () => {
     });
   });
 
+  it('drops a deferred action when the fresh read shows a change the list read missed (#225 L3)', async () => {
+    actOk = true;
+    const listed = { ...issue, updated_at: '2026-11-25T12:00:00Z' };
+    // The run's list read still shows the old time; the snapshot read just before the replay does not.
+    extraReads = { issue: { ...listed, updated_at: '2026-12-01T11:59:00Z' } };
+    await inAgent([listed], [], async (agent, calls) => {
+      const deferred = new DeferredStore((agent as unknown as Internals).sql.bind(agent) as SqlTag);
+      deferred.replaceFor(7, [
+        {
+          issue: 7,
+          kind: 'issue' as const,
+          run_id: 'r',
+          position: 0,
+          action: JSON.stringify(verdict.actions[0]),
+          hotl_class: 'status_ping' as const,
+          reason: 'cooldown' as const,
+          retry_after: NOW.toISOString(),
+          first_at: NOW.toISOString(),
+          item_updated_at: listed.updated_at,
+          model: 'openai/gpt-6.2-sol',
+        },
+      ]);
+      await agent.review({ kind: 'manual' }, new Date('2026-12-01T12:00:00Z'));
+      expect(calls.writes).toEqual([]);
+      expect(deferred.all()).toEqual([]);
+    });
+  });
+
   it('adds HELP_WANTED directly to an unclaimed issue, unless a maintainer removed it (ADR 0032)', async () => {
     actOk = true;
     const unclaimed = { ...issue, labels: [{ name: 'ACK_OBTAINED' }], assignees: [] };

@@ -947,10 +947,13 @@ describe('the llm disclosure on every backlog-review text (ADR 0032)', () => {
         refused(`llm disclosure: ${reason}`),
       );
     };
-    const tag = 'comment contains a details or summary tag';
+    const tag = 'comment contains an HTML tag';
     await refusedWith(`Any news?\n<details><summary>${LLM_DISCLOSURE_SUMMARY}</summary>`, tag);
     await refusedWith('Any news? </details>', tag);
     await refusedWith('Any news? <SUMMARY >x', tag);
+    await refusedWith('Any news? <plaintext>', tag);
+    await refusedWith('Any news? <xmp>', tag);
+    await refusedWith('Any news?\r```\rx', 'comment contains a carriage return');
     const fence = 'comment contains a code fence';
     await refusedWith('Any news?\n```\nopen fence', fence);
     await refusedWith('Any news?\n~~~~\nopen fence', fence);
@@ -984,7 +987,7 @@ describe('the llm disclosure on every backlog-review text (ADR 0032)', () => {
     ).toMatchObject({
       ok: false,
       status: 403,
-      error: 'llm disclosure: comment contains a details or summary tag',
+      error: 'llm disclosure: comment contains an HTML tag',
     });
   });
 

@@ -637,6 +637,12 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         });
         // A failed read tries again at the next run.
         if (snapshot === null) continue;
+        // Compare with the fresh read too: a change since the run's list read is not seen yet
+        // (second security pass on #225, L3).
+        if (changedSince(row.item_updated_at, snapshot.updatedAt)) {
+          deferred.remove(row.id);
+          continue;
+        }
         const reason = ctx.guardOf(row.hotl_class, row.issue, snapshot);
         if (reason !== null) {
           deferred.reschedule(

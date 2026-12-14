@@ -192,8 +192,12 @@ export function llmDisclosureProblem(
   if (!ModelId.safeParse(model).success) return 'llm disclosure: the model id is missing';
   if (!GitHubLogin.safeParse(env.OPERATOR_GITHUB_LOGIN).success)
     return 'llm disclosure: the operator login is not configured';
-  if (/<\/?\s*(details|summary)\b/i.test(body))
-    return 'llm disclosure: comment contains a details or summary tag';
+  // Any HTML tag could fake the block or hide it: `<details>`/`<summary>`, or a raw-text element
+  // (`<script>`, `<plaintext>`, `<xmp>`, `<textarea>`, `<style>`) that swallows what follows. No
+  // designed llm comment needs HTML (second security pass on #225, L2).
+  if (/<[A-Za-z/!?]/.test(body)) return 'llm disclosure: comment contains an HTML tag';
+  // A lone carriage return is a CommonMark line ending; none is needed (second pass, L1).
+  if (body.includes('\r')) return 'llm disclosure: comment contains a carriage return';
   // A fence can swallow the trailer appended after the body; no designed llm comment needs one.
   if (body.split('\n').some((l) => /^ {0,3}(`{3}|~{3})/.test(l)))
     return 'llm disclosure: comment contains a code fence';
