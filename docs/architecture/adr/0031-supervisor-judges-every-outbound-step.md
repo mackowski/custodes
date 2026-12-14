@@ -282,7 +282,7 @@ remembering it:
 - **Fail closed:** a missing binding, an outage, a timeout or a malformed answer is a stop in
   `enforce`, so a Workers AI or AI Gateway outage stops every judged step of the three agents until
   it ends (each stop e-mailed). A held backlog-review write starts no cooldown (it never reached
-  the broker), so the item acts at its next re-review; it still used one of the tree's HOTL slots. In shadow it would be logged as `unavailable`, apart from real stops.
+  the broker), so the item acts at its next re-review; it still used a HOTL slot of the tree and of the day. In shadow it would be logged as `unavailable`, apart from real stops.
 - **Data:** logs carry ids and enums only. The state goes to Workers AI through AI Gateway (its logs:
   10,000, oldest deleted), the same path the agents' own model calls already use (ADR 0015, 0028).
 - **Coverage:** the abstract method, the CI coverage tests and the shared eval assertion make a
