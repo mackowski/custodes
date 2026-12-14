@@ -26,7 +26,7 @@
     "scan": "semgrep scan --config p/typescript --config p/secrets --config p/github-actions --config p/terraform --error --metrics=off --quiet && gitleaks git --config .gitleaks.toml --log-opts=origin/main..HEAD --no-banner && pnpm actionlint",
     "changeset": "changeset",
     "bundle:manifest": "node --experimental-strip-types scripts/bundle-manifest.ts",
-    "aisvs": "node --experimental-strip-types scripts/aisvs-check.ts --write"
+    "aisvs": "node --experimental-strip-types scripts/aisvs-check.ts --write && prettier --write docs/security/aisvs.md"
   },
   "devDependencies": {
     "@changesets/cli": "3.1.0",

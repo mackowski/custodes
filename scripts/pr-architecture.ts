@@ -42,7 +42,7 @@ const POLICY_FILES = [
   'workers/github-broker/policy/boundary.json',
 ];
 /** Placeholders the template and the key-pin section ship with; left in, the section is not done. */
-const PLACEHOLDERS = /<(reason|custodes-\.\.\.|kid|worker)>/i;
+const PLACEHOLDERS = /<(reason|ids|custodes-\.\.\.|kid|worker)>/i;
 
 export interface Verdict {
   errors: string[];

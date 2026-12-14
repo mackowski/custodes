@@ -150,5 +150,8 @@ describe('PR architecture section check (/ship-pr)', () => {
       `${page} changes, so the line must say "AISVS: updated (<ids>)"`,
     ]);
     expect(checkPrBody(filled({ aisvs: 'AISVS: updated (9.2.1)' }), [page]).errors).toEqual([]);
+    expect(checkPrBody(filled({ aisvs: 'AISVS: updated (<ids>)' }), [page]).errors).toEqual([
+      'a placeholder is still in the section',
+    ]);
   });
 });

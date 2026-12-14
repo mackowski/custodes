@@ -6,6 +6,8 @@ import {
   checkAisvs,
   evidencePaths,
   loadRequirements,
+  parseRows,
+  summary,
   withSummary,
   type Requirement,
 } from '../../../scripts/aisvs-check.js';
@@ -13,11 +15,11 @@ import {
 const ROOT = fileURLToPath(new URL('../../../', import.meta.url));
 
 const reqs: Requirement[] = [
-  { id: '1.1.1', level: 1, chapter: 'C01-X' },
-  { id: '1.1.2', level: 2, chapter: 'C01-X' },
-  { id: '2.1.1', level: 3, chapter: 'C02-Y' },
+  { id: '1.1.1', level: 1 },
+  { id: '1.1.2', level: 2 },
+  { id: '2.1.1', level: 3 },
 ];
-const files = new Set(['packages/llm/src/untrusted.ts', 'packages/llm/test']);
+const files = new Set(['packages/llm/src/untrusted.ts', 'packages/llm/test/x.test.ts']);
 const exists = (p: string) => files.has(p);
 
 const page = (rows: string) =>
@@ -26,16 +28,34 @@ const page = (rows: string) =>
     reqs,
   );
 const good = [
-  '| 1.1.1 | 1 | Wrap input | Met | `packages/llm/src/untrusted.ts`, `untrusted()`, C8 | |',
+  '| 1.1.1 | 1 | Wrap input | Met | `packages/llm/src/untrusted.ts`, `packages/llm/test/x.test.ts`, `untrusted()`, C8 | |',
   '| 1.1.2 | 2 | Test it | Partial | `packages/llm/test/x.test.ts:12` | no fuzzing |',
   '| 2.1.1 | 3 | Train data | N/A | | no training |',
 ].join('\n');
 
 describe('AISVS status page check (ADR 0032)', () => {
   it('passes a complete page', () => {
+    expect(checkAisvs(page(good), reqs, exists)).toEqual([]);
+  });
+
+  it('counts the summary per chapter, level and in total', () => {
     expect(
-      checkAisvs(page(good), reqs, (p) => exists(p) || p.startsWith('packages/llm/test/')),
-    ).toEqual([]);
+      summary(parseRows(page(good)), reqs)
+        .split('\n')
+        .slice(2),
+    ).toEqual([
+      '| C1 | 1 | 1 | 0 | 0 | 2 |',
+      '| C2 | 0 | 0 | 0 | 1 | 1 |',
+      '| L1 | 1 | 0 | 0 | 0 | 1 |',
+      '| L2 | 0 | 1 | 0 | 0 | 1 |',
+      '| L3 | 0 | 0 | 0 | 1 | 1 |',
+      '| Total | 1 | 1 | 0 | 1 | 3 |',
+    ]);
+  });
+
+  it('fails a row a stray pipe splits into more cells', () => {
+    const rows = good.replace('no fuzzing |', 'no fuzzing | extra |');
+    expect(checkAisvs(page(rows), reqs, exists).join('\n')).toMatch(/1\.1\.2: needs 6 cells/);
   });
 
   it('reads only backticked tokens with a slash as paths', () => {
@@ -69,6 +89,15 @@ describe('AISVS status page check (ADR 0032)', () => {
     expect(errors).toMatch(/1\.1\.1: status must be one of/);
     expect(errors).toMatch(/1\.1\.2: Met needs at least one evidence path/);
     expect(errors).toMatch(/2\.1\.1: Not met needs a gap or reason/);
+  });
+
+  it('fails Met without a test path, and a path outside the repository', () => {
+    const rows = good
+      .replace(', `packages/llm/test/x.test.ts`, `untrusted()`', '')
+      .replace('`packages/llm/test/x.test.ts:12`', '`../secrets/x.test.ts`');
+    const errors = checkAisvs(page(rows), reqs, () => true).join('\n');
+    expect(errors).toMatch(/1\.1\.1: Met needs a test, eval or workflow path/);
+    expect(errors).toMatch(/1\.1\.2: evidence path \.\.\/secrets\/x\.test\.ts must be inside/);
   });
 
   it('fails an evidence path that is no longer in the tree', () => {
