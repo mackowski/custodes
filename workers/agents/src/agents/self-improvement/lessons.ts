@@ -94,7 +94,13 @@ function eventLine(e: OutcomeEvent): string {
 
 function issueBlock(t: ThreadInput): string {
   if (t.issue === null) return '(opening post not available)';
-  const head = `opened by ${t.issue.author ?? 'unknown'} at ${t.issue.createdAt}`;
+  // Outside the envelope: only a login-shaped author and an ISO-shaped time.
+  const author =
+    t.issue.author !== null && /^[A-Za-z0-9-]{1,39}(\[bot\])?$/.test(t.issue.author)
+      ? t.issue.author
+      : 'unknown';
+  const at = /^[0-9TZ:.+-]{1,40}$/.test(t.issue.createdAt) ? t.issue.createdAt : 'unknown';
+  const head = `opened by ${author} at ${at}`;
   return `${head}\n${untrusted(
     `github:${t.thread}:opening-post`,
     `Title: ${clip(t.issue.title, 300)}\n\n${clip(t.issue.body, ISSUE_BODY_CHARS)}`,

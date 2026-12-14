@@ -116,15 +116,19 @@ function actionLabels(detail: string): string[] {
  * proposal was made: the opening post, the comments before it, the labels set before it, with the
  * agent's own message builder (2026-12-14: #217's cases were written by the model, one of them
  * with a comment the thread never had). Approximate: no cheat sheet text, referenced issues or
- * linked pull requests (self-improvement does not read them), and the opening post as it is now.
+ * linked pull requests (self-improvement does not read them), no assignees, labels known only from
+ * the thread, and the opening post as it is now.
  * Null when the opening post could not be read.
  */
 export function proposalReviewInput(l: Lesson): string | null {
   const issue = l.context.issue;
   if (issue === null) return null;
   const [repo] = l.thread.split('#');
-  const before = Date.parse(l.proposal.at);
-  const earlier = [...l.context.before, ...l.context.events]
+  // GitHub's times have whole seconds and the broker stamps a proposal before it runs: an event
+  // in the proposal's own second (e.g. the label it added) is not "before" it.
+  const before = Math.floor(Date.parse(l.proposal.at) / 1000) * 1000;
+  const all = [...l.context.before, ...l.context.events];
+  const earlier = all
     .filter((e) => e.at !== null && Date.parse(e.at) < before)
     .sort((a, b) => Date.parse(a.at ?? '') - Date.parse(b.at ?? ''));
   const comments: IssueComment[] = earlier
@@ -135,15 +139,16 @@ export function proposalReviewInput(l: Lesson): string | null {
       created_at: e.at ?? '',
       ...(e.association !== null ? { author_association: e.association } : {}),
     }));
-  const current = new Set<string>();
+  // The agent sees every repository label; the nearest we have is every label the thread ever
+  // carried plus the proposal's own, so a "should have proposed X" case can pass.
   const known = new Set<string>(actionLabels(l.proposal.detail));
+  for (const e of all) if (e.label !== null) known.add(e.label);
+  const current = new Set<string>();
   for (const e of earlier) {
     if (e.label === null) continue;
-    known.add(e.label);
     if (e.kind === 'labeled') current.add(e.label);
     if (e.kind === 'unlabeled') current.delete(e.label);
   }
-  for (const c of current) known.add(c);
   const publicIssue: PublicIssue = {
     number: issue.number,
     title: issue.title,

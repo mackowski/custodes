@@ -189,7 +189,7 @@ The operator closed it and decided (2026-12-14, #133), after three independent r
 - **triage-apply's lessons are proposal-review's.** triage-apply carries out proposal-review's
   labels and comment unchanged; the assignee is chosen by code, so a lesson about it is described,
   not encoded. triage has no action of its own and pr-gate's prompt is still code: both leave the
-  lesson suites, and the history grant drops them.
+  lesson suites. The history grant drops them and proposal-review (read-only, no broker records).
 - **Judged on what the agent knew.** The lessons step sees the opening post and the events before
   the first proposal (context, never citable) through a new `issue` read (public data). A lesson
   needs a correction the agent could have avoided then; later developments and Custodes' own

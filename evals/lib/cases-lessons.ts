@@ -10,10 +10,10 @@
 // flow style). No YAML library is needed, and appending a case appends lines (append-only check):
 //
 //   # comment lines and blank lines are allowed
-//   - description: "a mislabelled bug"
+//   - description: "a pitch for the submitter is not a gap"
 //     source: {"proposal":"verdict:12","event":"123","thread":"OWASP/CheatSheetSeries#1"}
-//     fixture: "evals/fixtures/triage/lessons/verdict-12.json"
-//     expect: [{"path":"kind","equals":"bug"}]
+//     fixture: "evals/fixtures/proposal-review/lessons/verdict-12.json"
+//     expect: [{"path":"verdict","equals":"not_applicable"}]
 import {
   CasesLessonsFile,
   draftPathProblem,

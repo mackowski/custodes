@@ -28,6 +28,7 @@ import {
   SELF_IMPROVEMENT_BRANCH_PREFIX,
 } from '../packages/schema/src/self-improvement.js';
 import { lessonsFileProblems, suiteOfCasesPath } from '../evals/lib/cases-lessons.js';
+import { PROMPT_FILES, promptFromTemplate } from '../evals/lib/prompt-template.js';
 
 /** One line of `git diff --name-status`: status letter(s) and the path(s). */
 export interface Change {
@@ -122,6 +123,15 @@ export function agentChangeProblems(changes: readonly Change[], tree: Tree): str
     }
     const existing = existingFileProblem(c.path, prevText, nextText);
     if (existing) problems.push(`${at}: ${existing}`);
+    // A prompt text file must still build: the rules placeholder once, no template syntax (ADR
+    // 0029 amendment 2026-12-14). Base-branch code, as every check here.
+    if (Object.values(PROMPT_FILES).includes(c.path)) {
+      try {
+        promptFromTemplate(nextText);
+      } catch {
+        problems.push(`${at}: prompt does not build (rules placeholder or template syntax)`);
+      }
+    }
   }
   if (total > DRAFT_MAX_TOTAL_BYTES) problems.push(`over ${DRAFT_MAX_TOTAL_BYTES} bytes in total`);
   return problems;

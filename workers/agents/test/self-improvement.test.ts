@@ -583,6 +583,39 @@ describe('draft checks before the broker', () => {
     ).toEqual([]);
   });
 
+  it("rebuilds the thread as it was: labels replayed, the proposal's own second excluded", () => {
+    const at = (t: string) => ev(String(Date.parse(t)), t);
+    const l = {
+      ...lesson(),
+      // The broker stamps the proposal before it runs; GitHub stores whole seconds.
+      proposal: proposal({ at: '2026-11-20T10:00:00.400Z' }),
+      context: {
+        ...CONTEXT,
+        before: [
+          { ...at('2026-11-19T09:00:00Z'), kind: 'labeled', label: 'ACK_WAITING' },
+          { ...at('2026-11-19T09:30:00Z'), kind: 'labeled', label: 'HELP_WANTED' },
+          { ...at('2026-11-19T09:40:00Z'), kind: 'unlabeled', label: 'HELP_WANTED' },
+          { ...at('2026-11-19T10:00:00Z'), kind: 'comment', label: null, body: 'Earlier comment.' },
+        ],
+        events: [
+          // Added by the proposal itself, in its own second.
+          { ...at('2026-11-20T10:00:00Z'), kind: 'labeled', label: 'ACK_OBTAINED' },
+          { ...at('2026-11-20T12:00:00Z'), kind: 'labeled', label: 'NEW_CS' },
+          { ...at('2026-11-20T12:30:00Z'), kind: 'comment', label: null, body: 'Later comment.' },
+        ],
+      },
+    };
+    const user = proposalReviewInput(l) ?? '';
+    const known = /Known labels: (.*)/.exec(user)?.[1] ?? '';
+    // Every label the thread ever carried is offered, so a "should have added X" case can pass.
+    for (const name of ['ACK_WAITING', 'HELP_WANTED', 'ACK_OBTAINED', 'NEW_CS'])
+      expect(known, name).toContain(name);
+    expect(user).toContain('current labels: ACK_WAITING');
+    expect(user).not.toMatch(/current labels: [^\n]*(HELP_WANTED|ACK_OBTAINED|NEW_CS)/);
+    expect(user).toContain('Earlier comment.');
+    expect(user).not.toContain('Later comment.');
+  });
+
   it('shows the prompt file with its rules placeholder intact, and the code-built case input', () => {
     const msg = buildDraftMessage([lesson()], given, new Map());
     // untrusted() escapes `<untrusted` in any case, so the placeholder must not start with `<`.

@@ -12,9 +12,9 @@ import { LESSON_SUITE_NAMES, SUITE_FILES } from '@custodes/schema';
 export const SUITE_OF_AGENT: Readonly<Record<string, string>> = {
   // triage-apply carries out proposal-review's answer unchanged (labels, comment; the assignee is
   // chosen by code): a correction of one is a lesson for proposal-review (2026-12-14, #217 sent
-  // the 3098 lesson to triage's digest prompt). triage itself has no action to correct.
+  // the 3098 lesson to triage's digest prompt). triage and proposal-review are read-only: no
+  // broker record of theirs to correct.
   'triage-apply': 'proposal-review',
-  'proposal-review': 'proposal-review',
   'backlog-review': 'backlog-review',
 };
 export { SUITE_FILES };

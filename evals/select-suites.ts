@@ -57,7 +57,6 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
     `${AGENTS}specialists/proposal.ts`,
     // The system prompt as a text file, its builder and the script that writes it for the evals.
     `${AGENTS}specialists/proposal-system.md`,
-    'packages/llm/src/untrusted.ts',
     // Builds the thread part of proposal-review's message.
     `${AGENTS}specialists/thread.ts`,
     `${AGENTS}specialists/select.ts`,

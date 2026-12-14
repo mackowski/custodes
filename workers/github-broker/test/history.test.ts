@@ -90,7 +90,7 @@ const close = { type: 'pr.close', repo: 'OWASP/CheatSheetSeries', pull: 3, body:
 describe('/v1/history (#133, ADR 0029)', () => {
   it('refuses an unsigned request', async () => {
     const res = await call(
-      { agentId: 'proposal-review', since: '2026-11-01T00:00:00Z', until: '2026-11-02T00:00:00Z' },
+      { agentId: 'triage-apply', since: '2026-11-01T00:00:00Z', until: '2026-11-02T00:00:00Z' },
       { unsigned: true },
     );
     expect(res.status).toBe(401);
@@ -112,11 +112,11 @@ describe('/v1/history (#133, ADR 0029)', () => {
       { since: '2026-11-02T00:00:00Z', until: '2026-11-01T00:00:00Z' },
       { since: '2026-11-01T00:00:00Z', until: '2026-11-02T00:00:00Z', cursor: 'x' },
     ]) {
-      const res = await call({ agentId: 'proposal-review', ...w });
+      const res = await call({ agentId: 'triage-apply', ...w });
       expect(res.status, JSON.stringify(w)).toBe(400);
     }
     const sixty = await call({
-      agentId: 'proposal-review',
+      agentId: 'triage-apply',
       since: '2026-09-02T00:00:00Z',
       until: '2026-11-01T00:00:00Z',
     });
@@ -124,14 +124,14 @@ describe('/v1/history (#133, ADR 0029)', () => {
   });
 
   it('returns audit and approval rows of that agent in the window, ids and actions only', async () => {
-    await auditRow(uuid(1), '2026-10-05T10:00:00.000Z', 'proposal-review', close, {
+    await auditRow(uuid(1), '2026-10-05T10:00:00.000Z', 'triage-apply', close, {
       githubUrl: 'https://github.com/OWASP/CheatSheetSeries/pull/3',
     });
     await auditRow(uuid(2), '2026-10-05T11:00:00.000Z', 'pr-gate', close);
-    await auditRow(uuid(3), '2026-09-01T10:00:00.000Z', 'proposal-review', close);
+    await auditRow(uuid(3), '2026-09-01T10:00:00.000Z', 'triage-apply', close);
     const store = new ApprovalStore(env.AUDIT);
     const req: BrokerRequest = {
-      agentId: 'proposal-review',
+      agentId: 'triage-apply',
       agentVersion: '0.1.0',
       runId: uuid(9),
       triggeredBy: { kind: 'schedule' },
@@ -152,7 +152,7 @@ describe('/v1/history (#133, ADR 0029)', () => {
     );
 
     const res = await call({
-      agentId: 'proposal-review',
+      agentId: 'triage-apply',
       since: '2026-10-01T00:00:00Z',
       until: '2026-10-10T00:00:00Z',
     });
@@ -164,7 +164,7 @@ describe('/v1/history (#133, ADR 0029)', () => {
         kind: 'audit',
         id: uuid(1),
         at: '2026-10-05T10:00:00.000Z',
-        agentId: 'proposal-review',
+        agentId: 'triage-apply',
         actionType: 'pr.close',
         repo: 'OWASP/CheatSheetSeries',
         status: 'allowed',
@@ -175,7 +175,7 @@ describe('/v1/history (#133, ADR 0029)', () => {
         kind: 'approval',
         id: approval.id,
         at: '2026-10-06T00:00:00.000Z',
-        agentId: 'proposal-review',
+        agentId: 'triage-apply',
         actionType: 'issue.label.add',
         repo: 'OWASP/CheatSheetSeries',
         status: 'rejected',
@@ -214,7 +214,7 @@ describe('/v1/history (#133, ADR 0029)', () => {
     const ks = new KillSwitch(env.KILL_SWITCH);
     await ks.halt('self-improvement', 'test', 'tester');
     const res = await call({
-      agentId: 'proposal-review',
+      agentId: 'triage-apply',
       since: '2026-11-01T00:00:00Z',
       until: '2026-11-02T00:00:00Z',
     });

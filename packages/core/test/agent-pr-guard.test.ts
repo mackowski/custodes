@@ -49,9 +49,18 @@ describe('agent-pr-guard: an agent branch', () => {
   it('accepts a prompt change, a new fixture and an appended case', () => {
     const t = tree(
       { [CASES]: ONE, [PROMPT]: 'a' },
-      { [CASES]: TWO, [PROMPT]: 'b', [FIXTURE]: vars },
+      { [CASES]: TWO, [PROMPT]: 'b\n[[UNTRUSTED_DATA_RULES]]\n', [FIXTURE]: vars },
     );
     expect(guard(AGENT, [mod(CASES), mod(PROMPT), add(FIXTURE)], t)).toEqual([]);
+  });
+
+  it('refuses a prompt text file that no longer builds (ADR 0029 amendment 2026-12-14)', () => {
+    for (const next of ['no rules\n', 'use {{ env.X }}\n[[UNTRUSTED_DATA_RULES]]\n']) {
+      const t = tree({ [PROMPT]: 'a' }, { [PROMPT]: next });
+      expect(guard(AGENT, [mod(PROMPT)], t), next).toEqual([
+        expect.stringMatching(/prompt does not build/),
+      ]);
+    }
   });
 
   it('refuses paths outside the allowlist, whatever else is right', () => {

@@ -189,7 +189,7 @@
       "tokenBinding": "PAT_READONLY",
       "repos": ["OWASP/CheatSheetSeries", "mackowski/custodes-sandbox", "mackowski/custodes"],
       "resources": ["timeline", "issue", "pulls", "contents"],
-      "history": ["proposal-review", "triage-apply", "backlog-review"]
+      "history": ["triage-apply", "backlog-review"]
     }
   }
 }

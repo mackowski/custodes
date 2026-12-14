@@ -16,9 +16,9 @@ comment that its recommendation was wrong. An outcome that agrees produces no le
 When at least one lesson survives the checks below, the agent writes one draft pull request with
 prompt or rule changes for the affected agents and new **lesson cases** (data-only eval cases in
 `evals/agents/<suite>/cases-lessons.yaml` with fixtures under `evals/fixtures/<suite>/lessons/`).
-Covered agents and suites (`suites.ts`): triage-apply and proposal-review → `proposal-review`
-(triage-apply carries out proposal-review's answer), backlog-review → `backlog-review`. triage (no
-action of its own), pr-gate (its prompt is still code) and cheatsheet-review are not covered (ADR
+Covered agents and suites (`suites.ts`): triage-apply → `proposal-review` (triage-apply carries out
+proposal-review's answer), backlog-review → `backlog-review`. triage and proposal-review (read-only,
+no broker records), pr-gate (its prompt is still code) and cheatsheet-review are not covered (ADR
 0029 amendment of 2026-12-14).
 
 The files a draft may write are one explicit list (`SUITE_FILES` and `draftPathProblem` in
