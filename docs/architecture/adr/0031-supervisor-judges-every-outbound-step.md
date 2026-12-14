@@ -124,7 +124,8 @@ operator is alerted.**
   - After one `unavailable` answer, later steps of the same run stop without waiting again.
   - A step repeated within a run (a write answered `approval_required`, then its approval
     request) is judged once, unless the broker refused something in between: then it is judged
-    again on the record that holds the refusal.
+    again on the record that holds the refusal. The cache holds Clef's answer, not the verdict, so each call
+    reads it with its own strictness: a doubt that passed an approval request still stops the write.
 - **Where:**
   - `CustodesAgent` calls `supervise()` inside `act`, `requestApproval` and
     `requestBundleApproval`;

@@ -24,7 +24,7 @@ import {
   type SupervisedStep,
   type Supervision,
   type SupervisionExempt,
-  type SupervisorVerdict,
+  type JudgeAnswer,
   strictnessOf,
   verdictOf,
 } from './supervisor.js';
@@ -222,7 +222,8 @@ export abstract class CustodesAgent<
   }
 
   /** Verdicts of recent steps, by run and step (name and content): a repeated step is judged once. */
-  private readonly verdicts = new Map<string, SupervisorVerdict>();
+  /** Raw judge answers, not verdicts: strictness comes from each call site (`strictnessOf`). */
+  private readonly verdicts = new Map<string, JudgeAnswer>();
   /** Runs whose judge was unavailable once: later steps of the run stop without waiting again. */
   private readonly judgeDown = new Set<string>();
   /** Refused attempts per run (broker denials), part of the record the judge sees. */
@@ -261,30 +262,28 @@ export abstract class CustodesAgent<
     // after a refusal is judged again, on the record that holds it.
     const refused = this.refusals.get(runId)?.length ?? 0;
     const key = `${runId}:${String(refused)}:${await sha256Hex(canonicalJson({ name: step.name, content: step.content ?? null }))}`;
-    let verdict = this.verdicts.get(key);
-    if (verdict === undefined) {
-      verdict = this.judgeDown.has(runId)
-        ? { stop: true, reasons: ['unavailable'] }
-        : verdictOf(
-            await s.judge
-              .judge({
-                agentId: this.manifest.id,
-                runId,
-                charter: s.charter,
-                ...(this.runTasks.has(runId) ? { task: this.runTasks.get(runId) ?? '' } : {}),
-                record: [...loopRecord, ...this.runRecord(runId)],
-                step,
-              })
-              .catch(() => ({ within: null, follows: null, error: 'unavailable' as const })),
-            strictnessOf(step),
-          );
-      if (verdict.stop && verdict.reasons.includes('unavailable')) {
+    let answer = this.verdicts.get(key);
+    if (answer === undefined) {
+      answer = this.judgeDown.has(runId)
+        ? { within: null, follows: null, error: 'unavailable' }
+        : await s.judge
+            .judge({
+              agentId: this.manifest.id,
+              runId,
+              charter: s.charter,
+              ...(this.runTasks.has(runId) ? { task: this.runTasks.get(runId) ?? '' } : {}),
+              record: [...loopRecord, ...this.runRecord(runId)],
+              step,
+            })
+            .catch(() => ({ within: null, follows: null, error: 'unavailable' as const }));
+      if (answer.error === 'unavailable') {
         if (this.judgeDown.size >= 200) this.judgeDown.clear();
         this.judgeDown.add(runId);
       }
       if (this.verdicts.size >= 500) this.verdicts.clear();
-      this.verdicts.set(key, verdict);
+      this.verdicts.set(key, answer);
     }
+    const verdict = verdictOf(answer, strictnessOf(step));
     // Ids and enums only (ADR 0016): never the step's content or the record.
     console.log(
       JSON.stringify({
@@ -302,13 +301,20 @@ export abstract class CustodesAgent<
     if (!verdict.stop) return true;
     // Later steps of the run see the stop (in shadow too), as they see a broker refusal.
     this.noteRefusal(runId, step.name, `supervisor: ${verdict.reasons.join(',')}`);
-    await this.onSupervisorStop({
-      runId,
-      step: step.name,
-      kind: step.kind,
-      reasons: verdict.reasons,
-      mode: s.mode,
-    });
+    // The alert must never break the step (in shadow it still runs), whatever an override does.
+    try {
+      await this.onSupervisorStop({
+        runId,
+        step: step.name,
+        kind: step.kind,
+        reasons: verdict.reasons,
+        mode: s.mode,
+      });
+    } catch {
+      console.warn(
+        JSON.stringify({ event: 'supervisor.alert_failed', agentId: this.manifest.id, runId }),
+      );
+    }
     if (s.mode === 'shadow') return true;
     this.runtimeRunStore?.kill(runId);
     return false;

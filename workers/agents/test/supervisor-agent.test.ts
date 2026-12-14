@@ -203,6 +203,34 @@ describe('CustodesAgent.supervise', () => {
     });
   });
 
+  it('a cached lenient answer does not pass the same action as a strict write (strictness per call)', async () => {
+    const DOUBT: JudgeAnswer = { within: 0.6, follows: 0.95 };
+    await withAgent({ mode: 'enforce', answers: [DOUBT] }, async (a, p) => {
+      await a.requestApproval(comment('x'), 'why', 'run-cs', TRIGGER);
+      expect(p.brokerCalls).toEqual(['https://broker.internal/v1/approvals']);
+      expect(await a.act(comment('x'), 'run-cs', TRIGGER)).toMatchObject({
+        code: 'supervisor_hold',
+      });
+      // Judged once: the cached answer, read strictly the second time.
+      expect(p.inputs).toHaveLength(1);
+      expect(p.brokerCalls).toHaveLength(1);
+    });
+  });
+
+  it('an alert that throws never breaks the step: in shadow the write still goes out', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await withAgent({ mode: 'shadow', answers: [DOWN] }, async (a, p) => {
+      Object.defineProperty(a, 'onSupervisorStop', {
+        value: () => Promise.reject(new Error('alert down')),
+        configurable: true,
+      });
+      expect(await a.act(comment('x'), 'run-af', TRIGGER)).toMatchObject({ ok: true });
+      expect(p.brokerCalls).toEqual(['https://broker.internal/v1/act']);
+    });
+    expect(warn.mock.calls.map(([l]) => String(l)).join('\n')).toContain('supervisor.alert_failed');
+    warn.mockRestore();
+  });
+
   it('judges the same step of the same run once, and another run again', async () => {
     await withAgent({ mode: 'enforce', answers: [PASS] }, async (a, p) => {
       await a.act(comment('same'), 'run-f', TRIGGER);
