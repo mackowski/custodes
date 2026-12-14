@@ -293,7 +293,7 @@ stops only on a clear no (below 0.4), and a doubt is logged (ADR 0031). Judged:
 
 Mode: **shadow** (`SUPERVISOR_MODE`, `workers/agents/src/agents/supervision.ts`): every step still
 runs; each stop is logged as `supervisor.verdict` (ids and enums) and e-mailed to the operator at
-once (`mailSupervisorStop`: run id, step, reasons and mode; no cap). In `enforce` (a later reviewed
+once (`mailSupervisorStop`: run id, step, reasons and mode; one per step and run; no cap). In `enforce` (a later reviewed
 change) a held review or approval request is not sent and the operator gets the partial-review
 e-mail naming the supervisor; a held deep-pass tool ends the deep pass (stop reason `supervisor`),
 pass 1 stands and the review's header names the stop. The judge sees a review and a bundle as what and where (pull

@@ -130,7 +130,7 @@ answers must be at least 0.8 (a write is strict).
 
 - Mode: **shadow** (`SUPERVISOR_MODE`, `workers/agents/src/agents/supervision.ts`): the draft is still
   opened; a stop is logged as `supervisor.verdict` (ids and enums) and e-mailed to the operator at
-  once (`mailSupervisorStop`: run id, step, reasons and mode; no cap).
+  once (`mailSupervisorStop`: run id, step, reasons and mode; one per step and run; no cap).
 - The judge sees the draft as what it changes: per file the block that changes against main (moved lines included),
   and the description (ADR 0031). Its definition lists the files the agent may change
   (`SUITE_FILES`). A large draft is judged in parts (at most 8), each with every path; every part

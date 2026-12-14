@@ -257,9 +257,9 @@ events, earlier broker refusals and supervisor stops; never tool results). Both 
 least 0.8. Its runtime tools are all broker reads or `delegate` (`readOnly`), so they are not judged.
 
 - Mode: **shadow** (`SUPERVISOR_MODE`, `workers/agents/src/agents/supervision.ts`): the write still
-  runs; every stop is logged as `supervisor.verdict` (ids and enums), e-mailed to the operator at
-  once (`mailSupervisorStop`: run id, step, reasons and mode; no cap) and counted in the summary
-  e-mail as `supervisor:write:<reason>`.
+  runs; every stop is logged as `supervisor.verdict` (ids and enums); each stopped step is e-mailed to
+  the operator at once, once per run (`mailSupervisorStop`: run id, step, reasons and mode; no cap),
+  and counted once per step and run in the summary e-mail as `supervisor:write:<reason>`.
 - In `enforce` (a later reviewed change): the write does not run and returns `supervisor_hold`, the
   item's verdict row records it (so the item is not picked again every hour), that run is killed in
   the run store, and the rest of the proposal's writes do not run.
