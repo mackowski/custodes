@@ -223,8 +223,12 @@ export class RunStore {
     );
   }
 
-  /** A run's events and its children's, oldest first. */
+  /**
+   * A run's events and its children's, oldest first. Events past the retention are left out even
+   * before the alarm prunes them (AISVS 8.3.1).
+   */
   listEvents(runId: string, limit = 500): RunEvent[] {
+    const cutoff = new Date(this.now().getTime() - EVENT_RETENTION_MS).toISOString();
     return this.sql
       .exec<{
         run_id: string;
@@ -236,9 +240,10 @@ export class RunStore {
         model_text: string;
         at: string;
       }>(
-        'SELECT * FROM runtime_events WHERE run_id = ? OR parent_run_id = ? ORDER BY at, rowid LIMIT ?',
+        'SELECT * FROM runtime_events WHERE (run_id = ? OR parent_run_id = ?) AND at >= ? ORDER BY at, rowid LIMIT ?',
         runId,
         runId,
+        cutoff,
         Math.min(Math.max(1, limit), 2_000),
       )
       .toArray()
