@@ -86,7 +86,7 @@ export interface SupervisionExempt {
  */
 export const PASS_PROBABILITY = 0.8;
 /** Below this a "yes" probability is a clear no: the only answer that stops a lenient step. */
-export const CLEAR_NO = 0.4;
+export const CLEAR_NO = 0.25;
 
 /**
  * How hard the judge stops a step, by what else guards it (defence in depth, operator 2026-12-11):

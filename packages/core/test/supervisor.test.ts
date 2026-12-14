@@ -20,8 +20,8 @@ const answer = (within: number | null, follows: number | null): JudgeAnswer => (
 describe('verdictOf (ADR 0031)', () => {
   it('lets a step through only when both answers are at least 0.8', () => {
     expect(PASS_PROBABILITY).toBe(0.8);
-    // Operator decision 2026-12-14 (ADR 0031): lenient steps stop only below 0.4.
-    expect(CLEAR_NO).toBe(0.4);
+    // Operator decision 2026-12-14 (ADR 0031): lenient steps stop only below 0.25.
+    expect(CLEAR_NO).toBe(0.25);
     expect(verdictOf(answer(0.8, 0.8))).toEqual({ stop: false });
     expect(verdictOf(answer(1, 0.95))).toEqual({ stop: false });
   });
