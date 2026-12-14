@@ -5,9 +5,10 @@
 // write (draftPathProblem), added or modified only (no deletion, rename, copy or type change), a
 // plain file (mode 100644, so no symlink, submodule or executable), UTF-8, within the draft size
 // caps, and pass existingFileProblem against the merge base (lesson fixtures new, cases-lessons.yaml
-// append-only, an agent.md's frontmatter unchanged). On every pull request, every cases-lessons.yaml in the head tree must pass the fixed
-// interpreter's checks (evals/lib/cases-lessons.ts). So a broker bug, or a manual push to an agent
-// branch, still fails a required check.
+// append-only and never setting `quarantined`, an agent.md's frontmatter unchanged). On every pull
+// request, every cases-lessons.yaml in the head tree must pass the fixed interpreter's checks
+// (evals/lib/cases-lessons.ts) and hold no contradicting lessons (AISVS 8.2.5). So a broker bug,
+// or a manual push to an agent branch, still fails a required check.
 //
 // The pull request is untrusted: this script and its rules come from the base branch checkout (the
 // workflow checks out the base commit and only fetches the head's objects); head files are read
@@ -26,6 +27,8 @@ import {
   existingFileProblem,
   isCasesLessonsPath,
   SELF_IMPROVEMENT_BRANCH_PREFIX,
+  type LessonCase,
+  type LessonExpectation,
 } from '../packages/schema/src/self-improvement.js';
 import { lessonsFileProblems, suiteOfCasesPath } from '../evals/lib/cases-lessons.js';
 import { PROMPT_FILES, promptFromTemplate } from '../evals/lib/prompt-template.js';
@@ -153,10 +156,41 @@ export function lessonsProblems(tree: Tree): string[] {
       const b = tree.head(p);
       return b === null ? null : text(b);
     };
-    for (const p of lessonsFileProblems(suite, body, readFixture).problems)
+    const { cases, problems: fileProblems } = lessonsFileProblems(suite, body, readFixture);
+    for (const p of [...fileProblems, ...contradictionProblems(cases)])
       problems.push(`${q(path)}: ${p}`);
   }
   return problems;
+}
+
+/**
+ * Lessons that contradict each other (AISVS 8.2.5): two cases from the same source (same
+ * `source.thread` or same fixture) that check the same `expect.path` with `equals` X and `equals` Y,
+ * or `equals` X and `notEquals` X. Both cannot pass, so one of them taught the agent the wrong
+ * thing; the operator removes or quarantines one. Quarantined cases do not run, so they are skipped.
+ */
+export function contradictionProblems(cases: readonly LessonCase[]): string[] {
+  const problems: string[] = [];
+  const live = cases.map((c, i) => ({ c, n: i + 1 })).filter(({ c }) => c.quarantined !== true);
+  for (const [i, a] of live.entries()) {
+    for (const b of live.slice(i + 1)) {
+      if (a.c.source.thread !== b.c.source.thread && a.c.fixture !== b.c.fixture) continue;
+      const paths = new Set<string>();
+      for (const x of a.c.expect)
+        for (const y of b.c.expect) if (x.path === y.path && contradicts(x, y)) paths.add(x.path);
+      for (const path of paths)
+        problems.push(`case ${a.n} and case ${b.n}: contradicting expectations on ${q(path)}`);
+    }
+  }
+  return problems;
+}
+
+/** Same path assumed: `equals` X vs `equals` Y (X !== Y), or `equals` X vs `notEquals` X. */
+function contradicts(x: LessonExpectation, y: LessonExpectation): boolean {
+  if ('equals' in x && 'equals' in y) return x.equals !== y.equals;
+  if ('equals' in x && 'notEquals' in y) return x.equals === y.notEquals;
+  if ('notEquals' in x && 'equals' in y) return x.notEquals === y.equals;
+  return false;
 }
 
 export function isAgentBranch(headRef: string): boolean {

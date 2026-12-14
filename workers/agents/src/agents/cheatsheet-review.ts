@@ -560,6 +560,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
       sleep: this.sleep,
       agentId: this.manifest.id,
       runId,
+      repo,
       turn,
       fetchLink: (url) => fetchLink(url, this.fetchImpl),
       fetchSource: (url) => fetchSource(url, this.fetchImpl, this.toMarkdown),

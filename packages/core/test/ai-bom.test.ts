@@ -6,10 +6,11 @@ import {
   PRICES_USD_PER_MTOK,
   renderAiBom,
   REVIEW_MODELS,
+  SAFETY_DOCS,
   uses,
 } from '../../../scripts/ai-bom.js';
 
-describe('AI bill of materials (#145, AISVS 6.2.1 / 6.2.3)', () => {
+describe('AI bill of materials (#145, AISVS 6.2.1 / 6.2.3 / 11.1.1)', () => {
   const bom = buildAiBom();
 
   it('docs/security/ai-bom.json is what scripts/ai-bom.ts builds now (run `pnpm ai-bom`)', async () => {
@@ -28,6 +29,22 @@ describe('AI bill of materials (#145, AISVS 6.2.1 / 6.2.3)', () => {
       }
       if (m.hosts) expect(m.hosts.length).toBeGreaterThan(0);
     }
+  });
+
+  it('every model links its vendor safety document, or says why there is none (AISVS 11.1.1)', () => {
+    for (const m of bom.models) {
+      if (m.safetyDoc === null) {
+        expect(m.safetyDocNote?.trim(), m.id).toBeTruthy();
+      } else {
+        expect(new URL(m.safetyDoc).protocol, m.id).toBe('https:');
+        expect(m.safetyDocNote, m.id).toBeUndefined();
+      }
+    }
+  });
+
+  it('every SAFETY_DOCS entry belongs to a model an agent uses', () => {
+    const ids = new Set(bom.models.map((m) => m.id));
+    expect(Object.keys(SAFETY_DOCS).filter((id) => !ids.has(id))).toEqual([]);
   });
 
   it('every price row belongs to a model an agent uses', () => {

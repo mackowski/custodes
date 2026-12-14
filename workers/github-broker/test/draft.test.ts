@@ -247,6 +247,22 @@ describe('draftProblem: paths (#133, ADR 0029)', () => {
       ).toBe('cases_not_append_only at files[0]');
   });
 
+  it('refuses a cases-lessons.yaml append that sets quarantined (operator-only, AISVS 8.3.3)', async () => {
+    for (const content of [
+      '- a: 1\n  quarantined: true\n',
+      '- a: 1\n- a: 2\n  quarantinedBecause: "x"\n',
+    ])
+      expect(
+        await reasonOf(draft([file('evals/agents/proposal-review/cases-lessons.yaml', content)])),
+        JSON.stringify(content),
+      ).toBe('quarantine_by_agent at files[0]');
+    expect(
+      await reasonOf(
+        draft([file('evals/agents/backlog-review/cases-lessons.yaml', '- quarantined: true\n')]),
+      ),
+    ).toBe('quarantine_by_agent at files[0]');
+  });
+
   // Trees with a symlink, a submodule or a file where a listed path needs a directory.
   const BLOB = { mode: 0o100644, type: 'blob' as const, text: 'old\n' };
   const odd: Record<string, Node> = {

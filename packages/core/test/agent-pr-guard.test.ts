@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { formatLessonCase } from '../../../evals/lib/cases-lessons.js';
 import {
   agentChangeProblems,
+  contradictionProblems,
   guard,
   lessonsProblems,
   parseNameStatus,
@@ -12,6 +13,7 @@ import {
 import {
   DRAFT_MAX_FILE_BYTES,
   SELF_IMPROVEMENT_BRANCH_PREFIX,
+  type LessonExpectation,
 } from '../../schema/src/self-improvement.js';
 
 const AGENT = `${SELF_IMPROVEMENT_BRANCH_PREFIX}run-1`;
@@ -120,6 +122,33 @@ describe('agent-pr-guard: an agent branch', () => {
     expect(agentChangeProblems([mod(FIXTURE)], fixture)).toEqual([`"${FIXTURE}": fixture_exists`]);
   });
 
+  it('refuses a draft that sets quarantined, on a new case or on the last case on main (AISVS 8.3.3)', () => {
+    const quarantine = '  quarantined: true\n  quarantinedBecause: "x"\n';
+    const onLast = tree({ [CASES]: ONE }, { [CASES]: ONE + quarantine, [FIXTURE]: vars });
+    expect(agentChangeProblems([mod(CASES)], onLast)).toEqual([`"${CASES}": quarantine_by_agent`]);
+    const newCase = tree({ [CASES]: ONE }, { [CASES]: TWO + quarantine, [FIXTURE]: vars });
+    expect(agentChangeProblems([mod(CASES)], newCase)).toEqual([`"${CASES}": quarantine_by_agent`]);
+    const newFile = tree({}, { [CASES]: ONE + quarantine, [FIXTURE]: vars });
+    expect(agentChangeProblems([add(CASES)], newFile)).toEqual([`"${CASES}": quarantine_by_agent`]);
+    // An append that completes a partial last line on main (two spaces left there) is caught too.
+    const partial = tree({ [CASES]: `${ONE}  ` }, { [CASES]: `${ONE}  quarantined: true\n` });
+    expect(agentChangeProblems([mod(CASES)], partial)).toEqual([`"${CASES}": quarantine_by_agent`]);
+    // The word in a description is not the key.
+    const word = TWO.replace('another', 'quarantined: no');
+    expect(agentChangeProblems([mod(CASES)], tree({ [CASES]: ONE }, { [CASES]: word }))).toEqual(
+      [],
+    );
+  });
+
+  it('keeps a case the operator quarantined on main when the agent appends after it', () => {
+    const quarantined = `${ONE}  quarantined: true\n  quarantinedBecause: "wrong lesson"\n`;
+    const t = tree(
+      { [CASES]: quarantined },
+      { [CASES]: quarantined + ONE.replace('a mislabelled bug', 'another'), [FIXTURE]: vars },
+    );
+    expect(guard(AGENT, [mod(CASES)], t)).toEqual([]);
+  });
+
   it("refuses a change to an agent.md's frontmatter; its body may change", () => {
     const md = 'workers/agents/src/agents/backlog-review/item-review/agent.md';
     const base = '---\ntools: [read]\n---\nbody\n';
@@ -186,6 +215,65 @@ describe('agent-pr-guard: every pull request', () => {
     expect(lessonsProblems(tree({}, { [elsewhere]: '' }))).toEqual([
       `"${elsewhere}": suite_not_wired`,
     ]);
+  });
+});
+
+describe('agent-pr-guard: contradicting lessons (AISVS 8.2.5)', () => {
+  const OTHER_FIXTURE = 'evals/fixtures/proposal-review/lessons/verdict-13.json';
+  const kase = (
+    description: string,
+    expect: LessonExpectation[],
+    over: { thread?: string; fixture?: string } = {},
+  ) =>
+    formatLessonCase({
+      description,
+      source: {
+        proposal: 'verdict:12',
+        event: '123',
+        thread: over.thread ?? 'OWASP/CheatSheetSeries#1',
+      },
+      fixture: over.fixture ?? FIXTURE,
+      expect,
+    });
+  const files = (body: string) =>
+    tree({}, { [CASES]: body, [FIXTURE]: vars, [OTHER_FIXTURE]: vars });
+
+  it('fails on equals X vs equals Y and on equals X vs notEquals X from one source', () => {
+    const a = kase('a', [{ path: 'kind', equals: 'bug' }]);
+    const b = kase('b', [
+      { path: 'kind', equals: 'question' },
+      { path: 'labels', includes: 'x' },
+    ]);
+    expect(lessonsProblems(files(a + b))).toEqual([
+      `"${CASES}": case 1 and case 2: contradicting expectations on "kind"`,
+    ]);
+    const c = kase('c', [{ path: 'kind', notEquals: 'bug' }], { fixture: OTHER_FIXTURE });
+    expect(lessonsProblems(files(a + c))).toEqual([
+      `"${CASES}": case 1 and case 2: contradicting expectations on "kind"`,
+    ]);
+    // Same fixture, another thread: still one source.
+    const d = kase('d', [{ path: 'kind', equals: 'question' }], { thread: 'a/b#2' });
+    expect(lessonsProblems(files(a + d))).toHaveLength(1);
+  });
+
+  it('passes agreeing cases, other paths, other operators and unrelated sources', () => {
+    const a = kase('a', [{ path: 'kind', equals: 'bug' }]);
+    const same = kase('b', [{ path: 'kind', equals: 'bug' }]);
+    const otherPath = kase('c', [{ path: 'verdict', equals: 'close' }]);
+    const notOther = kase('d', [{ path: 'kind', notEquals: 'question' }]);
+    const oneOf = kase('e', [{ path: 'kind', oneOf: ['question'] }]);
+    const elsewhere = kase('f', [{ path: 'kind', equals: 'question' }], {
+      thread: 'a/b#2',
+      fixture: OTHER_FIXTURE,
+    });
+    expect(lessonsProblems(files(a + same + otherPath + notOther + oneOf + elsewhere))).toEqual([]);
+  });
+
+  it('skips a quarantined case: quarantining one is how the operator resolves a contradiction', () => {
+    const a = kase('a', [{ path: 'kind', equals: 'bug' }]);
+    const b = `${kase('b', [{ path: 'kind', equals: 'question' }])}  quarantined: true\n  quarantinedBecause: "contradicts case 1"\n`;
+    expect(lessonsProblems(files(a + b))).toEqual([]);
+    expect(contradictionProblems([])).toEqual([]);
   });
 });
 

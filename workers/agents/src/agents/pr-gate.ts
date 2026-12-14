@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { supervisionOf } from './supervision.js';
-import { errorType, invokeAgent, type Turn } from '@custodes/core';
+import { errorType, invokeAgent, redact, type Turn } from '@custodes/core';
 import { AgentHaltedError, CustodesAgent } from '@custodes/core/agent';
 import {
   ClefClient,
@@ -339,6 +339,10 @@ export class PrGateAgent extends CustodesAgent<AgentsEnv, PrGateState> {
       this.recordErrors([detail]);
       return { ok: false, detail };
     }
+    // Gateway metadata (ids only): the repository attributes token cost per repository (AISVS
+    // 12.2.5). Jev's and Clef's request types name only agentId and runId, but both send the whole
+    // object through gatewayMetadata(), so the extra key reaches the gateway logs.
+    const metadata = { agentId: this.manifest.id, runId, repo: this.repo };
     const clef = this.clef();
     // A hanging Clef must not stretch the poll towards POLL_LOCK_MS: it gets a time budget per poll
     // and is dropped for the rest of the poll after its first error.
@@ -356,7 +360,7 @@ export class PrGateAgent extends CustodesAgent<AgentsEnv, PrGateState> {
                 model: MODELS.decisionShadow,
                 state,
                 questions,
-                metadata: { agentId: this.manifest.id, runId },
+                metadata,
               },
               turn,
             )
@@ -492,7 +496,7 @@ export class PrGateAgent extends CustodesAgent<AgentsEnv, PrGateState> {
                         model: MODELS.decision,
                         state,
                         questions: MINOR_QUESTIONS,
-                        metadata: { agentId: this.manifest.id, runId },
+                        metadata,
                       },
                       turn,
                     ),
@@ -511,7 +515,7 @@ export class PrGateAgent extends CustodesAgent<AgentsEnv, PrGateState> {
                         model: MODELS.decision,
                         state,
                         questions: APPROVAL_QUESTIONS,
-                        metadata: { agentId: this.manifest.id, runId },
+                        metadata,
                       },
                       turn,
                     ),
@@ -693,8 +697,9 @@ export class PrGateAgent extends CustodesAgent<AgentsEnv, PrGateState> {
     now: Date,
     acted?: { attestationId: string },
   ): void {
-    // Titles are kept (made inert at render time) so the summary needs no extra read.
-    const title = pr.title.slice(0, 300);
+    // Titles are kept (made inert at render time) so the summary needs no extra read, with token
+    // shapes masked (AISVS 8.2.1).
+    const title = redact(pr.title).slice(0, 300);
     this.sql`INSERT INTO decisions (pr, head_sha, pr_updated_at, title, outcome, detail, decided_at,
         attestation_id, reported_at)
       VALUES (${pr.number}, ${pr.head.sha}, ${pr.updated_at}, ${title}, ${outcome},

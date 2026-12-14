@@ -58,6 +58,8 @@ export interface RunnerDeps {
   sleep: (ms: number) => Promise<void>;
   agentId: string;
   runId: string;
+  /** The reviewed repository, sent as gateway metadata for per-repository cost (AISVS 12.2.5). */
+  repo?: string;
   turn: Turn | undefined;
 }
 
@@ -113,7 +115,12 @@ async function ask<S extends z.ZodType>(
           max_tokens: maxTokens,
           ...(effort ? { reasoning_effort: effort } : {}),
           ...(m.hosts ? { hosts: m.hosts } : {}),
-          metadata: { agentId: deps.agentId, runId: deps.runId, subAgent: role },
+          metadata: {
+            agentId: deps.agentId,
+            runId: deps.runId,
+            subAgent: role,
+            ...(deps.repo !== undefined ? { repo: deps.repo } : {}),
+          },
         },
         sub,
       );

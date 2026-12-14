@@ -181,6 +181,14 @@ describe('window and proposals', () => {
     expect(selectProposals(all, cited).map((p) => p.id)).toEqual([P2]);
   });
 
+  it('still counts a quarantined lesson as cited, so it is never proposed again (AISVS 8.3.3)', () => {
+    const cited = citedProposalIds([
+      `- description: "d"\n  source: {"proposal":"${P1}","event":"1","thread":"a/b#1"}\n  fixture: "evals/fixtures/proposal-review/lessons/x.json"\n  expect: [{"path":"kind","equals":"bug"}]\n  quarantined: true\n  quarantinedBecause: "wrong lesson"\n`,
+    ]);
+    expect([...cited]).toEqual([P1]);
+    expect(selectProposals(proposalsFromHistory([entry()], W), cited)).toEqual([]);
+  });
+
   it('checks at most MAX_PROPOSALS, newest first', () => {
     const many = Array.from({ length: MAX_PROPOSALS + 5 }, (_, i) =>
       entry({
