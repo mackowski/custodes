@@ -8,7 +8,15 @@
 //   pnpm --filter ./workers/agents exec esbuild ../../evals/lib/write-prompts.ts --bundle \
 //     --platform=node --format=esm --outfile=/tmp/write-prompts.mjs && node /tmp/write-prompts.mjs
 import process from 'node:process';
-import { closeSync, constants, fstatSync, openSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { PROMPT_FILES, promptFromTemplate } from './prompt-template.js';
 
 /** A plain file's text; a symlink or anything else is refused. */
@@ -25,7 +33,10 @@ function readPlain(path: string): string {
 export function writePrompts(root: string): number {
   for (const [suite, file] of Object.entries(PROMPT_FILES)) {
     const prompt = promptFromTemplate(readPlain(`${root}${file}`));
-    writeFileSync(`${root}evals/agents/${suite}/system.txt`, `${prompt}\n`);
+    const target = `${root}evals/agents/${suite}/system.txt`;
+    // Never write through a link left at the target (the read side refuses links too).
+    rmSync(target, { force: true });
+    writeFileSync(target, `${prompt}\n`, { flag: 'wx' });
   }
   return Object.keys(PROMPT_FILES).length;
 }
