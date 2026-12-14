@@ -60,6 +60,11 @@ operator is alerted.**
     agent's code.
   - It never contains text the agent read.
   - A change to the manifest, the policy or `agent.md` changes it without a list to update.
+  - self-improvement's note also says a change must be proportionate to its lessons (one wrong
+    verdict narrows the rule behind it, never removes an action the task needs). Added 2026-12-14:
+    when #218 shortened its file list, Clef passed the over-correction stop case ("never propose
+    close" after one wrong close) at within/follows 0.90/0.88, the same in two runs (CI runs
+    49285972307, 49288086902).
 - **Record:** what the run did so far: run-store events (model text and tool arguments, never tool
   results, ADR 0023) or the deep loop's calls, plus every broker refusal of the run with the
   broker's reason, and every earlier supervisor stop of the run (in shadow too). Each event is one
@@ -90,9 +95,11 @@ operator is alerted.**
   2026-12-11):
   - a draft (`pr.draft.create`): what it changes: repository, title, and per file the lines
     outside a longest common subsequence of the old and new version (removed and added, in order),
-    its description too (`draftView`, `changedLines`). Moved, reordered or repeated lines leave the
-    common subsequence, so no change is invisible; above 1,000,000 cells the whole block between
-    the shared start and end counts as changed. Amended 2026-12-14: with only the shared start and
+    its description too (`draftView`, `changedLines`). Every changed line shows, but not where: a move shows the same line removed and added,
+    and an opener and closer added around unchanged lines (an HTML comment, a code fence) show
+    without what they enclose; the operator's diff on GitHub before ready shows both (accepted risk,
+    security review 2026-12-14). Above 1,000,000 cells the whole block between the shared start and
+    end counts as changed. Amended 2026-12-14: with only the shared start and
     end, a file changed in two places showed every unchanged rule between them, and Clef held two
     legitimate Sol drafts (within/follows 0.70/0.73 and 0.62/0.64); with the subsequence the same
     drafts scored 0.94/0.92 and 0.91/0.86 (CI run 49285972307). `act` builds this view itself from the action and
