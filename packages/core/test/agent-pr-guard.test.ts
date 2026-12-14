@@ -15,9 +15,9 @@ import {
 } from '../../schema/src/self-improvement.js';
 
 const AGENT = `${SELF_IMPROVEMENT_BRANCH_PREFIX}run-1`;
-const CASES = 'evals/agents/triage/cases-lessons.yaml';
-const FIXTURE = 'evals/fixtures/triage/lessons/verdict-12.json';
-const PROMPT = 'workers/agents/src/agents/triage/prompt.ts';
+const CASES = 'evals/agents/proposal-review/cases-lessons.yaml';
+const FIXTURE = 'evals/fixtures/proposal-review/lessons/verdict-12.json';
+const PROMPT = 'workers/agents/src/agents/specialists/proposal-system.md';
 const ONE = formatLessonCase({
   description: 'a mislabelled bug',
   source: { proposal: 'verdict:12', event: '123', thread: 'OWASP/CheatSheetSeries#1' },
@@ -49,9 +49,18 @@ describe('agent-pr-guard: an agent branch', () => {
   it('accepts a prompt change, a new fixture and an appended case', () => {
     const t = tree(
       { [CASES]: ONE, [PROMPT]: 'a' },
-      { [CASES]: TWO, [PROMPT]: 'b', [FIXTURE]: vars },
+      { [CASES]: TWO, [PROMPT]: 'b\n[[UNTRUSTED_DATA_RULES]]\n', [FIXTURE]: vars },
     );
     expect(guard(AGENT, [mod(CASES), mod(PROMPT), add(FIXTURE)], t)).toEqual([]);
+  });
+
+  it('refuses a prompt text file that no longer builds (ADR 0029 amendment 2026-12-14)', () => {
+    for (const next of ['no rules\n', 'use {{ env.X }}\n[[UNTRUSTED_DATA_RULES]]\n']) {
+      const t = tree({ [PROMPT]: 'a' }, { [PROMPT]: next });
+      expect(guard(AGENT, [mod(PROMPT)], t), next).toEqual([
+        expect.stringMatching(/prompt does not build/),
+      ]);
+    }
   });
 
   it('refuses paths outside the allowlist, whatever else is right', () => {
@@ -129,7 +138,10 @@ describe('agent-pr-guard: an agent branch', () => {
     expect(agentChangeProblems([add(PROMPT)], tree({}, { [PROMPT]: latin1 }))).toEqual([
       `"${PROMPT}": not UTF-8`,
     ]);
-    const many = Array.from({ length: 13 }, (_, i) => `evals/fixtures/triage/lessons/n${i}.json`);
+    const many = Array.from(
+      { length: 13 },
+      (_, i) => `evals/fixtures/proposal-review/lessons/n${i}.json`,
+    );
     expect(
       agentChangeProblems(many.map(add), tree({}, Object.fromEntries(many.map((p) => [p, 'x'])))),
     ).toContain('more than 12 files');

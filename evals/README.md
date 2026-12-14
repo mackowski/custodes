@@ -70,24 +70,25 @@ REST path (`CF_WORKERS_AI_EVAL_TOKEN`, as `providers/clef.mjs`) and decides with
 ## Lesson cases (`cases-lessons.yaml`, #133, ADR 0029)
 
 The self-improvement agent adds eval cases as data, never as code, to one file per suite:
-`agents/<suite>/cases-lessons.yaml`, only in the suites whose config loads it (`triage`, `pr-gate`,
-`proposal-review`, `backlog-review`; `LESSON_SUITES` in `lib/cases-lessons.ts`). The format is a
+`agents/<suite>/cases-lessons.yaml`, only in the suites whose config loads it (`proposal-review`,
+`backlog-review`; `LESSON_SUITES` in `lib/cases-lessons.ts`). The format is a
 block list whose every value is one line of JSON, so no YAML library is needed and appending a case
 appends lines (`.prettierignore` keeps prettier from rewriting it):
 
 ```text
-- description: "a mislabelled bug"
-  source: {"proposal":"verdict:12","event":"123","thread":"OWASP/CheatSheetSeries#1"}
-  fixture: "evals/fixtures/triage/lessons/verdict-12.json"
-  expect: [{"path":"kind","equals":"bug"},{"path":"labels","excludes":"spam"}]
+- description: "a pitch for the submitter is not a gap [input rebuilt from the thread]"
+  source: {"proposal":"fac451b0-3a37-4b44-ada5-f06fcceae881","event":"123","thread":"OWASP/CheatSheetSeries#1"}
+  fixture: "evals/fixtures/proposal-review/lessons/11111111-1.json"
+  expect: [{"path":"verdict","equals":"not_applicable"},{"path":"addLabels","excludes":"ACK_OBTAINED"}]
 ```
 
 - Keys and types: `CasesLessonsFile` in `packages/schema/src/self-improvement.ts`; nothing else (no
   `assert`, `vars`, `type: javascript`, `python` or unknown keys).
 - `fixture`: a JSON file under `fixtures/<suite>/lessons/` of the same suite, a plain file (no
-  symlink), whose object is the case's promptfoo `vars`: exactly the suite's vars (`user` for triage
-  and proposal-review, `diff` and `expect` for pr-gate, `fixture` (an object) for backlog-review), so
-  a fixture cannot replace a var the config sets, such as the system prompt.
+  symlink), whose object is the case's promptfoo `vars`: exactly the suite's vars (`user` for
+  proposal-review, `fixture` (an object) for backlog-review), so a fixture cannot replace a var the
+  config sets, such as the system prompt. The agent's code builds it from the real thread; the model
+  writes only the description and `expect` (ADR 0029 amendment 2026-12-14).
 - No Nunjucks syntax (`{{`, `{%`, `{#`) and no `file://` or `package:` prefix in a string var, the
   description or an expected value: promptfoo renders string vars as templates (with `env`) and
   loads or runs `file://` vars.

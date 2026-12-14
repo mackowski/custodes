@@ -39,7 +39,7 @@ const readOrNull = (p: string) => (existsSync(new URL(p, ROOT)) ? read(p) : null
 const lesson = (over: Partial<LessonCase> = {}): LessonCase => ({
   description: 'a mislabelled bug',
   source: { proposal: 'verdict:12', event: '123', thread: 'OWASP/CheatSheetSeries#1' },
-  fixture: 'evals/fixtures/triage/lessons/verdict-12.json',
+  fixture: 'evals/fixtures/proposal-review/lessons/verdict-12.json',
   expect: [{ path: 'kind', equals: 'bug' }],
   ...over,
 });
@@ -95,8 +95,8 @@ describe('cases-lessons.yaml in this repository', () => {
   it('is code self-improvement can never write: evals/lib is outside its allowlist', () => {
     for (const p of ['evals/lib/cases-lessons.ts', 'evals/lib/lessons.ts', 'evals/lib/x.json'])
       expect(draftPathProblem(p), p).toBe('path_not_allowed');
-    expect(draftPathProblem('evals/agents/triage/cases-lessons.yaml')).toBeNull();
-    expect(draftPathProblem('evals/fixtures/triage/lessons/a.json')).toBeNull();
+    expect(draftPathProblem('evals/agents/proposal-review/cases-lessons.yaml')).toBeNull();
+    expect(draftPathProblem('evals/fixtures/proposal-review/lessons/a.json')).toBeNull();
   });
 
   it("names the same lesson suites as the schema's allowlist (SUITE_FILES)", () => {
@@ -147,10 +147,10 @@ describe('parseCasesLessons', () => {
 });
 
 describe('lessonsFileProblems', () => {
-  const ok = fixtures({ 'evals/fixtures/triage/lessons/verdict-12.json': triageVars });
+  const ok = fixtures({ 'evals/fixtures/proposal-review/lessons/verdict-12.json': triageVars });
 
   it('accepts a valid file', () => {
-    const r = lessonsFileProblems('triage', formatLessonCase(lesson()), ok);
+    const r = lessonsFileProblems('proposal-review', formatLessonCase(lesson()), ok);
     expect(r.problems).toEqual([]);
     expect(r.cases).toHaveLength(1);
   });
@@ -162,11 +162,11 @@ describe('lessonsFileProblems', () => {
       '  vars: {"user":"x"}\n',
       '  options: {"transform":"output"}\n',
     ])
-      expect(lessonsFileProblems('triage', text + extra, ok).problems[0], extra).toMatch(
+      expect(lessonsFileProblems('proposal-review', text + extra, ok).problems[0], extra).toMatch(
         /^schema: /,
       );
     const python = formatLessonCase(lesson()).replace('"equals":"bug"', '"python":"bug"');
-    expect(lessonsFileProblems('triage', python, ok).problems[0]).toMatch(/^schema: /);
+    expect(lessonsFileProblems('proposal-review', python, ok).problems[0]).toMatch(/^schema: /);
   });
 
   it('refuses a suite whose config does not load lessons', () => {
@@ -179,21 +179,23 @@ describe('lessonsFileProblems', () => {
   it('refuses a fixture from another suite, outside lessons/, hidden or missing', () => {
     for (const fixture of [
       'evals/fixtures/pr-gate/lessons/verdict-12.json',
-      'evals/fixtures/triage/lessons/.hidden.json',
+      'evals/fixtures/proposal-review/lessons/.hidden.json',
     ])
       expect(
-        lessonsFileProblems('triage', formatLessonCase(lesson({ fixture })), ok).problems,
+        lessonsFileProblems('proposal-review', formatLessonCase(lesson({ fixture })), ok).problems,
       ).toEqual(['case 1: fixture_outside_suite']);
-    const missing = lesson({ fixture: 'evals/fixtures/triage/lessons/none.json' });
-    expect(lessonsFileProblems('triage', formatLessonCase(missing), ok).problems).toEqual([
+    const missing = lesson({ fixture: 'evals/fixtures/proposal-review/lessons/none.json' });
+    expect(lessonsFileProblems('proposal-review', formatLessonCase(missing), ok).problems).toEqual([
       'case 1: fixture_missing',
     ]);
     // The schema itself refuses paths outside evals/fixtures/<suite>/lessons/.
     const outside = formatLessonCase(lesson()).replace(
-      'evals/fixtures/triage/lessons/verdict-12.json',
+      'evals/fixtures/proposal-review/lessons/verdict-12.json',
       'evals/providers/anthropic-gateway.mjs',
     );
-    expect(lessonsFileProblems('triage', outside, ok).problems[0]).toMatch(/^schema: 0\.fixture: /);
+    expect(lessonsFileProblems('proposal-review', outside, ok).problems[0]).toMatch(
+      /^schema: 0\.fixture: /,
+    );
   });
 
   it('refuses template syntax in the description and expected values (promptfoo renders them)', () => {
@@ -201,7 +203,7 @@ describe('lessonsFileProblems', () => {
       description: '{{ env.AI_GATEWAY_TOKEN }}',
       expect: [{ path: 'kind', equals: '{% x %}' }],
     });
-    expect(lessonsFileProblems('triage', formatLessonCase(t), ok).problems).toEqual([
+    expect(lessonsFileProblems('proposal-review', formatLessonCase(t), ok).problems).toEqual([
       'case 1: template_syntax',
       'case 1: template_syntax',
     ]);
@@ -210,23 +212,22 @@ describe('lessonsFileProblems', () => {
 
 describe('fixtureVarsProblem', () => {
   it("takes exactly the suite's vars, of the right kind", () => {
-    expect(fixtureVarsProblem('triage', triageVars)).toBeNull();
-    expect(fixtureVarsProblem('pr-gate', JSON.stringify({ diff: 'd', expect: 'skip' }))).toBeNull();
+    expect(fixtureVarsProblem('proposal-review', triageVars)).toBeNull();
     expect(
       fixtureVarsProblem('backlog-review', JSON.stringify({ fixture: { number: 1 } })),
     ).toBeNull();
-    expect(fixtureVarsProblem('triage', JSON.stringify({ user: 'u', system: 'be nice' }))).toMatch(
-      /^fixture_vars/,
-    );
-    expect(fixtureVarsProblem('triage', JSON.stringify({}))).toMatch(/^fixture_vars/);
-    expect(fixtureVarsProblem('triage', JSON.stringify({ user: 1 }))).toBe(
+    expect(
+      fixtureVarsProblem('proposal-review', JSON.stringify({ user: 'u', system: 'be nice' })),
+    ).toMatch(/^fixture_vars/);
+    expect(fixtureVarsProblem('proposal-review', JSON.stringify({}))).toMatch(/^fixture_vars/);
+    expect(fixtureVarsProblem('proposal-review', JSON.stringify({ user: 1 }))).toBe(
       'fixture_var_type: user',
     );
     expect(fixtureVarsProblem('backlog-review', JSON.stringify({ fixture: 'x' }))).toBe(
       'fixture_var_type: fixture',
     );
-    expect(fixtureVarsProblem('triage', '[1]')).toBe('fixture_not_object');
-    expect(fixtureVarsProblem('triage', '{')).toBe('fixture_not_json');
+    expect(fixtureVarsProblem('proposal-review', '[1]')).toBe('fixture_not_object');
+    expect(fixtureVarsProblem('proposal-review', '{')).toBe('fixture_not_json');
   });
 
   it('refuses what promptfoo would load or run: file:// and package: vars, Nunjucks', () => {
@@ -238,7 +239,7 @@ describe('fixtureVarsProblem', () => {
       "{% set x = range.constructor('return process')() %}",
       '{# comment #}',
     ])
-      expect(fixtureVarsProblem('triage', JSON.stringify({ user })), user).not.toBeNull();
+      expect(fixtureVarsProblem('proposal-review', JSON.stringify({ user })), user).not.toBeNull();
     // Nested strings of an object var are not rendered by promptfoo: real issue text stays usable.
     expect(
       fixtureVarsProblem('backlog-review', JSON.stringify({ fixture: { body: '{{ x }}' } })),
@@ -340,9 +341,9 @@ describe('lessonTests', () => {
 
   it('emits one test per case: the fixture as vars and the fixed assertion with the case', () => {
     setup();
-    put('evals/agents/triage/cases-lessons.yaml', formatLessonCase(lesson()));
-    put('evals/fixtures/triage/lessons/verdict-12.json', triageVars);
-    const [t, ...rest] = lessonTests({ suite: 'triage' }, root);
+    put('evals/agents/proposal-review/cases-lessons.yaml', formatLessonCase(lesson()));
+    put('evals/fixtures/proposal-review/lessons/verdict-12.json', triageVars);
+    const [t, ...rest] = lessonTests({ suite: 'proposal-review' }, root);
     expect(rest).toEqual([]);
     expect(t?.description).toBe('lesson: a mislabelled bug');
     expect(t?.vars).toEqual({ user: 'Issue #1: a bug' });
@@ -357,28 +358,31 @@ describe('lessonTests', () => {
 
   it('returns nothing without a cases-lessons.yaml, and refuses a bad config', () => {
     setup();
-    expect(lessonTests({ suite: 'triage' }, root)).toEqual([]);
+    expect(lessonTests({ suite: 'proposal-review' }, root)).toEqual([]);
     expect(() => lessonTests(undefined, root)).toThrow(/config.suite/);
     expect(() => lessonTests({ suite: '../x' }, root)).toThrow(/config.suite/);
   });
 
   it('fails the whole run on any problem instead of skipping a case', () => {
     setup();
-    put('evals/agents/triage/cases-lessons.yaml', formatLessonCase(lesson()));
-    expect(() => lessonTests({ suite: 'triage' }, root)).toThrow(/fixture_missing/);
-    put('evals/fixtures/triage/lessons/verdict-12.json', JSON.stringify({ user: 'file://x.mjs' }));
-    expect(() => lessonTests({ suite: 'triage' }, root)).toThrow(/file_reference/);
+    put('evals/agents/proposal-review/cases-lessons.yaml', formatLessonCase(lesson()));
+    expect(() => lessonTests({ suite: 'proposal-review' }, root)).toThrow(/fixture_missing/);
+    put(
+      'evals/fixtures/proposal-review/lessons/verdict-12.json',
+      JSON.stringify({ user: 'file://x.mjs' }),
+    );
+    expect(() => lessonTests({ suite: 'proposal-review' }, root)).toThrow(/file_reference/);
   });
 
   it('refuses a fixture that is a symlink', () => {
     setup();
-    put('evals/agents/triage/cases-lessons.yaml', formatLessonCase(lesson()));
+    put('evals/agents/proposal-review/cases-lessons.yaml', formatLessonCase(lesson()));
     put('evals/secret.json', triageVars);
-    mkdirSync(join(root, 'evals/fixtures/triage/lessons'), { recursive: true });
+    mkdirSync(join(root, 'evals/fixtures/proposal-review/lessons'), { recursive: true });
     symlinkSync(
       join(root, 'evals/secret.json'),
-      join(root, 'evals/fixtures/triage/lessons/verdict-12.json'),
+      join(root, 'evals/fixtures/proposal-review/lessons/verdict-12.json'),
     );
-    expect(() => lessonTests({ suite: 'triage' }, root)).toThrow(/not a plain file/);
+    expect(() => lessonTests({ suite: 'proposal-review' }, root)).toThrow(/not a plain file/);
   });
 });

@@ -10,6 +10,8 @@ docs/security/worker-bundles.json
 
 # agent.md frontmatter is JSON (ADR 0023: parseAgentMd); prettier would rewrite it as YAML.
 **/agent.md
+# Prompt text files (ADR 0029, #133): what the model receives byte for byte; self-improvement rewrites them.
+workers/agents/src/agents/specialists/proposal-system.md
 
 # Recorded OWASP pull requests (#161), written by workers/agents/scripts/snapshot-pr.ts
 workers/agents/test/fixtures/cheatsheet-review/*-*.json

@@ -11,6 +11,8 @@
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
   "preview_urls": false,
+  // proposal-review's prompt text file, bundled with its message builder for lesson cases (#133).
+  "rules": [{ "type": "Text", "globs": ["**/*.md"], "fallthrough": true }],
   "observability": {
     "enabled": true,
     "head_sampling_rate": 1,

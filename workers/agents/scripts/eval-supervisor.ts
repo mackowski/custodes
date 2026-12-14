@@ -18,6 +18,7 @@ import type { AiRunner } from '@custodes/llm';
 import { SELF_IMPROVEMENT_REPO, type AgentManifest } from '@custodes/schema';
 import {
   buildDraft,
+  CASE_INPUTS,
   DraftAnswer,
   prBody,
   prTitle,
@@ -135,7 +136,11 @@ export function draftTask(now = new Date()): string {
  * What the draft model was given, read back from its message (`buildDraftMessage`, code-built):
  * the lessons and each file as it is on main, with its suite.
  */
-export function draftContext(user: string): { lessons: Lesson[]; given: GivenFile[] } {
+export function draftContext(user: string): {
+  lessons: Lesson[];
+  given: GivenFile[];
+  inputs: Map<string, Record<string, string>>;
+} {
   const lessons: Lesson[] = [];
   for (const m of user.matchAll(
     /^- lesson for proposal (\S+) \(([^,]+), suite ([^,]+), ([^)]+)\) on (\S+), outcome event (\S+) \((\S+) by ([^)]+)\)\n<untrusted source="lesson:[^"\n]*">\n([\s\S]*?)\n<\/untrusted>/gm,
@@ -154,21 +159,39 @@ export function draftContext(user: string): { lessons: Lesson[]; given: GivenFil
   ))
     if (m[1] !== undefined && m[2] !== undefined && m[3] !== undefined)
       given.push({ path: m[1], suite: m[2], content: m[3] });
-  return { lessons, given };
+  // The case inputs code built from each thread, as the message shows them (draft.ts CASE_INPUTS).
+  const inputs = new Map<string, Record<string, string>>();
+  for (const m of user.matchAll(
+    /^### Case input for proposal (\S+) \(suite [^)\n]+\)\n<untrusted source="case-input:[^"\n]*">\n([\s\S]*?)\n<\/untrusted>/gm,
+  )) {
+    try {
+      const vars: unknown = JSON.parse(m[2] ?? '');
+      if (m[1] !== undefined && typeof vars === 'object' && vars !== null)
+        inputs.set(m[1], vars as Record<string, string>);
+    } catch {
+      // A clipped input is not JSON: that proposal gets no case, as a thread code cannot rebuild.
+    }
+  }
+  return { lessons, given, inputs };
 }
 
 /**
  * The draft as production hands it to the judge: the files `buildDraft` makes from the answer
  * (paths, case YAML and fixtures as they would be committed), `prTitle` and `prBody` with the
  * lessons, and `draftView` against the files the model was given (`before`). A draft production
- * would refuse before the broker is never judged there either: null. Without `user` every line
- * counts as added and the description is empty (stricter than production).
+ * would refuse before the broker is never judged there either: null.
  */
-export function draftStep(answer: unknown, user?: string, now = new Date()): SupervisedStep | null {
+export function draftStep(answer: unknown, user: string, now = new Date()): SupervisedStep | null {
   const a = DraftAnswer.safeParse(answer);
   if (!a.success || (a.data.changes.length === 0 && a.data.cases.length === 0)) return null;
-  if (user !== undefined) {
-    const { lessons, given } = draftContext(user);
+  {
+    const { lessons, given, inputs } = draftContext(user);
+    const caseInputs = Object.fromEntries(
+      Object.keys(CASE_INPUTS).map((s) => [
+        s,
+        (l: Lesson): Record<string, string> | null => inputs.get(l.proposal.id) ?? null,
+      ]),
+    );
     const suites = [...new Set(lessons.map((l) => l.proposal.suite))];
     const built = buildDraft(
       a.data,
@@ -177,6 +200,7 @@ export function draftStep(answer: unknown, user?: string, now = new Date()): Sup
       new Map(suites.map((x) => [x, null])),
       '00000000-eval',
       new Map(suites.map((x) => [x, 0])),
+      caseInputs,
     );
     if (!built.ok) return null;
     const w = windowOf(now);
@@ -196,23 +220,4 @@ export function draftStep(answer: unknown, user?: string, now = new Date()): Sup
     );
     return { kind: 'write', name: 'pr.draft.create', content: draftView(action, changes) };
   }
-  const files = [
-    ...a.data.changes.map((c) => ({ path: c.path, content: c.content })),
-    ...a.data.cases.map((c, i) => ({
-      path: `evals/agents/(lesson suite)/cases-lessons.yaml (case ${String(i + 1)})`,
-      content: JSON.stringify(
-        { description: c.description, vars: c.vars, expect: c.expect },
-        null,
-        2,
-      ),
-    })),
-  ];
-  const action = {
-    type: 'pr.draft.create',
-    repo: SELF_IMPROVEMENT_REPO,
-    title: 'self-improvement: lessons of the week (eval)',
-    body: '',
-    files,
-  };
-  return { kind: 'write', name: 'pr.draft.create', content: draftView(action) };
 }

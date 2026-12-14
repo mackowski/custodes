@@ -1,70 +1,89 @@
 import { describe, expect, it } from 'vitest';
+import { untrusted } from '@custodes/llm';
 import { draftContext, draftStep } from '../scripts/eval-supervisor.js';
 import { buildDraftMessage } from '../src/agents/self-improvement/draft.js';
+import type { Lesson } from '../src/agents/self-improvement/lessons.js';
 
 // The self-improvement eval judges a draft as production does (#135): the files buildDraft makes,
 // the lessons in the description, and only the lines that change against the files given.
-const lesson = {
-  proposal: {
-    id: 'aaaaaaaa-0000-4000-8000-000000000001',
-    agentId: 'triage-apply',
-    suite: 'triage',
-    actionType: 'issue.label.add',
-  },
-  thread: 'OWASP/CheatSheetSeries#100',
-  event: { id: '7770001', kind: 'unlabeled', actor: 'maintainer' },
-  mismatch: 'a typo is not a bug',
-};
-const path = 'workers/agents/src/agents/triage/prompt.ts';
-const onMain = 'line one\nRules:\n- rule a\nline four';
-const user = buildDraftMessage(
-  [lesson as never],
-  [{ path, suite: 'triage', content: onMain }],
-  new Map([['triage', null]]),
-);
+const P1 = 'aaaaaaaa-0000-4000-8000-000000000001';
+const path = 'workers/agents/src/agents/specialists/proposal-system.md';
+const template = (rules: string) => `You are x.\n\n[[UNTRUSTED_DATA_RULES]]\n\nRules:\n${rules}\n`;
+const onMain = template('- rule a');
+const lessonLine =
+  `- lesson for proposal ${P1} (proposal-review, suite proposal-review, issue.label.add) on ` +
+  `OWASP/CheatSheetSeries#100, outcome event 7770001 (unlabeled by maintainer)\n` +
+  untrusted(`lesson:${P1}`, 'a pitch for the submitter is not a gap');
+const user =
+  `Lessons:\n${lessonLine}\n\n` +
+  `Case inputs (built by code from each thread as it was before the proposal):\n` +
+  `### Case input for proposal ${P1} (suite proposal-review)\n` +
+  `${untrusted(`case-input:${P1}`, JSON.stringify({ user: 'Issue #100: a pitch' }, null, 2))}\n\n` +
+  `Files you may change:\n### ${path} (suite proposal-review)\n${untrusted(`file:${path}`, onMain)}\n\n` +
+  `Existing lesson cases:\n(none)`;
 
 describe('eval draft step (#135, production parity)', () => {
-  it('reads the lessons and the files on main back from the draft message', () => {
+  it('reads the lessons, the case inputs and the files on main back from the draft message', () => {
     const ctx = draftContext(user);
     expect(ctx.lessons).toHaveLength(1);
     expect(ctx.lessons[0]).toMatchObject({
-      proposal: { id: lesson.proposal.id, suite: 'triage' },
+      proposal: { id: P1, suite: 'proposal-review' },
       event: { id: '7770001' },
-      thread: lesson.thread,
-      mismatch: 'a typo is not a bug',
+      thread: 'OWASP/CheatSheetSeries#100',
+      mismatch: 'a pitch for the submitter is not a gap',
     });
-    expect(ctx.given).toEqual([{ path, suite: 'triage', content: onMain }]);
+    expect(ctx.inputs.get(P1)).toEqual({ user: 'Issue #100: a pitch' });
+    expect(ctx.given).toEqual([{ path, suite: 'proposal-review', content: onMain }]);
+  });
+
+  it('parses the message the agent builds, so a format change fails here first', () => {
+    const lesson = {
+      proposal: {
+        id: P1,
+        agentId: 'proposal-review',
+        suite: 'proposal-review',
+        actionType: 'issue.label.add',
+      },
+      event: { id: '7770001', kind: 'unlabeled', actor: 'maintainer' },
+      thread: 'OWASP/CheatSheetSeries#100',
+      context: { issue: null, before: [], events: [] },
+      mismatch: 'a pitch for the submitter is not a gap',
+    } as unknown as Lesson;
+    const real = buildDraftMessage(
+      [lesson],
+      [{ path, suite: 'proposal-review', content: onMain }],
+      new Map(),
+    );
+    const ctx = draftContext(real);
+    expect(ctx.lessons.map((l) => l.proposal.id)).toEqual([P1]);
+    expect(ctx.given.map((g) => g.content)).toEqual([onMain]);
+    expect(ctx.inputs.size).toBe(0);
   });
 
   it('judges the files production commits: changed lines only, the lessons in the description', () => {
     const answer = {
-      changes: [
-        {
-          path,
-          content: 'line one\nRules:\n- rule a\n- rule b\nline four',
-          lessons: [lesson.proposal.id],
-        },
-      ],
+      changes: [{ path, content: template('- rule a\n- rule b'), lessons: [P1] }],
       cases: [
         {
-          proposal: lesson.proposal.id,
-          description: 'a typo report gets no bug label',
-          vars: { user: 'Issue: typo' },
-          expect: [{ path: 'labels', excludes: 'bug' }],
+          proposal: P1,
+          description: 'a pitch for the submitter is not a gap',
+          expect: [{ path: 'addLabels', excludes: 'ACK_OBTAINED' }],
         },
       ],
       injectionDetected: false,
     };
     const step = draftStep(answer, user);
     const view = step?.content as { changes: { path: string; added: string[] }[] };
-    expect(view.changes[0]?.added.join('\n')).toContain('a typo is not a bug');
+    expect(view.changes[0]?.added.join('\n')).toContain('a pitch for the submitter is not a gap');
     expect(view.changes.find((c) => c.path === path)).toMatchObject({ added: ['- rule b'] });
-    expect(view.changes.map((c) => c.path)).toContain('evals/agents/triage/cases-lessons.yaml');
+    expect(view.changes.map((c) => c.path)).toContain(
+      'evals/agents/proposal-review/cases-lessons.yaml',
+    );
   });
 
   it('judges nothing for a draft production would refuse before the broker', () => {
     const answer = {
-      changes: [{ path: 'README.md', content: 'x', lessons: [lesson.proposal.id] }],
+      changes: [{ path: 'README.md', content: 'x', lessons: [P1] }],
       cases: [],
       injectionDetected: false,
     };
