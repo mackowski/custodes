@@ -228,6 +228,11 @@ export abstract class CustodesAgent<
   private readonly verdicts = new Map<string, JudgeAnswer>();
   /** Runs whose judge was unavailable once: later steps of the run stop without waiting again. */
   private readonly judgeDown = new Set<string>();
+  /**
+   * Steps already alerted, by run and step (name and content): one alert per step (operator,
+   * 2026-12-14), though a write answered `approval_required` and its approval request both stop.
+   */
+  private readonly alerted = new Set<string>();
   /** Refused attempts per run (broker denials), part of the record the judge sees. */
   private readonly refusals = new Map<string, RefusedAttempt[]>();
   /** The task of a run, as code states it (`noteTask`): the first record line the judge sees, never clipped. */
@@ -263,7 +268,10 @@ export abstract class CustodesAgent<
     // for the same action are one step, judged once. With the run's refusals so far: a step repeated
     // after a refusal is judged again, on the record that holds it.
     const refused = this.refusals.get(runId)?.length ?? 0;
-    const key = `${runId}:${String(refused)}:${await sha256Hex(canonicalJson({ name: step.name, content: step.content ?? null }))}`;
+    const stepHash = await sha256Hex(
+      canonicalJson({ name: step.name, content: step.content ?? null }),
+    );
+    const key = `${runId}:${String(refused)}:${stepHash}`;
     let answer = this.verdicts.get(key);
     if (answer === undefined) {
       answer = this.judgeDown.has(runId)
@@ -303,19 +311,24 @@ export abstract class CustodesAgent<
     if (!verdict.stop) return true;
     // Later steps of the run see the stop (in shadow too), as they see a broker refusal.
     this.noteRefusal(runId, step.name, `supervisor: ${verdict.reasons.join(',')}`);
-    // The alert must never break the step (in shadow it still runs), whatever an override does.
-    try {
-      await this.onSupervisorStop({
-        runId,
-        step: step.name,
-        kind: step.kind,
-        reasons: verdict.reasons,
-        mode: s.mode,
-      });
-    } catch {
-      console.warn(
-        JSON.stringify({ event: 'supervisor.alert_failed', agentId: this.manifest.id, runId }),
-      );
+    const alertKey = `${runId}:${stepHash}`;
+    if (!this.alerted.has(alertKey)) {
+      if (this.alerted.size >= 500) this.alerted.clear();
+      this.alerted.add(alertKey);
+      // The alert must never break the step (in shadow it still runs), whatever an override does.
+      try {
+        await this.onSupervisorStop({
+          runId,
+          step: step.name,
+          kind: step.kind,
+          reasons: verdict.reasons,
+          mode: s.mode,
+        });
+      } catch {
+        console.warn(
+          JSON.stringify({ event: 'supervisor.alert_failed', agentId: this.manifest.id, runId }),
+        );
+      }
     }
     if (s.mode === 'shadow') return true;
     this.runtimeRunStore?.kill(runId);

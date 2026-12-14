@@ -217,6 +217,22 @@ describe('CustodesAgent.supervise', () => {
     });
   });
 
+  it('alerts once per step: a stopped write and its approval request send one alert', async () => {
+    await withAgent({ mode: 'shadow', answers: [DOWN] }, async (a) => {
+      const alerts: string[] = [];
+      Object.defineProperty(a, 'onSupervisorStop', {
+        value: (stop: { runId: string; step: string }) => void alerts.push(stop.step),
+        configurable: true,
+      });
+      await a.act(comment('x'), 'run-once', TRIGGER);
+      await a.requestApproval(comment('x'), 'why', 'run-once', TRIGGER);
+      expect(alerts).toHaveLength(1);
+      // Another step of the run is alerted again.
+      await a.act(comment('y'), 'run-once', TRIGGER);
+      expect(alerts).toHaveLength(2);
+    });
+  });
+
   it('an alert that throws never breaks the step: in shadow the write still goes out', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     await withAgent({ mode: 'shadow', answers: [DOWN] }, async (a, p) => {

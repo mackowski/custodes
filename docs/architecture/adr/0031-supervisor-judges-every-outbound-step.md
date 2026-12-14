@@ -139,7 +139,8 @@ operator is alerted.**
     the item's verdict row with the held action, so the item is not picked again every hour.
   - Each stop is logged (`supervisor.verdict`, ids and enums) and e-mailed to the operator at
     once, in `shadow` too and with no daily cap (`mailSupervisorStop`; operator, 2026-12-14: a stop
-    is an attack or an agent bug, wanted at once). The mail holds the agent, run id, step name and
+    is an attack or an agent bug, wanted at once). One e-mail per step and run: a write answered
+    `approval_required` and its approval request for the same action alert once (operator, 2026-12-14). The mail holds the agent, run id, step name and
     kind, reasons and mode, never the step's content or the record. backlog-review also counts
     stops in its summary e-mail. In `enforce`, cheatsheet-review also mails a held review or
     approval request through its existing failure mail. A stopped deep-loop tool (`fetch_url`,
