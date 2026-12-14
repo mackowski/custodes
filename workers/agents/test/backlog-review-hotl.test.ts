@@ -4,8 +4,11 @@ import {
   FULL_REVIEW_LABEL,
   fullReviewRunning,
   hotlClass,
+  hotlGuard,
   hotlLabel,
+  retryAfter,
   STATUS_PING_MAX_CHARS,
+  type GuardState,
   type HotlContext,
 } from '../src/agents/backlog-review/hotl.js';
 import { changedSince } from '../src/agents/backlog-review/selector.js';
@@ -41,6 +44,49 @@ const snapshot: IssueSnapshot = {
 const ctx: HotlContext = { snapshot, now: new Date('2026-12-03T10:00:00Z') };
 const h = (v: BacklogVerdict, a: BrokerAction, c: HotlContext = ctx) => hotlClass(v, a, c);
 
+describe('HOTL guards and deferral (ADR 0032)', () => {
+  const g = (over: Partial<GuardState> = {}): GuardState => ({
+    snapshot,
+    now: ctx.now,
+    inCooldown: false,
+    reviewRunning: false,
+    reviewAdds: 0,
+    ...over,
+  });
+
+  it('defers by reason: cooldown, not quiet, a running review, the per-run cap', () => {
+    expect(hotlGuard('status_ping', g())).toBeNull();
+    expect(hotlGuard('status_ping', g({ inCooldown: true }))).toBe('cooldown');
+    const busy = { ...snapshot, updatedAt: '2026-11-30T10:00:00Z' };
+    expect(hotlGuard('status_ping', g({ snapshot: busy }))).toBe('not_quiet');
+    // A date that does not parse defers.
+    expect(hotlGuard('status_ping', g({ snapshot: { ...snapshot, updatedAt: 'x' } }))).toBe(
+      'not_quiet',
+    );
+    // Quiet is the ping's rule only.
+    expect(hotlGuard('help_wanted_removal', g({ snapshot: busy }))).toBeNull();
+    expect(hotlGuard('full_review_label', g({ reviewRunning: true }))).toBe('review_running');
+    expect(hotlGuard('full_review_label', g({ reviewAdds: 1 }))).toBe('run_cap');
+  });
+
+  it('retries after 5 quiet days, the end of the cooldown, a day, or at the next run', () => {
+    const now = ctx.now;
+    const updatedAt = '2026-12-01T10:00:00Z';
+    expect(retryAfter('not_quiet', 'status_ping', { now, updatedAt }).toISOString()).toBe(
+      '2026-12-06T10:00:00.000Z',
+    );
+    const lastWrite = new Date('2026-12-01T00:00:00Z');
+    expect(retryAfter('cooldown', 'status_ping', { now, updatedAt, lastWrite }).toISOString()).toBe(
+      '2026-12-06T00:00:00.000Z',
+    );
+    expect(retryAfter('daily_cap', 'status_ping', { now, updatedAt }).toISOString()).toBe(
+      '2026-12-04T10:00:00.000Z',
+    );
+    for (const r of ['run_cap', 'review_running', 'next_run'] as const)
+      expect(retryAfter(r, 'full_review_label', { now, updatedAt })).toEqual(now);
+  });
+});
+
 describe('HOTL classes (#132 cutover, decided by code from typed fields)', () => {
   it('takes the only comment of a waiting_author verdict due by last_activity as a status ping', () => {
     expect(h(verdict, ping)).toBe('status_ping');
@@ -73,13 +119,14 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
     expect(
       h({ ...verdict, actions: [toMaintainer] }, toMaintainer, { ...ctx, maintainers }),
     ).toBeUndefined();
-    // Quiet by the broker's read, not by the model's evidence (security review r4 of #188).
+    // Quiet by the broker's read, not by the model's evidence (security review r4 of #188): the
+    // guard's, not the class's (ADR 0032), so a busy item defers the ping.
     const busy = { ...ctx, snapshot: { ...snapshot, updatedAt: '2026-11-30T10:00:00Z' } };
-    expect(h(verdict, ping, busy)).toBeUndefined();
+    expect(h(verdict, ping, busy)).toBe('status_ping');
     const long = { ...ping, body: 'x'.repeat(STATUS_PING_MAX_CHARS + 1) };
     expect(h({ ...verdict, actions: [long] }, long)).toBeUndefined();
     // One HOTL write per verdict: a second direct write carries no snapshot and the broker
-    // refuses it (lean review of #188). The ping goes first, the removal waits in the digest (operator
+    // refuses it (lean review of #188). The ping goes first, the removal waits for an approval (operator
     // decision 2026-12-10, after the ready evals of #188).
     const removal = {
       type: 'issue.label.remove' as const,
@@ -90,10 +137,11 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
     const both: BacklogVerdict = { ...verdict, actions: [removal, ping] };
     expect(h(both, ping)).toBe('status_ping');
     expect(h(both, removal)).toBeUndefined();
-    // A comment that is not a status ping leaves the removal HOTL.
+    // An item that is not quiet keeps the ping's class (the guard defers it, ADR 0032), so the
+    // removal still waits for the operator.
     const notQuiet = { ...ctx, snapshot: { ...ctx.snapshot, updatedAt: ctx.now.toISOString() } };
-    expect(h(both, ping, notQuiet)).toBeUndefined();
-    expect(h(both, removal, notQuiet)).toBe('help_wanted_removal');
+    expect(h(both, ping, notQuiet)).toBe('status_ping');
+    expect(h(both, removal, notQuiet)).toBeUndefined();
     // Two comments: neither is a ping, so the removal is the only HOTL write (pass 6, N1).
     const twoComments = { ...verdict, actions: [removal, ping, { ...ping, body: 'two' }] };
     expect(h(twoComments, removal)).toBe('help_wanted_removal');

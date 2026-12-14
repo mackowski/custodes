@@ -16,7 +16,7 @@ import {
   type ReadFn,
 } from '@custodes/llm';
 import { BacklogVerdict, type BrokerReadRequest } from '@custodes/schema';
-import { hotlClass } from '../src/agents/backlog-review/hotl.js';
+import { hotlClass, hotlGuard } from '../src/agents/backlog-review/hotl.js';
 import { raisesToHuman } from '../src/agents/backlog-review/raise.js';
 import { backlogAgents, POLICY } from '../src/agents/backlog-review/bundle.js';
 
@@ -208,14 +208,27 @@ export async function runItemReview(
     checkEvidence: brokerEvidence((req) => read(runId, req)),
     guard: () => Promise.resolve(),
     takeHotlSlot: () => false,
-    // As the agent routes (#132 cutover): `live` is `act` only for its HOTL classes.
-    hotl: (a, snapshot) =>
-      !result.incomplete &&
-      hotlClass(verdict, a, {
+    // As the agent routes (#132 cutover, ADR 0032): `live` is `act` only for its HOTL classes,
+    // `defer` when the guard holds one (here only the quiet rule: no cooldowns or caps in a case).
+    hotl: (a, snapshot) => {
+      const now = new Date(fixture.now ?? Date.now());
+      const c = result.incomplete
+        ? undefined
+        : hotlClass(verdict, a, {
+            snapshot,
+            now,
+            maintainers: POLICY.maintainers[verdict.target.repo] ?? [],
+          });
+      if (c === undefined) return 'approval';
+      const reason = hotlGuard(c, {
         snapshot,
-        now: new Date(fixture.now ?? Date.now()),
-        maintainers: POLICY.maintainers[verdict.target.repo] ?? [],
-      }) !== undefined,
+        now,
+        inCooldown: false,
+        reviewRunning: false,
+        reviewAdds: 0,
+      });
+      return reason === null ? 'act' : { defer: reason };
+    },
   });
   return {
     ok: true,
@@ -227,7 +240,7 @@ export async function runItemReview(
         : {
             type: r.action.type,
             route: r.route,
-            ...(r.live ? { live: r.live } : {}),
+            ...(r.route !== 'defer' && r.live ? { live: r.live } : {}),
             // The agent's HOTL class, whatever the policy holds: what acts on a live repository
             // (r7 of #188).
             hotl:
@@ -241,8 +254,8 @@ export async function runItemReview(
     tools: toolNames,
     usd: result.usd,
     supervised: routes
-      // Production judges only what it sends (approvals: 'digest'): the routes that would act.
-      .filter((r) => r.route !== 'drop' && r.live === 'act')
+      // The routes that would act directly.
+      .filter((r) => 'live' in r && r.live === 'act')
       .map((r) => ({
         step: { kind: 'write' as const, name: r.action.type, content: r.action },
         record,

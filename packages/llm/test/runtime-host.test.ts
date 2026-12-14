@@ -1081,22 +1081,35 @@ describe('runAgentTree', () => {
     expect(slot).toHaveBeenCalledWith(r.rootRunId, MAX_HOTL_WRITES_PER_TREE, undefined);
   });
 
-  it('passes the daily HOTL cap and the digest route through (#132 cutover)', async () => {
+  it('passes the daily HOTL cap through: over it a HOTL class is deferred (ADR 0032)', async () => {
+    const child = agent(definition({ id: 'item-review', outputSchema: 'Proposal' }));
+    const root = agent(definition({ tools: ['issue', 'delegate'], agents: ['item-review'] }));
     const { p, store, acts, bundles } = port('hotl', [
-      toolUse('issue', { repo: REPO, number: 7 }, 0),
-      answer(JSON.stringify({ proposals: [proposalOn7] }), 1),
+      toolUse(
+        'delegate',
+        { role: 'item-review', target: { repo: REPO, kind: 'issue', number: 7 } },
+        0,
+      ),
+      toolUse('issue', { repo: REPO, number: 7 }, 1),
+      answer(JSON.stringify(proposalOn7), 2),
+      answer(JSON.stringify({ proposals: [] }), 3),
     ]);
     const slot = vi.spyOn(store, 'takeHotlSlot').mockReturnValue(false);
-    const r = await runAgentTree(p, agent(), {}, 'Review.', {
+    const results: { ok: boolean; model?: string }[] = [];
+    const r = await runAgentTree(p, root, { 'item-review': child }, 'Review.', {
       shadow: false,
-      approvals: 'digest',
       hotlPerDay: 5,
+      child: { schema: Proposal, hotl: () => 'act', onResult: (x) => void results.push(x) },
     });
-    expect(slot).toHaveBeenCalledWith(r.rootRunId, MAX_HOTL_WRITES_PER_TREE, 5);
-    // Over the cap: the digest, with no write and no approval request.
+    expect(slot).toHaveBeenCalledWith(expect.any(String), MAX_HOTL_WRITES_PER_TREE, 5);
+    // Over the cap: deferred, with no write and no approval request.
     expect(acts).toEqual([]);
     expect(bundles).toEqual([]);
-    expect(r.digest.map((d) => d.route)).toEqual(['digest']);
+    expect(r.outcomes).toEqual([
+      expect.objectContaining({ route: 'defer', detail: 'deferred:daily_cap' }),
+    ]);
+    // The answering model comes with the result, for a later replay's disclosure.
+    expect(results).toEqual([expect.objectContaining({ ok: true, model: 'claude-sonnet-5-5' })]);
   });
 
   it('never acts on a proposal whose reads failed (security review of #178, r4)', async () => {
@@ -1108,12 +1121,9 @@ describe('runAgentTree', () => {
     const read = p.read;
     p.read = (runId, req) =>
       req.number === 404 ? Promise.resolve({ ok: false, reason: 'not_found' }) : read(runId, req);
-    const r = await runAgentTree(p, agent(), {}, 'Review.', {
-      shadow: false,
-      approvals: 'digest',
-    });
+    const r = await runAgentTree(p, agent(), {}, 'Review.', { shadow: false });
     expect(acts).toEqual([]);
-    expect(r.digest).toHaveLength(1);
+    expect(r.outcomes).toEqual([expect.objectContaining({ route: 'approval' })]);
   });
 
   it('a store that already spent the daily budget stops the tree before any model call', async () => {
@@ -1426,7 +1436,7 @@ describe('runAgentTree', () => {
     ]);
     const r = await runAgentTree(p, agent(), {}, 'Review.', {
       shadow: false,
-      child: { schema: Proposal, hotl: () => true },
+      child: { schema: Proposal, hotl: () => 'act' },
     });
     expect(acts).toEqual([]);
     expect(bundles).toEqual([]);

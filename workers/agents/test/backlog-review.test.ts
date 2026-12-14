@@ -16,6 +16,7 @@ import {
   type BacklogReviewAgent,
 } from '../src/agents/backlog-review.js';
 import { backlogAgents, bundle, POLICY } from '../src/agents/backlog-review/bundle.js';
+import { DeferredStore, type SqlTag } from '../src/agents/backlog-review/deferred.js';
 import type { AgentsEnv } from '../src/env.js';
 import { OWASP_INSTANCE, SANDBOX_INSTANCE } from '../src/instances.js';
 import { testKillSwitch, withHaltState } from './helpers/halt-state.js';
@@ -291,6 +292,15 @@ beforeEach(async () => {
   mail.sent = [];
   mail.fail = false;
   await DB().exec('DROP TABLE IF EXISTS verdict_actions; DROP TABLE IF EXISTS verdicts;');
+  // Deferred actions and approval links live in the Durable Object, which outlives a test.
+  for (const name of [SANDBOX_INSTANCE, OWASP_INSTANCE]) {
+    const stub = await getAgentByName(testEnv.BacklogReviewAgent!, name);
+    await runInDurableObject(stub, (a: BacklogReviewAgent) => {
+      const sql = (a as unknown as Internals).sql.bind(a);
+      sql`DROP TABLE IF EXISTS deferred_actions`;
+      sql`DROP TABLE IF EXISTS approval_links`;
+    });
+  }
   // Every migration, in order, as wrangler applies them.
   for (const sql of [
     await import('../../backlog-review/migrations/0001_verdicts.sql?raw'),
@@ -547,6 +557,98 @@ describe('backlog-review (#132 v1)', () => {
     });
   });
 
+  it('defers a status ping on a busy item, then sends it unchanged after 5 quiet days with no model call (ADR 0032)', async () => {
+    actOk = true;
+    const busy = { ...issue, updated_at: '2026-11-25T12:00:00Z' };
+    extraReads = { issue: busy };
+    await inAgent([busy], itemScript(verdict), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual([]);
+      expect(calls.approvals).toEqual([]);
+      const [d] = new DeferredStore(
+        (agent as unknown as Internals).sql.bind(agent) as SqlTag,
+      ).all();
+      expect(d).toMatchObject({
+        issue: 7,
+        hotl_class: 'status_ping',
+        reason: 'not_quiet',
+        retry_after: '2026-11-30T12:00:00.000Z',
+        item_updated_at: busy.updated_at,
+        model: 'openai/gpt-6.2-sol',
+      });
+    });
+    expect((await actionRows())[0]).toMatchObject({ route: 'drop', detail: 'deferred:not_quiet' });
+    // Too early: nothing happens, and the item is not due (its verdict is recent and unchanged).
+    await inAgent([busy], [], async (agent, calls, model) => {
+      await agent.review({ kind: 'manual' }, new Date('2026-11-27T12:00:00Z'));
+      expect(calls.writes).toEqual([]);
+      expect(model.calls).toBe(0);
+    });
+    // Five quiet days later, unchanged: the stored ping goes out with a fresh read, no model call,
+    // and the item is not reviewed again in this run.
+    const later = new Date('2026-12-01T12:00:00Z');
+    await inAgent(
+      [busy],
+      [],
+      async (agent, calls, model) => {
+        expect(await agent.review({ kind: 'manual' }, later)).toMatchObject({ selected: 0 });
+        expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+        expect(actModels).toEqual(['openai/gpt-6.2-sol']);
+        expect(model.calls).toBe(0);
+        expect(
+          new DeferredStore((agent as unknown as Internals).sql.bind(agent) as SqlTag).all(),
+        ).toEqual([]);
+      },
+      { clock: new Date(later.getTime() + 1_000) },
+    );
+    // The D1 row is now the HOTL write, for the e-mail and the cooldowns.
+    expect((await actionRows())[0]).toMatchObject({ route: 'act', detail: 'ok' });
+    expect((await rows())[0]).toMatchObject({ issue_updated_at: '2026-12-01T12:00:01.000Z' });
+  });
+
+  it('drops a deferred action when its item closed, and lists one deferred for 7 days under Needs a look (ADR 0032)', async () => {
+    const busy = { ...issue, updated_at: '2026-11-25T12:00:00Z' };
+    extraReads = { issue: busy };
+    await inAgent([busy], itemScript(verdict), async (agent) => {
+      await agent.review({ kind: 'manual' }, NOW);
+    });
+    // The issue closed: not listed as open any more.
+    await inAgent([], [], async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, new Date('2026-12-01T12:00:00Z'));
+      expect(calls.writes).toEqual([]);
+      expect(
+        new DeferredStore((agent as unknown as Internals).sql.bind(agent) as SqlTag).all(),
+      ).toEqual([]);
+    });
+
+    await inAgent([busy], [], async (agent, calls) => {
+      const deferred = new DeferredStore((agent as unknown as Internals).sql.bind(agent) as SqlTag);
+      const row = {
+        issue: 7,
+        kind: 'issue' as const,
+        run_id: 'r',
+        position: 0,
+        action: JSON.stringify(verdict.actions[0]),
+        hotl_class: 'status_ping' as const,
+        reason: 'cooldown' as const,
+        retry_after: NOW.toISOString(),
+        first_at: new Date(NOW.getTime() - 8 * 86_400_000).toISOString(),
+        item_updated_at: busy.updated_at,
+        model: 'openai/gpt-6.2-sol',
+      };
+      deferred.replaceFor(7, [row]);
+      expect(deferred.all()).toEqual([expect.objectContaining({ needs_look: 0 })]);
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual([]);
+      expect(deferred.all()).toEqual([expect.objectContaining({ needs_look: 1 })]);
+      // A re-review deferring the same class keeps the first date, so it stays under Needs a look.
+      deferred.replaceFor(7, [{ ...row, first_at: NOW.toISOString() }]);
+      expect(deferred.all()).toEqual([
+        expect.objectContaining({ first_at: row.first_at, needs_look: 1 }),
+      ]);
+    });
+  });
+
   it('stops before the write when the kill switch is set after the answer (#132 cutover)', async () => {
     actOk = true;
     const script = [
@@ -599,11 +701,12 @@ describe('backlog-review (#132 v1)', () => {
       await agent.review({ kind: 'manual' }, NOW);
       expect(calls.writes).toEqual([]);
     });
+    // The class holds, its cooldown does not: deferred (ADR 0032), never an approval.
     const latest = (await actionRows()).at(-1);
-    expect(latest).toMatchObject({ route: 'approval', detail: 'approval requested' });
+    expect(latest).toMatchObject({ route: 'drop', detail: 'deferred:cooldown' });
   });
 
-  it('holds HOTL writes over the daily cap in the digest (#132 cutover: 5 a day)', async () => {
+  it('defers HOTL writes over the daily cap (#132 cutover: 5 a day; ADR 0032)', async () => {
     actOk = true;
     await inAgent([issue], itemScript(verdict), async (agent, calls) => {
       const s = await (agent as unknown as { runStore(): Promise<RunStore> }).runStore();
@@ -613,11 +716,7 @@ describe('backlog-review (#132 v1)', () => {
       await agent.review({ kind: 'manual' }, NOW);
       expect(calls.writes).toEqual([]);
     });
-    // live 'act': a HOTL class the cap held.
-    expect((await actionRows())[0]).toMatchObject({
-      route: 'approval',
-      detail: 'approval requested',
-    });
+    expect((await actionRows())[0]).toMatchObject({ route: 'drop', detail: 'deferred:daily_cap' });
   });
 
   it('never acts on a verdict whose reads failed or were clipped (security review of #178, r4)', async () => {
@@ -859,10 +958,10 @@ describe('backlog-review (#132 v1)', () => {
       await agent.review({ kind: 'manual' }, NOW);
       expect(calls.writes).toEqual([]);
     });
-    // No cooldown: the pull request comes back at the 72-hour re-review.
+    // Deferred to the next run: no cooldown starts.
     expect((await actionRows()).at(-1)).toMatchObject({
-      route: 'approval',
-      detail: 'approval requested',
+      route: 'drop',
+      detail: 'deferred:review_running',
     });
   });
 
@@ -897,7 +996,11 @@ describe('backlog-review (#132 v1)', () => {
       expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
     });
     const routes = (await actionRows()).map((a) => a['route']);
-    expect(routes.sort()).toEqual(['act', 'approval']);
+    // The second add waits for the next run (run_cap).
+    expect(routes.sort()).toEqual(['act', 'drop']);
+    expect((await actionRows()).find((a) => a['route'] === 'drop')).toMatchObject({
+      detail: 'deferred:run_cap',
+    });
   });
 
   it('leaves no cooldown mark after the broker refused the add, so the next re-review acts (ADR 0030, P2)', async () => {
@@ -955,8 +1058,8 @@ describe('backlog-review (#132 v1)', () => {
       expect(calls.writes).toEqual([]);
     });
     expect((await actionRows()).at(-1)).toMatchObject({
-      route: 'approval',
-      detail: 'approval requested',
+      route: 'drop',
+      detail: 'deferred:cooldown',
     });
   });
 

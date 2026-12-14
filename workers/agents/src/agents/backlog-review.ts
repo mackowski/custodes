@@ -1,9 +1,10 @@
-import { errorType } from '@custodes/core';
+import { errorType, MAX_HOTL_WRITES_PER_TREE, type RunStore } from '@custodes/core';
 import { CustodesAgent } from '@custodes/core/agent';
 import {
   AnthropicGateway,
   OpenRouterMessages,
   withFallback,
+  readSnapshot,
   runAgentTree,
   type ChildHook,
   type HostPort,
@@ -11,9 +12,12 @@ import {
 } from '@custodes/llm';
 import {
   BacklogVerdict,
+  BrokerAction,
   BrokerReadResponse,
   numberOf,
   type ApprovalBundle,
+  type IssueSnapshot,
+  type PullSnapshot,
   type BrokerReadRequest,
   type Trigger,
 } from '@custodes/schema';
@@ -31,16 +35,23 @@ import {
 import { backlogAgents, POLICY } from './backlog-review/bundle.js';
 import { mailSupervisorStop, type SupervisorStop, supervisionOf } from './supervision.js';
 import {
+  DEFER_MAX_MS,
+  DEFER_REASONS,
+  HOTL_CLASSES,
   HOTL_COMMENT_COOLDOWN_MS,
   HOTL_LABEL_COOLDOWN_MS,
   FULL_REVIEW_LABEL_COOLDOWN_MS,
-  FULL_REVIEW_LABELS_PER_RUN,
   fullReviewRunning,
   HOTL_WRITES_PER_DAY,
   hotlClass,
+  hotlGuard,
+  retryAfter,
+  type DeferReason,
+  type HotlClass,
 } from './backlog-review/hotl.js';
+import { DeferredStore } from './backlog-review/deferred.js';
 import { raisesToHuman } from './backlog-review/raise.js';
-import { selectIssues, selectPulls } from './backlog-review/selector.js';
+import { changedSince, selectIssues, selectPulls } from './backlog-review/selector.js';
 import { hasContent, isSummaryHour, renderSummary } from './backlog-review/summary.js';
 
 export { raisesToHuman };
@@ -193,10 +204,6 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       const open = await this.openIssues(listRunId);
       const pulls = await this.openPulls(listRunId);
       const last = await store.lastVerdicts(repo);
-      const dueIssues = selectIssues(open, last, now);
-      const duePulls = selectPulls(pulls, last, now);
-      const selected = dueIssues.length + duePulls.length;
-      if (selected === 0) return { ok: true, detail: 'nothing due', selected: 0 };
       // Issue and pull request numbers share one sequence in a repository, so one map serves both.
       const updatedAt = new Map([
         ...open.map((i) => [i.number, i.updated_at] as const),
@@ -216,10 +223,47 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       const pinged = await done('issue.comment', ago(HOTL_COMMENT_COOLDOWN_MS));
       const unlabelled = await done('issue.label.remove', ago(HOTL_LABEL_COOLDOWN_MS));
       const reviewAsked = await done('issue.label.add', ago(FULL_REVIEW_LABEL_COOLDOWN_MS));
+      const cooled: Record<HotlClass, Set<number>> = {
+        status_ping: pinged,
+        help_wanted_removal: unlabelled,
+        full_review_label: reviewAsked,
+      };
       // One full-review add per run, none while a review runs (option D on #212): each review
       // started by the agent gets cheatsheet-review's one deep pass per repository (ADR 0027).
       const reviewRunning = fullReviewRunning(pulls, now);
-      let reviewAdds = 0;
+      const run = { reviewAdds: 0 };
+      /** The guard of class `c` on item `n` now (ADR 0032): why it must wait, or null. */
+      const guardOf = (c: HotlClass, n: number, snapshot: IssueSnapshot | PullSnapshot) =>
+        hotlGuard(c, {
+          snapshot,
+          now,
+          inCooldown: cooled[c].has(n),
+          reviewRunning,
+          reviewAdds: run.reviewAdds,
+        });
+      const runStore = await this.runStore();
+      const shadow = inShadow(this.name);
+      const deferred = new DeferredStore(this.sql.bind(this));
+      deferred.prune(now);
+      // Deferred HOTL actions first (ADR 0032): no model call; an item that acted is not reviewed
+      // again in this run (its write changed it).
+      const replayed = shadow
+        ? new Set<number>()
+        : await this.retryDeferred({
+            repo,
+            store,
+            deferred,
+            runStore,
+            updatedAt,
+            guardOf,
+            run,
+            triggeredBy,
+            now,
+          });
+      const dueIssues = selectIssues(open, last, now).filter((n) => !replayed.has(n));
+      const duePulls = selectPulls(pulls, last, now).filter((n) => !replayed.has(n));
+      const selected = dueIssues.length + duePulls.length;
+      if (selected === 0) return { ok: true, detail: 'nothing due', selected: 0 };
 
       const { root, roles } = backlogAgents(repo);
       const reads = POLICY.reads[this.manifest.id];
@@ -237,7 +281,6 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         gatewayToken: this.env.AI_GATEWAY_TOKEN,
         ...(this.modelFetch ? { fetchImpl: this.modelFetch } : {}),
       });
-      const runStore = await this.runStore();
       const port: HostPort = {
         agentId: this.manifest.id,
         policy: POLICY,
@@ -285,32 +328,33 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       };
 
       const counts = { verdicts: 0, stopped: 0, unrecorded: 0 };
+      /** The class and the read `updated_at` of each HOTL-class action, for its deferral. */
+      const deferInfo = new Map<string, { cls: HotlClass; updatedAt: string }>();
+      const deferKey = (n: number, a: BrokerAction) => `${String(n)}|${JSON.stringify(a)}`;
       const hook: ChildHook<BacklogVerdict> = {
         schema: BacklogVerdict,
         // Code raises: anything short of certain, or a state no rule covers, goes to a human.
         raiseNeedsHuman: raisesToHuman,
-        // The HOTL classes, from typed fields only; one HOTL comment per item per cooldown.
+        // The HOTL classes (shape) and their guards, from typed fields and the broker's read only
+        // (ADR 0032): a class whose guard fails is deferred, anything else asks for an approval.
         hotl: (v, a, snapshot) => {
-          // The fallback model has not passed the eval suite (#168 M1): once any call of this run
-          // was answered by it, nothing acts directly; the HOTL actions go to the digest
-          // (security review of the OWASP switch, 2026-12-10). `fallbacks` counts before the
-          // fallback's answer returns, so this fails safe.
-          if (fallbacks > 0) return false;
           const c = hotlClass(v, a, {
             snapshot,
             now,
             maintainers: POLICY.maintainers[repo] ?? [],
           });
-          const done =
-            c === 'status_ping' ? pinged : c === 'full_review_label' ? reviewAsked : unlabelled;
-          if (c === undefined || done.has(v.target.number)) return false;
-          if (c === 'full_review_label') {
-            // Held adds go to the digest with no cooldown: the PR comes back at the 72-hour
-            // re-review (decision P2).
-            if (reviewRunning || reviewAdds >= FULL_REVIEW_LABELS_PER_RUN) return false;
-            reviewAdds++;
-          }
-          return true;
+          if (c === undefined) return 'approval';
+          // The fallback model has not passed the eval suite (#168 M1): once any call of this run
+          // was answered by it, nothing acts directly and nothing is deferred for a replay; the
+          // operator decides through an approval (security review of the OWASP switch,
+          // 2026-12-10). `fallbacks` counts before the fallback's answer returns: fails safe.
+          if (fallbacks > 0) return 'approval';
+          const n = v.target.number;
+          deferInfo.set(deferKey(n, a), { cls: c, updatedAt: snapshot.updatedAt });
+          const reason = guardOf(c, n, snapshot);
+          if (reason !== null) return { defer: reason };
+          if (c === 'full_review_label') run.reviewAdds++;
+          return 'act';
         },
         // Each verdict is written as its child finishes, so a run cut short keeps what it paid for.
         onResult: async (r) => {
@@ -355,11 +399,43 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           // change as new. shortcut: someone else's change in the second between the write and
           // this line waits for the 72-hour re-review.
           const wrote = r.ok && r.outcomes.some((o) => o.route === 'act' && o.detail === 'ok');
+          const issueUpdatedAt = wrote
+            ? this.clock().toISOString()
+            : (updatedAt.get(r.target.number) ?? '');
+          // The verdict's deferred HOTL actions replace the item's earlier ones (ADR 0032).
+          if (r.ok && !shadow) {
+            const n = r.target.number;
+            deferred.replaceFor(
+              n,
+              r.outcomes.flatMap((o, position) => {
+                const reason = o.detail.slice('deferred:'.length);
+                const info = deferInfo.get(deferKey(n, o.brokerAction));
+                if (o.route !== 'defer' || info === undefined || !isDeferReason(reason)) return [];
+                return [
+                  {
+                    issue: n,
+                    kind: r.target.kind,
+                    run_id: r.runId,
+                    position,
+                    action: JSON.stringify(o.brokerAction),
+                    hotl_class: info.cls,
+                    reason,
+                    retry_after: retryAfter(reason, info.cls, {
+                      now,
+                      updatedAt: info.updatedAt,
+                      ...this.lastWrite(n, o.action),
+                    }).toISOString(),
+                    first_at: now.toISOString(),
+                    item_updated_at: issueUpdatedAt,
+                    model: r.model ?? '',
+                  },
+                ];
+              }),
+            );
+          }
           try {
             await store.record(r, {
-              issueUpdatedAt: wrote
-                ? this.clock().toISOString()
-                : (updatedAt.get(r.target.number) ?? ''),
+              issueUpdatedAt,
               agentVersion: this.manifest.version,
               now,
             });
@@ -380,7 +456,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         ns.length > 0 ? ns.map((n) => `#${String(n)}`).join(', ') : 'none';
       const task = `Today is ${now.toISOString().slice(0, 10)}. Review these open items of ${repo}. Issues (target kind "issue"): ${list(dueIssues)}. Pull requests (target kind "pull"): ${list(duePulls)}. Delegate them at most ${String(DELEGATE_BATCH)} per response.`;
       const result = await runAgentTree(port, root, roles, task, {
-        shadow: inShadow(this.name),
+        shadow,
         hotlPerDay: HOTL_WRITES_PER_DAY,
         child: hook,
         // Only the items code selected, each as its own kind: the caps, triage's stream and the
@@ -424,6 +500,110 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
     } finally {
       this.busy = false;
     }
+  }
+
+  /**
+   * Tries the deferred HOTL actions that are due (ADR 0032), with no model call: an item changed
+   * since its verdict (or closed) drops them, so the usual re-review decides again; an unchanged
+   * one gets a fresh broker read, the class's guard again, a HOTL slot, and the stored action.
+   * After DEFER_MAX_MS an action that never acted is left for "Needs a look". Returns the items
+   * written to.
+   */
+  private async retryDeferred(ctx: {
+    repo: string;
+    store: VerdictStore;
+    deferred: DeferredStore;
+    runStore: RunStore;
+    updatedAt: ReadonlyMap<number, string>;
+    guardOf: (c: HotlClass, n: number, s: IssueSnapshot | PullSnapshot) => DeferReason | null;
+    run: { reviewAdds: number };
+    triggeredBy: Trigger;
+    now: Date;
+  }): Promise<Set<number>> {
+    const { repo, deferred, now } = ctx;
+    const acted = new Set<number>();
+    for (const row of ctx.deferred.due(now)) {
+      if (now.getTime() - Date.parse(row.first_at) >= DEFER_MAX_MS) {
+        deferred.markNeedsLook(row.id);
+        continue;
+      }
+      const current = ctx.updatedAt.get(row.issue);
+      const parsed = BrokerAction.safeParse(JSON.parse(row.action));
+      if (
+        current === undefined ||
+        changedSince(row.item_updated_at, current) ||
+        !parsed.success ||
+        !(HOTL_CLASSES as readonly string[]).includes(row.hotl_class) ||
+        acted.has(row.issue)
+      ) {
+        deferred.remove(row.id);
+        continue;
+      }
+      const action = parsed.data;
+      const runId = ctx.runStore.start(this.manifest.id);
+      try {
+        const snapshot = await readSnapshot({ read: this.readFn() }, runId, {
+          repo,
+          kind: row.kind,
+          number: row.issue,
+        });
+        // A failed read tries again at the next run.
+        if (snapshot === null) continue;
+        const reason = ctx.guardOf(row.hotl_class, row.issue, snapshot);
+        if (reason !== null) {
+          deferred.reschedule(
+            row.id,
+            reason,
+            retryAfter(reason, row.hotl_class, {
+              now,
+              updatedAt: snapshot.updatedAt,
+              ...this.lastWrite(row.issue, action.type),
+            }),
+          );
+          continue;
+        }
+        await this.guard();
+        if (!ctx.runStore.takeHotlSlot(runId, MAX_HOTL_WRITES_PER_TREE, HOTL_WRITES_PER_DAY)) {
+          deferred.reschedule(
+            row.id,
+            'daily_cap',
+            retryAfter('daily_cap', row.hotl_class, { now, updatedAt: snapshot.updatedAt }),
+          );
+          continue;
+        }
+        if (row.hotl_class === 'full_review_label') ctx.run.reviewAdds++;
+        this.noteTask(
+          runId,
+          `replay of a deferred ${action.type} on ${repo}#${String(row.issue)}, proposed by backlog-review on ${row.first_at.slice(0, 10)}; the item has not changed since; no model call`,
+        );
+        const res = await this.act(action, runId, ctx.triggeredBy, {
+          snapshot,
+          ...(row.model !== '' ? { model: row.model } : {}),
+        });
+        const detail = res.ok ? 'ok' : res.code;
+        if (detail !== 'supervisor_hold' && !capRefusedLabelAdd(action.type, detail))
+          this.markHotl(row.issue, action.type, now);
+        deferred.remove(row.id);
+        acted.add(row.issue);
+        await ctx.store.replayed(
+          row.run_id,
+          row.position,
+          detail,
+          res.ok ? this.clock().toISOString() : undefined,
+        );
+      } finally {
+        ctx.runStore.finish(runId, 'done');
+      }
+    }
+    return acted;
+  }
+
+  /** The last HOTL write of `type` on `issue` by this instance's marks, for a cooldown's end. */
+  private lastWrite(issue: number, type: string): { lastWrite?: Date } {
+    this.hotlMarksTable();
+    const [row] = this.sql<{ at: string | null }>`SELECT MAX(at) AS at FROM hotl_marks
+      WHERE issue = ${issue} AND type = ${type}`;
+    return row?.at ? { lastWrite: new Date(row.at) } : {};
   }
 
   /**
@@ -614,6 +794,11 @@ export function approvalAskFailure(status: number, error?: string): ApprovalAskF
   if (error === 'too many approval requests this hour') return 'rate';
   if (error?.startsWith('stale') === true) return 'stale';
   return 'refused';
+}
+
+/** Whether a deferral detail names a known reason (D1 and the DO keep only these). */
+function isDeferReason(x: string): x is DeferReason {
+  return (DEFER_REASONS as readonly string[]).includes(x);
 }
 
 export function capRefusedLabelAdd(type: string, detail: string): boolean {

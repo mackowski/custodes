@@ -14,6 +14,7 @@ import {
   runGuard,
   storeLedger,
   type EvidenceChecker,
+  type HotlDecision,
   type Route,
   type RunStore,
 } from '@custodes/core';
@@ -120,10 +121,10 @@ export interface Outcome {
   /** The routed action itself (ids and, for a comment, its body): for an agent's own digest. */
   brokerAction: BrokerAction;
   route: Route['route'];
-  /** Drop reason, or the broker's answer for act and approval. */
+  /** Drop reason, the broker's answer for act and approval, or `deferred:<reason>`. */
   detail: string;
   /** Digest only: the action's mode (`Route.live`). */
-  live?: 'approval' | 'act';
+  live?: 'approval' | 'act' | 'defer';
 }
 
 export interface TreeResult {
@@ -147,16 +148,17 @@ export interface ChildHook<T extends Proposal> {
   schema: z.ZodType<T>;
   raiseNeedsHuman?(out: T): boolean;
   /**
-   * The agent's HOTL classes (#132 cutover): whether code lets this action of this answer act
-   * directly. Absent: every action the policy lets act may. When set, the orchestrator's own
-   * proposals (which have no such answer) never act directly.
+   * The agent's HOTL classes and guards (#132 cutover, ADR 0032): whether code lets this action of
+   * this answer act directly, sends it for an approval, or defers it. Absent: every action the
+   * policy lets act may. When set, the orchestrator's own proposals are dropped.
    */
-  hotl?(out: T, action: BrokerAction, snapshot: IssueSnapshot | PullSnapshot): boolean;
+  hotl?(out: T, action: BrokerAction, snapshot: IssueSnapshot | PullSnapshot): HotlDecision;
   onResult?(
     r: { rootRunId: string; runId: string; target: ProposalTarget } &
       /** `halted`: the tree was halted (kill switch, a port call threw) when this answer was routed. */
+      /** `model`: the model that answered the child last (`act`'s), for deferred actions. */
       (
-        | { ok: true; output: T; outcomes: Outcome[]; halted?: boolean }
+        | { ok: true; output: T; outcomes: Outcome[]; halted?: boolean; model?: string }
         /** `rounds`: model calls in the child's last attempt (restarts reset it; 0 when it threw). */
         | { ok: false; stop: string; rounds: number }
       ),
@@ -890,8 +892,6 @@ export async function runAgentTree(
      * item of the agent's repositories. A refused target starts no child (security review of #168, L1).
      */
     allowTarget?: (t: ProposalTarget) => boolean;
-    /** Where actions that need a human go (`DispatchInput.approvals`); default the broker. */
-    approvals?: 'broker' | 'digest';
     /** HOTL writes of the agent per rolling day, on top of MAX_HOTL_WRITES_PER_TREE (#132: 5). */
     hotlPerDay?: number;
   },
@@ -989,7 +989,7 @@ export async function runAgentTree(
     runId: string,
     proposal: Proposal,
     reads: readonly TargetRead[],
-    hotl: (a: BrokerAction, s: IssueSnapshot | PullSnapshot) => boolean,
+    hotl: (a: BrokerAction, s: IssueSnapshot | PullSnapshot) => HotlDecision,
   ) => {
     const guard = runGuard(store, runId, () => port.brokerGuard());
     const record = (r: Route, detail: string) =>
@@ -1000,7 +1000,9 @@ export async function runAgentTree(
         brokerAction: r.action,
         route: r.route,
         detail,
-        ...(r.route !== 'drop' && r.live !== undefined ? { live: r.live } : {}),
+        ...(r.route !== 'drop' && r.route !== 'defer' && r.live !== undefined
+          ? { live: r.live }
+          : {}),
       });
     /** The run guard, right before a write or a request: a kill since routing stops it. */
     const stillAllowed = async () => {
@@ -1025,7 +1027,6 @@ export async function runAgentTree(
         checkEvidence: brokerEvidence((req) => port.read(runId, req)),
         guard,
         takeHotlSlot: () => store.takeHotlSlot(runId, MAX_HOTL_WRITES_PER_TREE, opts.hotlPerDay),
-        ...(opts.approvals !== undefined ? { approvals: opts.approvals } : {}),
         hotl,
       });
     } catch {
@@ -1052,6 +1053,7 @@ export async function runAgentTree(
       .sort((a, b) => order(a.action.type) - order(b.action.type));
     for (const r of routes) {
       if (r.route === 'drop') record(r, r.reason);
+      else if (r.route === 'defer') record(r, `deferred:${r.reason}`);
       else if (r.route === 'digest') {
         digest.push(r);
         record(r, 'digest');
@@ -1179,12 +1181,10 @@ export async function runAgentTree(
             // A child that did not see the whole item (a failed or clipped read) never acts
             // directly; otherwise the agent's HOTL classes decide (#132 cutover).
             const childHotl = hook?.hotl?.bind(hook);
-            await dispatch(
-              childId,
-              proposal,
-              r.reads,
-              (a, s) => !r.incomplete && (childHotl?.(output, a, s) ?? true),
+            await dispatch(childId, proposal, r.reads, (a, s) =>
+              r.incomplete ? 'approval' : (childHotl?.(output, a, s) ?? 'act'),
             );
+            const model = answeredBy.get(childId);
             // The hook sees needsHuman as routed (raised by code), so no caller applies it again.
             await hook?.onResult?.({
               ...ids,
@@ -1192,6 +1192,7 @@ export async function runAgentTree(
               output: { ...output, needsHuman: proposal.needsHuman },
               outcomes: outcomes.slice(before),
               ...(tree.halted ? { halted: true } : {}),
+              ...(model !== undefined ? { model } : {}),
             });
             return { ok: true, proposal };
           },
@@ -1215,12 +1216,7 @@ export async function runAgentTree(
             detail: 'orchestrator proposal',
           });
       else
-        await dispatch(
-          rootRunId,
-          p,
-          result.reads,
-          () => !result.incomplete && opts.child?.hotl === undefined,
-        );
+        await dispatch(rootRunId, p, result.reads, () => (result.incomplete ? 'approval' : 'act'));
   return {
     rootRunId,
     status: tree.halted

@@ -3,7 +3,9 @@ import type { BacklogVerdict, BrokerAction, IssueSnapshot, PullSnapshot } from '
 
 /**
  * backlog-review's HOTL classes (#132 cutover, operator decisions 2026-12-03): the only actions
- * that run directly through the broker. Everything else goes to the D1 digest. Decided by code
+ * that run directly through the broker. Everything else goes into one broker approval per verdict
+ * (ADR 0032). The class is the action's shape (`hotlClass`); whether it may act now is the guard
+ * (`hotlGuard`: quiet, cooldowns, caps), and a class whose guard fails is deferred. Decided by code
  * from typed fields only (the verdict's state and evidence enums, the action's type and labels),
  * never from free text; the enums are still chosen by the model, so an injection can choose them
  * too (threat model H1). The policy lets every `issue.comment`, `issue.label.remove` and
@@ -12,7 +14,8 @@ import type { BacklogVerdict, BrokerAction, IssueSnapshot, PullSnapshot } from '
  * broker repeats these limits on every direct write (`workers/github-broker/src/hotl.ts`, ADR 0021):
  * keep both in step.
  */
-export type HotlClass = 'status_ping' | 'help_wanted_removal' | 'full_review_label';
+export const HOTL_CLASSES = ['status_ping', 'help_wanted_removal', 'full_review_label'] as const;
+export type HotlClass = (typeof HOTL_CLASSES)[number];
 
 /** The trigger label of the full-review handoff (ADR 0024): the only label backlog-review adds on its own. */
 export const FULL_REVIEW_LABEL = 'custodes_cheatsheet_review';
@@ -77,19 +80,19 @@ export interface HotlContext {
 const NOT_A_PING = new Set(['merged_pr', 'unresolved_thread', 'ci_fail', 'review']);
 
 /**
- * The HOTL class of one action of one verdict, or undefined (digest). The ping and the removal go
+ * The HOTL class of one action of one verdict (its shape), or undefined (an approval). The ping and the removal go
  * on issues only (security review of #207, passes 3 and 4); the full-review label is the only
- * pull-request action that acts (ADR 0030), everything else on a pull request goes to the digest.
+ * pull-request action that acts (ADR 0030), everything else on a pull request goes into an approval.
  * - `status_ping`: the only comment of a `waiting_author` verdict whose evidence is the
  *   `last_activity` that made it due and nothing that marks a review, a failed check or a close,
  *   that mentions none of the repository's listed `maintainers` (a ping asks the author; the
  *   broker would let a maintainer be mentioned: security review r3 of #188) and has no item
- *   reference or link syntax (`pingProblem`: security review of #188).
- *   The item must also be quiet for STATUS_PING_QUIET_MS by the broker's read.
+ *   reference or link syntax (`pingProblem`: security review of #188). Whether the item is quiet
+ *   for STATUS_PING_QUIET_MS by the broker's read is the guard's (`not_quiet`).
  * - `help_wanted_removal`: removing `HELP_WANTED` alone from an assigned item (the broker's read),
  *   when the verdict has no status ping (one HOTL write per verdict, because a second direct write
  *   carries no snapshot and the broker refuses it: lean review of #188; the ping goes first,
- *   operator decision 2026-12-10, and the removal waits in the digest) and does not also propose an
+ *   operator decision 2026-12-10, and the removal waits for an approval) and does not also propose an
  *   assignment (that waits for the operator; removing the label first would hide an unassigned
  *   issue from volunteers: security review r2 of #188, L1).
  */
@@ -157,7 +160,6 @@ function isStatusPing(
     !v.evidence.some((e) => NOT_A_PING.has(e.type)) &&
     a.body.length <= STATUS_PING_MAX_CHARS &&
     pingProblem(a.body) === null &&
-    ctx.now.getTime() - Date.parse(ctx.snapshot.updatedAt) >= STATUS_PING_QUIET_MS &&
     !mentionsIn(a.body).some((m) => maintainers.some((x) => x.toLowerCase() === m.toLowerCase()))
   );
 }
@@ -167,4 +169,81 @@ export function hotlLabel(type: string): string {
   // The class, not a past tense: a row may say `halted` or `stale` (security review r7 of #188).
   if (type === 'issue.comment') return 'status ping';
   return type === 'issue.label.add' ? 'full review requested' : 'HELP_WANTED removal';
+}
+
+/**
+ * Why a HOTL class may not act now (ADR 0032): the action is deferred and tried again at
+ * `retryAfter`, with no model call, if the item has not changed by then.
+ * - `not_quiet`: a status ping on an item changed within STATUS_PING_QUIET_MS.
+ * - `cooldown`: the class already wrote on the item within its cooldown.
+ * - `run_cap`: the full-review label was added once in this run already.
+ * - `review_running`: a full review runs in the repository.
+ * - `daily_cap`: the run tree's or the day's HOTL writes are used up (the dispatcher's slot).
+ * - `next_run`: another HOTL write on the item comes first in this run (one per verdict).
+ */
+export const DEFER_REASONS = [
+  'not_quiet',
+  'cooldown',
+  'run_cap',
+  'review_running',
+  'daily_cap',
+  'next_run',
+] as const;
+export type DeferReason = (typeof DEFER_REASONS)[number];
+
+/** A deferred action that has not acted after this long is listed under "Needs a look". */
+export const DEFER_MAX_MS = 7 * 24 * 3_600_000;
+
+/** The cooldown of each class: no second direct write of it on one item within this. */
+export const HOTL_COOLDOWN_MS: Readonly<Record<HotlClass, number>> = {
+  status_ping: HOTL_COMMENT_COOLDOWN_MS,
+  help_wanted_removal: HOTL_LABEL_COOLDOWN_MS,
+  full_review_label: FULL_REVIEW_LABEL_COOLDOWN_MS,
+};
+
+/** What the guard knows besides the class: the broker's read, the clock and this run's state. */
+export interface GuardState {
+  snapshot: IssueSnapshot | PullSnapshot;
+  now: Date;
+  /** The class already wrote on this item within its cooldown (D1 and this DO's marks). */
+  inCooldown: boolean;
+  /** A full review runs in the repository (`fullReviewRunning`). */
+  reviewRunning: boolean;
+  /** Full-review label adds this run so far. */
+  reviewAdds: number;
+}
+
+/** Why `c` may not act now, or null (the guard). Code only, from the broker's read and counts. */
+export function hotlGuard(c: HotlClass, g: GuardState): DeferReason | null {
+  if (g.inCooldown) return 'cooldown';
+  // Written so a date that does not parse (NaN) defers.
+  if (
+    c === 'status_ping' &&
+    !(g.now.getTime() - Date.parse(g.snapshot.updatedAt) >= STATUS_PING_QUIET_MS)
+  )
+    return 'not_quiet';
+  if (c === 'full_review_label') {
+    if (g.reviewRunning) return 'review_running';
+    if (g.reviewAdds >= FULL_REVIEW_LABELS_PER_RUN) return 'run_cap';
+  }
+  return null;
+}
+
+/**
+ * When a deferred action is tried again: the item quiet for 5 days, the end of the cooldown since
+ * the last write, a day for the daily cap, the next run for the rest.
+ */
+export function retryAfter(
+  reason: DeferReason,
+  c: HotlClass,
+  ctx: { now: Date; updatedAt: string; lastWrite?: Date },
+): Date {
+  const at = (ms: number) => new Date(ms);
+  if (reason === 'not_quiet') {
+    const t = Date.parse(ctx.updatedAt);
+    return at((Number.isFinite(t) ? t : ctx.now.getTime()) + STATUS_PING_QUIET_MS);
+  }
+  if (reason === 'cooldown') return at((ctx.lastWrite ?? ctx.now).getTime() + HOTL_COOLDOWN_MS[c]);
+  if (reason === 'daily_cap') return at(ctx.now.getTime() + 24 * 3_600_000);
+  return ctx.now;
 }

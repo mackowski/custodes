@@ -20,13 +20,30 @@ export type Route =
       route: 'digest' | 'approval' | 'act';
       snapshot: IssueSnapshot | PullSnapshot;
       /**
-       * On a digest route: the action's mode, by policy, `needsHuman` and the agent's own HOTL
-       * classes (#132: agreement per action class before HOTL). In shadow, where it would go live
-       * (the HOTL caps not counted); live, with `approvals: 'digest'`, `act` means a cap held it.
+       * On a digest route (shadow): where the action would go live, by policy, `needsHuman` and
+       * the agent's own HOTL classes and guards (#132: agreement per action class before HOTL);
+       * the run's HOTL slots are not counted.
        */
-      live?: 'approval' | 'act';
+      live?: 'approval' | 'act' | 'defer';
+    }
+  /**
+   * A HOTL action whose class holds but whose guard does not, yet (ADR 0032): nothing is written
+   * and nothing is asked; the agent keeps it and tries again (`reason` is the agent's enum, or
+   * `daily_cap` when the run tree had no HOTL slot left).
+   */
+  | {
+      action: BrokerAction;
+      route: 'defer';
+      snapshot: IssueSnapshot | PullSnapshot;
+      reason: string;
     }
   | { action: BrokerAction; route: 'drop'; reason: string };
+
+/**
+ * The agent's HOTL answer for one action (ADR 0032): act directly, ask for an approval (not a
+ * HOTL class), or defer (a HOTL class whose guard, such as a cooldown or a cap, holds it now).
+ */
+export type HotlDecision = 'act' | 'approval' | { defer: string };
 
 /** Re-verifies the evidence an action needs through the broker (e.g. a merged PR for a close). */
 export type EvidenceChecker = (
@@ -54,17 +71,13 @@ export interface DispatchInput {
    */
   takeHotlSlot: () => boolean | Promise<boolean>;
   /**
-   * Where an action that needs a human goes (#132 cutover, decisions 2026-12-03): `broker` (the
-   * default) asks the broker for an approval link; `digest` records it in the agent's own digest,
-   * where the operator acts by hand. No link and no e-mail is made for it.
+   * The agent's own HOTL classes and guards, decided by code from typed fields (never model text):
+   * an action the policy lets act directly but this answers `approval` needs a human, and `defer`
+   * holds it for a later try. It can only raise, never lower. Gets the snapshot code built from
+   * this run's read of the target (its age, its assignees). When set, an action over the run
+   * tree's HOTL slots is deferred (`daily_cap`), not sent for an approval.
    */
-  approvals?: 'broker' | 'digest';
-  /**
-   * The agent's own HOTL classes, decided by code from typed fields (never model text): an action
-   * the policy lets act directly but this refuses needs a human. It can only raise, never lower.
-   * Gets the snapshot code built from this run's read of the target (its age, its assignees).
-   */
-  hotl?: (action: BrokerAction, snapshot: IssueSnapshot | PullSnapshot) => boolean;
+  hotl?: (action: BrokerAction, snapshot: IssueSnapshot | PullSnapshot) => HotlDecision;
 }
 
 /**
@@ -152,13 +165,11 @@ export async function routeProposal(input: DispatchInput): Promise<Route[]> {
       continue;
     }
     // 4. Mode from policy; needsHuman and the agent's HOTL classes only raise.
-    const mode =
-      live &&
-      !proposal.needsHuman &&
-      !needsApproval(agent, action.repo, action.type) &&
-      (input.hotl?.(action, snapshot) ?? true)
-        ? 'act'
+    const decision: HotlDecision =
+      live && !proposal.needsHuman && !needsApproval(agent, action.repo, action.type)
+        ? (input.hotl?.(action, snapshot) ?? 'act')
         : 'approval';
+    const mode = typeof decision === 'string' ? decision : 'defer';
     if (input.shadow || !live) {
       routes.push(
         input.shadow && live
@@ -167,17 +178,23 @@ export async function routeProposal(input: DispatchInput): Promise<Route[]> {
       );
       continue;
     }
-    // At most MAX_HOTL_WRITES_PER_TREE direct writes (and the agent's daily cap, if it has one).
-    let route: 'act' | 'approval' = mode;
-    if (mode === 'act') {
-      await input.guard();
-      if (!(await input.takeHotlSlot())) route = 'approval';
+    if (typeof decision !== 'string') {
+      routes.push({ action, route: 'defer', snapshot, reason: decision.defer });
+      continue;
     }
-    routes.push(
-      route === 'approval' && input.approvals === 'digest'
-        ? { action, route: 'digest', snapshot, live: mode }
-        : { action, route, snapshot },
-    );
+    // At most MAX_HOTL_WRITES_PER_TREE direct writes (and the agent's daily cap, if it has one).
+    if (decision === 'act') {
+      await input.guard();
+      if (!(await input.takeHotlSlot())) {
+        routes.push(
+          input.hotl !== undefined
+            ? { action, route: 'defer', snapshot, reason: 'daily_cap' }
+            : { action, route: 'approval', snapshot },
+        );
+        continue;
+      }
+    }
+    routes.push({ action, route: decision, snapshot });
   }
   return routes;
 }

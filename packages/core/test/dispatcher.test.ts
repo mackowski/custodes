@@ -82,44 +82,46 @@ describe('routeProposal', () => {
     expect(await run()).toEqual([{ action: comment, route: 'act', snapshot: SNAP }]);
   });
 
-  describe("approvals: 'digest' and the agent's HOTL classes (#132 cutover)", () => {
+  describe("the agent's HOTL classes and guards (#132 cutover, ADR 0032)", () => {
     const pol = policyWith(agent({ requiresApproval: ['issue.label.add'] }));
     const both = proposal({ actions: [comment, label] });
 
-    it('sends hitl actions to the digest and hotl ones to act', async () => {
-      expect(await run({ policy: pol, proposal: both, approvals: 'digest' })).toEqual([
+    it('sends hitl actions to an approval and hotl ones to act', async () => {
+      expect(await run({ policy: pol, proposal: both })).toEqual([
         { action: comment, route: 'act', snapshot: SNAP },
-        { action: label, route: 'digest', snapshot: SNAP, live: 'approval' },
+        { action: label, route: 'approval', snapshot: SNAP },
       ]);
     });
 
     it('raises an action outside the HOTL classes, and never lowers one', async () => {
-      const r = await run({
-        policy: pol,
-        proposal: both,
-        approvals: 'digest',
-        hotl: () => false,
-      });
-      expect(r.map((x) => [x.route, 'live' in x ? x.live : undefined])).toEqual([
-        ['digest', 'approval'],
-        ['digest', 'approval'],
-      ]);
+      const r = await run({ policy: pol, proposal: both, hotl: () => 'approval' });
+      expect(r.map((x) => x.route)).toEqual(['approval', 'approval']);
       // A class that says yes cannot lift the policy's approval of label.add.
-      const up = await run({ policy: pol, proposal: both, approvals: 'digest', hotl: () => true });
-      expect(up[1]).toMatchObject({ route: 'digest', live: 'approval' });
-      // Nor needsHuman.
+      const up = await run({ policy: pol, proposal: both, hotl: () => 'act' });
+      expect(up[1]).toMatchObject({ route: 'approval' });
+      // Nor needsHuman, nor can a deferral lower it.
       const raised = await run({
         policy: pol,
         proposal: { ...both, needsHuman: true },
-        approvals: 'digest',
-        hotl: () => true,
+        hotl: () => ({ defer: 'cooldown' }),
       });
-      expect(raised.map((x) => x.route)).toEqual(['digest', 'digest']);
+      expect(raised.map((x) => x.route)).toEqual(['approval', 'approval']);
     });
 
-    it('holds a HOTL action in the digest when no slot is left (live: act)', async () => {
-      expect(await run({ policy: pol, approvals: 'digest', takeHotlSlot: () => false })).toEqual([
-        { action: comment, route: 'digest', snapshot: SNAP, live: 'act' },
+    it('defers a HOTL action its guard holds, with the reason, and asks for nothing', async () => {
+      const take = vi.fn(() => true);
+      expect(
+        await run({ policy: pol, hotl: () => ({ defer: 'not_quiet' }), takeHotlSlot: take }),
+      ).toEqual([{ action: comment, route: 'defer', snapshot: SNAP, reason: 'not_quiet' }]);
+      expect(take).not.toHaveBeenCalled();
+    });
+
+    it('defers a HOTL action when no slot is left (daily_cap); without HOTL classes it asks', async () => {
+      expect(await run({ policy: pol, hotl: () => 'act', takeHotlSlot: () => false })).toEqual([
+        { action: comment, route: 'defer', snapshot: SNAP, reason: 'daily_cap' },
+      ]);
+      expect(await run({ policy: pol, takeHotlSlot: () => false })).toEqual([
+        { action: comment, route: 'approval', snapshot: SNAP },
       ]);
     });
 
@@ -127,15 +129,19 @@ describe('routeProposal', () => {
       const take = vi.fn(() => true);
       let calls = 0;
       const guard = () => (++calls > 1 ? Promise.reject(new Error('halted')) : Promise.resolve());
-      await expect(
-        run({ policy: pol, approvals: 'digest', guard, takeHotlSlot: take }),
-      ).rejects.toThrow('halted');
+      await expect(run({ policy: pol, guard, takeHotlSlot: take })).rejects.toThrow('halted');
       expect(take).not.toHaveBeenCalled();
     });
 
-    it('shows the HOTL class as the live route in shadow', async () => {
-      const r = await run({ policy: pol, proposal: both, shadow: true, hotl: () => false });
+    it('shows the HOTL decision as the live route in shadow', async () => {
+      const r = await run({ policy: pol, proposal: both, shadow: true, hotl: () => 'approval' });
       expect(r.map((x) => ('live' in x ? x.live : undefined))).toEqual(['approval', 'approval']);
+      const d = await run({
+        policy: pol,
+        shadow: true,
+        hotl: () => ({ defer: 'cooldown' }),
+      });
+      expect(d).toEqual([{ action: comment, route: 'digest', snapshot: SNAP, live: 'defer' }]);
     });
   });
 

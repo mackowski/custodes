@@ -108,7 +108,8 @@ export class VerdictStore {
             r.runId,
             position,
             redact(JSON.stringify(o.brokerAction)).slice(0, ACTION_CAP),
-            o.route,
+            // No migration for deferring (ADR 0032): route `drop`, detail `deferred:<reason>`.
+            o.route === 'defer' ? 'drop' : o.route,
             o.live ?? null,
             o.detail.slice(0, 200),
           ),
@@ -192,6 +193,34 @@ export class VerdictStore {
       .bind(repo, since.toISOString(), type)
       .all<{ issue: number }>();
     return new Set(results.map((r) => r.issue));
+  }
+
+  /**
+   * A deferred action that ran later (ADR 0032): its row becomes the HOTL write it is (route
+   * `act`, the broker's answer), so the summary e-mail and the cooldowns see it. After a write the
+   * verdict keeps the time after it, like any HOTL write (self-trigger fix).
+   */
+  async replayed(
+    runId: string,
+    position: number,
+    detail: string,
+    wroteAt: string | undefined,
+  ): Promise<void> {
+    await this.db.batch([
+      this.db
+        .prepare(
+          `UPDATE verdict_actions SET route = 'act', detail = ?
+           WHERE verdict_id = (SELECT id FROM verdicts WHERE run_id = ?) AND position = ?`,
+        )
+        .bind(detail.slice(0, 200), runId, position),
+      ...(wroteAt !== undefined
+        ? [
+            this.db
+              .prepare('UPDATE verdicts SET issue_updated_at = ? WHERE run_id = ?')
+              .bind(wroteAt, runId),
+          ]
+        : []),
+    ]);
   }
 
   /** Deletes verdicts older than 90 days and their actions. */
