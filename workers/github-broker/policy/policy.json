@@ -75,6 +75,7 @@
       "mode": "hotl",
       "tier": "T1",
       "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
+      "$comment_actions": "pr.review.approve (ADR 0032, #214, operator decision 2026-12-14): an APPROVE review at the head commit for a ready_to_merge verdict, always in requiresApproval (registry risk critical); it may be the first maintainer approval (risk accepted in ADR 0032). No merge action exists.",
       "actions": [
         "issue.comment",
         "issue.label.add",
@@ -83,14 +84,16 @@
         "issue.unassign",
         "issue.close",
         "pr.close",
-        "pr.ci.approve"
+        "pr.ci.approve",
+        "pr.review.approve"
       ],
       "requiresApproval": [
         "issue.assign",
         "issue.unassign",
         "issue.close",
         "pr.close",
-        "pr.ci.approve"
+        "pr.ci.approve",
+        "pr.review.approve"
       ],
       "$comment_rateLimitPerHour": "ADR 0032 (#214, operator decisions 2026-12-14): approvals from the summary e-mail replace the digest, and decideApproval counts every action of a bundle against this limit, so it rises from 5 (security review r2 of PR #188, M2: HOTL writes only) to 20 an hour per repository, inside the boundary's 30. The HOTL daily caps in workers/github-broker/src/hotl.ts (5 direct writes a rolling day per repository, counting only writes without an approval) still bound the direct writes.",
       "rateLimitPerHour": 20,

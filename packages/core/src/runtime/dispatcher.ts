@@ -127,6 +127,14 @@ export async function routeProposal(input: DispatchInput): Promise<Route[]> {
       drop('CI approval is not for the head read in this run');
       continue;
     }
+    // An approving review (ADR 0032) only on the head this run read, like the CI approval.
+    if (
+      action.type === 'pr.review.approve' &&
+      (t.kind !== 'pull' || !('headSha' in snapshot) || snapshot.headSha !== action.commitId)
+    ) {
+      drop('approving review is not for the head read in this run');
+      continue;
+    }
     // A trigger label (ADR 0024) only as an add on a pull request: on an issue it spends the daily
     // cap for nothing, and removing it cancels a review someone started (security review of #180).
     if (

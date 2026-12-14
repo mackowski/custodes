@@ -116,6 +116,7 @@ export function namedBy(a: BrokerAction): string[] {
     case 'issue.comment':
     case 'issue.close':
     case 'pr.close':
+    case 'pr.review.approve':
       return mentionsIn(a.body);
     // Assignee removal names nobody new; labels name nobody; approving held CI runs posts no text. pr.review.inline is cheatsheet-review's
     // review, gated by its own approval on OWASP (ADR 0017); retired actions never run.
@@ -138,7 +139,10 @@ export function commentBody(a: BrokerAction): string | null {
   // A draft's title and body are posted too, and a link or `owner/repo#N` in them would put a
   // cross-reference in another repository's timeline under the operator's name (#133).
   if (a.type === 'pr.draft.create') return `${a.title}\n${a.body}`;
-  return a.type === 'issue.comment' || a.type === 'issue.close' || a.type === 'pr.close'
+  return a.type === 'issue.comment' ||
+    a.type === 'issue.close' ||
+    a.type === 'pr.close' ||
+    a.type === 'pr.review.approve'
     ? a.body
     : null;
 }

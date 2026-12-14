@@ -208,8 +208,10 @@ export async function act(
   // issue.close always reads the issue: GitHub's issue endpoints accept a pull request number, and
   // closing one is pr.close's grant, not issue.close's. A runtime write carries the snapshot the
   // agent read, and runs only if the target still matches it (ADR 0023). A failed read refuses.
+  // pr.review.approve always reads the pull request: it runs only on the head it names (ADR 0032).
   if (
     req.action.type === 'issue.close' ||
+    req.action.type === 'pr.review.approve' ||
     req.snapshot !== undefined ||
     namedBy(req.action).length > 0
   ) {
@@ -327,15 +329,14 @@ async function threadProblem(env: BrokerEnv, req: BrokerRequest): Promise<string
   // pull request is pr.close's grant, not issue.close's (security review of #166, slice 3). Other
   // actions follow the snapshot's kind (a pull request's has a head SHA).
   const snapPull = req.snapshot !== undefined && 'headSha' in req.snapshot;
+  const pullOnly = req.action.type === 'pr.close' || req.action.type === 'pr.review.approve';
   if (
     req.snapshot !== undefined &&
-    ((req.action.type === 'issue.close' && snapPull) ||
-      (req.action.type === 'pr.close' && !snapPull))
+    ((req.action.type === 'issue.close' && snapPull) || (pullOnly && !snapPull))
   )
     return 'snapshot does not match the action';
   const pull =
-    req.action.type === 'pr.close' ||
-    (req.action.type !== 'issue.close' && req.snapshot !== undefined && snapPull);
+    pullOnly || (req.action.type !== 'issue.close' && req.snapshot !== undefined && snapPull);
   let thread = pull
     ? await readPullThread(env, req.agentId, req.runId, repo, number)
     : await readIssueThread(env, req.agentId, req.runId, repo, number);
@@ -349,6 +350,14 @@ async function threadProblem(env: BrokerEnv, req: BrokerRequest): Promise<string
   if (!thread.ok) return `cannot check the thread: ${thread.reason}`;
   if (req.snapshot !== undefined && canonicalJson(thread.snapshot) !== canonicalJson(req.snapshot))
     return 'stale: the target changed since it was read';
+  // An approving review lands on an open pull request at exactly the commit it names (ADR 0032).
+  if (
+    req.action.type === 'pr.review.approve' &&
+    (!('headSha' in thread.snapshot) ||
+      thread.snapshot.state !== 'open' ||
+      thread.snapshot.headSha !== req.action.commitId)
+  )
+    return 'stale: the pull request is not open at that commit';
   return strangerProblem(req.action, thread.people);
 }
 

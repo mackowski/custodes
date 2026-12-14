@@ -13,6 +13,8 @@ export const ApprovalStatus = z.enum(['pending', 'approved', 'rejected', 'expire
 export const BUNDLE_ORDER = [
   // #161 item 3: cheatsheet-review's review first, then WAITING_UPDATE, in one approval.
   'pr.review.inline',
+  // ADR 0032: backlog-review's approving review, before any label change in the same bundle.
+  'pr.review.approve',
   'issue.assign',
   'issue.unassign',
   'issue.label.add',
@@ -77,9 +79,11 @@ export const ApprovalBundle = z
     (b) => {
       const pull = 'headSha' in b.snapshot;
       // An issue is closed with issue.close, a pull request with pr.close; never the other way.
-      // CI runs belong to a pull request only (#132 v2).
+      // CI runs and reviews belong to a pull request only (#132 v2, ADR 0032).
       return b.actions.every((a) =>
-        pull ? a.type !== 'issue.close' : a.type !== 'pr.close' && a.type !== 'pr.ci.approve',
+        pull
+          ? a.type !== 'issue.close'
+          : a.type !== 'pr.close' && a.type !== 'pr.ci.approve' && a.type !== 'pr.review.approve',
       );
     },
     { error: 'the closing action must match the target kind' },
@@ -88,7 +92,7 @@ export const ApprovalBundle = z
     (b) =>
       b.actions.every(
         (a) =>
-          a.type !== 'pr.review.inline' ||
+          (a.type !== 'pr.review.inline' && a.type !== 'pr.review.approve') ||
           ('headSha' in b.snapshot && a.commitId === b.snapshot.headSha),
       ),
     { error: 'a review in a bundle must be on the head commit of the snapshot' },

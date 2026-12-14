@@ -97,6 +97,27 @@ describe('read resource pulls', () => {
   });
 });
 
+describe('pr.review.approve action (ADR 0032)', () => {
+  const sha = '0123456789abcdef0123456789abcdef01234567';
+  const approve = {
+    type: 'pr.review.approve',
+    repo: 'mackowski/custodes-sandbox',
+    pull: 7,
+    commitId: sha,
+    body: 'Looks good.',
+  };
+  const ok = (over: Record<string, unknown>) =>
+    BrokerAction.safeParse({ ...approve, ...over }).success;
+  it('parses a review pinned to a full commit SHA with a body, and nothing else', () => {
+    expect(BrokerActionType.options).toContain('pr.review.approve');
+    expect(ok({})).toBe(true);
+    for (const commitId of ['main', sha.slice(0, 7), sha.toUpperCase()])
+      expect(ok({ commitId })).toBe(false);
+    expect(ok({ body: '' })).toBe(false);
+    expect(ok({ pull: 0 })).toBe(false);
+  });
+});
+
 describe('pr.review.inline action', () => {
   const sha = '0123456789abcdef0123456789abcdef01234567';
   const comment = { path: 'cheatsheets/A_Cheat_Sheet.md', line: 10, side: 'RIGHT', body: 'fix' };

@@ -954,6 +954,31 @@ describe('bundle approval page for a pull request (ADR 0024)', () => {
     expect(html).not.toContain('<img');
     expect(html).not.toContain('<b>x</b>');
   });
+  it('shows an approving review with its commit and full body, escaped (ADR 0032)', () => {
+    const approve = {
+      type: 'pr.review.approve' as const,
+      repo,
+      pull: 7,
+      commitId: sha,
+      body: 'LGTM <img src=x onerror=alert(1)>',
+    };
+    const html = approvalPage({
+      ...approval,
+      action: approve,
+      bundle: { ...approval.bundle!, actions: [approve] },
+    });
+    expect(html).toContain(
+      `1. Approve the pull request (APPROVE review) at commit <code>${sha}</code>`,
+    );
+    expect(html).toContain('This may be its first maintainer approval. Nothing is merged.');
+    expect(html).toContain('LGTM &lt;img src=x onerror=alert(1)&gt;');
+    expect(html).not.toContain('<img');
+  });
+  it('says a click while the agent is halted decided nothing (ADR 0032)', () => {
+    const html = resultPage({ result: 'halted' });
+    expect(html).toContain('the agent is halted');
+    expect(html).toContain('still pending');
+  });
   it('escapes the closing comment', () => {
     const html = approvalPage(approval);
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');

@@ -106,6 +106,14 @@ export const BrokerAction = z.discriminatedUnion('type', [
     body,
     comments: z.array(InlineReviewComment).max(20),
   }),
+  /**
+   * An APPROVE review with no inline comments, pinned to `commitId` (ADR 0032, backlog-review's
+   * `ready_to_merge`). Always behind an approval (registry risk `critical`); the broker refuses it
+   * when the pull request is closed or its head is no longer `commitId`, and applies the comment
+   * and mention rules to `body`. It may be the first maintainer approval (risk accepted in ADR
+   * 0032). There is no merge action: merging stays with maintainers.
+   */
+  z.object({ type: z.literal('pr.review.approve'), ...pullRef, commitId: CommitSha, body }),
   /** Posts the (signed) reason as a comment, then closes the pull request. Never merges. */
   z.object({ type: z.literal('pr.close'), ...pullRef, body }),
   /**

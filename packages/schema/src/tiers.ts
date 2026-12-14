@@ -37,6 +37,9 @@ export const ACTION_REGISTRY: Readonly<Record<BrokerActionType, ActionEntry>> = 
   'pr.close': { tier: 'T1', risk: 'high' },
   // Runs this repository's own workflows on a Markdown-only fork PR (the broker checks the files).
   'pr.ci.approve': { tier: 'T1', risk: 'high' },
+  // An approving review under the operator's account: it can be a pull request's first maintainer
+  // approval, so always behind an approval (ADR 0032).
+  'pr.review.approve': { tier: 'T1', risk: 'critical' },
   // Model-authored suggestion blocks a maintainer can commit with one click.
   'pr.review.inline': { tier: 'T2', risk: 'high' },
   // Model-authored files in a draft pull request on Custodes itself (ADR 0029); the operator merges.

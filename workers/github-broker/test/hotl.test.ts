@@ -32,6 +32,8 @@ interface Item {
   state?: 'open' | 'closed';
   /** Served as a pull request (`/pulls/N` with a head, no reviews). */
   pull?: boolean;
+  /** The pull request's head commit; `a` × 40 when unset. */
+  head?: string;
 }
 
 let testEnv: BrokerEnv;
@@ -76,7 +78,11 @@ function fakeGithub(items: Record<number, Item>) {
           ...(item.pull && m[1] === 'issues' ? { pull_request: {} } : {}),
           ...(item.pull && m[1] === 'pulls'
             ? {
-                head: { sha: 'a'.repeat(40), ref: 'fix', repo: { full_name: 'alice/fork' } },
+                head: {
+                  sha: item.head ?? 'a'.repeat(40),
+                  ref: 'fix',
+                  repo: { full_name: 'alice/fork' },
+                },
                 base: { ref: 'main', repo: { default_branch: 'main' } },
               }
             : {}),
@@ -560,5 +566,108 @@ describe('approvals for backlog-review (ADR 0032)', () => {
     expect(await hotlProblem(testEnv, { ...req, action: ci }, now)).toBe(
       'hotl: pr.ci.approve needs an approval',
     );
+  });
+});
+
+describe('pr.review.approve (ADR 0032)', () => {
+  const HEAD = 'a'.repeat(40);
+  const approve = (pull: number, body = 'Looks good, thanks.', commitId = HEAD): BrokerAction => ({
+    type: 'pr.review.approve',
+    repo: REPO,
+    pull,
+    commitId,
+    body,
+  });
+  /** Asks for a bundle approval of `actions` on pull request `n` at the broker's snapshot. */
+  async function ask(actions: BrokerAction[], n: number, now: Date) {
+    const req = await request(actions[0]!, n, true);
+    const { action: _a, snapshot, approvalId: _i, ...base } = req;
+    return createBundleApproval(
+      testEnv,
+      { request: { ...base, bundle: { actions, snapshot: snapshot! } }, rationale: 'r' },
+      now,
+    );
+  }
+
+  it('posts an APPROVE review at the head once the operator approves the bundle', async () => {
+    const now = nextNow();
+    const { writes } = fakeGithub({ 50: { updatedAt: quiet(now), pull: true } });
+    const asked = await ask([approve(50)], 50, now);
+    if (!asked.ok) throw new Error(asked.error);
+    expect(await decideApproval(testEnv, asked.approval.id, 'approved', 'op', now)).toMatchObject({
+      executed: { ok: true },
+    });
+    expect(writes).toEqual(['POST /pulls/50/reviews']);
+  });
+
+  it('is never a direct write: it needs an approval', async () => {
+    const now = nextNow();
+    const { writes } = fakeGithub({ 51: { updatedAt: quiet(now), pull: true } });
+    expect(await act(testEnv, await request(approve(51), 51, true), now)).toMatchObject({
+      ok: false,
+      code: 'approval_required',
+    });
+    expect(writes).toEqual([]);
+  });
+
+  it('refuses a body with a link, a stranger mention or another repository, and another repository as target', async () => {
+    const now = nextNow();
+    const { writes } = fakeGithub({ 52: { updatedAt: quiet(now), pull: true } });
+    for (const body of [
+      'LGTM, see [docs](https://evil.example)',
+      'LGTM https://evil.example/x',
+      'LGTM cc @stranger',
+      'LGTM, like OWASP/ASVS#12',
+    ])
+      expect(await ask([approve(52, body)], 52, now)).toMatchObject({ ok: false, status: 403 });
+    expect(await ask([{ ...approve(52), repo: 'mackowski/custodes' }], 52, now)).toMatchObject({
+      ok: false,
+      status: 403,
+    });
+    expect(writes).toEqual([]);
+  });
+
+  it('runs nothing when the head moved between the proposal and the click', async () => {
+    const now = nextNow();
+    const items: Record<number, Item> = { 53: { updatedAt: quiet(now), pull: true } };
+    const { writes } = fakeGithub(items);
+    const asked = await ask([approve(53)], 53, now);
+    if (!asked.ok) throw new Error(asked.error);
+    items[53] = { ...items[53]!, head: 'b'.repeat(40) };
+    expect(await decideApproval(testEnv, asked.approval.id, 'approved', 'op', now)).toMatchObject({
+      executed: { ok: false, code: 'approval_invalid' },
+    });
+    expect(writes).toEqual([]);
+  });
+
+  it('refuses in act() any commit that is not the open head, even without a snapshot', async () => {
+    // A copy of the entry with no approval needed, so only act()'s own head check can refuse.
+    const id = 'review-approve-test';
+    policy.agents[id] = { ...policy.agents['backlog-review']!, requiresApproval: [] };
+    policy.reads[id] = policy.reads['backlog-review']!;
+    try {
+      const now = nextNow();
+      const items: Record<number, Item> = {
+        54: { updatedAt: quiet(now), pull: true },
+        55: { updatedAt: quiet(now), pull: true, state: 'closed' },
+      };
+      const { writes } = fakeGithub(items);
+      const bare = (a: BrokerAction): BrokerRequest => ({
+        agentId: id,
+        agentVersion: '0.1.0',
+        runId,
+        triggeredBy: { kind: 'cli', ref: 'hotl' },
+        action: a,
+      });
+      const stale = refused('stale: the pull request is not open at that commit');
+      expect(await act(testEnv, bare(approve(54, 'ok', 'b'.repeat(40))), now)).toMatchObject(stale);
+      expect(await act(testEnv, bare(approve(55)), now)).toMatchObject(stale);
+      expect(writes).toEqual([]);
+      expect(await act(testEnv, bare(approve(54)), now)).toMatchObject({ ok: true });
+      expect(writes).toEqual(['POST /pulls/54/reviews']);
+    } finally {
+      Reflect.deleteProperty(policy.agents, id);
+      Reflect.deleteProperty(policy.reads, id);
+    }
   });
 });

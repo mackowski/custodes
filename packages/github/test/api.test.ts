@@ -219,6 +219,33 @@ describe('executeAction issue.unassign (ADR 0024)', () => {
   });
 });
 
+describe('executeAction pr.review.approve (ADR 0032)', () => {
+  it('posts one APPROVE review pinned to the commit, no inline comments, trailers on the body', async () => {
+    const sha = '0123456789abcdef0123456789abcdef01234567';
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(
+        Response.json({ html_url: 'https://github.com/o/r/pull/7#pullrequestreview-2' }),
+      ),
+    );
+    const r = await executeAction(
+      new GitHubRest(id, fetchMock),
+      { type: 'pr.review.approve', repo: 'o/r', pull: 7, commitId: sha, body: 'Looks good.' },
+      (b) => `${b}\n--trailer`,
+    );
+    expect(r.githubUrl).toContain('pullrequestreview');
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('https://api.github.com/repos/o/r/pulls/7/reviews');
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body as string)).toEqual({
+      commit_id: sha,
+      event: 'APPROVE',
+      body: 'Looks good.\n--trailer',
+      comments: [],
+    });
+  });
+});
+
 describe('executeAction pr.review.inline', () => {
   const sha = '0123456789abcdef0123456789abcdef01234567';
   it('posts one review pinned to the commit, trailers on the body only, multi-line ranges mapped', async () => {
