@@ -90,9 +90,11 @@ operator is alerted.**
   2026-12-11):
   - a draft (`pr.draft.create`): what it changes: repository, title, and per file the lines
     outside a longest common subsequence of the old and new version (removed and added, in order),
-    its description too (`draftView`, `changedLines`). Moved, reordered or repeated lines leave the
-    common subsequence, so no change is invisible; above 1,000,000 cells the whole block between
-    the shared start and end counts as changed. Amended 2026-12-14: with only the shared start and
+    its description too (`draftView`, `changedLines`). Every changed line shows, but not where: a move shows the same line removed and added,
+    and an opener and closer added around unchanged lines (an HTML comment, a code fence) show
+    without what they enclose; the operator's diff on GitHub before ready shows both (accepted risk,
+    security review 2026-12-14). Above 1,000,000 cells the whole block between the shared start and
+    end counts as changed. Amended 2026-12-14: with only the shared start and
     end, a file changed in two places showed every unchanged rule between them, and Clef held two
     legitimate Sol drafts (within/follows 0.70/0.73 and 0.62/0.64); with the subsequence the same
     drafts scored 0.94/0.92 and 0.91/0.86 (CI run 49285972307). `act` builds this view itself from the action and

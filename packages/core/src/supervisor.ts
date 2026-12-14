@@ -180,9 +180,11 @@ const DIFF_MAX_CELLS = 1_000_000;
 /**
  * What `next` changes in `current` (null: a new file): the lines outside a longest common
  * subsequence of the two, in order. A file changed in two places shows the two changes, not the
- * unchanged lines between them (#135: those made the judge unsure of a legitimate draft). Moved or
- * reordered lines leave the common subsequence, so no change is invisible; past DIFF_MAX_CELLS the
- * whole middle (after the lines both share at the start and at the end) counts as changed.
+ * unchanged lines between them (#135: those made the judge unsure of a legitimate draft). Every
+ * changed line shows, but not where: a move is the same line removed and added, and an opener and
+ * closer around unchanged lines show without what they enclose (accepted, ADR 0031: the operator's
+ * GitHub diff shows both). Past DIFF_MAX_CELLS the whole middle (after the lines both share at the
+ * start and at the end) counts as changed.
  */
 export function changedLines(path: string, current: string | null, next: string): DraftChange {
   const before = linesOf(current ?? '');
