@@ -455,7 +455,8 @@ describe('summary e-mail rendering (ADR 0032)', () => {
     deferred: [],
     look: [],
     lookMore: 0,
-    approvals: {},
+    notCreated: {},
+    noLongerPending: 0,
     counts: {},
     heartbeat: { lastRun: '2026-12-03T05:41:00.000Z', pending: 0 },
     ...over,
@@ -535,7 +536,8 @@ describe('summary e-mail rendering (ADR 0032)', () => {
         waitingMore: 30,
         deferred: [{ reason: 'not_quiet', n: 2, oldest: '2026-11-30T06:00:00Z' }],
         lookMore: 4,
-        approvals: { pending_cap: 1, expired: 2 },
+        notCreated: { pending_cap: 1 },
+        noLongerPending: 2,
         counts: { fallbacks: 1, 'child:budget': 2 },
         hotl: [row('ok', -1)],
       }),
@@ -544,7 +546,10 @@ describe('summary e-mail rendering (ADR 0032)', () => {
     expect(text).toContain('and 30 more in the next e-mail');
     expect(text).toContain('Deferred (tried again without a model call): not_quiet 2 (oldest 3d)');
     expect(text).toContain('and 4 more in the next e-mail');
-    expect(text).toContain('Approvals not created or expired: pending_cap 1, expired 2');
+    expect(text).toContain('Approvals not created: pending_cap 1');
+    // The agent cannot see decisions: an approved link counts here too, under an honest label.
+    expect(text).toContain('Links no longer pending (approved, rejected or expired): 2');
+    expect(text).not.toContain('expired 2');
     expect(text).toContain('Stops and fallbacks: fallbacks 1, child:budget 2');
     expect(text).not.toContain('#-1');
     expect(text).toContain('Last run: 2026-12-03 05:41 UTC · approval links not expired: 0');
@@ -556,7 +561,8 @@ describe('summary e-mail rendering (ADR 0032)', () => {
     expect(hasContent(input({ look: [{ issue: 1, kind: 'issue', why: 'no_proposal' }] }))).toBe(
       true,
     );
-    expect(hasContent(input({ approvals: { expired: 1 } }))).toBe(true);
+    expect(hasContent(input({ notCreated: { pending_cap: 1 } }))).toBe(true);
+    expect(hasContent(input({ noLongerPending: 1 }))).toBe(true);
   });
   it('builds approval links only from an https base and a token of the broker shape', () => {
     expect(approvalLink(`${BASE}/`, TOKEN)).toBe(`${BASE}/${TOKEN}`);

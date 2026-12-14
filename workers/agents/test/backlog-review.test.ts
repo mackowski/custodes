@@ -1425,86 +1425,12 @@ describe('backlog-review (#132 v1)', () => {
   });
 });
 
-describe('check-digest-action (the /backlog-digest gate, threat model E1)', () => {
-  const R = 'OWASP/CheatSheetSeries';
-  const ROW = { repo: R, issue: 7 };
-  const check = async (action: unknown, row = ROW) =>
-    (await import('../scripts/check-digest-action.js')).checkAction(action, row);
-
-  it('passes a policy-allowed comment and lists mentions that are not maintainers', async () => {
-    expect(
-      await check({
-        type: 'issue.comment',
-        repo: R,
-        issue: 7,
-        body: 'Any news, @volunteer? cc @jmanico',
-      }),
-    ).toMatchObject({
-      ok: true,
-      type: 'issue.comment',
-      mentions: ['volunteer'],
-      action: { type: 'issue.comment', issue: 7 },
-    });
-  });
-
-  it('refuses what the broker would refuse', async () => {
-    expect(await check({ type: 'pr.merge', repo: R, pull: 7 })).toMatchObject({ ok: false });
-    expect(
-      await check({ type: 'issue.comment', repo: R, issue: 7, body: 'see https://evil.example' }),
-    ).toMatchObject({ ok: false, problem: 'link' });
-    expect(
-      await check({
-        type: 'issue.label.add',
-        repo: R,
-        issue: 7,
-        // custodes_cheatsheet_review is granted since #132 v2 (ADR 0024); jules never is.
-        labels: ['jules'],
-      }),
-    ).toMatchObject({ ok: false });
-    expect(
-      await check(
-        { type: 'issue.comment', repo: 'evil/repo', issue: 7, body: 'hi' },
-        { repo: 'evil/repo', issue: 7 },
-      ),
-    ).toMatchObject({ ok: false, denial: 'repo evil/repo not allowed' });
-  });
-
-  it('refuses removing a trigger label: it would cancel a review (review of #180)', async () => {
-    expect(
-      await check({
-        type: 'issue.label.remove',
-        repo: R,
-        issue: 7,
-        labels: ['custodes_cheatsheet_review'],
-      }),
-    ).toMatchObject({ ok: false, denial: 'label custodes_cheatsheet_review may only be added' });
-  });
-
-  it('refuses a comment that mentions the operator it is posted as (#179 review, L1)', async () => {
-    expect(
-      await check({
-        type: 'issue.comment',
-        repo: R,
-        issue: 7,
-        body: '@mackowski, could you check?',
-      }),
-    ).toMatchObject({ ok: false, problem: 'mentions the operator' });
+describe('OPERATOR_LOGIN', () => {
+  it('is the account operator-preferences.md names (#179)', async () => {
     const { OPERATOR_LOGIN } = await import('../src/agents/backlog-review/bundle.js');
     const prefs = (await import('../src/agents/backlog-review/context/operator-preferences.md'))
       .default;
     expect(prefs).toContain(`\`${OPERATOR_LOGIN}\``);
-  });
-
-  it('refuses an action about another item than its row (security review of #168, M2)', async () => {
-    expect(
-      await check({
-        type: 'issue.close',
-        repo: R,
-        issue: 9,
-        body: 'Done.',
-        stateReason: 'completed',
-      }),
-    ).toMatchObject({ ok: false, denial: 'action is about another item than its row' });
   });
 });
 
@@ -1698,7 +1624,24 @@ describe('summary e-mail (#132 cutover)', () => {
       expect(await agent.summary(NOW, true)).toMatchObject({ detail: 'nothing to report' });
     });
     expect(mail.sent).toHaveLength(1);
-    expect(mail.sent[0]?.text).toContain('Approvals not created or expired: pending_cap 1');
+    expect(mail.sent[0]?.text).toContain('Approvals not created: pending_cap 1');
+  });
+
+  it('counts a link past its expiry as no longer pending, whatever was decided', async () => {
+    const unsure = { ...verdict, confidence: 'medium', uncertainBecause: ['scope_judgment'] };
+    await inAgent([issue], itemScript(unsure), async (agent) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(await agent.summary(NOW, true)).toMatchObject({ ok: true });
+      // The link expires 2026-11-29T12:00Z; this agent cannot see whether it was approved.
+      expect(await agent.summary(new Date('2026-11-30T12:00:00Z'), true)).toMatchObject({
+        ok: true,
+      });
+    });
+    expect(mail.sent).toHaveLength(2);
+    expect(mail.sent[0]?.text).not.toContain('Links no longer pending');
+    expect(mail.sent[1]?.text).toContain(
+      'Links no longer pending (approved, rejected or expired): 1',
+    );
   });
 
   it('sends the 07:00 heartbeat on a quiet day, with the last run time, but not at 16:00', async () => {

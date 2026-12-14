@@ -7,9 +7,8 @@ import backlogRules from './context/backlog-rules.md';
 import operatorPreferences from './context/operator-preferences.md';
 
 /**
- * The operator's GitHub account: digest comments are posted from it, so none may mention it
- * (#179). One constant for the gate in `scripts/check-digest-action.ts`; a test pins that
- * `operator-preferences.md` names the same account.
+ * The operator's GitHub account (#179): the evidence check and by-hand checks recognise its
+ * reviews and comments. A test pins that `operator-preferences.md` names the same account.
  */
 export const OPERATOR_LOGIN = 'mackowski';
 

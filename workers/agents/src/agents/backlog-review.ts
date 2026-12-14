@@ -727,7 +727,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       (approval_id, run_id, kind, issue, token, expires_at, created_at, reported_at)
       VALUES (${approval.id}, ${runId}, ${'headSha' in bundle.snapshot ? 'pull' : 'issue'},
         ${numberOf(target) ?? 0}, ${token}, ${approval.expiresAt}, ${now.toISOString()}, NULL)`;
-    // Kept a week past expiry, for the e-mail's "expired" section; tokens of expired approvals
+    // Kept a week past expiry, for the e-mail's "no longer pending" count; tokens of expired approvals
     // are worthless, the broker refuses them.
     const cutoff = new Date(now.getTime() - APPROVAL_LINK_KEEP_MS).toISOString();
     this.sql`DELETE FROM approval_links WHERE expires_at < ${cutoff}`;
@@ -903,8 +903,8 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       const otherCounts = Object.fromEntries(
         Object.entries(counts).filter(([k]) => !k.startsWith('approval:')),
       );
-      // Links that expired since the last e-mail (an approved one included: the broker refuses an
-      // expired link either way, and this agent cannot see the decision).
+      // Links past their expiry since the last e-mail: approved, rejected or expired alike, since
+      // this agent cannot see the decision (the broker refuses an expired link either way).
       const since = this.meta('last_sent') ?? new Date(0).toISOString();
       const [expired] = this.sql<{ n: number }>`SELECT COUNT(*) AS n FROM approval_links
         WHERE expires_at > ${since} AND expires_at <= ${at}`;
@@ -920,12 +920,10 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         deferred: [...byReason].map(([reason, d]) => ({ reason, ...d })),
         look,
         lookMore: lookAll.length - look.length,
-        approvals: {
-          ...Object.fromEntries(
-            Object.entries(approvalCounts).map(([k, n]) => [k.slice('approval:'.length), n]),
-          ),
-          ...((expired?.n ?? 0) > 0 ? { expired: expired?.n ?? 0 } : {}),
-        },
+        notCreated: Object.fromEntries(
+          Object.entries(approvalCounts).map(([k, n]) => [k.slice('approval:'.length), n]),
+        ),
+        noLongerPending: expired?.n ?? 0,
         counts: otherCounts,
         heartbeat: { lastRun: this.meta('last_run'), pending: pending?.n ?? 0 },
       };
@@ -1004,7 +1002,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
 export type ApprovalAskFailure =
   'pending_cap' | 'rate' | 'stale' | 'broker_down' | 'supervisor_hold' | 'refused';
 
-/** Approval links are kept this long past their expiry (the e-mail's "expired" section). */
+/** Approval links are kept this long past their expiry (the e-mail's "no longer pending" count). */
 export const APPROVAL_LINK_KEEP_MS = 7 * 24 * 3_600_000;
 
 /** The enum for a refused approval request, from the broker's status and reason. */

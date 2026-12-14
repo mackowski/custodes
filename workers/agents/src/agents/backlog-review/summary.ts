@@ -1,6 +1,6 @@
 // backlog-review's summary e-mail (#132 cutover; ADR 0032): the operator's only view of the agent.
-// Sections: Done (HOTL), Waiting for your approval, Deferred, Needs a look, Approvals not created or
-// expired, plus stops and a heartbeat line. Built by code: every piece of D1 text is untrusted
+// Sections: Done (HOTL), Waiting for your approval, Deferred, Needs a look, Approvals not created,
+// Links no longer pending, plus stops and a heartbeat line. Built by code: every piece of D1 text is untrusted
 // (issue text reached the model), made inert and HTML-escaped. The only links are github.com URLs
 // built from the instance's repository, a kind and a validated number, and approval links built
 // from the configured base and a token that matches `ApprovalToken`. Same pattern as pr-gate's.
@@ -70,8 +70,13 @@ export interface SummaryInput {
   /** At most SECTION_CAP; `lookMore` counts the rest. */
   look: readonly LookItem[];
   lookMore: number;
-  /** Approvals not created (by `ApprovalAskFailure` or `not_requested`) and `expired` links. */
-  approvals: Readonly<Record<string, number>>;
+  /** Approvals not created, by `ApprovalAskFailure` or `not_requested`. */
+  notCreated: Readonly<Record<string, number>>;
+  /**
+   * Links past their expiry since the last e-mail. This agent cannot see decisions, so the count
+   * holds approved, rejected and expired links alike.
+   */
+  noLongerPending: number;
   /** Run and child stops by enum, and `fallbacks`: counts since the last e-mail. */
   counts: Readonly<Record<string, number>>;
   /** The heartbeat line: the last run, links not expired yet. */
@@ -80,7 +85,15 @@ export interface SummaryInput {
 
 type ContentInput = Pick<
   SummaryInput,
-  'hotl' | 'waiting' | 'waitingMore' | 'deferred' | 'look' | 'lookMore' | 'approvals' | 'counts'
+  | 'hotl'
+  | 'waiting'
+  | 'waitingMore'
+  | 'deferred'
+  | 'look'
+  | 'lookMore'
+  | 'notCreated'
+  | 'noLongerPending'
+  | 'counts'
 >;
 
 /** Whether anything happened or waits; the 07:00 e-mail goes out without it (heartbeat). */
@@ -91,7 +104,8 @@ export function hasContent(input: ContentInput): boolean {
     input.waiting.length + input.waitingMore > 0 ||
     input.deferred.some((d) => d.n > 0) ||
     input.look.length + input.lookMore > 0 ||
-    any(input.approvals) ||
+    any(input.notCreated) ||
+    input.noLongerPending > 0 ||
     any(input.counts)
   );
 }
@@ -168,7 +182,7 @@ export function renderSummary(input: SummaryInput): {
     Object.entries(r)
       .filter(([, n]) => n > 0)
       .map(([k, n]) => [token(k), n] as const);
-  const approvals = pairs(input.approvals);
+  const notCreated = pairs(input.notCreated);
   const counts = pairs(input.counts);
   const subject = `[custodes] backlog-review ${repo}: ${String(ok)} done, ${String(waitingTotal)} waiting for your approval`;
 
@@ -253,10 +267,16 @@ export function renderSummary(input: SummaryInput): {
     html.push('</ul>');
   }
 
-  if (approvals.length) {
-    const line = approvals.map(([k, n]) => `${k} ${String(n)}`).join(', ');
-    text.push(`Approvals not created or expired: ${line}`, '');
-    html.push(H3('Approvals not created or expired'), `<p>${esc(line)}</p>`);
+  if (notCreated.length) {
+    const line = notCreated.map(([k, n]) => `${k} ${String(n)}`).join(', ');
+    text.push(`Approvals not created: ${line}`, '');
+    html.push(H3('Approvals not created'), `<p>${esc(line)}</p>`);
+  }
+
+  if (input.noLongerPending > 0) {
+    const label = 'Links no longer pending (approved, rejected or expired)';
+    text.push(`${label}: ${String(input.noLongerPending)}`, '');
+    html.push(H3(label), `<p>${String(input.noLongerPending)}</p>`);
   }
 
   if (counts.length) {

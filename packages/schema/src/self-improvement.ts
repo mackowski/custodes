@@ -121,7 +121,7 @@ export function isCasesLessonsPath(path: string): boolean {
 /** A suite's hand-written cases, read only to count them against the suite limit. */
 const SUITE_CASES = /^evals\/agents\/[a-z0-9-]+\/cases\.yaml$/;
 
-/** The operator's feedback notes per suite (backlog-digest), read as lesson input. */
+/** The operator's feedback notes per suite (historical: written by the retired /backlog-digest), read as lesson input. */
 const FEEDBACK_NOTES =
   /^evals\/fixtures\/[a-z0-9-]+\/feedback\/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.jsonl$/;
 
