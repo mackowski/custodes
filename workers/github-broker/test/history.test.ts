@@ -149,6 +149,7 @@ describe('/v1/history (#133, ADR 0029)', () => {
       'rejected',
       'operator@example.com',
       new Date('2026-10-06T01:00:00Z'),
+      { operatorState: 'waiting_author', note: 'Asked for changes yesterday.' },
     );
 
     const res = await call({
@@ -180,6 +181,12 @@ describe('/v1/history (#133, ADR 0029)', () => {
         repo: 'OWASP/CheatSheetSeries',
         status: 'rejected',
         action: req.action,
+        // A wrong verdict (ADR 0032): the state and note, never who decided.
+        feedback: {
+          operatorState: 'waiting_author',
+          note: 'Asked for changes yesterday.',
+          at: '2026-10-06T01:00:00.000Z',
+        },
       },
     ]);
     const text = JSON.stringify(body);

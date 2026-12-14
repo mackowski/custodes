@@ -13,6 +13,7 @@ import {
   type BundleApprovalAsk,
   type BundleStep,
   type DecideOutcome,
+  type WrongVerdict,
   DEFAULT_APPROVAL_TTL_HOURS,
   DEFAULT_MAX_PENDING_APPROVALS,
   isPullBundle,
@@ -264,6 +265,8 @@ export async function decideApproval(
   decision: 'approved' | 'rejected',
   by: string,
   now = new Date(),
+  /** A "Wrong verdict" (ADR 0032): rejections only; the route checks the agent. */
+  feedback?: WrongVerdict,
 ): Promise<DecideOutcome> {
   const store = new ApprovalStore(env.AUDIT);
   if (decision === 'approved') {
@@ -291,9 +294,25 @@ export async function decideApproval(
         return { result: 'rate_limited' };
     }
   }
-  const result = await store.decide(id, decision, by, now);
+  const result = await store.decide(
+    id,
+    decision,
+    by,
+    now,
+    decision === 'rejected' ? feedback : undefined,
+  );
   if (result !== 'ok') return { result };
-  console.log(JSON.stringify({ event: 'broker.approval.decided', approvalId: id, decision }));
+  console.log(
+    JSON.stringify({
+      event: 'broker.approval.decided',
+      approvalId: id,
+      decision,
+      // The enum only, never the note.
+      ...(decision === 'rejected' && feedback !== undefined
+        ? { wrongVerdict: feedback.operatorState }
+        : {}),
+    }),
+  );
   if (decision === 'rejected') return { result, decision };
   const request = await store.requestOf(id);
   const bundle = (await store.get(id))?.bundle;

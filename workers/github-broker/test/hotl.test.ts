@@ -14,7 +14,9 @@ import {
   PING_MAX_CHARS,
 } from '../src/hotl.js';
 import { policy } from '../src/policy.js';
-import { AuditStore } from '../src/store.js';
+import { BrokerAdmin } from '../src/index.js';
+import { ApprovalStore, AuditStore } from '../src/store.js';
+import { asOperator } from './access.js';
 import { readIssueThread, readPullThread } from '../src/thread.js';
 
 // backlog-review's HOTL class limits in the broker (ADR 0021; operator decision on #188,
@@ -554,6 +556,95 @@ describe('approvals for backlog-review (ADR 0032)', () => {
     expect(writes).toEqual([]);
     expect(await decideApproval(testEnv, id, 'approved', 'op', now)).toMatchObject({
       executed: { ok: true },
+    });
+  });
+
+  describe('a wrong verdict through the link (ADR 0032)', () => {
+    /** A pending bundle approval of a ping on item `n` and its link token. */
+    async function linked(n: number, now: Date) {
+      fakeGithub({ [n]: { updatedAt: quiet(now) } });
+      const req = await request(ping(n), n);
+      const { action, snapshot, approvalId: _i, ...base } = req;
+      const asked = await createBundleApproval(
+        testEnv,
+        {
+          request: { ...base, bundle: { actions: [action], snapshot: snapshot! } },
+          rationale: 'r',
+        },
+        now,
+      );
+      if (!asked.ok) throw new Error(asked.error);
+      return asked;
+    }
+    const decide = async (token: string, body: unknown, headers?: Record<string, string>) =>
+      new BrokerAdmin({} as ExecutionContext, testEnv).fetch(
+        new Request(`https://broker.internal/v1/approvals/token/${token}/decide`, {
+          method: 'POST',
+          headers: headers ?? (await asOperator()),
+          body: JSON.stringify(body),
+        }),
+      );
+    const feedback = { operatorState: 'waiting_author', note: 'The author answered on Friday.' };
+
+    it('rejects and stores the operator state and note on the approval record', async () => {
+      const now = nextNow();
+      const asked = await linked(25, now);
+      const res = await decide(asked.token, { decision: 'rejected', feedback });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ result: 'ok', decision: 'rejected' });
+      const stored = await new ApprovalStore(env.AUDIT).get(asked.approval.id);
+      expect(stored).toMatchObject({ status: 'rejected', feedback });
+      expect(stored?.feedback?.at).toMatch(/^\d{4}-/);
+    });
+
+    it('refuses a wrong verdict that approves, a bad state, a long note and a service token', async () => {
+      const now = nextNow();
+      const asked = await linked(26, now);
+      expect((await decide(asked.token, { decision: 'approved', feedback })).status).toBe(400);
+      expect(
+        (
+          await decide(asked.token, {
+            decision: 'rejected',
+            feedback: { ...feedback, operatorState: 'merged' },
+          })
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await decide(asked.token, {
+            decision: 'rejected',
+            feedback: { ...feedback, note: 'x'.repeat(301) },
+          })
+        ).status,
+      ).toBe(400);
+      expect(
+        (
+          await decide(
+            asked.token,
+            { decision: 'rejected', feedback },
+            await asOperator({ service: 'ci.access' }),
+          )
+        ).status,
+      ).toBe(403);
+      expect(await new ApprovalStore(env.AUDIT).get(asked.approval.id)).toMatchObject({
+        status: 'pending',
+      });
+    });
+
+    it('ignores feedback sent to the reject-by-id route', async () => {
+      const now = nextNow();
+      const asked = await linked(27, now);
+      const res = await new BrokerAdmin({} as ExecutionContext, testEnv).fetch(
+        new Request(`https://broker.internal/v1/approvals/${asked.approval.id}/decide`, {
+          method: 'POST',
+          headers: await asOperator(),
+          body: JSON.stringify({ decision: 'rejected', feedback }),
+        }),
+      );
+      expect(res.status).toBe(200);
+      const stored = await new ApprovalStore(env.AUDIT).get(asked.approval.id);
+      expect(stored?.status).toBe('rejected');
+      expect(stored?.feedback).toBeUndefined();
     });
   });
 

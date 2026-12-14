@@ -3,6 +3,7 @@ import { AgentId, SemVer } from './agent.js';
 import { BrokerResponse, ModelId, Trigger } from './broker.js';
 import { BrokerAction, BrokerActionType } from './actions.js';
 import { IssueSnapshot, PullSnapshot } from './snapshots.js';
+import { WrongVerdictRecord } from './backlog-state.js';
 
 export const ApprovalStatus = z.enum(['pending', 'approved', 'rejected', 'expired']);
 
@@ -135,6 +136,8 @@ export const ApprovalRequest = z.object({
   decidedAt: z.iso.datetime().optional(),
   /** Set for a bundle (ADR 0019); `action` is then its first action. */
   bundle: ApprovalBundle.optional(),
+  /** Set when the operator rejected it as a wrong verdict (ADR 0032). */
+  feedback: WrongVerdictRecord.optional(),
 });
 export type ApprovalRequest = z.infer<typeof ApprovalRequest>;
 

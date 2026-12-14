@@ -1,4 +1,11 @@
-import type { ApprovalBundle, ApprovalRequest, Attestation, BrokerRequest } from '@custodes/schema';
+import type {
+  ApprovalBundle,
+  ApprovalRequest,
+  Attestation,
+  BrokerRequest,
+  WrongVerdict,
+  WrongVerdictRecord,
+} from '@custodes/schema';
 import {
   Attestation as AttestationSchema,
   BrokerRequest as BrokerRequestSchema,
@@ -253,12 +260,17 @@ export class ApprovalStore {
     return results.map(toApproval);
   }
 
-  /** Records a human decision. Only pending, unexpired requests can be decided. */
+  /**
+   * Records a human decision. Only pending, unexpired requests can be decided. A rejection may
+   * carry a "Wrong verdict" (ADR 0032): stored in the record's JSON in the same update, so it
+   * needs no migration and `/v1/history` reads it with the record.
+   */
   async decide(
     id: string,
     decision: 'approved' | 'rejected',
     by: string,
     now = new Date(),
+    feedback?: WrongVerdict,
   ): Promise<'ok' | 'not_found' | 'not_pending' | 'expired'> {
     const cur = await this.get(id);
     if (!cur) return 'not_found';
@@ -270,11 +282,18 @@ export class ApprovalStore {
         .run();
       return 'expired';
     }
+    const record: WrongVerdictRecord | null =
+      decision === 'rejected' && feedback !== undefined
+        ? { ...feedback, at: now.toISOString() }
+        : null;
     const res = await this.db
       .prepare(
-        `UPDATE approvals SET status = ?2, decided_by = ?3, decided_at = ?4 WHERE id = ?1 AND status = 'pending'`,
+        `UPDATE approvals SET status = ?2, decided_by = ?3, decided_at = ?4,
+           request_json = CASE WHEN ?5 IS NULL THEN request_json
+             ELSE json_set(request_json, '$.feedback', json(?5)) END
+         WHERE id = ?1 AND status = 'pending'`,
       )
-      .bind(id, decision, by, now.toISOString())
+      .bind(id, decision, by, now.toISOString(), record === null ? null : JSON.stringify(record))
       .run();
     // Lost a race with another click (approve against reject): the other decision stands.
     return res.meta.changes === 1 ? 'ok' : 'not_pending';

@@ -19,6 +19,7 @@ import {
   CallerSignature,
   HaltRequest,
   HistoryRequest,
+  WrongVerdict,
   type AdminActor,
 } from '@custodes/schema';
 import { act } from './act.js';
@@ -374,16 +375,38 @@ const refusal = (r: 'unauthorized' | 'forbidden') =>
 
 /** The decision only: who decided comes from the approver's own token, never from the body. */
 const Decide = z.object({ decision: z.enum(['approved', 'rejected']) });
+/**
+ * Through the link only (its page shows the proposal): a rejection may say the verdict was wrong
+ * (ADR 0032), for agents whose approvals carry a verdict (`WRONG_VERDICT_AGENTS`).
+ */
+const DecideByLink = z.object({
+  decision: z.enum(['approved', 'rejected']),
+  feedback: WrongVerdict.optional(),
+});
+/** Agents whose approvals come from a verdict with a state the operator can correct. */
+const WRONG_VERDICT_AGENTS: ReadonlySet<string> = new Set(['backlog-review']);
 
 /** Decides through a link token: the token must be valid for the stored approval's action. */
 adminApp.post('/v1/approvals/token/:token/decide', async (c) => {
   const who = await operator(c.req.raw, c.env, 'approver');
   if (typeof who === 'string') return refusal(who);
-  const parsed = Decide.safeParse(await c.req.json().catch(() => null));
+  const parsed = DecideByLink.safeParse(await c.req.json().catch(() => null));
   if (!parsed.success) return c.json({ error: parsed.error.message }, 400);
+  const { decision, feedback } = parsed.data;
+  if (feedback !== undefined && decision !== 'rejected')
+    return c.json({ error: 'a wrong verdict is a rejection' }, 400);
   const found = await approvalByToken(c.env, c.req.param('token'));
   if (!found.ok) return c.json({ error: found.reason }, 404);
-  const out = await decideApproval(c.env, found.approval.id, parsed.data.decision, who.subject);
+  if (feedback !== undefined && !WRONG_VERDICT_AGENTS.has(found.approval.agentId))
+    return c.json({ error: 'this approval has no verdict to correct' }, 400);
+  const out = await decideApproval(
+    c.env,
+    found.approval.id,
+    decision,
+    who.subject,
+    new Date(),
+    feedback,
+  );
   return c.json(out, out.result === 'ok' ? 200 : 409);
 });
 

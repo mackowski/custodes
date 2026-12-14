@@ -47,6 +47,35 @@ export function isControlLabelEvent(e: OutcomeEvent): boolean {
   );
 }
 
+/** The kind of the outcome event a "Wrong verdict" rejection becomes (ADR 0029 amendment). */
+export const WRONG_VERDICT_EVENT = 'wrong_verdict';
+
+/**
+ * The outcome events of the operator's "Wrong verdict" rejections (ADR 0032, ADR 0029 amendment):
+ * one per proposal that carries one, with the approval id as its event id (the citation), the
+ * state the operator says was right and the note as its body. Built by code from the broker's
+ * record; the note reaches the model inside the thread's `untrusted()` block like every event.
+ */
+export function wrongVerdictEvents(proposals: readonly Proposal[]): OutcomeEvent[] {
+  return proposals.flatMap((p) =>
+    p.source === 'approval' && p.feedback !== undefined
+      ? [
+          {
+            id: p.id,
+            url: null,
+            kind: WRONG_VERDICT_EVENT,
+            actor: 'operator',
+            association: null,
+            at: p.feedback.at,
+            label: null,
+            state: p.feedback.operatorState,
+            body: p.feedback.note === '' ? null : p.feedback.note,
+          },
+        ]
+      : [],
+  );
+}
+
 /** Events before the thread's first proposal, by id once, oldest first, the newest kept. */
 export function priorEvents(events: readonly OutcomeEvent[], firstAt: string): OutcomeEvent[] {
   const byId = new Map<string, OutcomeEvent>();

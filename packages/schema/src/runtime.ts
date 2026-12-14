@@ -3,6 +3,7 @@ import { BrokerAction } from './actions.js';
 import type { IssueSnapshot, PullSnapshot } from './snapshots.js';
 import { AgentId, GitHubRepo } from './agent.js';
 import { Tier } from './tiers.js';
+import { BacklogState } from './backlog-state.js';
 
 /**
  * Ceilings no agent.md may exceed (ADR 0023). An orchestrator is an agent with `agents:`; its
@@ -84,24 +85,6 @@ export const Proposal = z.strictObject({
   needsHuman: z.boolean(),
 });
 export type Proposal = z.infer<typeof Proposal>;
-
-/**
- * backlog-review's item states (#132, golden case 001), plus `unknown`: an item that maps to no
- * known state goes to a human. Scored against the golden case; never decides a write.
- */
-export const BacklogState = z.enum([
-  'close',
-  'needs_full_review',
-  'needs_rereview',
-  'waiting_author',
-  'waiting_maintainer',
-  'ready_to_merge',
-  'needs_fix_by_us',
-  'untriaged_leave_to_triage',
-  'no_action',
-  'unknown',
-]);
-export type BacklogState = z.infer<typeof BacklogState>;
 
 /** Why a verdict is not certain (#132 update 2): a fixed enum, never free text. */
 export const UncertainBecause = z.enum([

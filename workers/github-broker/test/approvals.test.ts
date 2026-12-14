@@ -425,6 +425,20 @@ describe("admin writes need the operator's own Access token, checked by the brok
     });
   });
 
+  it('refuses a wrong verdict on an approval with no verdict to correct (ADR 0032)', async () => {
+    const fetchSpy = githubOk();
+    const c = await created();
+    const res = await post(`/v1/approvals/token/${c.token}/decide`, await asOperator(), {
+      decision: 'rejected',
+      feedback: { operatorState: 'no_action', note: '' },
+    });
+    expect(res.status).toBe(400);
+    expect(await approvalByToken(testEnv, c.token)).toMatchObject({
+      approval: { status: 'pending' },
+    });
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
   it('lets an approver only rotate the broker key', async () => {
     const path = '/v1/keys/cheatsheet-review/rotate';
     expect((await post(path, plain)).status).toBe(401);

@@ -10,6 +10,7 @@ export * from './webhook.js';
 export * from './read.js';
 export * from './callers.js';
 export * from './comparison.js';
+export * from './backlog-state.js';
 export * from './runtime.js';
 export * from './agent-md.js';
 export * from './self-improvement.js';

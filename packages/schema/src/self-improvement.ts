@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { AgentId } from './agent.js';
+import { WrongVerdictRecord } from './backlog-state.js';
 
 /**
  * self-improvement (#133, ADR 0029): the shared rules for its draft pull requests. The broker
@@ -176,8 +177,11 @@ export type LessonExpectation = z.infer<typeof LessonExpectation>;
 export const LessonSource = z.strictObject({
   /** An audit record id, approval id or `verdict:<n>` of a backlog-review verdict. */
   proposal: z.string().regex(/^([0-9a-f-]{36}|verdict:\d{1,12})$/),
-  /** The GitHub timeline event or comment id that showed the outcome. */
-  event: z.string().regex(/^\d{1,20}$/),
+  /**
+   * The GitHub timeline event or comment id that showed the outcome, or, for a "Wrong verdict"
+   * rejection (ADR 0029 amendment, ADR 0032), the approval id itself.
+   */
+  event: z.string().regex(/^(\d{1,20}|[0-9a-f-]{36})$/),
   /** The issue or pull request, `owner/repo#n`. */
   thread: z.string().regex(/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+#\d{1,9}$/),
 });
@@ -224,6 +228,11 @@ export const HistoryEntry = z.strictObject({
   /** The BrokerAction as JSON. Bodies in it are model text: untrusted for the reader. */
   action: z.unknown(),
   githubUrl: z.url().optional(),
+  /**
+   * approval only: the operator rejected it as a wrong verdict (ADR 0032), with the state they say
+   * was right and their note (untrusted for the reader, like every history field).
+   */
+  feedback: WrongVerdictRecord.optional(),
 });
 export type HistoryEntry = z.infer<typeof HistoryEntry>;
 
