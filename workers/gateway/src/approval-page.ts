@@ -8,6 +8,7 @@ import {
   BacklogState,
   isReviewFirstBundle,
   numberOf,
+  WRONG_VERDICT_AGENTS,
   WRONG_VERDICT_NOTE_MAX,
   type ApprovalRequest,
   type BundleStep,
@@ -156,9 +157,6 @@ function bundleDetails(approval: ApprovalRequest): string {
 <dl>${b.actions.map(bundleStep).join('')}</dl>
 ${checked}`;
 }
-
-/** Agents whose approvals come from a verdict the operator can correct (ADR 0032). */
-const WRONG_VERDICT_AGENTS: ReadonlySet<string> = new Set(['backlog-review']);
 
 /**
  * "Wrong verdict" (ADR 0032): rejects and tells self-improvement which state was right. A form of

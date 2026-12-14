@@ -70,9 +70,20 @@ export async function hotlProblem(
   if (a.type !== 'issue.comment' && a.type !== 'issue.label.remove' && a.type !== 'issue.label.add')
     return `hotl: ${a.type} needs an approval`;
   if (snap === undefined) return 'hotl: a direct write needs the snapshot the agent read';
-  /** Whether this agent wrote this action type on this item within `ms` (its cooldown). */
+  /**
+   * Whether this agent wrote this action type on this item within `ms` (its cooldown); for a label
+   * class only writes of the class's one label count, approved or direct.
+   */
+  const label = a.type === 'issue.comment' ? undefined : a.labels[0];
   const recent = async (ms: number) =>
-    (await audit.countActionsSince(req.agentId, a.repo, [a.type], since(ms), a.issue)) > 0;
+    (await audit.countActionsSince(
+      req.agentId,
+      a.repo,
+      [a.type],
+      since(ms),
+      a.issue,
+      label === undefined ? {} : { label },
+    )) > 0;
   // Only direct writes count: approved writes (ADR 0032) do not use up the HOTL budget.
   const dailyCap = async () =>
     (await audit.countActionsSince(req.agentId, a.repo, HOTL_TYPES, since(86_400_000), undefined, {
@@ -88,7 +99,7 @@ export async function hotlProblem(
   // evidence check's `committed`-date shortcut (runtime-host `brokerEvidence`).
   // HELP_WANTED on an unclaimed issue (ADR 0032, operator decision 2026-12-14): open, nobody
   // assigned, no open pull request linking it, never after a maintainer removed it, one add per
-  // item per 90 days (any label add on the item counts: fails safe).
+  // item per 90 days (any add of HELP_WANTED on the item counts, approved or direct).
   if (
     a.type === 'issue.label.add' &&
     a.labels.length === 1 &&

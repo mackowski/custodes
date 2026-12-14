@@ -763,6 +763,40 @@ describe('approvals for backlog-review (ADR 0032)', () => {
   });
 });
 
+describe('label cooldowns count the class label only', () => {
+  /** Runs `action` on item `n` behind an approval the operator approves. */
+  async function approved(action: BrokerAction, n: number, now: Date) {
+    const req = await request(action, n);
+    const { action: _a, snapshot, approvalId: _i, ...base } = req;
+    const asked = await createBundleApproval(
+      testEnv,
+      { request: { ...base, bundle: { actions: [action], snapshot: snapshot! } }, rationale: 'r' },
+      now,
+    );
+    if (!asked.ok) throw new Error(asked.error);
+    const out = await decideApproval(testEnv, asked.approval.id, 'approved', 'op', now);
+    if (out.result !== 'ok' || out.decision !== 'approved' || !out.executed.ok)
+      throw new Error('not executed');
+  }
+
+  it('lets HELP_WANTED be added after an approved add of another label, not after one of HELP_WANTED', async () => {
+    const now = nextNow();
+    const { writes } = fakeGithub({
+      68: { updatedAt: quiet(now) },
+      69: { updatedAt: quiet(now) },
+    });
+    await approved(addLabels(68, ['UPDATE_CS']), 68, now);
+    await approved(addLabels(69, ['HELP_WANTED']), 69, now);
+    writes.length = 0;
+    const add = (issue: number) => addLabels(issue, ['HELP_WANTED']);
+    expect(await act(testEnv, await request(add(68), 68), now)).toMatchObject({ ok: true });
+    expect(await act(testEnv, await request(add(69), 69), now)).toMatchObject(
+      refused('hotl: HELP_WANTED add cooldown (90 days per item)'),
+    );
+    expect(writes).toEqual(['POST /issues/68/labels']);
+  });
+});
+
 describe('pr.review.approve (ADR 0032)', () => {
   const HEAD = 'a'.repeat(40);
   const approve = (pull: number, body = 'Looks good, thanks.', commitId = HEAD): BrokerAction => ({
@@ -917,8 +951,11 @@ describe('the llm disclosure on every backlog-review text (ADR 0032)', () => {
     await refusedWith(`Any news?\n<details><summary>${LLM_DISCLOSURE_SUMMARY}</summary>`, tag);
     await refusedWith('Any news? </details>', tag);
     await refusedWith('Any news? <SUMMARY >x', tag);
-    await refusedWith('Any news?\n```\nopen fence', 'comment has an unclosed code fence');
-    await refusedWith('Any news?\n~~~~\nopen fence', 'comment has an unclosed code fence');
+    const fence = 'comment contains a code fence';
+    await refusedWith('Any news?\n```\nopen fence', fence);
+    await refusedWith('Any news?\n~~~~\nopen fence', fence);
+    // A closed fence too: the parity of fences is not the trailer's safety.
+    await refusedWith('Any news?\n   ```ts\nx\n```', fence);
     const { model: _m, ...noModel } = await request(ping(72), 72);
     expect(await act(testEnv, noModel, now)).toMatchObject(
       refused('llm disclosure: the model id is missing'),

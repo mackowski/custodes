@@ -19,6 +19,7 @@ import {
   CallerSignature,
   HaltRequest,
   HistoryRequest,
+  WRONG_VERDICT_AGENTS,
   WrongVerdict,
   type AdminActor,
 } from '@custodes/schema';
@@ -383,8 +384,6 @@ const DecideByLink = z.object({
   decision: z.enum(['approved', 'rejected']),
   feedback: WrongVerdict.optional(),
 });
-/** Agents whose approvals come from a verdict with a state the operator can correct. */
-const WRONG_VERDICT_AGENTS: ReadonlySet<string> = new Set(['backlog-review']);
 
 /** Decides through a link token: the token must be valid for the stored approval's action. */
 adminApp.post('/v1/approvals/token/:token/decide', async (c) => {

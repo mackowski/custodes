@@ -20,6 +20,12 @@ export const BacklogState = z.enum([
 ]);
 export type BacklogState = z.infer<typeof BacklogState>;
 
+/**
+ * Agents whose approvals come from a verdict with a state the operator can correct (ADR 0032): the
+ * approval page offers "Wrong verdict" and the broker accepts it for these only.
+ */
+export const WRONG_VERDICT_AGENTS: ReadonlySet<string> = new Set(['backlog-review']);
+
 /** The longest note a "Wrong verdict" rejection may carry (ADR 0032). */
 export const WRONG_VERDICT_NOTE_MAX = 300;
 

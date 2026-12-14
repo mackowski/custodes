@@ -1,4 +1,5 @@
 import {
+  changesNonMarkdown,
   commentProblem as sharedCommentProblem,
   issueThreadFrom,
   mentionsIn,
@@ -193,19 +194,18 @@ export function llmDisclosureProblem(
     return 'llm disclosure: the operator login is not configured';
   if (/<\/?\s*(details|summary)\b/i.test(body))
     return 'llm disclosure: comment contains a details or summary tag';
-  const fences = body.split('\n').filter((l) => /^ {0,3}(`{3,}|~{3,})/.test(l)).length;
-  if (fences % 2 !== 0) return 'llm disclosure: comment has an unclosed code fence';
+  // A fence can swallow the trailer appended after the body; no designed llm comment needs one.
+  if (body.split('\n').some((l) => /^ {0,3}(`{3}|~{3})/.test(l)))
+    return 'llm disclosure: comment contains a code fence';
   return null;
 }
 
 /**
- * A Markdown file at any path: the only files a CI approval may run on (#132 v2; widened from the
- * cheat sheets and the root `Index.md` by ADR 0032, operator decision 2026-12-14). Accepted
- * residual (threat model E4): a workflow or tool may read Markdown (`.github/**\/*.md`, a symlink
- * named `.md`); a fork's workflow run gets no secrets.
+ * More files than this is not a Markdown edit to approve CI for. Markdown means a `*.md` file at
+ * any path (`changesNonMarkdown`; widened from the cheat sheets and the root `Index.md` by ADR
+ * 0032, operator decision 2026-12-14). Accepted residual (threat model E4): a workflow or tool may
+ * read Markdown (`.github/**\/*.md`, a symlink named `.md`); a fork's workflow run gets no secrets.
  */
-const MARKDOWN_SUFFIX = '.md';
-/** More files than this is not a Markdown edit to approve CI for. */
 const MAX_CI_FILES = 100;
 
 /**
@@ -242,14 +242,12 @@ export async function ciApproveProblem(
     return 'pull request is not open at that head on the default branch';
   const files = await pages(env, base, 'pull_files', fetchImpl);
   if (!files.ok) return `cannot check the files: ${files.reason}`;
-  if (files.items.length === 0 || files.items.length > MAX_CI_FILES)
+  if (
+    files.items.length === 0 ||
+    files.items.length > MAX_CI_FILES ||
+    changesNonMarkdown(files.items)
+  )
     return 'not a Markdown-only change';
-  for (const f of files.items) {
-    const x = f as { filename?: unknown; previous_filename?: unknown };
-    const names = [x.filename, ...(x.previous_filename !== undefined ? [x.previous_filename] : [])];
-    if (!names.every((n) => typeof n === 'string' && n.endsWith(MARKDOWN_SUFFIX)))
-      return 'not a Markdown-only change';
-  }
   if ((await head()) !== headSha) return 'pull request changed while it was checked';
   return null;
 }
