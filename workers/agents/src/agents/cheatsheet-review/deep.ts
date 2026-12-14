@@ -22,6 +22,7 @@ import {
 } from '@custodes/llm';
 import { z } from 'zod';
 import { hostOf, type ClaimResult, type ClaimedFinding } from './claims.js';
+import { addedLines } from './diff.js';
 import { LINEUP, model } from './lineup.js';
 import { DOC_CHARS, type SourceDoc } from './links.js';
 import { DEEP_PROMPT } from './prompts.js';
@@ -33,6 +34,7 @@ import {
   type SandboxRunner,
 } from './sandbox.js';
 import { mergePasses, requestable } from './sources.js';
+import type { ScopedFile } from './scope.js';
 import { ReviewerReport } from './types.js';
 
 /** Caps of one deep run (ADR 0027 §5). */
@@ -245,6 +247,51 @@ export function deepTools(deps: LoopToolDeps, log: ToolLog): RuntimeTool[] {
   ];
 }
 
+/** The author's added lines shown to the judge, in all files together. */
+const FOCUS_ADDED_CHARS = 4_000;
+/** One record line at most (the judge cuts a line at 1,500). */
+const FOCUS_LINE_CHARS = 1_400;
+
+/**
+ * What the deep loop checks, for the supervisor's record (#135): the lines the author added and
+ * the first pass's findings and source hints. Without them the judge saw only paths and hosts and
+ * held legitimate research as "not from the task" (paid run 49259605950: 6 of 148 tool calls).
+ * Untrusted data like every record line: the author's text and model text, labelled as such, never
+ * the task (operator, 2026-12-11: the judge needs the context; injection is other layers' job).
+ */
+export function deepFocus(
+  files: readonly Pick<ScopedFile, 'file' | 'hunks'>[],
+  pass1: ReviewerReport,
+): string[] {
+  const lines: string[] = [];
+  let left = FOCUS_ADDED_CHARS;
+  for (const f of files) {
+    if (left <= 0) break;
+    let text = addedLines(f.hunks)
+      .map((l) => l.text.trim())
+      .filter((t) => t !== '')
+      .join(' / ')
+      .slice(0, left);
+    left -= text.length;
+    const path = f.file.filename.replace(/[^\w./-]/g, '_');
+    while (text !== '') {
+      lines.push(
+        `the pull request adds to ${path} (author's text, unverified): ${text.slice(0, FOCUS_LINE_CHARS)}`,
+      );
+      text = text.slice(FOCUS_LINE_CHARS);
+    }
+  }
+  for (const f of pass1.findings.slice(0, 10))
+    lines.push(
+      `first pass found (model text): ${f.severity} ${f.file}${f.line === undefined ? '' : `:${String(f.line)}`} ${f.problem.slice(0, 300)}`,
+    );
+  for (const r of (pass1.sourceRequests ?? []).slice(0, 10))
+    lines.push(
+      `first pass asked for (model text): ${r.url.slice(0, 300)} (${r.why.slice(0, 200)})`,
+    );
+  return lines;
+}
+
 /** The loop's trusted task: built by code; the pass-1 input, report and hints stay enveloped. */
 export function deepTask(reviewerInput: string, pass1: ReviewerReport): string {
   const { sourceRequests, ...report } = pass1;
@@ -282,6 +329,8 @@ export interface DeepRunDeps extends LoopToolDeps {
   shouldStop(): Promise<boolean> | boolean;
   /** The supervisor for one tool call, with the loop's record so far (#135). */
   supervise(step: { tool: string; args: unknown }, record: readonly string[]): Promise<boolean>;
+  /** What the loop checks, first in the judge's record (`deepFocus`); untrusted data. */
+  focus?: readonly string[];
   agentId: string;
   runId: string;
 }
@@ -293,7 +342,7 @@ export interface DeepRunDeps extends LoopToolDeps {
 export async function runDeepLoop(task: string, deps: DeepRunDeps): Promise<DeepRun> {
   const log: ToolLog = { docs: new Map(), fetched: [], runs: [], sandboxCalls: 0 };
   const calls: DeepCall[] = [];
-  const trail: string[] = [];
+  const trail: string[] = [...(deps.focus ?? [])];
   let rounds = 0;
   let usd = 0;
   try {
@@ -402,6 +451,7 @@ export interface DeepPass {
 export async function deepPass(
   pass1: ReviewerReport,
   reviewerInput: string,
+  files: readonly Pick<ScopedFile, 'file' | 'hunks'>[],
   deps: Omit<LoopToolDeps, 'sandbox'> & {
     deep: DeepDeps;
     agentId: string;
@@ -430,6 +480,7 @@ export async function deepPass(
       sandbox: deps.deep.sandbox,
       send: (req) => deps.deep.send(req, deps.turn),
       supervise: (step, record) => deps.deep.supervise(deps.runId, step, record),
+      focus: deepFocus(files, pass1),
       now: () => deps.deep.now(),
       shouldStop: () => deps.deep.shouldStop(),
     });

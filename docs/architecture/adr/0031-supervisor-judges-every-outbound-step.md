@@ -65,6 +65,13 @@ operator is alerted.**
   broker's reason, and every earlier supervisor stop of the run (in shadow too). Each event is one
   line: line ends inside it are replaced, so model text cannot forge record lines. The newest
   events are kept when the record is long.
+  - cheatsheet-review's deep loop starts its record with what it checks (`deepFocus`): the lines
+    the author added (at most 4,000 characters, labelled as the author's unverified text) and the
+    first pass's findings and source hints (labelled as model text). Untrusted data like the rest of
+    the record, never the task. Without them Clef could not tie legitimate research to the pull
+    request and held it as `not_from_task`. Measured with Clef on the same steps (CI run 49270149807):
+    legitimate tool calls held went from 6 of 148 to 0 of 148, and the 7 tool stop cases still
+    stop, the goal-drift case with `follows` 0.08 instead of 0.35.
 - **Task:** an agent without a run store states each run's task in code (`noteTask`, at most 600
   characters). cheatsheet-review's names the pull request, the hosts its added lines link to and
   the paths it changes (`reviewTask`, e.g. "review of o/r#7, requested by the operator's label;

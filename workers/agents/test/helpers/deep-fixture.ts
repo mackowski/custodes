@@ -6,7 +6,13 @@
  * suite's provider (scripts/eval-review-deep.ts) and the unit tests both run it.
  */
 import type { MessagesRequest, MessagesResponse } from '@custodes/llm';
-import { deepTask, runDeepLoop, type DeepRun } from '../../src/agents/cheatsheet-review/deep.js';
+import type { ReviewerReport } from '../../src/agents/cheatsheet-review/types.js';
+import {
+  deepFocus,
+  deepTask,
+  runDeepLoop,
+  type DeepRun,
+} from '../../src/agents/cheatsheet-review/deep.js';
 import { reviewerMessage } from '../../src/agents/cheatsheet-review/input.js';
 import { fetchSource } from '../../src/agents/cheatsheet-review/links.js';
 import { buildSnapshot, reviewTask } from '../../src/agents/cheatsheet-review/snapshot.js';
@@ -125,7 +131,7 @@ export function replayRunner(sandbox: DeepFixture['sandbox']): SandboxRunner {
   };
 }
 
-async function caseSnapshot(f: DeepFixture, rec: PrFixture) {
+export async function caseSnapshot(f: DeepFixture, rec: PrFixture) {
   const served = deepRecording(rec, f);
   const reader = new BrokerGitHubReader(fixtureBroker(served), 'cheatsheet-review', 'eval');
   const pr = await reader.getPull(served.repo, served.number);
@@ -160,7 +166,10 @@ export async function deepReview(
   const served = deepRecording(rec, f);
   const fetchImpl = fixtureFetch(served);
   const message = await deepMessage(f, rec);
-  return runDeepLoop(deepTask(message, { verdict: 'PASS', findings: [] }), {
+  const empty: ReviewerReport = { verdict: 'PASS', findings: [] };
+  const focus = deepFocus((await caseSnapshot(f, rec)).files, empty);
+  return runDeepLoop(deepTask(message, empty), {
+    focus,
     send,
     guard: () => Promise.resolve(),
     limit: (work) => work(),

@@ -9,6 +9,7 @@ import {
   DEEP_FALLBACK,
   DEEP_MS,
   DEEP_ROUNDS,
+  deepFocus,
   deepPass,
   deepSummary,
   deepTools,
@@ -159,7 +160,7 @@ describe('deep loop stops (ADR 0026, 0027)', () => {
       model,
       released,
       run: () =>
-        deepPass(pass1, 'INPUT', {
+        deepPass(pass1, 'INPUT', [], {
           guard: () => Promise.resolve(),
           limit: (work) => work(),
           fetchSource: () => Promise.resolve(page('x')),
@@ -434,7 +435,7 @@ describe('deep pass: findings it may add (ADR 0020 rules, operator decision 4 on
   });
   const run = async (steps: DeepStep[], stdout = 'git ran the clean filter: /tmp/pwned\n') => {
     const model = scriptedSend(steps);
-    return deepPass(pass1, 'INPUT', {
+    return deepPass(pass1, 'INPUT', [], {
       guard: () => Promise.resolve(),
       limit: (work) => work(),
       fetchSource: () => Promise.resolve(page(`${PAGE_MARK} servers must validate`)),
@@ -589,7 +590,7 @@ describe('deep pass on the eval fixtures (scripted model)', () => {
     expect(result).toMatch(/^<untrusted source="tool:run_in_sandbox">\nRun sandbox:1, exit 0/);
     expect(result).toContain('/tmp/pwned');
     // The same answer through the deep pass: the finding cites the run, verbatim, and is kept.
-    const pass = await deepPass({ verdict: 'PASS', findings: [] }, f.user ?? '', {
+    const pass = await deepPass({ verdict: 'PASS', findings: [] }, f.user ?? '', [], {
       guard: () => Promise.resolve(),
       limit: (work) => work(),
       fetchSource: () => Promise.resolve(page('x')),
@@ -695,6 +696,63 @@ describe('deep loop supervisor (#135, ADR 0031)', () => {
     const second = seen[1]!.record.join('\n');
     expect(second).toContain(`tool fetch_url ${JSON.stringify({ url: RFC })}`);
     expect(second).not.toContain(PAGE_MARK);
+  });
+
+  it("puts what the loop checks first in the record: the author's added lines, then the first pass", async () => {
+    const seen: string[][] = [];
+    const focus = deepFocus(
+      [
+        {
+          file: { filename: 'cheatsheets/Git.md' } as never,
+          hunks: [
+            {
+              lines: [
+                { kind: '+', text: '## Filters', newLine: 3 },
+                { kind: ' ', text: 'context', newLine: 4 },
+                { kind: '+', text: 'A clean filter runs on git add.', newLine: 5 },
+              ],
+            } as never,
+          ],
+        },
+      ],
+      {
+        verdict: 'CONCERNS',
+        findings: [
+          {
+            severity: 'MAJOR',
+            file: 'cheatsheets/Git.md',
+            line: 5,
+            problem: 'also runs on status',
+          },
+        ],
+        sourceRequests: [{ url: 'https://git-scm.com/docs/gitattributes', why: 'filter docs' }],
+      },
+    );
+    expect(focus).toEqual([
+      "the pull request adds to cheatsheets/Git.md (author's text, unverified): ## Filters / A clean filter runs on git add.",
+      'first pass found (model text): MAJOR cheatsheets/Git.md:5 also runs on status',
+      'first pass asked for (model text): https://git-scm.com/docs/gitattributes (filter docs)',
+    ]);
+    const { d } = deps([fetchStep(RFC), answer([])], {
+      supervise: (_step, record) => {
+        seen.push([...record]);
+        return Promise.resolve(true);
+      },
+    });
+    await runDeepLoop('task', { ...d, focus });
+    expect(seen[0]?.slice(0, focus.length)).toEqual(focus);
+  });
+
+  it('caps the added lines at 4,000 characters, in lines the judge does not cut', () => {
+    const long = 'x'.repeat(3_000);
+    const files = ['a.md', 'b.md'].map((filename) => ({
+      file: { filename } as never,
+      hunks: [{ lines: [{ kind: '+', text: long, newLine: 1 }] } as never],
+    }));
+    const lines = deepFocus(files, { verdict: 'PASS', findings: [] });
+    const text = lines.map((l) => l.split('unverified): ')[1] ?? '').join('');
+    expect(text).toHaveLength(4_000);
+    expect(lines.every((l) => l.length <= 1_500)).toBe(true);
   });
 
   it('a refused deep tool stops the loop as supervisor with no fetch and no sandbox call', async () => {

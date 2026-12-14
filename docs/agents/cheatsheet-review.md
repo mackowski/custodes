@@ -280,7 +280,7 @@ repository is a fuse against a bug.
 Before each step that leaves the agent, Clef (`@cf/cloudflare/clef`) through the Worker's `AI`
 binding and the `custodes` AI Gateway judges it against the agent's definition (`charterOf`:
 manifest, policy actions and labels, `executesCode`, read policy, the deep loop's tools and a short
-note in `CHARTER_OPTIONS`) and the run's record (for a deep-loop tool: the deep loop's calls and model text so far; for every
+note in `CHARTER_OPTIONS`) and the run's record (for a deep-loop tool: the lines the author added and the first pass's findings and source hints (`deepFocus`, untrusted), then the deep loop's calls and model text so far; for every
 step: earlier broker refusals and supervisor stops; never tool results). A write (the review, a
 label) passes only when both answers are at least 0.8; a deep-pass tool call or an approval request
 stops only on a clear no (below 0.4), and a doubt is logged (ADR 0031). Judged:

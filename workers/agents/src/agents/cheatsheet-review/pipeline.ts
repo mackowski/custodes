@@ -529,7 +529,7 @@ export async function reviewPipeline(snap: Snapshot, deps: PipelineDeps): Promis
         if (role !== 'security-reviewer' || !r.answer)
           return { role, r: r.answer ? { ...r, answer: mergePasses(r.answer, undefined) } : r };
         // ADR 0027: the deep pass replaces ADR 0020's source fetch and second pass.
-        deep = await deepPass(r.answer, input, deps);
+        deep = await deepPass(r.answer, input, snap.files, deps);
         return { role, r: { ...r, answer: deep.report } };
       }),
   ]);
