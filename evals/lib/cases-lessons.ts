@@ -45,9 +45,7 @@ type VarKind = 'string' | 'object';
  * overridden by a fixture. A cases-lessons.yaml anywhere else is refused, not silently ignored.
  */
 export const LESSON_SUITES: Readonly<Record<string, Readonly<Record<string, VarKind>>>> = {
-  triage: { user: 'string' },
   'proposal-review': { user: 'string' },
-  'pr-gate': { diff: 'string', expect: 'string' },
   'backlog-review': { fixture: 'object' },
 };
 

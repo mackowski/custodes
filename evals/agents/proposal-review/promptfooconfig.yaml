@@ -17,7 +17,8 @@ prompts:
 
 defaultTest:
   vars:
-    # system.txt is the exact prompt the agent ships (a unit test enforces it).
+    # system.txt is written before the run from the prompt's text file by evals/lib/write-prompts.ts
+    # (never committed; ADR 0029), with the function the agent uses, so it is the prompt that ships.
     system: file://system.txt
   assert:
     - type: is-json

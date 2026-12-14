@@ -49,3 +49,7 @@ e2e/sandbox/.last-run.json
 # Session state written when a session starts inside a Worker; the real one is .claude/ at the root.
 workers/*/.claude/
 
+
+# Built from workers/agents/src/agents/specialists/proposal-system.md by evals/lib/write-prompts.ts
+# before promptfoo runs (ADR 0029): never committed, so there is no copy to drift or to rewrite.
+evals/agents/proposal-review/system.txt

@@ -63,7 +63,7 @@ jobs:
         env:
           AI_GATEWAY_TOKEN: ${{ secrets.AI_GATEWAY_TOKEN }}
         run: |
-          pnpm --filter ./workers/agents exec esbuild scripts/model-smoke.ts --bundle --platform=node --format=esm --outfile="$RUNNER_TEMP/model-smoke.mjs" --log-level=warning
+          pnpm --filter ./workers/agents exec esbuild scripts/model-smoke.ts --bundle --platform=node --format=esm --loader:.md=text --outfile="$RUNNER_TEMP/model-smoke.mjs" --log-level=warning
           node "$RUNNER_TEMP/model-smoke.mjs"
       - name: Sync agent PATs into Secrets Store
         # One GitHub Environment secret per agent, named PAT_<AGENT>. Add a line here per agent
