@@ -1,6 +1,6 @@
 // The prompts that live in text files (#133, ADR 0029), as the agent builds them. Pure (no file
 // system), so the Worker tests and evals/lib/write-prompts.ts share it.
-import { withUntrustedRules } from '../../packages/llm/src/untrusted.js';
+import { withUntrustedRules } from '../../packages/llm/src/prompt-rules.js';
 import { templateProblem } from './cases-lessons.js';
 
 /** Suite → the prompt text file the agent ships. */

@@ -70,7 +70,10 @@ suites a fix touched, after asking the operator.
 ## Style
 
 TypeScript strict with `exactOptionalPropertyTypes`; exact dependency pins; tests deterministic
-(inject `now`, keys, `fetchImpl`); structured JSON logs with ids only, never bodies or tokens.
+(inject `now`, keys, `fetchImpl`); eval cost: a file in `SHARED_PATHS` (`evals/select-suites.ts`)
+runs every paid suite on ready when it changes, so a new helper goes in its own file and a shared
+file changes only when what the models receive changes; structured JSON logs with ids only, never
+bodies or tokens.
 Model and tool payloads may appear only in trace spans set by `@custodes/core` tracing while
 `TRACE_PAYLOADS` is `"true"` (ADR 0016), and model text and tool arguments (never tool results) in
 the runtime's event channel in the agent's Durable Object (ADR 0023: capped, 14 days, untrusted
