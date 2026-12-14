@@ -16,15 +16,17 @@ comment that its recommendation was wrong. An outcome that agrees produces no le
 When at least one lesson survives the checks below, the agent writes one draft pull request with
 prompt or rule changes for the affected agents and new **lesson cases** (data-only eval cases in
 `evals/agents/<suite>/cases-lessons.yaml` with fixtures under `evals/fixtures/<suite>/lessons/`).
-Covered agents and suites (`suites.ts`): triage and triage-apply → `triage`, proposal-review,
-pr-gate, backlog-review. cheatsheet-review is not covered in v1 (no history grant either).
+Covered agents and suites (`suites.ts`): triage-apply and proposal-review → `proposal-review`
+(triage-apply carries out proposal-review's answer), backlog-review → `backlog-review`. triage (no
+action of its own), pr-gate (its prompt is still code) and cheatsheet-review are not covered (ADR
+0029 amendment of 2026-12-14).
 
 The files a draft may write are one explicit list (`SUITE_FILES` and `draftPathProblem` in
 `packages/schema/src/self-improvement.ts`; operator decision 2026-12-10), shared by the broker,
-`agent-pr-guard` and the agent: per suite its prompt and rule files (`triage/prompt.ts`,
-`specialists/proposal.ts`, `pr-gate/minor.ts`, backlog-review's `item-review/agent.md`,
+`agent-pr-guard` and the agent: per suite its prompt and rule files, all text
+(`specialists/proposal-system.md`, backlog-review's `item-review/agent.md`,
 `context/backlog-rules.md` and `context/operator-preferences.md`) and its page
-(`docs/agents/triage.md`, `proposal-review.md`, `pr-gate.md`, `backlog-review.md`), the suite's
+(`docs/agents/proposal-review.md`, `backlog-review.md`), the suite's
 `cases-lessons.yaml` and new fixtures under `evals/fixtures/<suite>/lessons/`. Nothing else: no
 other agent page, this one included.
 
@@ -46,10 +48,13 @@ All through the broker (invariant 1) or read-only from D1:
     `bindings.test` checks the binding has no migrations.
   - Proposal ids already cited in a `cases-lessons.yaml` (`source.proposal`) are skipped, so a lesson
     is taught once without state of the agent's own.
-- **Outcomes**: the `timeline` of each proposal's issue or pull request through `/v1/read`, comments
-  included (up to 500 events, five pages), at most 40 threads; only events after the thread's first
-  proposal. Comments carrying another agent's `Custodes-Agent:` trailer (checked on the full body,
-  before clipping) and the proposal's own comment or review are dropped. Any author may be cited; the
+- **Threads**: the opening post (`issue` read: title, body, author) and the `timeline` of each
+  proposal's issue or pull request through `/v1/read`, comments included (up to 500 events, five
+  pages), at most 40 threads. Events before the thread's first proposal are context (the newest
+  20, never citable); events after it are the outcome. Comments carrying another agent's
+  `Custodes-Agent:` trailer (checked on the full body, before clipping), the proposal's own comment
+  or review, and events on Custodes' control labels (`custodes_*`, e.g. a review removing its own
+  trigger) are dropped. Any author may be cited; the
   PR body shows each cited outcome's author and association. A rejected approval as an outcome on
   its own is not in v1 (operator decision 2026-12-10): a lesson needs a GitHub event after the
   proposal; a rejection without a comment on the thread is not a lesson.
@@ -65,17 +70,27 @@ with `untrusted()`; both model answers go through `parseStructured()` with zod s
 ## Steps and checks in code
 
 1. **Lessons step** (`LESSONS_PROMPT`): the model lists mismatches, each citing a proposal id, an
-   event id and the thread.
+   event id and the thread, and says what the agent should have proposed. A lesson needs a
+   correction the agent could have avoided with what it knew then; later developments and
+   automation are not lessons.
 2. **Citation filter** (`citedLessons`): a lesson is dropped unless its proposal id and its event id
    were both in the input given to the model, the event is on the proposal's thread, the event came
-   after the proposal, and the proposal was not cited before. No surviving lesson: no draft step.
+   after the proposal, and the proposal was not cited before; at most 3 are kept. No surviving
+   lesson: no draft step.
 3. **Draft step** (`DRAFT_PROMPT`): full new content of files it was given, and new cases citing
-   surviving lessons.
+   surviving lessons: the model writes each case's description and `expect` only. Its input is
+   built by code (`CASE_INPUTS`): for proposal-review, the agent's own message builder over the
+   thread before the proposal (opening post, comments, labels; no cheat sheet text, so the
+   description is marked `[input rebuilt from the thread]`), template syntax broken up. A
+   backlog-review lesson gets no case.
 4. **Draft checks** (`buildDraft`), before any broker call; any failure means no pull request:
-   only files the model was given; every change and case cites a surviving lesson; **every change
-   under `workers/agents/src/` comes with at least one new case of its suite**; an `agent.md` keeps
+   only files the model was given; every change and case cites a surviving lesson; **a prompt
+   change of a suite with case inputs (proposal-review) comes with at least one new case of it**; a
+   case for a suite without one is refused (`case_without_input`); a prompt text file must still
+   build (`prompt_template`: `[[UNTRUSTED_DATA_RULES]]` once on its own line, no template syntax);
+   an `agent.md` keeps
    its frontmatter byte for byte (`frontmatter_changed`); code, not the model,
-   writes each case's `source`, fixture path and the cases-lessons.yaml lines (append-only, with the
+   writes each case's `source`, input, fixture path and the cases-lessons.yaml lines (append-only, with the
    CI loader's `formatLessonCase`); fixture vars and template syntax checked with the loader's own
    `fixtureVarsProblem` and `templateProblem`; `draftPathProblem`, `existingFileProblem`,
    `CasesLessonsFile`, the suite case limit (`suiteCaseLimit`, cases.yaml and cases-lessons.yaml
@@ -150,14 +165,15 @@ those files are Worker TypeScript (threat model T4), so read their diff.
 
 ## Known limits
 
-- The triage, proposal-review and pr-gate suites test a copy of each prompt (`system.txt`; for
-  pr-gate `evals/agents/pr-gate/questions.json`), which the
-  agent may not write; a prompt change for them fails the prompt-equality unit test. `agent-pr-guard`
-  refuses `system.txt` on an agent branch, so the operator recreates the needed `system.txt` change
-  on a branch of their own (GitHub web editor), never in a local checkout of the agent branch.
-  backlog-review's `agent.md` has no copy.
-- The prompt copies stay out of the agent's reach on purpose (operator decision 2026-12-10): letting
-  it write `system.txt` would need template checks in the broker and the guard.
+- proposal-review's eval prompt is written from `proposal-system.md` before promptfoo runs
+  (`evals/lib/write-prompts.ts`, never committed), so a prompt change is evaluated as written. pr-gate
+  and triage are not lesson suites until their prompts are text files too.
+- proposal-review case inputs are approximate: no cheat sheet text, referenced issues or linked pull
+  requests, and the opening post as it is now (edits after the proposal are not undone).
+- backlog-review lessons get no eval case (code cannot rebuild its input from the thread yet); the
+  lesson is in the PR body and its existing suite runs on ready.
+- Labels an agent sets under the operator's account other than `custodes_*` (e.g. cheatsheet-review's
+  `WAITING_UPDATE`) are still shown as outcome events.
 - Feedback notes are found by date (the read serves files, not directory listings): notes written
   more than a day after a verdict are missed.
 
