@@ -67,6 +67,17 @@ REST path (`CF_WORKERS_AI_EVAL_TOKEN`, as `providers/clef.mjs`) and decides with
   judge's suite and every suite in `SUITE_PATHS` that carries the assertion (`SUPERVISOR` in
   `select-suites.ts`).
 
+## backlog-review routes and feedback (ADR 0032)
+
+The backlog-review provider (`providers/backlog-runtime.mjs`) runs the dispatcher in shadow: every
+routed action reports `route: "digest"` (recorded, never sent) and `live`, the route it would take
+on a live instance: `act` (a HOTL class whose guard passes), `approval` (the verdict's bundle
+approval) or `defer` (a HOTL class whose guard fails), plus its `hotl` class or `null`. Dropped
+actions report `route: "drop"` and the reason. Operator feedback on wrong verdicts now comes from
+"Reject as a wrong verdict" on the approval page, which self-improvement turns into lessons; the
+`fixtures/backlog-review/feedback/*.jsonl` files and `last-review.json` are historical, written by
+the retired `/backlog-digest`.
+
 ## Lesson cases (`cases-lessons.yaml`, #133, ADR 0029)
 
 The self-improvement agent adds eval cases as data, never as code, to one file per suite:

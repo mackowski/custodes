@@ -41,7 +41,9 @@ All through the broker (invariant 1) or read-only from D1:
   verdict per issue:
   - broker `/v1/history` for each covered agent: executed actions (audit, `allowed`) and approval
     requests that were not approved (pending, rejected, expired; an approved one is executed and its
-    audit record carries it); bundle approvals count by their first action's target;
+    audit record carries it); bundle approvals count by their first action's target; a
+    backlog-review approval the operator rejected as a **wrong verdict** (ADR 0032) carries
+    `{operatorState, note, at}` from the approval record;
   - backlog-review's verdicts and their routed actions from D1 `custodes-backlog`, bound as
     `BACKLOG_READ`. D1 has no read-only binding: only `ReadOnlyBacklog` (`store.ts`) touches it,
     it runs one `SELECT` and nothing else, a unit test checks the file holds no write statement and
@@ -57,11 +59,17 @@ All through the broker (invariant 1) or read-only from D1:
   trigger) are dropped. Any author may be cited; the
   PR body shows each cited outcome's author and association. A rejected approval as an outcome on
   its own is not in v1 (operator decision 2026-12-10): a lesson needs a GitHub event after the
-  proposal; a rejection without a comment on the thread is not a lesson.
+  proposal; a rejection without a comment on the thread is not a lesson. The exception (ADR 0032,
+  ADR 0029 amendment) is "Reject as a wrong verdict" on a backlog-review approval page: code turns
+  it into an outcome event of kind `wrong_verdict` (`lessons.ts:wrongVerdictEvents`) whose event id
+  is the approval id, whose state is the `BacklogState` the operator says was right and whose body
+  is the operator's note (at most 300 characters, inside the thread's `untrusted()` block); the
+  lesson cites the same id as proposal and event.
 - **Files** of mackowski/custodes through the `contents` read: every suite's `cases-lessons.yaml`,
   each lesson suite's `cases.yaml` (counted against the suite limit, read before the draft call),
   the operator's backlog-review feedback notes (`evals/fixtures/backlog-review/feedback/<day>.jsonl`
-  for each verdict's day and the next), and, only when a lesson survives, the files the model may
+  for each verdict's day and the next; historical, written by the retired `/backlog-digest` until
+  2026-12-03: new feedback comes from "Reject as a wrong verdict"), and, only when a lesson survives, the files the model may
   rewrite for that suite (`SUITE_FILES`).
 
 Every piece of GitHub text, action JSON, D1 model text, feedback note and file content is wrapped
@@ -196,7 +204,8 @@ those files are Worker TypeScript (threat model T4), so read their diff.
 - Labels an agent sets under the operator's account other than `custodes_*` (e.g. cheatsheet-review's
   `WAITING_UPDATE`) are still shown as outcome events.
 - Feedback notes are found by date (the read serves files, not directory listings): notes written
-  more than a day after a verdict are missed.
+  more than a day after a verdict are missed. No new notes are written since `/backlog-digest` was
+  retired (ADR 0032).
 
 ## Threat model
 

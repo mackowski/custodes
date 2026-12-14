@@ -86,7 +86,8 @@ already use, plus the moves below. Each is an operator decision of 2026-12-14 on
     sends: backlog-review's summary, the approval e-mails, the supervisor's stop e-mail (ADR 0031)
     and self-improvement's. The link comes from configuration, never from model text.
 11. **The e-mail is the operator's view.** Sections Done (HOTL), Waiting for your approval (at most
-    25, oldest first, each listed once), Deferred, Needs a look, Approvals not created or expired;
+    25, oldest first, each listed once), Deferred, Needs a look, Approvals not created, Links no
+    longer pending (approved, rejected or expired: the agent cannot see decisions);
     a 07:00 heartbeat even on a quiet day, so a stopped cron is visible.
 
 ## Alternatives considered
