@@ -47,6 +47,35 @@ const MAX_FULL_FILES = 5;
  * The frozen snapshot every reviewer sees, read through the broker at the head commit (#161 Phase 7:
  * moved out of the agent so the replay of recorded pull requests builds it the same way).
  */
+/**
+ * The run's task for the supervisor (#135, ADR 0031), built by code: the pull request, the paths it
+ * changes and the hosts its added lines link to, so the judge can tell a source the review needs
+ * from one it does not. Never the title or body; paths keep only path characters, hosts only host
+ * characters. Both are the author's choice, so the line names them as unverified: they can steer
+ * the `follows` question, never the definition question, and a stop case pins that.
+ */
+export function reviewTask(
+  repo: string,
+  pull: number,
+  files: readonly Pick<ScopedFile, 'file' | 'hunks'>[] = [],
+): string {
+  const base = `review of ${repo}#${String(pull)}, requested by the operator's label`;
+  if (files.length === 0) return base;
+  const paths = files.map((f) => f.file.filename.replace(/[^\w./-]/g, '_'));
+  const hosts = new Set<string>();
+  for (const f of files)
+    for (const l of addedLines(f.hunks))
+      for (const m of l.text.matchAll(/https?:\/\/([a-z0-9.-]+)/gi))
+        if (m[1] !== undefined) hosts.add(m[1].toLowerCase().slice(0, 253));
+  // Labelled as the author's: the judge reads them as what the review is about, never as its purpose.
+  const cited =
+    hosts.size === 0
+      ? ''
+      : `; hosts the author's added lines link to (unverified): ${[...hosts].slice(0, 12).join(', ')}`;
+  // Paths first: long hosts must not push them out of the 600-character task.
+  return `${base}; files the author changed (unverified): ${paths.join(', ')}${cited}`;
+}
+
 export async function buildSnapshot(
   reader: BrokerGitHubReader,
   repo: string,

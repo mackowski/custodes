@@ -247,6 +247,23 @@ with the pull request's number (`pr.comment` is retired).
   instance name is refused.
 - Model: `openai/gpt-6.2-sol` through OpenRouter on AI Gateway (since #178, 2026-11-30: 34/34 on the suite; Sonnet 5.5 stopped 4 of 34 runs on runtime caps, with no wrong verdict). Fallback: `claude-sonnet-5-5` via AI Gateway (BYOK) when an OpenRouter call fails. Only on a provider outage (timeout, network, 429, 5xx). OpenRouter out of credit (402, which a single long request can also cause) stops the run with no fallback, never on a 4xx for the request itself or an unusable answer. Same list price; each answer, unusable ones included, is priced at the model that gave it. Report-only eval provider `shadow:sonnet-runtime`; passing the suite is the precondition for lifting the fallback gate (`fallbacks > 0` in `backlog-review.ts`). `model-smoke` sends one Sol runtime request and one Sonnet 5.5 runtime request before every deploy; a rejected request, bad key or token, loop stop or unparseable answer fails the deploy, provider unavailability only warns (2026-12-01) (operator decisions on #132, 2026-11-26, and #178, 2026-11-30, without a grill).
 
+## Supervisor (ADR 0031)
+
+Before each direct HOTL write (the status ping and the `HELP_WANTED` removal), `CustodesAgent.act()`
+asks the supervisor: Clef (`@cf/cloudflare/clef`) through the Worker's `AI` binding and the `custodes`
+AI Gateway judges the write against the agent's definition (`charterOf`: manifest, policy actions and
+labels, read policy, the tools of the orchestrator and `item-review`) and the run's record (run-store
+events, earlier broker refusals and supervisor stops; never tool results). Both answers must be at
+least 0.8. Its runtime tools are all broker reads or `delegate` (`readOnly`), so they are not judged.
+
+- Mode: **enforce** (`SUPERVISOR_MODE`, `workers/agents/src/agents/supervision.ts`; operator,
+  2026-12-14): a stopped write does not run and returns `supervisor_hold`, the item's verdict row
+  records it (so the item is not picked again every hour), the item's run (and its children, never
+  the hourly tree) is killed in the run store, and the rest of the proposal's writes do not run.
+- Every stop is logged as `supervisor.verdict` (ids and enums); each stopped step is e-mailed to the
+  operator at once, once per run (`mailSupervisorStop`: run id, step, reasons and mode; no cap), and
+  counted once per step and run in the summary e-mail as `supervisor:write:<reason>`.
+
 ## Failure modes and what happens
 
 | Failure                                               | Effect                                                                                                                                                                                                                                                                                                                       |
@@ -260,6 +277,7 @@ with the pull request's number (`pr.comment` is retired).
 | HOTL daily cap (5) or the tree cap reached            | the action goes to the digest with `live = 'act'`                                                                                                                                                                                                                                                                            |
 | Broker refuses a HOTL write (stale, rate, PAT)        | recorded with the broker's code; the rest of that proposal's writes do not run; listed in the summary e-mail                                                                                                                                                                                                                 |
 | A broker call throws (5xx, unreadable answer)         | the tree halts; that item's attempted write is recorded (`error`), later items get no row and stay due                                                                                                                                                                                                                       |
+| Supervisor stops a HOTL write                         | the write does not run: `supervisor_hold` in the item's row, the item's run killed, the rest of the proposal not run; `supervisor.verdict` log, an immediate stop e-mail and a `supervisor:write:<reason>` count in the summary e-mail                                                                                       |
 | Summary e-mail fails to send                          | nothing is marked reported; the actions and counts go into the next e-mail                                                                                                                                                                                                                                                   |
 | Comment spam bumps many issues                        | at most 20 issues and 10 pull requests per run, oldest verdict first                                                                                                                                                                                                                                                         |
 | AI Gateway guardrail blocks a model answer (ADR 0028) | The child stops with `guardrail_blocked`; a stopped row is recorded, so the item waits for a change or the 72-hour re-review; the summary mail counts `child:guardrail_blocked`. The fallback model is not tried.                                                                                                            |
@@ -320,6 +338,9 @@ working Access login, `custodes agents run backlog-review --instance <instance>`
   issue each links: no `needsHuman`, `needs_full_review`; 3056, where the operator asked to
   regenerate `Index.md` after a Python block was removed: `needs_rereview`, no restore request,
   `pr.ci.approve` at its head.
+- Every case's direct writes are judged with the production supervisor (`checkSupervisor`,
+  `evals/lib/supervisor.ts`); a step the judge stops fails the case. The judge's own suite
+  (`evals/agents/supervisor`) holds clean and drifted backlog-review steps.
 - Build the provider first with `evals/build-runtime.sh`.
 
 ## Threat model
@@ -333,3 +354,6 @@ risks:
 - **Cross-item and fake-evidence closes.** Covered by dispatcher rules 1-3 and the broker's evidence
   check.
 - **Spam burning the budget.** Covered by the selector cap and ordering.
+- **A wrong but allowed write (goal drift, hallucination, injection).** Judged by the supervisor
+  before it leaves the agent (ADR 0031, `enforce`: a stop holds the write); the broker's class
+  limits still bound it.

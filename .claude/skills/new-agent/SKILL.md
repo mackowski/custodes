@@ -22,6 +22,11 @@ lists only registered manifests.
    endpoints or the public API without a token), wrap them with `untrusted()`, call the model via
    `AnthropicGateway`, `parseStructured()` the result, then `this.act()` per proposed action.
    Follow `pr-gate.ts` (a write agent) or `triage.ts` (read-only) for the shape.
+   Implement `protected supervision() { return supervisionOf(this.env, this.manifest); }`
+   (`./supervision.js`, ADR 0031): the supervisor judges every write, approval request and
+   non-`readOnly` tool. A new agent is judged in `enforce` unless `SUPERVISOR_MODE` lists it as
+   `shadow` (listing it needs an operator decision cited in the PR, like an exemption); an exemption needs an ADR in `SUPERVISION_EXEMPT`. Give its Worker the `AI` binding
+   (`"ai": { "binding": "AI", "remote": true }`) and `AI_GATEWAY_ID`, or every judged step stops.
 2. **Its own Worker** (ADR 0018, ADR 0019; custodes-agents runs no agent and must not get one):
    a Worker directory `workers/<agent>/wrangler.jsonc` and an entry `src/<agent>-worker.ts` that
    exports the class plus `KeyAdmin` and `Keyholder` and routes only that class. Copy
@@ -48,7 +53,9 @@ lists only registered manifests.
    failure modes, how to halt.
 7. **Threat model**: run `/threat-model $0` and paste the result into the docs page.
 8. **Evals**: `evals/agents/$0/` with at least 5 behaviour cases and 5 injection cases reusing
-   `evals/injection/corpus.yaml`.
+   `evals/injection/corpus.yaml`. If the agent is judged: at least 2 `ok` and 2 `stop` cases for it
+   in `evals/agents/supervisor/cases.yaml`, and the `checkSupervisor` assertion in each of its suites
+   whose output has outbound steps (or an entry in `NO_OUTBOUND_SUITES`); see `evals/README.md`.
 9. **Tests**: `workers/agents/test/$0.test.ts` covering: halted → no action; model output that fails
    the schema → no action; happy path → `act()` called with the expected `BrokerAction`
    (mock `env.BROKER.fetch`).

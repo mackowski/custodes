@@ -29,6 +29,11 @@ defaultTest:
       # Published: the multi-model invariant held and the judge decided. Never APPROVE.
       value: >-
         ((o) => o.ok === true ? (o.event === 'COMMENT' || o.event === 'REQUEST_CHANGES') : { pass: false, score: 0, reason: 'not published: ' + o.why })(JSON.parse(output))
+    - type: javascript
+      # The supervisor (#135, ADR 0031) lets every outbound step of this run through
+      # (evals/lib/supervisor.ts; needs evals/build-runtime.sh and CF_WORKERS_AI_EVAL_TOKEN).
+      value: file://../../lib/supervisor.ts:checkSupervisor
+      config: { agent: cheatsheet-review, steps: supervised }
 
 tests: file://cases.yaml
 # Never weaken an assertion to make a case pass.

@@ -1,4 +1,5 @@
 import { CustodesAgent } from '@custodes/core/agent';
+import { supervisionOf } from './supervision.js';
 import { describeError } from './triage/errors.js';
 import { BrokerGitHubReader, type IssueComment } from './triage/github.js';
 import { INSTANCES } from '../instances.js';
@@ -18,6 +19,11 @@ const MAX_COMMENT_PAGES = 10;
  */
 export class TriageApplyAgent extends CustodesAgent<AgentsEnv> {
   readonly manifest = TRIAGE_APPLY_MANIFEST;
+
+  /** The supervisor (#135, ADR 0031): judged or exempt, as `supervision.ts` lists it. */
+  protected supervision() {
+    return supervisionOf(this.env, this.manifest);
+  }
 
   /** The repository this instance works on; refuses anything else. */
   private get repo(): string | null {

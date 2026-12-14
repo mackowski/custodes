@@ -71,6 +71,7 @@
     ],
     "workspace": [
       "@custodes/core",
+      "@custodes/llm",
       "@custodes/schema"
     ]
   },

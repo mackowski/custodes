@@ -32,6 +32,8 @@ One page per agent. Create pages with `/new-agent`; the template is below.
 
 ## Schedule / triggers
 
+## Supervisor (ADR 0031): judged steps, mode (`SUPERVISOR_MODE`) or the ADR that exempts it
+
 ## Failure modes and what happens
 
 ## How to halt: `custodes agents halt <id> --reason "..."`

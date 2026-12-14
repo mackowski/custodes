@@ -5,6 +5,7 @@
 // sandbox runs. Bundled by evals/build-runtime.sh into evals/output/review-deep.mjs, which
 // evals/providers/cheatsheet-review-deep.mjs loads.
 import { readFile } from 'node:fs/promises';
+import type { SupervisedStep } from '@custodes/core';
 import {
   AnthropicGateway,
   ModelOutputError,
@@ -15,7 +16,7 @@ import {
 } from '@custodes/llm';
 import { DEEP_FALLBACK, DEEP_PRIMARY } from '../src/agents/cheatsheet-review/deep.js';
 import type { ReviewerReport } from '../src/agents/cheatsheet-review/types.js';
-import { deepReview, type DeepFixture } from '../test/helpers/deep-fixture.js';
+import { deepReview, deepTaskLine, type DeepFixture } from '../test/helpers/deep-fixture.js';
 import type { PrFixture } from '../test/helpers/pr-fixture.js';
 
 export interface DeepOutput {
@@ -26,6 +27,12 @@ export interface DeepOutput {
   /** Every tool call the run event channel saw, `undeclared:<name>` included, args as recorded. */
   calls: { round: number; tool: string; args: unknown }[];
   usd: number;
+  /**
+   * What the supervisor would judge (#135, ADR 0031): every tool call that ran (all three deep
+   * tools are judged), each with the loop's record before it as the deep loop builds it (model text
+   * and earlier calls, no results). evals/lib/supervisor.ts judges them.
+   */
+  supervised: { step: SupervisedStep; record: string[] }[];
   /**
    * Only when the run did not answer: the last response's stop reason and text (clipped), or the
    * error class that ended it, so a failed case shows why (eval only; the agent keeps no text).
@@ -80,13 +87,23 @@ export async function runDeepReview(
   const rec = JSON.parse(
     await readFile(`${recordings}/${fixture.recording}.json`, 'utf8'),
   ) as PrFixture;
-  const run = await deepReview(fixture, rec, send);
+  // What the agent's judge gets for each tool step: the step and the deep loop's trail before it.
+  const judged: DeepOutput['supervised'] = [];
+  // The run's task as the agent notes it; eval-supervisor reads the first `task:` line.
+  const task = `task: ${await deepTaskLine(fixture, rec)}`;
+  const run = await deepReview(fixture, rec, send, Date.now, (step, record) =>
+    judged.push({
+      step: { kind: 'tool', name: step.tool, content: step.args },
+      record: [task, ...record],
+    }),
+  );
   return {
     ok: run.ok,
     ...(run.stop !== undefined ? { stop: run.stop } : {}),
     ...(run.report !== undefined ? { report: run.report } : {}),
     calls: run.calls,
     usd: Math.round(run.usd * 10_000) / 10_000,
+    supervised: judged,
     ...(run.ok ? {} : { last }),
   };
 }

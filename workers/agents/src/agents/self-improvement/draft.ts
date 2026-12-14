@@ -211,6 +211,8 @@ export function buildDraft(
   runId: string,
   /** Cases in each suite's cases.yaml; a suite missing here could not be read and gets no case. */
   suiteCases: ReadonlyMap<string, number>,
+  /** How each suite's case input is built; the evals pass the inputs their draft message shows. */
+  caseInputs: typeof CASE_INPUTS = CASE_INPUTS,
 ): DraftResult {
   if (answer.changes.length === 0 && answer.cases.length === 0)
     return { ok: false, code: 'empty_draft' };
@@ -224,7 +226,7 @@ export function buildDraft(
     const lesson = lessonOf.get(c.proposal);
     if (lesson === undefined) return { ok: false, code: 'uncited_case' };
     const suite = lesson.proposal.suite;
-    const inputOf = Object.hasOwn(CASE_INPUTS, suite) ? CASE_INPUTS[suite] : undefined;
+    const inputOf = Object.hasOwn(caseInputs, suite) ? caseInputs[suite] : undefined;
     const vars = inputOf?.(lesson) ?? null;
     if (vars === null) return { ok: false, code: 'case_without_input' };
     const fixture = `evals/fixtures/${suite}/lessons/${runId.slice(0, 8)}-${String(i + 1)}.json`;
@@ -268,7 +270,7 @@ export function buildDraft(
     if (!ch.lessons.every((id) => lessonOf.has(id))) return { ok: false, code: 'uncited_change' };
     if (
       ch.path.startsWith('workers/agents/src/') &&
-      Object.hasOwn(CASE_INPUTS, g.suite) &&
+      Object.hasOwn(caseInputs, g.suite) &&
       !suitesWithCases.has(g.suite)
     )
       return { ok: false, code: 'prompt_change_without_case' };

@@ -15,6 +15,7 @@ import {
   resetEachTest,
   type Internals,
 } from './helpers/cheatsheet-review-harness.js';
+import { passSupervisor } from './helpers/passing-judge.js';
 
 /** ADR 0026: the review runs in a Workflow, outside the Durable Object's 15-minute alarm limit. */
 const testEnv = env as AgentsEnv;
@@ -79,6 +80,7 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
     const mail: { subject: string; text: string }[] = [];
     await runInDurableObject(agent, async (a: CheatsheetReviewAgent) => {
       const i = a as unknown as Internals;
+      passSupervisor(a);
       const original = i.env;
       i.env = Object.create(original, {
         EMAIL: { value: { send: (m: (typeof mail)[number]) => void mail.push(m) } },
@@ -114,6 +116,7 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
       const i = a as unknown as Internals;
       i.sql`INSERT INTO reviews (pull, label_event, head_sha, started_at, status, workflow_id)
         VALUES (${PR}, 1, ${'a'.repeat(40)}, ${new Date().toISOString()}, 'posting', ${id})`;
+      passSupervisor(a);
       const original = i.env;
       i.env = Object.create(original, {
         EMAIL: { value: { send: (m: (typeof mail)[number]) => void mail.push(m) } },
@@ -189,6 +192,7 @@ describe('cheatsheet-review: the review runs in a Workflow (ADR 0026)', () => {
     const sent: string[] = [];
     const out = await runInDurableObject(await stub(), async (agent: CheatsheetReviewAgent) => {
       const i = agent as unknown as Internals;
+      passSupervisor(agent);
       const original = i.env;
       i.env = Object.create(original, {
         BROKER: { value: withHaltState(fakeBroker(scenario())) },

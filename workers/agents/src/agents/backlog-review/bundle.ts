@@ -42,6 +42,12 @@ export function bundle(md: string, repo: string, policy: Policy = POLICY): Bundl
   return { definition, prompt: parts.join('\n\n') };
 }
 
+/** Every tool of the orchestrator and its roles, for the supervisor's definition (#135). */
+export function backlogTools(): string[] {
+  const tools = [orchestratorMd, itemReviewMd].flatMap((md) => parseAgentMd(md).definition.tools);
+  return [...new Set(tools)];
+}
+
 /** The orchestrator and its roles for one repository. */
 export function backlogAgents(repo: string): {
   root: BundledAgent;

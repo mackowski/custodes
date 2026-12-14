@@ -23,6 +23,7 @@ import { scriptedSend } from './deep-model.js';
 import type { PublicIssue, PublicPull, PullFile } from '../../src/agents/triage/github.js';
 import type { AgentsEnv } from '../../src/env.js';
 import { SANDBOX_INSTANCE } from '../../src/instances.js';
+import { passSupervisor } from './passing-judge.js';
 
 export const testEnv = env as AgentsEnv;
 export const REPO = 'mackowski/custodes-sandbox';
@@ -404,6 +405,7 @@ export async function drive(opts: Options = {}): Promise<Run & { outs: ReviewOut
       EMAIL: { value: email },
     }) as AgentsEnv;
     i.clients = () => models.clients;
+    passSupervisor(agent);
     i.sleep = () => Promise.resolve();
     i.fetchImpl =
       opts.fetchImpl ??

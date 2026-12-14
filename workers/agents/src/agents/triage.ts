@@ -1,4 +1,5 @@
 import { getAgentByName } from 'agents';
+import { supervisionOf } from './supervision.js';
 import { CustodesAgent } from '@custodes/core/agent';
 import { AnthropicGateway, inertText } from '@custodes/llm';
 import { ApprovalToken } from '@custodes/schema';
@@ -66,6 +67,11 @@ const FIRST_RUN_LOOKBACK_MS = 7 * 86_400_000;
 
 export class TriageAgent extends CustodesAgent<AgentsEnv, TriageState> {
   readonly manifest = TRIAGE_MANIFEST;
+
+  /** The supervisor (#135, ADR 0031): judged or exempt, as `supervision.ts` lists it. */
+  protected supervision() {
+    return supervisionOf(this.env, this.manifest);
+  }
   override initialState: TriageState = {
     since: null,
     lastPollAt: null,

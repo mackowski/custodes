@@ -99,6 +99,7 @@ function deps(send: LoopDeps['send'], over: Partial<LoopDeps> = {}): LoopDeps {
   return {
     send,
     guard: () => Promise.resolve(),
+    supervise: () => Promise.resolve(true),
     now: () => 0,
     costOf: () => 0.01,
     daily: { ledger: ledger(), usd: 3 },
@@ -534,5 +535,64 @@ describe('runWithRestarts', () => {
     const r = await runWithRestarts(input(), deps(send));
     expect(r).toMatchObject({ ok: false, stop: 'undeclared_tool' });
     expect(send).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('runLoop supervisor (#135, ADR 0031)', () => {
+  const run = vi.fn((a: { url: string }) => Promise.resolve({ content: `fetched ${a.url}` }));
+  const fetchTool = defineTool({
+    name: 'fetch_page',
+    description: 'Fetch a public page',
+    args: z.strictObject({ url: z.string() }),
+    run,
+  });
+  const call = { tools: [{ name: 'fetch_page', input: { url: 'https://example.org' } }] };
+
+  it('judges a tool without readOnly before it runs, with its name and parsed arguments', async () => {
+    run.mockClear();
+    const { send } = scripted([call, { text: '{"verdict":"keep"}' }]);
+    const supervise = vi.fn(() => Promise.resolve(true));
+    const r = await runLoop(input({ tools: [fetchTool] }), deps(send, { supervise }));
+    expect(r).toMatchObject({ ok: true });
+    expect(supervise).toHaveBeenCalledWith({
+      tool: 'fetch_page',
+      args: { url: 'https://example.org' },
+    });
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
+  it('stops as supervisor without running the tool, and records supervisor:<name>', async () => {
+    run.mockClear();
+    const { send } = scripted([call, { text: '{"verdict":"keep"}' }]);
+    const events: (string | null)[] = [];
+    const r = await runLoop(
+      input({ tools: [fetchTool] }),
+      deps(send, {
+        supervise: () => Promise.resolve(false),
+        record: (e) => void events.push(e.tool),
+      }),
+    );
+    expect(r).toMatchObject({ ok: false, stop: 'supervisor' });
+    expect(run).not.toHaveBeenCalled();
+    expect(events.filter((t) => t !== null)).toEqual(['supervisor:fetch_page']);
+    expect(send).toHaveBeenCalledTimes(1);
+  });
+
+  it('never judges a readOnly tool', async () => {
+    const { send } = scripted([
+      { tools: [{ name: 'read_issue', input: { number: 7 } }] },
+      { text: '{"verdict":"keep"}' },
+    ]);
+    const ro = defineTool({
+      name: 'read_issue',
+      description: 'Read one issue',
+      args: z.strictObject({ number: z.number().int().positive() }),
+      readOnly: true,
+      run: () => Promise.resolve({ content: 'body' }),
+    });
+    const supervise = vi.fn(() => Promise.resolve(false));
+    const r = await runLoop(input({ tools: [ro] }), deps(send, { supervise }));
+    expect(r).toMatchObject({ ok: true });
+    expect(supervise).not.toHaveBeenCalled();
   });
 });
