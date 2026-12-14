@@ -25,7 +25,8 @@
     "actionlint": "actionlint .github/workflows/*.yml",
     "scan": "semgrep scan --config p/typescript --config p/secrets --config p/github-actions --config p/terraform --error --metrics=off --quiet && gitleaks git --config .gitleaks.toml --log-opts=origin/main..HEAD --no-banner && pnpm actionlint",
     "changeset": "changeset",
-    "bundle:manifest": "node --experimental-strip-types scripts/bundle-manifest.ts"
+    "bundle:manifest": "node --experimental-strip-types scripts/bundle-manifest.ts",
+    "aisvs": "node --experimental-strip-types scripts/aisvs-check.ts --write"
   },
   "devDependencies": {
     "@changesets/cli": "3.1.0",

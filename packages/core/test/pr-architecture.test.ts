@@ -5,7 +5,9 @@ import { checkPrBody } from '../../../scripts/pr-architecture.js';
 const ROOT = new URL('../../../', import.meta.url);
 const template = readFileSync(new URL('.github/pull_request_template.md', ROOT), 'utf8');
 
-const filled = (over: { verdict?: string; effect?: string; diagram?: string } = {}) => `
+const filled = (
+  over: { verdict?: string; aisvs?: string; effect?: string; diagram?: string } = {},
+) => `
 ## What and why
 
 Something.
@@ -28,6 +30,8 @@ flowchart LR
 \`\`\`
 
 ${over.verdict ?? 'Data flow: unchanged: only tests and docs change here'}
+
+${over.aisvs ?? 'AISVS: unchanged: no AI-security capability changes'}
 
 ### Security
 
@@ -131,5 +135,20 @@ describe('PR architecture section check (/ship-pr)', () => {
       .replace('<custodes-...>', 'custodes-pr-gate')
       .replace('<kid>', 'pr-gate-20261113-93a57ed5');
     expect(checkPrBody(done, keys).errors).toEqual([]);
+  });
+
+  it('wants the AISVS line, matched to the diff (ADR 0032)', () => {
+    const page = 'docs/security/aisvs.md';
+    expect(checkPrBody(filled({ aisvs: '' }), []).errors.join('\n')).toMatch(/AISVS: updated/);
+    expect(checkPrBody(filled({ aisvs: 'AISVS: unchanged: no' }), []).errors).toEqual([
+      '"AISVS: unchanged" needs a reason',
+    ]);
+    expect(checkPrBody(filled({ aisvs: 'AISVS: updated (9.2.1)' }), []).errors).toEqual([
+      `says AISVS was updated but ${page} is not in the diff`,
+    ]);
+    expect(checkPrBody(filled(), [page]).errors).toEqual([
+      `${page} changes, so the line must say "AISVS: updated (<ids>)"`,
+    ]);
+    expect(checkPrBody(filled({ aisvs: 'AISVS: updated (9.2.1)' }), [page]).errors).toEqual([]);
   });
 });

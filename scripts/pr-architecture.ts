@@ -1,6 +1,7 @@
 // Checks that a pull request body carries the "Architecture and data flow" section the /ship-pr skill
-// writes (.claude/skills/ship-pr/SKILL.md): diagrams, the data-flow verdict, the security table and the
-// documentation list. Run by .github/workflows/pr-architecture.yml on every PR but Dependabot's.
+// writes (.claude/skills/ship-pr/SKILL.md): diagrams, the data-flow verdict, the AISVS line (ADR 0032),
+// the security table and the documentation list. Run by .github/workflows/pr-architecture.yml on every
+// PR but Dependabot's.
 //
 //   PR_BODY=... node --experimental-strip-types scripts/pr-architecture.ts <changed-files.txt>
 //
@@ -33,6 +34,8 @@ const FLOW_FILES: RegExp[] = [
   /^infra\/terraform\//,
 ];
 const DATA_FLOW_DOC = 'docs/architecture/data-flow.md';
+/** The AISVS status page (ADR 0032): the /aisvs skill keeps it true on every PR. */
+const AISVS_DOC = 'docs/security/aisvs.md';
 /** The policy and its ceiling (ADR 0022): widening either needs an ADR or issue (invariant 4). */
 const POLICY_FILES = [
   'workers/github-broker/policy/policy.json',
@@ -85,6 +88,15 @@ export function checkPrBody(body: string, changed: readonly string[]): Verdict {
     errors.push(
       `files that change the data flow are in the diff: update ${DATA_FLOW_DOC}, or re-check it and bump its "Last checked" line`,
     );
+  const aisvs = /^AISVS: (updated\b.*|unchanged: .*)$/m.exec(section)?.[1];
+  if (aisvs === undefined || aisvs.includes('|') || aisvs.includes('<reason>'))
+    errors.push('missing "AISVS: updated (<ids>)" or "AISVS: unchanged: <reason>" (run /aisvs)');
+  else if (aisvs.startsWith('updated') && !changed.includes(AISVS_DOC))
+    errors.push(`says AISVS was updated but ${AISVS_DOC} is not in the diff`);
+  else if (aisvs.startsWith('unchanged') && aisvs.replace('unchanged:', '').trim().length < 10)
+    errors.push('"AISVS: unchanged" needs a reason');
+  else if (aisvs.startsWith('unchanged') && changed.includes(AISVS_DOC))
+    errors.push(`${AISVS_DOC} changes, so the line must say "AISVS: updated (<ids>)"`);
   if (PLACEHOLDERS.test(section)) errors.push('a placeholder is still in the section');
 
   const security = /^### Security\s*$([\s\S]*?)(?=^### |(?![\s\S]))/m.exec(section)?.[1] ?? '';
