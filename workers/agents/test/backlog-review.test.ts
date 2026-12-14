@@ -464,7 +464,7 @@ describe('backlog-review (#132 v1)', () => {
     ]);
   });
 
-  it('removes HELP_WANTED directly and sends every other action to the digest, never to an approval (#132 cutover)', async () => {
+  it('removes HELP_WANTED directly and sends every other action to one approval (ADR 0032)', async () => {
     actOk = true;
     const helpWanted = {
       ...issue,
@@ -488,7 +488,7 @@ describe('backlog-review (#132 v1)', () => {
     const by = (t: string) =>
       acts.find((a) => (JSON.parse(a['action'] as string) as { type: string }).type === t);
     expect(by('issue.label.remove')).toMatchObject({ route: 'act', detail: 'ok' });
-    // Not a status ping (another state): the digest, as hitl.
+    // Not a status ping (another state): into the verdict's approval.
     expect(by('issue.comment')).toMatchObject({ route: 'approval', detail: 'approval requested' });
     expect(by('issue.label.add')).toMatchObject({
       route: 'approval',

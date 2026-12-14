@@ -163,6 +163,7 @@ async function threadsOf(d: RunDeps, proposals: readonly Proposal[]): Promise<Th
  * candidates are each verdict's day and the day after (the digest is reviewed the next morning),
  * newest first. shortcut: notes written later than that are missed; list the directory in the
  * broker if that loses lessons.
+ * shortcut: remove after 2027-02-12 (no new feedback JSONL since ADR 0032), with FEEDBACK_DIR.
  */
 async function feedbackOf(
   d: RunDeps,

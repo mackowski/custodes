@@ -28,5 +28,6 @@ export function casesLessonsPath(suite: string): string {
 /**
  * Operator feedback on backlog-review, one jsonl file per day: historical, written by the retired
  * `/backlog-digest` (ADR 0032). New feedback comes from "Wrong verdict" through `/v1/history`.
+ * shortcut: remove after 2027-02-12 (no new feedback JSONL since ADR 0032), with `feedbackOf`.
  */
 export const FEEDBACK_DIR = 'evals/fixtures/backlog-review/feedback';

@@ -26,8 +26,9 @@ already use, plus the moves below. Each is an operator decision of 2026-12-14 on
 1. **Approvals from the e-mail (reverses 2026-12-03).** backlog-review asks the broker for one
    bundle approval per verdict (ADR 0019, ADR 0024). The link goes into its summary e-mail (07:00
    and 16:00); the operator approves on the Access-protected approval page, which shows every
-   step and the full text. Policy: `bundleOnly: true`, `approvalTtlHours: 72` (a link from the
-   07:00 e-mail is still valid after a weekend), `rateLimitPerHour: 20` (the broker's
+   step and the full text. Policy: `bundleOnly: true`, `approvalTtlHours: 72` (the links in a Friday
+   07:00 e-mail were asked since Thursday 16:00, so they expire between Sunday 16:00 and Monday
+   07:00; the 72-hour re-review asks again), `rateLimitPerHour: 20` (the broker's
    `decideApproval` counts every action of a bundle against it; boundary 30).
 2. **An approval may cover an action the agent narrowed out of HOTL.** The policy lists
    `issue.comment` as HOTL, but most comments fail the agent's class check (`hotl.ts`). Such an
