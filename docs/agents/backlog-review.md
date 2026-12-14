@@ -1,6 +1,6 @@
 # backlog-review
 
-- Tier: **T1** (ADR 0021) · Version: 0.6.0 · Mode: **hotl** for five action classes; every other
+- Tier: **T1** (ADR 0021) · Version: 0.7.0 · Mode: **hotl** for five action classes; every other
   action goes into one broker approval per verdict, linked from the summary e-mail (ADR 0032, see
   [HOTL, approval or by hand](#hotl-approval-or-by-hand-adr-0032)); **shadow per instance** in code
   (`LIVE_INSTANCES`: the sandbox and OWASP are live, OWASP since 2026-12-10, see
