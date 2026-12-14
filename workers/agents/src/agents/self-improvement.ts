@@ -1,5 +1,5 @@
 import { AgentHaltedError, errorType } from '@custodes/core';
-import { supervisionOf } from './supervision.js';
+import { mailSupervisorStop, type SupervisorStop, supervisionOf } from './supervision.js';
 import { CustodesAgent } from '@custodes/core/agent';
 import { AnthropicGateway, OpenRouterMessages, withFallback } from '@custodes/llm';
 import type { Trigger } from '@custodes/schema';
@@ -43,6 +43,11 @@ export class SelfImprovementAgent extends CustodesAgent<AgentsEnv> {
   /** The supervisor (#135, ADR 0031): judged or exempt, as `supervision.ts` lists it. */
   protected supervision() {
     return supervisionOf(this.env, this.manifest);
+  }
+
+  /** A supervisor stop e-mails the operator at once (#135). */
+  protected override async onSupervisorStop(stop: SupervisorStop): Promise<void> {
+    await mailSupervisorStop(this.env, this.manifest.id, stop, () => this.guard());
   }
   private busy = false;
   /** Tests replace the model transport (deterministic, no network); production uses `fetch`. */

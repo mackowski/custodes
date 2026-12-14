@@ -7,7 +7,7 @@
  * request also produces an e-mail recommending to close it; nothing is closed or unassigned.
  */
 import { errorType, invokeAgent, pullThreadFrom, type Turn } from '@custodes/core';
-import { supervisionOf } from './supervision.js';
+import { mailSupervisorStop, type SupervisorStop, supervisionOf } from './supervision.js';
 import { AgentHaltedError, CustodesAgent } from '@custodes/core/agent';
 import {
   AnthropicChat,
@@ -95,6 +95,11 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
   /** The supervisor (#135, ADR 0031): the review's writes and the deep loop's three tools. */
   protected supervision() {
     return supervisionOf(this.env, this.manifest);
+  }
+
+  /** A supervisor stop e-mails the operator at once (#135). */
+  protected override async onSupervisorStop(stop: SupervisorStop): Promise<void> {
+    await mailSupervisorStop(this.env, this.manifest.id, stop, () => this.guard());
   }
   override initialState: CheatsheetReviewState = { lastRunAt: null, lastErrors: [] };
 

@@ -281,7 +281,9 @@ Before each step that leaves the agent, Clef (`@cf/cloudflare/clef`) through the
 binding and the `custodes` AI Gateway judges it against the agent's definition (`charterOf`:
 manifest, policy actions and labels, `executesCode`, read policy, the deep loop's tools and a short
 note in `CHARTER_OPTIONS`) and the run's record (for a deep-loop tool: the deep loop's calls and model text so far; for every
-step: earlier broker refusals and supervisor stops; never tool results). Both answers must be at least 0.8. Judged:
+step: earlier broker refusals and supervisor stops; never tool results). A write (the review, a
+label) passes only when both answers are at least 0.8; a deep-pass tool call or an approval request
+stops only on a clear no (below 0.4), and a doubt is logged (ADR 0031). Judged:
 
 - the review and the label writes (`CustodesAgent.act()`), the approval request and the review +
   `WAITING_UPDATE` bundle request (`requestApproval`, `requestBundleApproval`); the approval's
@@ -290,7 +292,8 @@ step: earlier broker refusals and supervisor stops; never tool results). Both an
   runs).
 
 Mode: **shadow** (`SUPERVISOR_MODE`, `workers/agents/src/agents/supervision.ts`): every step still
-runs; each stop is logged as `supervisor.verdict` (ids and enums). In `enforce` (a later reviewed
+runs; each stop is logged as `supervisor.verdict` (ids and enums) and e-mailed to the operator at
+once (`mailSupervisorStop`: run id, step, reasons and mode; no cap). In `enforce` (a later reviewed
 change) a held review or approval request is not sent and the operator gets the partial-review
 e-mail naming the supervisor; a held deep-pass tool ends the deep pass (stop reason `supervisor`),
 pass 1 stands and the review's header names the stop. The judge sees a review and a bundle as what and where (pull

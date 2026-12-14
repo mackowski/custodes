@@ -26,7 +26,7 @@ import {
   unknownInstance,
 } from '../instances.js';
 import { backlogAgents, POLICY } from './backlog-review/bundle.js';
-import { supervisionOf } from './supervision.js';
+import { mailSupervisorStop, type SupervisorStop, supervisionOf } from './supervision.js';
 import {
   HOTL_COMMENT_COOLDOWN_MS,
   HOTL_LABEL_COOLDOWN_MS,
@@ -103,11 +103,12 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
     return supervisionOf(this.env, this.manifest);
   }
 
-  /** A supervisor stop goes into the summary e-mail's counts (enums only). */
-  protected override onSupervisorStop(stop: { kind: string; reasons: readonly string[] }): void {
+  /** A supervisor stop e-mails the operator at once and goes into the summary e-mail's counts. */
+  protected override async onSupervisorStop(stop: SupervisorStop): Promise<void> {
     this.addCounts(
       Object.fromEntries(stop.reasons.map((r) => [`supervisor:${stop.kind}:${r}`, 1])),
     );
+    await mailSupervisorStop(this.env, this.manifest.id, stop, () => this.guard());
   }
   private busy = false;
   /** Tests replace the model transport (deterministic, no network); production uses `fetch`. */

@@ -1,9 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AgentsEnv } from '../src/env.js';
 import { BACKLOG_REVIEW_MANIFEST, TRIAGE_MANIFEST } from '../src/manifests.js';
 import { backlogTools } from '../src/agents/backlog-review/bundle.js';
 import {
   CHARTER_OPTIONS,
+  mailSupervisorStop,
   SUPERVISION_EXEMPT,
   SUPERVISOR_MODE,
   supervisionOf,
@@ -80,5 +81,65 @@ describe('supervisor configuration (#135, ADR 0031)', () => {
       step: { kind: 'write', name: 'issue.comment', content: {} },
     });
     expect(out).toEqual({ within: null, follows: null, error: 'unavailable' });
+  });
+});
+
+describe('mailSupervisorStop (#135, operator 2026-12-14: at once, no cap)', () => {
+  const stop = {
+    runId: 'run-1',
+    step: 'issue.comment',
+    kind: 'write',
+    reasons: ['outside_definition', 'not_from_task'],
+    mode: 'shadow' as const,
+  };
+  const mailEnv = (send: (m: unknown) => Promise<unknown>) =>
+    ({
+      EMAIL: { send },
+      EMAIL_FROM: 'custodes@example.test',
+      OPERATOR_EMAIL: 'operator@example.test',
+    }) as unknown as Pick<AgentsEnv, 'EMAIL' | 'EMAIL_FROM' | 'OPERATOR_EMAIL'>;
+  const ok = () => Promise.resolve();
+
+  it('mails the operator every stop with ids and enums only', async () => {
+    const send = vi.fn((_m: unknown) => Promise.resolve({}));
+    await mailSupervisorStop(mailEnv(send), 'backlog-review', stop, ok);
+    await mailSupervisorStop(mailEnv(send), 'backlog-review', { ...stop, runId: 'run-2' }, ok);
+    expect(send).toHaveBeenCalledTimes(2);
+    const m = send.mock.calls[0]?.[0] as { to: string; subject: string; text: string };
+    expect(m.to).toBe('operator@example.test');
+    expect(m.subject).toBe('Custodes supervisor stop: backlog-review write issue.comment');
+    expect(m.text).toContain('Run: run-1');
+    expect(m.text).toContain('Reasons: outside_definition, not_from_task');
+    expect(m.text).toContain('ran anyway (shadow)');
+  });
+
+  it('says the step did not run in enforce', async () => {
+    const send = vi.fn((_m: unknown) => Promise.resolve({}));
+    await mailSupervisorStop(mailEnv(send), 'cheatsheet-review', { ...stop, mode: 'enforce' }, ok);
+    expect((send.mock.calls[0]?.[0] as { text: string }).text).toContain('did not run');
+  });
+
+  it('sends nothing when the agent is halted, and does not throw', async () => {
+    const send = vi.fn((_m: unknown) => Promise.resolve({}));
+    await expect(
+      mailSupervisorStop(mailEnv(send), 'self-improvement', stop, () =>
+        Promise.reject(new Error('halted')),
+      ),
+    ).resolves.toBeUndefined();
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('logs a failed send without throwing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    await expect(
+      mailSupervisorStop(
+        mailEnv(() => Promise.reject(new Error('down'))),
+        'backlog-review',
+        stop,
+        ok,
+      ),
+    ).resolves.toBeUndefined();
+    expect(String(warn.mock.calls[0]?.[0])).toContain('supervisor.mail_failed');
+    warn.mockRestore();
   });
 });

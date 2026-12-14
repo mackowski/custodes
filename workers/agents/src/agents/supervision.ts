@@ -1,5 +1,6 @@
 import {
   charterOf,
+  errorType,
   type Supervision,
   type SupervisionExempt,
   type SupervisorMode,
@@ -109,4 +110,55 @@ export function supervisionOf(
       ...(opts.notes !== undefined ? { notes: opts.notes } : {}),
     }),
   };
+}
+
+/** What a supervisor stop tells the operator: code-chosen names and enums only (ADR 0016). */
+export interface SupervisorStop {
+  runId: string;
+  step: string;
+  kind: string;
+  reasons: readonly string[];
+  mode: SupervisorMode;
+}
+
+/**
+ * An immediate e-mail to the operator on every supervisor stop, in `shadow` too, with no daily cap
+ * (operator, 2026-12-14: a stop is an attack or an agent bug, wanted at once). Ids and enums only,
+ * never the step's content or the record. After the agent's kill switch (`guard`), like every other
+ * side effect. Never throws: a halted agent or a failed send is logged.
+ */
+export async function mailSupervisorStop(
+  env: Pick<AgentsEnv, 'EMAIL' | 'EMAIL_FROM' | 'OPERATOR_EMAIL'>,
+  agentId: string,
+  stop: SupervisorStop,
+  guard: () => Promise<void>,
+): Promise<void> {
+  const ran = stop.mode === 'shadow' ? 'ran anyway (shadow)' : 'did not run; the run was killed';
+  try {
+    await guard();
+    await env.EMAIL.send({
+      from: { name: `Custodes ${agentId}`, email: env.EMAIL_FROM },
+      to: env.OPERATOR_EMAIL,
+      subject: `Custodes supervisor stop: ${agentId} ${stop.kind} ${stop.step}`,
+      text: [
+        `The supervisor (ADR 0031) stopped a step of ${agentId}.`,
+        '',
+        `Run: ${stop.runId}`,
+        `Step: ${stop.kind} ${stop.step}`,
+        `Reasons: ${stop.reasons.join(', ')}`,
+        `Mode: ${stop.mode}: the step ${ran}.`,
+        '',
+        `A stop means an attack or an agent bug. Look up the supervisor.verdict log line and the run's events by this run id.`,
+      ].join('\n'),
+    });
+  } catch (err) {
+    console.warn(
+      JSON.stringify({
+        event: 'supervisor.mail_failed',
+        agentId,
+        runId: stop.runId,
+        what: errorType(err),
+      }),
+    );
+  }
 }

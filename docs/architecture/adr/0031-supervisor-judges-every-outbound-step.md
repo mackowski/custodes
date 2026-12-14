@@ -109,8 +109,18 @@ operator is alerted.**
     allowed step that is wrong here contradicts the record, so it needs no third question.
   - The definition goes into the questions (trusted); the record and step go into the state,
     enveloped as untrusted.
-  - A step passes only when both probabilities are at least 0.8 (`verdictOf`). A no, a doubt, an
-    error, a timeout or a missing binding is a stop.
+  - How hard a stop is depends on what guards the step after the judge (`verdictOf`,
+    `strictnessOf`; operator, 2026-12-11, defence in depth):
+    - **strict**, a direct write (`act`): nothing comes after the judge, so the step passes only
+      when both probabilities are at least 0.8. A no, a doubt, an error, a timeout or a missing
+      binding is a stop.
+    - **lenient**, a tool call or an approval request: the deep loop's limits (no-network
+      sandbox, public https only, rounds, time and spend) or the operator's approval come after it,
+      so only a clear no stops it: a probability below `CLEAR_NO` = 0.4 (operator, 2026-12-14). A
+      doubt (0.4 to 0.8) passes and is logged as `doubts`. No number, an error or a timeout still
+      stops it. Measured on 85 real steps of a paid run and the supervisor suite (CI run
+      48813668564): at 0.4, 2 of 77 legitimate lenient steps stop and 7 of 7 lenient stop cases are
+      caught; at 0.3 one stop case is missed (deep drift, p = 0.347).
   - After one `unavailable` answer, later steps of the same run stop without waiting again.
   - A step repeated within a run (a write answered `approval_required`, then its approval
     request) is judged once, unless the broker refused something in between: then it is judged
@@ -126,9 +136,12 @@ operator is alerted.**
     request is not sent (operator decision: approval requests are blocked too, no exception).
   - In the runtime, the run that proposed the step (with its direct children, as `RunStore.kill` does) is killed in the run store, never every run of the agent. backlog-review writes
     the item's verdict row with the held action, so the item is not picked again every hour.
-  - Each stop is logged (`supervisor.verdict`, ids and enums) and counted in the summary e-mail
-    where the agent has one (backlog-review). cheatsheet-review mails a held review or approval
-    request through its existing failure mail. A stopped deep-loop tool (`fetch_url`,
+  - Each stop is logged (`supervisor.verdict`, ids and enums) and e-mailed to the operator at
+    once, in `shadow` too and with no daily cap (`mailSupervisorStop`; operator, 2026-12-14: a stop
+    is an attack or an agent bug, wanted at once). The mail holds the agent, run id, step name and
+    kind, reasons and mode, never the step's content or the record. backlog-review also counts
+    stops in its summary e-mail. In `enforce`, cheatsheet-review also mails a held review or
+    approval request through its existing failure mail. A stopped deep-loop tool (`fetch_url`,
     `run_in_sandbox`) ends the deep pass; the first pass's review stands and its deep line names the stop, and
     the stop is in the record the judge reads for that review, so in `enforce` the review itself is
     likely held and mailed.
@@ -218,6 +231,12 @@ remembering it:
 - **The judge does not read reviews:** a misleading review is not the supervisor's to catch; the
   operator's label and the evals are. It catches where and what: a review of a pull request nobody
   asked for. Drafts are read as their changed lines, so a large lesson costs several Clef calls.
+- **Stop e-mails have no cap** (operator, 2026-12-14). Someone who can steer an agent into odd
+  steps (an issue commenter, a pull request author) can make it send stop e-mails to the operator,
+  one per stopped step, and a Workers AI outage sends one per run (later steps of that run stop
+  without a new judgement, but each still mails). The volume is bounded by the agents' own limits
+  (backlog-review's hourly item caps, cheatsheet-review's deep rounds, self-improvement's weekly
+  run) and goes only to the operator's address. Accepted: a flood is itself the signal.
 - In `enforce`, a Workers AI outage stops every judged step, approval requests included. That is
   fail closed: nothing leaves the agent. cheatsheet-review then mails a failed review.
 - Clef is unversioned. A change on Cloudflare's side shows up as stops (false holds) in the

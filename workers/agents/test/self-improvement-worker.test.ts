@@ -13,6 +13,7 @@ import {
 } from '../src/agents/self-improvement.js';
 import { ReadOnlyBacklog } from '../src/agents/self-improvement/store.js';
 import { testKillSwitch, withHaltState } from './helpers/halt-state.js';
+import { passSupervisor } from './helpers/passing-judge.js';
 
 /**
  * The custodes-self-improvement entry point and the agent's Durable Object (#133): the weekly cron,
@@ -238,6 +239,7 @@ async function inAgent(
         return Promise.resolve(fake.fetch(url, init));
       },
     };
+    passSupervisor(agent);
     const script = [...answers];
     const original = i.env;
     i.env = Object.create(original, {
