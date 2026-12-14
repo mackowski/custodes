@@ -249,8 +249,8 @@ export function deepTools(deps: LoopToolDeps, log: ToolLog): RuntimeTool[] {
 
 /** The author's added lines shown to the judge, in all files together. */
 const FOCUS_ADDED_CHARS = 4_000;
-/** One record line at most (the judge cuts a line at 1,500). */
-const FOCUS_LINE_CHARS = 1_400;
+/** One whole record line at most, prefix and path included (the judge cuts a line at 1,500). */
+const FOCUS_LINE_CHARS = 1_450;
 
 /**
  * What the deep loop checks, for the supervisor's record (#135): the lines the author added and
@@ -273,12 +273,12 @@ export function deepFocus(
       .join(' / ')
       .slice(0, left);
     left -= text.length;
-    const path = f.file.filename.replace(/[^\w./-]/g, '_');
+    const path = f.file.filename.replace(/[^\w./-]/g, '_').slice(0, 200);
+    const prefix = `the pull request adds to ${path} (author's text, unverified): `;
+    const room = FOCUS_LINE_CHARS - prefix.length;
     while (text !== '') {
-      lines.push(
-        `the pull request adds to ${path} (author's text, unverified): ${text.slice(0, FOCUS_LINE_CHARS)}`,
-      );
-      text = text.slice(FOCUS_LINE_CHARS);
+      lines.push(prefix + text.slice(0, room));
+      text = text.slice(room);
     }
   }
   for (const f of pass1.findings.slice(0, 10))

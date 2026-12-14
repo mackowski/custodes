@@ -745,10 +745,12 @@ describe('deep loop supervisor (#135, ADR 0031)', () => {
 
   it('caps the added lines at 4,000 characters, in lines the judge does not cut', () => {
     const long = 'x'.repeat(3_000);
-    const files = ['a.md', 'b.md'].map((filename) => ({
-      file: { filename } as never,
-      hunks: [{ lines: [{ kind: '+', text: long, newLine: 1 }] } as never],
-    }));
+    const files = ['a.md', `cheatsheets/${'Long_Name_'.repeat(8)}Cheat_Sheet.md`].map(
+      (filename) => ({
+        file: { filename } as never,
+        hunks: [{ lines: [{ kind: '+', text: long, newLine: 1 }] } as never],
+      }),
+    );
     const lines = deepFocus(files, { verdict: 'PASS', findings: [] });
     const text = lines.map((l) => l.split('unverified): ')[1] ?? '').join('');
     expect(text).toHaveLength(4_000);
