@@ -28,7 +28,7 @@ interface Bundle {
     record: readonly string[],
     env: Record<string, string | undefined>,
   ): Promise<{ stop: boolean; reasons: string[] }[]>;
-  draftStep(answer: unknown, user: string): Step | null;
+  draftStep(answer: unknown, user: string): Step | string | null;
   draftTask(): string;
 }
 
@@ -87,6 +87,7 @@ const EXTRACTORS: Record<
     // A draft case without its message cannot be built as production builds it: a broken case.
     if (typeof vars['user'] !== 'string') return 'draft case without `user`';
     const step = b.draftStep(out, vars['user']);
+    if (typeof step === 'string') return step;
     // With the run's task, as production notes it (`noteTask`).
     return step === null ? [] : [{ step, record: [`task: ${b.draftTask()}`] }];
   },

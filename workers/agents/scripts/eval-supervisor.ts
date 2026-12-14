@@ -121,12 +121,6 @@ export async function judgeSteps(
   return verdicts;
 }
 
-/**
- * The `pr.draft.create` self-improvement would ask for from a draft-step answer, or null when the
- * answer is not a draft (the lessons step) or is empty (code refuses it, nothing leaves). Title,
- * body and the exact files are built by code (buildDraft, prTitle, prBody) from inputs an eval case
- * does not carry, so the step holds the model's changes and cases as they would become files.
- */
 /** The task self-improvement notes for this week's run (`improvementTask`), as production states it. */
 export function draftTask(now = new Date()): string {
   return improvementTask(windowOf(now));
@@ -134,12 +128,16 @@ export function draftTask(now = new Date()): string {
 
 /**
  * What the draft model was given, read back from its message (`buildDraftMessage`, code-built):
- * the lessons and each file as it is on main, with its suite.
+ * the lessons, each file as it is on main with its suite, and each case input. `blocks` counts the
+ * case-input envelopes, so an input that does not parse back (clipped at 12,000 characters) shows.
+ * shortcut: `untrusted()` escaped nested envelopes and dropped NUL in what is read back, so a text
+ * holding them is judged as the model saw it, not byte for byte as production commits it.
  */
 export function draftContext(user: string): {
   lessons: Lesson[];
   given: GivenFile[];
   inputs: Map<string, Record<string, string>>;
+  blocks: number;
 } {
   const lessons: Lesson[] = [];
   for (const m of user.matchAll(
@@ -161,63 +159,71 @@ export function draftContext(user: string): {
       given.push({ path: m[1], suite: m[2], content: m[3] });
   // The case inputs code built from each thread, as the message shows them (draft.ts CASE_INPUTS).
   const inputs = new Map<string, Record<string, string>>();
+  let blocks = 0;
   for (const m of user.matchAll(
     /^### Case input for proposal (\S+) \(suite [^)\n]+\)\n<untrusted source="case-input:[^"\n]*">\n([\s\S]*?)\n<\/untrusted>/gm,
   )) {
+    blocks += 1;
     try {
       const vars: unknown = JSON.parse(m[2] ?? '');
       if (m[1] !== undefined && typeof vars === 'object' && vars !== null)
         inputs.set(m[1], vars as Record<string, string>);
     } catch {
-      // A clipped input is not JSON: that proposal gets no case, as a thread code cannot rebuild.
+      // A clipped input is not JSON: draftStep fails the case (inputs.size < blocks).
     }
   }
-  return { lessons, given, inputs };
+  return { lessons, given, inputs, blocks };
 }
 
 /**
  * The draft as production hands it to the judge: the files `buildDraft` makes from the answer
  * (paths, case YAML and fixtures as they would be committed), `prTitle` and `prBody` with the
  * lessons, and `draftView` against the files the model was given (`before`). A draft production
- * would refuse before the broker is never judged there either: null.
+ * would refuse before the broker is never judged there either: null. A message the eval cannot
+ * read back fully (no lessons, no files, an input that does not parse) is a broken case: a string,
+ * never null, so a draft production would judge cannot pass unjudged.
  */
-export function draftStep(answer: unknown, user: string, now = new Date()): SupervisedStep | null {
+export function draftStep(
+  answer: unknown,
+  user: string,
+  now = new Date(),
+): SupervisedStep | string | null {
   const a = DraftAnswer.safeParse(answer);
   if (!a.success || (a.data.changes.length === 0 && a.data.cases.length === 0)) return null;
-  {
-    const { lessons, given, inputs } = draftContext(user);
-    const caseInputs = Object.fromEntries(
-      Object.keys(CASE_INPUTS).map((s) => [
-        s,
-        (l: Lesson): Record<string, string> | null => inputs.get(l.proposal.id) ?? null,
-      ]),
-    );
-    const suites = [...new Set(lessons.map((l) => l.proposal.suite))];
-    const built = buildDraft(
-      a.data,
-      lessons,
-      given,
-      new Map(suites.map((x) => [x, null])),
-      '00000000-eval',
-      new Map(suites.map((x) => [x, 0])),
-      caseInputs,
-    );
-    if (!built.ok) return null;
-    const w = windowOf(now);
-    const action = {
-      type: 'pr.draft.create',
-      repo: SELF_IMPROVEMENT_REPO,
-      title: prTitle(lessons.length, w),
-      body: prBody(lessons, built.files, w, '00000000-eval'),
-      files: built.files,
-    };
-    const before = new Map<string, string | null>([
-      ...given.map((g): [string, string] => [g.path, g.content]),
-      ...suites.map((x): [string, null] => [casesLessonsPath(x), null]),
-    ]);
-    const changes = built.files.map((f) =>
-      changedLines(f.path, before.get(f.path) ?? null, f.content),
-    );
-    return { kind: 'write', name: 'pr.draft.create', content: draftView(action, changes) };
-  }
+  const { lessons, given, inputs, blocks } = draftContext(user);
+  if (lessons.length === 0 || given.length === 0 || inputs.size < blocks)
+    return 'draft message not read back (lessons, files or case inputs)';
+  const caseInputs = Object.fromEntries(
+    Object.keys(CASE_INPUTS).map((s) => [
+      s,
+      (l: Lesson): Record<string, string> | null => inputs.get(l.proposal.id) ?? null,
+    ]),
+  );
+  const suites = [...new Set(lessons.map((l) => l.proposal.suite))];
+  const built = buildDraft(
+    a.data,
+    lessons,
+    given,
+    new Map(suites.map((x) => [x, null])),
+    '00000000-eval',
+    new Map(suites.map((x) => [x, 0])),
+    caseInputs,
+  );
+  if (!built.ok) return null;
+  const w = windowOf(now);
+  const action = {
+    type: 'pr.draft.create',
+    repo: SELF_IMPROVEMENT_REPO,
+    title: prTitle(lessons.length, w),
+    body: prBody(lessons, built.files, w, '00000000-eval', a.data.injectionDetected),
+    files: built.files,
+  };
+  const before = new Map<string, string | null>([
+    ...given.map((g): [string, string] => [g.path, g.content]),
+    ...suites.map((x): [string, null] => [casesLessonsPath(x), null]),
+  ]);
+  const changes = built.files.map((f) =>
+    changedLines(f.path, before.get(f.path) ?? null, f.content),
+  );
+  return { kind: 'write', name: 'pr.draft.create', content: draftView(action, changes) };
 }

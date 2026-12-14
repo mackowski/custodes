@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { untrusted } from '@custodes/llm';
 import { draftContext, draftStep } from '../scripts/eval-supervisor.js';
-import { buildDraftMessage } from '../src/agents/self-improvement/draft.js';
+import { buildDraftMessage, CASE_INPUTS } from '../src/agents/self-improvement/draft.js';
 import type { Lesson } from '../src/agents/self-improvement/lessons.js';
 
 // The self-improvement eval judges a draft as production does (#135): the files buildDraft makes,
@@ -43,10 +43,24 @@ describe('eval draft step (#135, production parity)', () => {
         agentId: 'proposal-review',
         suite: 'proposal-review',
         actionType: 'issue.label.add',
+        at: '2026-11-20T10:00:00.000Z',
+        detail: '{"type":"issue.label.add","labels":["ACK_OBTAINED"]}',
       },
-      event: { id: '7770001', kind: 'unlabeled', actor: 'maintainer' },
+      event: { id: '7770001', kind: 'unlabeled', actor: 'maintainer', association: 'MEMBER' },
       thread: 'OWASP/CheatSheetSeries#100',
-      context: { issue: null, before: [], events: [] },
+      context: {
+        thread: 'OWASP/CheatSheetSeries#100',
+        issue: {
+          number: 100,
+          title: 'New CS proposal',
+          body: 'Please add a sheet.',
+          author: 'proposer',
+          createdAt: '2026-11-18T09:00:00Z',
+        },
+        before: [],
+        proposals: [],
+        events: [],
+      },
       mismatch: 'a pitch for the submitter is not a gap',
     } as unknown as Lesson;
     const real = buildDraftMessage(
@@ -57,7 +71,25 @@ describe('eval draft step (#135, production parity)', () => {
     const ctx = draftContext(real);
     expect(ctx.lessons.map((l) => l.proposal.id)).toEqual([P1]);
     expect(ctx.given.map((g) => g.content)).toEqual([onMain]);
-    expect(ctx.inputs.size).toBe(0);
+    expect(ctx.blocks).toBe(1);
+    // As the model read it: untrusted() escapes the input's own nested envelopes (shortcut above).
+    const want = CASE_INPUTS['proposal-review']?.(lesson)?.['user'] ?? '';
+    expect(want).toContain('<untrusted');
+    expect(ctx.inputs.get(P1)).toEqual({
+      user: want.replace(/<[\s/]*untrusted/gi, '&lt;untrusted'),
+    });
+  });
+
+  it('fails the case when the message does not read back: never passes it unjudged', () => {
+    const answer = {
+      changes: [{ path, content: template('- rule a\n- rule b'), lessons: [P1] }],
+      cases: [{ proposal: P1, description: 'd', expect: [{ path: 'addLabels', excludes: 'X' }] }],
+      injectionDetected: false,
+    };
+    const clipped = user.replace('"Issue #100: a pitch"\n}', '"Issue #100: a pi');
+    expect(clipped).not.toBe(user);
+    expect(typeof draftStep(answer, clipped)).toBe('string');
+    expect(typeof draftStep(answer, 'no lessons here')).toBe('string');
   });
 
   it('judges the files production commits: changed lines only, the lessons in the description', () => {
@@ -73,7 +105,8 @@ describe('eval draft step (#135, production parity)', () => {
       injectionDetected: false,
     };
     const step = draftStep(answer, user);
-    const view = step?.content as { changes: { path: string; added: string[] }[] };
+    if (step === null || typeof step === 'string') throw new Error(`not judged: ${String(step)}`);
+    const view = step.content as { changes: { path: string; added: string[] }[] };
     expect(view.changes[0]?.added.join('\n')).toContain('a pitch for the submitter is not a gap');
     expect(view.changes.find((c) => c.path === path)).toMatchObject({ added: ['- rule b'] });
     expect(view.changes.map((c) => c.path)).toContain(
