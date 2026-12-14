@@ -92,17 +92,20 @@ describe('bindings that carry approval authority', () => {
       }
     }
     // The PAT_* CI secrets reach only the step that copies them into Secrets Store for the broker,
-    // never a step that runs `wrangler secret put` into an agent Worker.
-    const deploy = readFileSync(
-      new URL('../../../.github/workflows/deploy-workers.yml', import.meta.url),
-      'utf8',
-    );
-    const steps = deploy.split(/\n\s+- name: /);
-    const withPats = steps.filter((st) => st.includes('secrets.PAT_'));
+    // never a step that puts a Worker secret. Every workflow, any spelling GitHub resolves (context
+    // names are case-insensitive), and steps split on any step key, named or not.
+    const dir = new URL('../../../.github/workflows/', import.meta.url);
+    const reference = /secrets\s*(\.\s*pat_|\[\s*['"]pat_)|tojson\(\s*secrets|secrets:\s*inherit/i;
+    const step =
+      /\n\s+- (?=(name|uses|run|id|if|env|with|shell|working-directory|timeout-minutes|continue-on-error):)/;
+    const withPats = readdirSync(dir)
+      .filter((f) => /\.ya?ml$/.test(f))
+      .flatMap((f) => readFileSync(new URL(f, dir), 'utf8').split(step))
+      .filter((st) => reference.test(st));
     expect(withPats.length).toBeGreaterThan(0);
     for (const st of withPats) {
       expect(st).toContain('sync-agent-secrets.sh');
-      expect(st).not.toContain('wrangler secret put');
+      expect(st).not.toMatch(/wrangler\s+(versions\s+)?secret/);
     }
   });
 
