@@ -88,10 +88,14 @@ operator is alerted.**
   it.
 - **Step:** what the judge sees of the proposed step (`judgedContent`; operator decisions,
   2026-12-11):
-  - a draft (`pr.draft.create`): what it changes: repository, title, and per file the block
-    between the lines the old and new version share at the start and the end (old block removed,
-    new block added), its description too (`draftView`, `changedLines`). Moved or reordered lines
-    land in that block, so no change is invisible. `act` builds this view itself from the action and
+  - a draft (`pr.draft.create`): what it changes: repository, title, and per file the lines
+    outside a longest common subsequence of the old and new version (removed and added, in order),
+    its description too (`draftView`, `changedLines`). Moved, reordered or repeated lines leave the
+    common subsequence, so no change is invisible; above 1,000,000 cells the whole block between
+    the shared start and end counts as changed. Amended 2026-12-14: with only the shared start and
+    end, a file changed in two places showed every unchanged rule between them, and Clef held two
+    legitimate Sol drafts (within/follows 0.70/0.73 and 0.62/0.64); with the subsequence the same
+    drafts scored 0.94/0.92 and 0.91/0.86 (CI run 49285972307). `act` builds this view itself from the action and
     the files on main the agent passes (`before`); the cache and log use the action. So the judge
     sees a change the agent should not make even in a file it may write. The definition lists those
     files (`SUITE_FILES`).

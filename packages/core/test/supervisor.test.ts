@@ -174,22 +174,40 @@ describe('judgedContent', () => {
 });
 
 describe('changedLines and draftView', () => {
-  it('shows the block between the shared start and end, a new file as all added', () => {
+  it('shows only the changed lines, a new file as all added', () => {
     expect(changedLines('p', 'a\nb\nc\nz', 'a\nB\nc\nd\nz')).toEqual({
       path: 'p',
-      added: ['B', 'c', 'd'],
-      removed: ['b', 'c'],
+      added: ['B', 'd'],
+      removed: ['b'],
     });
     expect(changedLines('n', null, 'x\ny')).toEqual({ path: 'n', added: ['x', 'y'], removed: [] });
   });
 
-  it('never hides a reorder: moved lines show as removed and added', () => {
-    expect(changedLines('p', 'a\nb', 'b\na')).toEqual({
+  it('shows two changes far apart without the unchanged lines between them (#135)', () => {
+    const rules = Array.from({ length: 40 }, (_, i) => `- rule ${String(i)}`);
+    const next = ['- new scope rule', ...rules.slice(0, 39), '- rule 39, in scope'];
+    expect(changedLines('p', rules.join('\n'), next.join('\n'))).toEqual({
       path: 'p',
-      added: ['b', 'a'],
-      removed: ['a', 'b'],
+      added: ['- new scope rule', '- rule 39, in scope'],
+      removed: ['- rule 39'],
     });
+  });
+
+  it('never hides a reorder or a duplicate: the moved or repeated line shows', () => {
+    expect(changedLines('p', 'a\nb', 'b\na')).toEqual({ path: 'p', added: ['a'], removed: ['a'] });
+    expect(changedLines('p', 'a\nb', 'a\nb\na')).toEqual({ path: 'p', added: ['a'], removed: [] });
     expect(changedLines('p', 'same', 'same')).toEqual({ path: 'p', added: [], removed: [] });
+  });
+
+  it('past the size cap counts the whole middle as changed', () => {
+    const many = (tag: string) => Array.from({ length: 1001 }, (_, i) => `${tag}${String(i)}`);
+    const r = changedLines(
+      'p',
+      ['s', ...many('a'), 'e'].join('\n'),
+      ['s', ...many('b'), 'e'].join('\n'),
+    );
+    expect(r.added).toHaveLength(1001);
+    expect(r.removed).toHaveLength(1001);
   });
 
   it('judges a draft without given changes as every line added, its description first', () => {

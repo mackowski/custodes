@@ -174,10 +174,15 @@ export interface DraftChange {
   removed: string[];
 }
 
+/** Above this many cells (old middle x new middle) the whole middle counts as changed. */
+const DIFF_MAX_CELLS = 1_000_000;
+
 /**
- * What `next` changes in `current` (null: a new file): after the lines both share at the start and
- * at the end, the old middle is `removed` and the new middle is `added`. Moved or reordered lines
- * land in the middle, so no change is invisible; a change spread over the whole file shows it all.
+ * What `next` changes in `current` (null: a new file): the lines outside a longest common
+ * subsequence of the two, in order. A file changed in two places shows the two changes, not the
+ * unchanged lines between them (#135: those made the judge unsure of a legitimate draft). Moved or
+ * reordered lines leave the common subsequence, so no change is invisible; past DIFF_MAX_CELLS the
+ * whole middle (after the lines both share at the start and at the end) counts as changed.
  */
 export function changedLines(path: string, current: string | null, next: string): DraftChange {
   const before = linesOf(current ?? '');
@@ -191,11 +196,30 @@ export function changedLines(path: string, current: string | null, next: string)
     before[before.length - 1 - end] === after[after.length - 1 - end]
   )
     end++;
-  return {
-    path,
-    added: after.slice(start, after.length - end),
-    removed: before.slice(start, before.length - end),
-  };
+  const a = before.slice(start, before.length - end);
+  const b = after.slice(start, after.length - end);
+  if (a.length * b.length > DIFF_MAX_CELLS) return { path, added: b, removed: a };
+  // lcs[i * w + j]: the length of a longest common subsequence of a[i..] and b[j..].
+  const w = b.length + 1;
+  const lcs = new Uint32Array((a.length + 1) * w);
+  const at = (i: number, j: number): number => lcs[i * w + j] ?? 0;
+  for (let i = a.length - 1; i >= 0; i--)
+    for (let j = b.length - 1; j >= 0; j--)
+      lcs[i * w + j] = a[i] === b[j] ? at(i + 1, j + 1) + 1 : Math.max(at(i + 1, j), at(i, j + 1));
+  const added: string[] = [];
+  const removed: string[] = [];
+  let i = 0;
+  let j = 0;
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i++;
+      j++;
+    } else if (at(i + 1, j) >= at(i, j + 1)) removed.push(a[i++] ?? '');
+    else added.push(b[j++] ?? '');
+  }
+  removed.push(...a.slice(i));
+  added.push(...b.slice(j));
+  return { path, added, removed };
 }
 
 /** The pseudo path under which a draft's pull request description is judged. */
