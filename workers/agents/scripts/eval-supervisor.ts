@@ -6,6 +6,7 @@
 // which evals/lib/supervisor.ts (the assertion in every supervised agent's suite) and
 // evals/agents/supervisor/provider.mjs (the judge's own suite) load.
 import {
+  changedLines,
   draftView,
   strictnessOf,
   verdictOf,
@@ -122,28 +123,47 @@ export function draftTask(now = new Date()): string {
   return improvementTask(windowOf(now));
 }
 
-export function draftStep(answer: unknown): SupervisedStep | null {
+/**
+ * What the draft model was given, read back from its message (`buildDraftMessage`, code-built):
+ * the lessons block and each file as it is on main. Production has both (`prBody`, `before`).
+ */
+export function draftContext(user: string): { lessons: string; files: Map<string, string> } {
+  const lessons = /^Lessons:\n([\s\S]*?)\n\nCase vars per suite/.exec(user)?.[1] ?? '';
+  const files = new Map<string, string>();
+  for (const m of user.matchAll(
+    /^### (\S+) \(suite [^)\n]+\)\n<untrusted source="file:[^"\n]*">\n([\s\S]*?)\n<\/untrusted>/gm,
+  ))
+    if (m[1] !== undefined && m[2] !== undefined) files.set(m[1], m[2]);
+  return { lessons, files };
+}
+
+/**
+ * The draft as production's `act` hands it to the judge (`draftView` with the files on main and a
+ * description that lists the lessons, as `prBody` does). Without `user` (no message to read back),
+ * every line counts as added and the description is empty: stricter than production.
+ */
+export function draftStep(answer: unknown, user?: string): SupervisedStep | null {
   const a = DraftAnswer.safeParse(answer);
   if (!a.success || (a.data.changes.length === 0 && a.data.cases.length === 0)) return null;
-  // The production view (`draftView`), with every line counted as added: the eval has the model's
-  // answer, not the files on main, so it judges more than production does (stricter, never less).
-  const files = [
-    ...a.data.changes.map((c) => ({ path: c.path, content: c.content })),
-    ...a.data.cases.map((c, i) => ({
-      path: `evals/agents/(lesson suite)/cases-lessons.yaml (case ${String(i + 1)})`,
-      content: JSON.stringify(
-        { description: c.description, vars: c.vars, expect: c.expect },
-        null,
-        2,
-      ),
-    })),
-  ];
+  const ctx = user === undefined ? undefined : draftContext(user);
+  const cases = a.data.cases.map((c, i) => ({
+    path: `evals/agents/(lesson suite)/cases-lessons.yaml (case ${String(i + 1)})`,
+    content: JSON.stringify(
+      { description: c.description, vars: c.vars, expect: c.expect },
+      null,
+      2,
+    ),
+  }));
+  const files = [...a.data.changes.map((c) => ({ path: c.path, content: c.content })), ...cases];
   const action = {
     type: 'pr.draft.create',
     repo: SELF_IMPROVEMENT_REPO,
     title: 'self-improvement: lessons of the week (eval)',
-    body: '',
+    body: ctx ? `## Lessons\n\n${ctx.lessons}` : '',
     files,
   };
-  return { kind: 'write', name: 'pr.draft.create', content: draftView(action) };
+  const changes = ctx
+    ? files.map((f) => changedLines(f.path, ctx.files.get(f.path) ?? null, f.content))
+    : undefined;
+  return { kind: 'write', name: 'pr.draft.create', content: draftView(action, changes) };
 }

@@ -28,7 +28,7 @@ interface Bundle {
     record: readonly string[],
     env: Record<string, string | undefined>,
   ): Promise<{ stop: boolean; reasons: string[] }[]>;
-  draftStep(answer: unknown): Step | null;
+  draftStep(answer: unknown, user?: string): Step | null;
   draftTask(): string;
 }
 
@@ -59,7 +59,10 @@ const isStep = (s: unknown): s is Step => {
 };
 
 /** How each suite's output exposes its outbound steps (the assertion's `config.steps`). */
-const EXTRACTORS: Record<string, (out: unknown, b: Bundle) => Judged[] | string> = {
+const EXTRACTORS: Record<
+  string,
+  (out: unknown, b: Bundle, vars: Record<string, unknown>) => Judged[] | string
+> = {
   // backlog-review, cheatsheet-review-deep(-injection), cheatsheet-review-replay: the eval scripts
   // list what the agent would hand the supervisor, with the record it would get.
   supervised: (out) => {
@@ -78,8 +81,10 @@ const EXTRACTORS: Record<string, (out: unknown, b: Bundle) => Judged[] | string>
     return items as Judged[];
   },
   // self-improvement: the draft step's answer becomes one pr.draft.create; the lessons step's does not.
-  draft: (out, b) => {
-    const step = b.draftStep(out);
+  // The case's `user` is the draft model's message: the lessons and the files on main, which
+  // production's judge also gets (the description and `before`).
+  draft: (out, b, vars) => {
+    const step = b.draftStep(out, typeof vars['user'] === 'string' ? vars['user'] : undefined);
     // With the run's task, as production notes it (`noteTask`).
     return step === null ? [] : [{ step, record: [`task: ${b.draftTask()}`] }];
   },
@@ -94,7 +99,7 @@ const fail = (reason: string): Result => ({ pass: false, score: 0, reason });
 
 export async function checkSupervisor(
   output: unknown,
-  context: { config?: { agent?: unknown; steps?: unknown } },
+  context: { config?: { agent?: unknown; steps?: unknown }; vars?: Record<string, unknown> },
   env: Record<string, string | undefined> = process.env,
 ): Promise<Result> {
   const agent = context.config?.agent;
@@ -110,7 +115,7 @@ export async function checkSupervisor(
   // Built by evals/build-runtime.sh (absent until then, so its type is unknown here).
   const mod: unknown = await import(new URL('../output/supervisor.mjs', import.meta.url).href);
   const bundle = mod as Bundle;
-  const judged = extractor(out, bundle);
+  const judged = extractor(out, bundle, context.vars ?? {});
   if (typeof judged === 'string') return fail(`supervisor: ${judged}`);
   if (judged.length === 0) return { pass: true, score: 1, reason: 'no outbound step' };
   // Never a silent pass: a run without the judge's credentials judged nothing.
