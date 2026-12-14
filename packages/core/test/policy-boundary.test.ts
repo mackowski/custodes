@@ -45,6 +45,25 @@ describe('boundaryViolations (ADR 0022)', () => {
     expect(boundaryViolations(boundary, live)).toEqual([]);
   });
 
+  it("holds backlog-review's approvals to bundles, 72 hours and 20 an hour (ADR 0032)", () => {
+    const b = boundary.agents['backlog-review']!;
+    const p = live.agents['backlog-review']!;
+    expect(p).toMatchObject({ bundleOnly: true, approvalTtlHours: 72, rateLimitPerHour: 20 });
+    expect(b).toMatchObject({ bundleOnly: true, approvalTtlHours: 72, rateLimitPerHour: 30 });
+    const widened: Policy = {
+      ...live,
+      agents: {
+        ...live.agents,
+        'backlog-review': { ...p, bundleOnly: false, approvalTtlHours: 168, rateLimitPerHour: 31 },
+      },
+    };
+    expect(boundaryViolations(boundary, widened)).toEqual([
+      'agents.backlog-review: rateLimitPerHour 31 above 30',
+      'agents.backlog-review: approvalTtlHours 168 above 72',
+      'agents.backlog-review: bundleOnly off, boundary says on',
+    ]);
+  });
+
   it('accepts the boundary itself and any narrowing', () => {
     expect(boundaryViolations(ceiling, ceiling)).toEqual([]);
     const narrower = withAgent({

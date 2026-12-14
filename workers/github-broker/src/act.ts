@@ -141,7 +141,13 @@ export async function act(
   const halt = await ks.state(req.agentId);
   if (halt.halted) return deny('halted', halt.reason ?? 'halted', 'halted');
 
-  if (decision.needsApproval) {
+  // Set only once the approval below was verified in this call: what lets an approved action skip
+  // the HOTL class limits (ADR 0032). Never derived from `req.approvalId` alone.
+  let approvalVerified = false;
+  // An approval id on an action that needs none is still checked in full: a bundle may cover an
+  // action the agent narrowed out of HOTL (ADR 0032). `/v1/act` refuses an agent request that
+  // carries an approval id, so only `decideApproval` and `runBundle` get here with one.
+  if (decision.needsApproval || req.approvalId !== undefined) {
     if (!req.approvalId) return deny('approval_required', 'this action needs a human approval');
     const approval = await approvals.get(req.approvalId);
     const actionHash = await sha256Hex(canonicalJson(req.action));
@@ -166,6 +172,7 @@ export async function act(
       if (approval.consumedAt !== null) return deny('approval_invalid', 'approval already used');
     } else if (!(await approvals.consume(req.approvalId, now)))
       return deny('approval_invalid', 'approval already used');
+    approvalVerified = true;
   }
 
   const used = await audit.usedThisHour(req.agentId, req.action.repo, now);
@@ -211,8 +218,8 @@ export async function act(
   }
 
   // ADR 0021, #132 cutover (option B, 2026-12-09): backlog-review's HOTL class limits, for its
-  // direct writes only (an approved action was checked by a human).
-  if (req.agentId === HOTL_AGENT && !decision.needsApproval) {
+  // direct writes only (an approval verified above means a human checked it, ADR 0032).
+  if (req.agentId === HOTL_AGENT && !approvalVerified) {
     const problem = await hotlProblem(env, req, now);
     if (problem !== null) return deny('policy_denied', problem);
   }

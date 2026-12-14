@@ -34,9 +34,11 @@ export async function hotlProblem(
 ): Promise<string | null> {
   const a = req.action;
   const snap = req.snapshot;
-  // Every other action of this agent needs an approval in its policy.
+  // Every other action of this agent runs only behind an approval: a type this function does not
+  // handle is refused, so a policy change that drops an action from requiresApproval cannot open
+  // an unbounded direct write (ADR 0032).
   if (a.type !== 'issue.comment' && a.type !== 'issue.label.remove' && a.type !== 'issue.label.add')
-    return null;
+    return `hotl: ${a.type} needs an approval`;
   if (snap === undefined) return 'hotl: a direct write needs the snapshot the agent read';
   // Check-then-act: the counts below read audit rows written after GitHub is called. They hold
   // because each agent instance runs one run at a time (`busy`) and the runtime runs tool calls in
@@ -46,9 +48,11 @@ export async function hotlProblem(
   /** Whether this agent wrote this action type on this item within `ms` (its cooldown). */
   const recent = async (ms: number) =>
     (await audit.countActionsSince(req.agentId, a.repo, [a.type], since(ms), a.issue)) > 0;
+  // Only direct writes count: approved writes (ADR 0032) do not use up the HOTL budget.
   const dailyCap = async () =>
-    (await audit.countActionsSince(req.agentId, a.repo, HOTL_TYPES, since(86_400_000))) >=
-    HOTL_WRITES_PER_DAY
+    (await audit.countActionsSince(req.agentId, a.repo, HOTL_TYPES, since(86_400_000), undefined, {
+      directOnly: true,
+    })) >= HOTL_WRITES_PER_DAY
       ? `hotl: daily cap of ${HOTL_WRITES_PER_DAY} on ${a.repo} reached`
       : null;
 

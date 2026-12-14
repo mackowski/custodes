@@ -94,8 +94,9 @@ export async function createApproval(
 
 /**
  * Asks for one approval of a bundle (ADR 0019, ADR 0024) on an issue or a pull request: every action
- * must be allowed and need an approval, and the assignee must be a thread person and every @mention
- * a thread person or a listed maintainer, right now.
+ * must be allowed, and the assignee must be a thread person and every @mention a thread person or a
+ * listed maintainer, right now. An action the policy lets run without an approval may be bundled
+ * too: the agent narrowed it out of its HOTL class and asks the operator instead (ADR 0032).
  */
 export async function createBundleApproval(
   env: BrokerEnv,
@@ -107,8 +108,6 @@ export async function createBundleApproval(
   for (const action of bundle.actions) {
     const decision = evaluatePolicy(policy, { ...base, action });
     if (!decision.allow) return { ok: false, status: 403, error: decision.reason };
-    if (!decision.needsApproval)
-      return { ok: false, status: 403, error: `${action.type} needs no approval` };
   }
   if ((await new KillSwitch(env.KILL_SWITCH).state(base.agentId)).halted)
     return { ok: false, status: 403, error: 'agent is halted' };
@@ -263,11 +262,16 @@ export async function decideApproval(
   now = new Date(),
 ): Promise<DecideOutcome> {
   const store = new ApprovalStore(env.AUDIT);
-  // A bundle that does not fit in this hour's rate limit would stop half-way and use up its
-  // approval: refuse before deciding, so it stays pending and the operator can approve it later
-  // (security review of #113).
   if (decision === 'approved') {
     const pending = await store.get(id);
+    // A click while the agent is halted decides nothing: the approval stays pending and can be
+    // approved after Resume, instead of being spent on a run the halt refuses (ADR 0032).
+    // Rejecting is the safe direction and stays possible.
+    if (pending && (await new KillSwitch(env.KILL_SWITCH).state(pending.agentId)).halted)
+      return { result: 'halted' };
+    // A bundle that does not fit in this hour's rate limit would stop half-way and use up its
+    // approval: refuse before deciding, so it stays pending and the operator can approve it later
+    // (security review of #113).
     const agentPolicy = pending ? policy.agents[pending.agentId] : undefined;
     if (pending?.bundle && agentPolicy) {
       const used = await new AuditStore(env.AUDIT).usedThisHour(

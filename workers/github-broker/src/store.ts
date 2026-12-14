@@ -102,7 +102,8 @@ export class AuditStore {
   /**
    * Actions of these types by an agent on a repository since a time, counted like the hourly limit
    * (allowed, or started and failed); on one issue or pull request number when `issue` is given.
-   * For the HOTL class limits (`hotl.ts`).
+   * For the HOTL class limits (`hotl.ts`). `directOnly` leaves out records that ran behind an
+   * approval (their record carries `approvalId`), for the HOTL daily caps (ADR 0032).
    */
   async countActionsSince(
     agentId: string,
@@ -110,12 +111,14 @@ export class AuditStore {
     types: readonly string[],
     sinceIso: string,
     issue?: number,
+    opts: { directOnly?: boolean } = {},
   ): Promise<number> {
     const row = await this.db
       .prepare(
         `SELECT COUNT(*) AS n FROM audit WHERE agent_id = ?1 AND repo = ?2 AND ts >= ?3
           AND action_type IN (SELECT value FROM json_each(?4))
           AND (?5 IS NULL OR json_extract(record_json, '$.action.issue') = ?5)
+          AND (?8 = 0 OR json_extract(record_json, '$.approvalId') IS NULL)
           AND (decision = 'allowed' OR (decision = 'denied'
             AND substr(json_extract(record_json, '$.reason'), 1, ?6) = ?7))`,
       )
@@ -127,6 +130,7 @@ export class AuditStore {
         issue ?? null,
         EXECUTION_FAILED.length,
         EXECUTION_FAILED,
+        opts.directOnly === true ? 1 : 0,
       )
       .first<{ n: number }>();
     return row?.n ?? 0;

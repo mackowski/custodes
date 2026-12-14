@@ -1,7 +1,9 @@
 import { env } from 'cloudflare:workers';
 import type { BrokerAction, BrokerRequest } from '@custodes/schema';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { KillSwitch } from '@custodes/core';
 import { act } from '../src/act.js';
+import { createBundleApproval, decideApproval } from '../src/approvals.js';
 import type { BrokerEnv } from '../src/env.js';
 import {
   FULL_REVIEW_LABEL,
@@ -420,6 +422,143 @@ describe('daily cap in the broker', () => {
     const { snapshot: _, ...bare } = req;
     expect(await act(testEnv, bare, now)).toMatchObject(
       refused('hotl: a direct write needs the snapshot the agent read'),
+    );
+  });
+});
+
+describe('approvals for backlog-review (ADR 0032)', () => {
+  /** Asks for one bundle approval of these actions on item `n`, at the snapshot the broker reads. */
+  async function approved(actions: BrokerAction[], n: number, now: Date, pull = false) {
+    const req = await request(actions[0]!, n, pull);
+    const { action: _a, snapshot, approvalId: _i, ...base } = req;
+    const asked = await createBundleApproval(
+      testEnv,
+      { request: { ...base, bundle: { actions, snapshot: snapshot! } }, rationale: 'r' },
+      now,
+    );
+    if (!asked.ok) throw new Error(asked.error);
+    return asked.approval.id;
+  }
+
+  it('bundles an action the agent narrowed out of HOTL, and runs it past the class limits once approved', async () => {
+    const now = nextNow();
+    // Active yesterday and over the ping length: the class limits would refuse it as a direct write.
+    const { writes } = fakeGithub({ 20: { updatedAt: quiet(now, 1) } });
+    const long = ping(20, 'x'.repeat(PING_MAX_CHARS + 50));
+    expect(await act(testEnv, await request(long, 20), now)).toMatchObject(
+      refused(`hotl: status ping over ${PING_MAX_CHARS} characters`),
+    );
+    const id = await approved([long], 20, now);
+    const out = await decideApproval(testEnv, id, 'approved', 'op@example.org', now);
+    expect(out).toMatchObject({ result: 'ok', decision: 'approved', executed: { ok: true } });
+    expect(writes).toEqual(['POST /issues/20/comments']);
+  });
+
+  it('still applies the comment rules and the people rule to an approved action', async () => {
+    const now = nextNow();
+    fakeGithub({ 21: { updatedAt: quiet(now) } });
+    const req = await request(ping(21, 'See [this](https://evil.example)'), 21);
+    const { action, snapshot, approvalId: _i, ...base } = req;
+    expect(
+      await createBundleApproval(
+        testEnv,
+        {
+          request: { ...base, bundle: { actions: [action], snapshot: snapshot! } },
+          rationale: 'r',
+        },
+        now,
+      ),
+    ).toMatchObject({ ok: false, status: 403 });
+    const stranger = await request(ping(21, 'cc @stranger'), 21);
+    const { action: a2, snapshot: s2, approvalId: _j, ...b2 } = stranger;
+    expect(
+      await createBundleApproval(
+        testEnv,
+        { request: { ...b2, bundle: { actions: [a2], snapshot: s2! } }, rationale: 'r' },
+        now,
+      ),
+    ).toMatchObject({ ok: false, status: 403 });
+  });
+
+  it('does not skip the class limits for a request that only names an approval', async () => {
+    const now = nextNow();
+    const { writes } = fakeGithub({ 22: { updatedAt: quiet(now, 1) } });
+    const id = await approved([ping(22)], 22, now);
+    // Pending, not approved: the approval is checked in full before anything else.
+    const req = { ...(await request(ping(22), 22)), approvalId: id };
+    expect(await act(testEnv, req, now)).toMatchObject({
+      ok: false,
+      code: 'approval_invalid',
+      reason: 'approval status is pending',
+    });
+    // An unknown id does not either.
+    expect(
+      await act(testEnv, { ...req, approvalId: '00000000-0000-4000-8000-000000000000' }, now),
+    ).toMatchObject({ ok: false, code: 'approval_invalid', reason: 'approval not found' });
+    expect(writes).toEqual([]);
+  });
+
+  it('counts only direct writes in the HOTL daily cap', async () => {
+    const now = nextNow();
+    const items: Record<number, Item> = {};
+    for (let i = 30; i < 30 + HOTL_WRITES_PER_DAY + 2; i++) items[i] = { updatedAt: quiet(now) };
+    fakeGithub(items);
+    const at = (h: number) => new Date(now.getTime() + h * 3_600_000);
+    // Two approved comments first.
+    for (const n of [30, 31]) {
+      const id = await approved([ping(n, 'Thanks, approved by hand.')], n, at(0));
+      expect(await decideApproval(testEnv, id, 'approved', 'op', at(0))).toMatchObject({
+        executed: { ok: true },
+      });
+    }
+    // The 5 direct writes a day are all still there.
+    for (let i = 0; i < HOTL_WRITES_PER_DAY; i++)
+      expect(await act(testEnv, await request(ping(32 + i), 32 + i), at(1 + i))).toMatchObject({
+        ok: true,
+      });
+  });
+
+  it('decides nothing while backlog-review is halted', async () => {
+    const now = nextNow();
+    const { writes } = fakeGithub({ 23: { updatedAt: quiet(now) } });
+    const id = await approved([ping(23)], 23, now);
+    const ks = new KillSwitch(env.KILL_SWITCH);
+    await ks.halt('backlog-review', 'test', 'test');
+    try {
+      expect(await decideApproval(testEnv, id, 'approved', 'op', now)).toEqual({
+        result: 'halted',
+      });
+    } finally {
+      await ks.resume('backlog-review');
+    }
+    expect(writes).toEqual([]);
+    expect(await decideApproval(testEnv, id, 'approved', 'op', now)).toMatchObject({
+      executed: { ok: true },
+    });
+  });
+
+  it('refuses a direct write of an action type the class limits do not handle', async () => {
+    const now = nextNow();
+    fakeGithub({ 24: { updatedAt: quiet(now) } });
+    const req = await request(ping(24), 24);
+    const close: BrokerAction = {
+      type: 'issue.close',
+      repo: REPO,
+      issue: 24,
+      body: 'Done.',
+      stateReason: 'completed',
+    };
+    const ci: BrokerAction = {
+      type: 'pr.ci.approve',
+      repo: REPO,
+      pull: 24,
+      headSha: 'a'.repeat(40),
+    };
+    expect(await hotlProblem(testEnv, { ...req, action: close }, now)).toBe(
+      'hotl: issue.close needs an approval',
+    );
+    expect(await hotlProblem(testEnv, { ...req, action: ci }, now)).toBe(
+      'hotl: pr.ci.approve needs an approval',
     );
   });
 });

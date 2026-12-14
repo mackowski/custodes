@@ -161,15 +161,22 @@ describe('deciding', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('still honours the kill switch after approval', async () => {
+  it('decides nothing while the agent is halted, and a rejection still works (ADR 0032)', async () => {
     const fetchSpy = githubOk();
     const c = await created();
     const ks = new KillSwitch(env.KILL_SWITCH);
     await ks.halt('cheatsheet-review', 'test', 'test');
     try {
       const out = await decideApproval(testEnv, c.approval.id, 'approved', 'op@example.org');
-      expect(out).toMatchObject({ executed: { ok: false, code: 'halted' } });
+      expect(out).toEqual({ result: 'halted' });
       expect(fetchSpy).not.toHaveBeenCalled();
+      expect(await new ApprovalStore(env.AUDIT).get(c.approval.id)).toMatchObject({
+        status: 'pending',
+        consumedAt: null,
+      });
+      expect(
+        await decideApproval(testEnv, c.approval.id, 'rejected', 'op@example.org'),
+      ).toMatchObject({ result: 'ok', decision: 'rejected' });
     } finally {
       await ks.resume('cheatsheet-review');
     }
@@ -221,28 +228,27 @@ describe('entrypoints', () => {
 });
 
 describe('single shot (review M1)', () => {
-  it('spends an approval that could not post, so nobody can use it after the halt is lifted', async () => {
+  it('keeps an approval clicked while halted pending, so it posts once after Resume (ADR 0032)', async () => {
     const fetchSpy = githubOk();
     const c = await created(review('halted then resumed'));
     const ks = new KillSwitch(env.KILL_SWITCH);
     await ks.halt('cheatsheet-review', 'test', 'test');
     try {
-      expect(
-        await decideApproval(testEnv, c.approval.id, 'approved', 'op@example.org'),
-      ).toMatchObject({ executed: { ok: false, code: 'halted' } });
+      expect(await decideApproval(testEnv, c.approval.id, 'approved', 'op@example.org')).toEqual({
+        result: 'halted',
+      });
     } finally {
       await ks.resume('cheatsheet-review');
     }
-    // The broker's own pipeline refuses it now.
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(
+      await decideApproval(testEnv, c.approval.id, 'approved', 'op@example.org'),
+    ).toMatchObject({ result: 'ok', decision: 'approved', executed: { ok: true } });
+    // Spent now: the broker's own pipeline refuses it a second time.
     const { act } = await import('../src/act.js');
     expect(
       await act(testEnv, { ...review('halted then resumed'), approvalId: c.approval.id }),
-    ).toMatchObject({
-      ok: false,
-      code: 'approval_invalid',
-    });
-    // A request that names an approval is refused on every agent entrypoint (callers.test.ts).
-    expect(fetchSpy).not.toHaveBeenCalled();
+    ).toMatchObject({ ok: false, code: 'approval_invalid' });
   });
 });
 

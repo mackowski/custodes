@@ -107,7 +107,9 @@
         "WEBSITE",
         "custodes_cheatsheet_review"
       ],
-      "approvalTtlHours": 168,
+      "$comment_approvals": "ADR 0032: bundle approvals only, 72 hours (narrowed from 168).",
+      "bundleOnly": true,
+      "approvalTtlHours": 72,
       "maxPendingApprovals": 50
     },
     "self-improvement": {

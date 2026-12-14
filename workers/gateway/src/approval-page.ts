@@ -182,6 +182,9 @@ export function resultPage(out: DecideOutcome): string {
   if (out.result === 'rate_limited')
     msg =
       "Nothing was done: these steps would pass the agent's hourly limit on this repository and stop half-way. The request is still pending: open the link again later.";
+  else if (out.result === 'halted')
+    msg =
+      'Nothing was done: the agent is halted (kill switch). The request is still pending: open the link again after Resume.';
   else if (out.result !== 'ok') msg = `Nothing was done: the request is ${escapeHtml(out.result)}.`;
   else if (out.decision === 'rejected') msg = 'Rejected. Nothing was posted.';
   else if (out.steps !== undefined) {

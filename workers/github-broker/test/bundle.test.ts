@@ -554,15 +554,18 @@ describe('decideApproval on a bundle', () => {
     expect(run.writes()).toEqual([]);
   });
 
-  it('runs nothing and does not leak when the agent is halted at decision time', async () => {
+  it('runs nothing and decides nothing when the agent is halted at decision time (ADR 0032)', async () => {
     const c = await created();
     const run = fakeGithub(c.issue, c.n);
     const ks = new KillSwitch(env.KILL_SWITCH);
     await ks.halt('triage-apply', 'test', 'test');
     try {
-      const out = await decide(c.approval.id);
-      expect(out).toMatchObject({ result: 'ok', decision: 'approved', executed: { ok: false } });
+      expect(await decide(c.approval.id)).toEqual({ result: 'halted' });
       expect(run.writes()).toEqual([]);
+      expect(await new ApprovalStore(env.AUDIT).get(c.approval.id)).toMatchObject({
+        status: 'pending',
+        consumedAt: null,
+      });
     } finally {
       await ks.resume('triage-apply');
     }

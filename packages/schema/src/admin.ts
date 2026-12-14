@@ -155,7 +155,8 @@ export type BundleStep = z.infer<typeof BundleStep>;
  * gateway parses it: a reply that is not one of these is an unknown outcome, never "nothing done".
  */
 export const DecideOutcome = z.union([
-  z.object({ result: z.enum(['not_found', 'not_pending', 'expired', 'rate_limited']) }),
+  // `halted`: the agent's kill switch is on, nothing was decided (ADR 0032).
+  z.object({ result: z.enum(['not_found', 'not_pending', 'expired', 'rate_limited', 'halted']) }),
   z.object({ result: z.literal('ok'), decision: z.literal('rejected') }),
   z.object({
     result: z.literal('ok'),
