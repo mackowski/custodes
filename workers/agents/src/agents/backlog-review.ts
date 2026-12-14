@@ -61,7 +61,16 @@ import {
 import { DeferredStore } from './backlog-review/deferred.js';
 import { raisesToHuman } from './backlog-review/raise.js';
 import { changedSince, selectIssues, selectPulls } from './backlog-review/selector.js';
-import { hasContent, isSummaryHour, renderSummary } from './backlog-review/summary.js';
+import {
+  HEARTBEAT_HOUR,
+  hasContent,
+  isSummaryHour,
+  renderSummary,
+  SECTION_CAP,
+  warsawHour,
+  type LookItem,
+  type WaitingItem,
+} from './backlog-review/summary.js';
 
 export { raisesToHuman };
 import { VerdictStore } from './backlog-review/store.js';
@@ -297,7 +306,10 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       const dueIssues = selectIssues(open, last, now).filter((n) => !replayed.has(n));
       const duePulls = selectPulls(pulls, last, now).filter((n) => !replayed.has(n));
       const selected = dueIssues.length + duePulls.length;
-      if (selected === 0) return { ok: true, detail: 'nothing due', selected: 0 };
+      if (selected === 0) {
+        this.setMeta('last_run', now.toISOString());
+        return { ok: true, detail: 'nothing due', selected: 0 };
+      }
 
       const { root, roles } = backlogAgents(repo);
       const reads = POLICY.reads[this.manifest.id];
@@ -413,6 +425,11 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           // hour; the tree's usdPerDay bounds it, and a non-zero `unrecorded` across consecutive
           // `backlog-review.run` logs is the signal (security review r3 of #168, L1).
           if (!r.ok) this.addCounts({ [`child:${r.stop}`]: 1 });
+          // An approval the broker did not create, once per verdict, for the e-mail (ADR 0032).
+          if (r.ok) {
+            const failed = approvalFailureOf(r.outcomes);
+            if (failed !== undefined) this.addCounts({ [`approval:${failed}`]: 1 });
+          }
           if (r.ok)
             for (const o of r.outcomes)
               // A supervisor hold (ADR 0031) wrote nothing: no cooldown, so the item can act at its
@@ -542,6 +559,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           fallbacks,
         }),
       );
+      this.setMeta('last_run', now.toISOString());
       // For the summary e-mail: enums and counts only.
       this.addCounts({
         ...(result.status !== 'done' ? { [`run:${result.stop ?? result.status}`]: 1 } : {}),
@@ -794,11 +812,30 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
     this.sql`DELETE FROM summary_counts WHERE n <= 0`;
   }
 
+  /** Small facts for the summary e-mail (the last run, the last sent e-mail): ISO times only. */
+  private metaTable(): void {
+    this.sql`CREATE TABLE IF NOT EXISTS summary_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL)`;
+  }
+
+  private setMeta(key: 'last_run' | 'last_sent', value: string): void {
+    this.metaTable();
+    this.sql`INSERT INTO summary_meta (key, value) VALUES (${key}, ${value})
+      ON CONFLICT (key) DO UPDATE SET value = excluded.value`;
+  }
+
+  private meta(key: 'last_run' | 'last_sent'): string | null {
+    this.metaTable();
+    const [row] = this.sql<{ value: string }>`SELECT value FROM summary_meta WHERE key = ${key}`;
+    return row?.value ?? null;
+  }
+
   /**
-   * The summary e-mail (#132 cutover): from the cron only at 07:00 and 16:00 Warsaw time, or on
-   * demand (`force`, the operator's `/summary` route). No e-mail when nothing happened and nothing
-   * waits. The kill switch is checked before the send; a failed send marks nothing, so its HOTL
-   * actions and counts go into the next e-mail.
+   * The summary e-mail (#132 cutover, ADR 0032): from the cron only at 07:00 and 16:00 Warsaw time,
+   * or on demand (`force`, the operator's `/summary` route). The 07:00 one goes out even on a quiet
+   * day (heartbeat); at 16:00 nothing is sent when nothing happened and nothing waits. Each approval
+   * link and "Needs a look" item is listed in one e-mail only, at most SECTION_CAP of each, oldest
+   * first. The kill switch is checked before the send; a failed send marks nothing, so everything
+   * goes into the next e-mail.
    */
   async summary(now = new Date(), force = false): Promise<{ ok: boolean; detail: string }> {
     if (!force && !isSummaryHour(now)) return { ok: true, detail: 'not the hour' };
@@ -806,18 +843,121 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       await this.guard();
       const store = this.store;
       const repo = this.repo;
+      const at = now.toISOString();
       const hotl = await store.unreportedHotl(repo);
-      const waiting = await store.waitingByState(repo, now);
+      // Approval links not listed yet and not expired, oldest first (the token stays in this DO).
+      this.approvalLinksTable();
+      const links = this.sql<{
+        approval_id: string;
+        run_id: string;
+        kind: string;
+        issue: number;
+        token: string;
+      }>`SELECT approval_id, run_id, kind, issue, token FROM approval_links
+        WHERE reported_at IS NULL AND expires_at > ${at} ORDER BY created_at, approval_id`;
+      const listed = links.slice(0, SECTION_CAP);
+      const verdicts = await store.approvalVerdicts(listed.map((l) => l.run_id));
+      const waiting: WaitingItem[] = listed.map((l) => {
+        const v = verdicts.get(l.run_id);
+        return {
+          issue: l.issue,
+          kind: l.kind === 'pull' ? 'pull' : 'issue',
+          state: v?.state ?? '',
+          actions: v?.actions ?? [],
+          reason: v?.reason ?? '',
+          token: l.token,
+        };
+      });
+      const deferredStore = new DeferredStore(this.sql.bind(this));
+      const deferredRows = deferredStore.all();
+      const byReason = new Map<string, { n: number; oldest: string }>();
+      for (const d of deferredRows.filter((x) => x.needs_look === 0)) {
+        const was = byReason.get(d.reason);
+        byReason.set(d.reason, {
+          n: (was?.n ?? 0) + 1,
+          oldest: was && was.oldest < d.first_at ? was.oldest : d.first_at,
+        });
+      }
+      const lookStore = new LookStore(this.sql.bind(this));
+      const lookDeferred = deferredRows.filter((x) => x.needs_look === 1);
+      const lookRows = lookStore.unreported();
+      const lookAll: (LookItem & { ref: { deferred: number } | { run: string } })[] = [
+        ...lookDeferred.map((d) => ({
+          issue: d.issue,
+          kind: d.kind,
+          why: 'deferred_7_days',
+          ref: { deferred: d.id },
+        })),
+        ...lookRows.map((l) => ({
+          issue: l.issue,
+          kind: l.kind,
+          why: l.why,
+          ref: { run: l.run_id },
+        })),
+      ];
+      const look = lookAll.slice(0, SECTION_CAP);
       const counts = this.pendingCounts();
-      if (!hasContent({ hotl, waiting, counts })) return { ok: true, detail: 'nothing to report' };
-      const mail = renderSummary({ repo, hotl, waiting, counts, now });
+      const approvalCounts = Object.fromEntries(
+        Object.entries(counts).filter(([k]) => k.startsWith('approval:')),
+      );
+      const otherCounts = Object.fromEntries(
+        Object.entries(counts).filter(([k]) => !k.startsWith('approval:')),
+      );
+      // Links that expired since the last e-mail (an approved one included: the broker refuses an
+      // expired link either way, and this agent cannot see the decision).
+      const since = this.meta('last_sent') ?? new Date(0).toISOString();
+      const [expired] = this.sql<{ n: number }>`SELECT COUNT(*) AS n FROM approval_links
+        WHERE expires_at > ${since} AND expires_at <= ${at}`;
+      const [pending] = this.sql<{ n: number }>`SELECT COUNT(*) AS n FROM approval_links
+        WHERE expires_at > ${at}`;
+      const input = {
+        repo,
+        now,
+        hotl,
+        waiting,
+        waitingMore: links.length - listed.length,
+        linkBase: this.env.APPROVAL_LINK_BASE,
+        deferred: [...byReason].map(([reason, d]) => ({ reason, ...d })),
+        look,
+        lookMore: lookAll.length - look.length,
+        approvals: {
+          ...Object.fromEntries(
+            Object.entries(approvalCounts).map(([k, n]) => [k.slice('approval:'.length), n]),
+          ),
+          ...((expired?.n ?? 0) > 0 ? { expired: expired?.n ?? 0 } : {}),
+        },
+        counts: otherCounts,
+        heartbeat: { lastRun: this.meta('last_run'), pending: pending?.n ?? 0 },
+      };
+      // The 07:00 cron e-mail goes out on a quiet day too, so a stopped cron shows (ADR 0032).
+      const heartbeat = !force && warsawHour(now) === HEARTBEAT_HOUR;
+      if (!heartbeat && !hasContent(input)) return { ok: true, detail: 'nothing to report' };
+      const mail = renderSummary(input);
       // Again right before the side effect: the reads above may have taken a while.
       await this.guard();
       await sendOperatorMail(this.env, 'backlog-review', mail);
-      await store.markReported(hotl, now.toISOString());
+      // Only after a successful send: each item is listed in one e-mail.
+      await store.markReported(hotl, at);
+      for (const l of listed)
+        this
+          .sql`UPDATE approval_links SET reported_at = ${at} WHERE approval_id = ${l.approval_id}`;
+      deferredStore.markLookReported(
+        look.flatMap((l) => ('deferred' in l.ref ? [l.ref.deferred] : [])),
+      );
+      lookStore.markReported(
+        look.flatMap((l) => ('run' in l.ref ? [l.ref.run] : [])),
+        at,
+      );
       this.settleCounts(counts);
+      this.setMeta('last_sent', at);
       console.log(
-        JSON.stringify({ event: 'backlog-review.summary.sent', repo, actions: hotl.length }),
+        JSON.stringify({
+          event: 'backlog-review.summary.sent',
+          repo,
+          actions: hotl.length,
+          waiting: listed.length,
+          look: look.length,
+        }),
       );
       return { ok: true, detail: `sent ${String(hotl.length)} action(s)` };
     } catch (err) {
@@ -895,6 +1035,22 @@ export async function lookWhy(
     (o) => o.route === 'act' || o.route === 'approval' || o.route === 'defer',
   );
   return (v.needsHuman || v.state === 'ready_to_merge') && !proposed ? 'no_proposal' : undefined;
+}
+
+/**
+ * Why a verdict's approval was not created (ADR 0032), from its outcomes' details: the
+ * `ApprovalAskFailure` enum, `not_requested` (the fresh read failed), or undefined.
+ */
+export function approvalFailureOf(
+  outcomes: readonly { route: string; detail: string }[],
+): string | undefined {
+  for (const o of outcomes) {
+    if (o.route !== 'approval') continue;
+    if (o.detail === 'not requested') return 'not_requested';
+    if (o.detail.startsWith('approval refused'))
+      return o.detail.slice('approval refused:'.length) || 'refused';
+  }
+  return undefined;
 }
 
 /** Whether a deferral detail names a known reason (D1 and the DO keep only these). */

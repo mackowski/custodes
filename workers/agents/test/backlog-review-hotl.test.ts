@@ -16,10 +16,14 @@ import {
 } from '../src/agents/backlog-review/hotl.js';
 import { changedSince } from '../src/agents/backlog-review/selector.js';
 import {
+  approvalLink,
   hasContent,
   isSummaryHour,
+  itemUrl,
   renderSummary,
   warsawHour,
+  type SummaryInput,
+  type WaitingItem,
 } from '../src/agents/backlog-review/summary.js';
 
 const REPO = 'OWASP/CheatSheetSeries';
@@ -256,8 +260,14 @@ describe('full_review_label class (ADR 0030)', () => {
     // Letter case as GitHub compares labels; the CI approval is its own class (ADR 0032).
     expect(h(full, add(['Custodes_CheatSheet_Review']), pullCtx)).toBe('full_review_label');
     expect(h(full, ci, pullCtx)).toBe('ci_approve');
-    expect(hotlLabel('issue.label.add')).toBe('full review requested');
-    expect(hotlLabel('pr.ci.approve')).toBe('CI approval');
+    expect(hotlLabel(add([FULL_REVIEW_LABEL]))).toBe('full review requested');
+    expect(hotlLabel(ci)).toBe('CI approval');
+    // HELP_WANTED add and removal read as what they are (ADR 0032).
+    expect(hotlLabel(add(['help_wanted']))).toBe('HELP_WANTED added');
+    expect(
+      hotlLabel({ type: 'issue.label.remove', repo: REPO, issue: 7, labels: ['HELP_WANTED'] }),
+    ).toBe('HELP_WANTED removal');
+    expect(hotlLabel(ping)).toBe('status ping');
   });
 
   it('takes the single CI approval on an open pull request at the head read (ADR 0032)', () => {
@@ -414,51 +424,144 @@ describe('summary hour in Warsaw (07:00 and 16:00, across daylight saving)', () 
   });
 });
 
-describe('summary e-mail rendering', () => {
-  const row = (reason: string, issue = 7) => ({
+describe('summary e-mail rendering (ADR 0032)', () => {
+  const row = (reason: string, issue = 7, action: BrokerAction = ping) => ({
     verdict_id: 1,
     position: 0,
     issue,
     at: '2026-12-03T05:41:00.000Z',
     reason,
-    action: JSON.stringify(ping),
+    action: JSON.stringify(action),
     detail: 'ok',
   });
-  const render = (reason: string, issue = 7) =>
-    renderSummary({
-      repo: REPO,
-      hotl: [row(reason, issue)],
-      waiting: { waiting_author: 2, close: 1 },
-      counts: { fallbacks: 1, 'child:budget': 2 },
-      now: new Date('2026-12-03T06:00:00Z'),
-    });
+  const TOKEN = `${'0'.repeat(8)}-0000-4000-8000-${'0'.repeat(12)}.1764417600.${'m'.repeat(32)}`;
+  const BASE = 'https://custodes.work/admin/approvals/link';
+  const waitingItem = (over: Partial<WaitingItem> = {}): WaitingItem => ({
+    issue: 12,
+    kind: 'pull',
+    state: 'ready_to_merge',
+    actions: ['pr.review.approve'],
+    reason: 'CI green, every point fixed.',
+    token: TOKEN,
+    ...over,
+  });
+  const input = (over: Partial<SummaryInput> = {}): SummaryInput => ({
+    repo: REPO,
+    now: new Date('2026-12-03T06:00:00Z'),
+    hotl: [],
+    waiting: [],
+    waitingMore: 0,
+    linkBase: BASE,
+    deferred: [],
+    look: [],
+    lookMore: 0,
+    approvals: {},
+    counts: {},
+    heartbeat: { lastRun: '2026-12-03T05:41:00.000Z', pending: 0 },
+    ...over,
+  });
+  const hrefs = (html: string) => [...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1]);
 
-  it('escapes model text, removes its links and keeps a mention plain', () => {
-    const { html, text } = render(
-      'Done <img src=x onerror=alert(1)> see https://evil.example/a, www.evil.example and evil.example/p cc @someone',
+  it('escapes model and D1 text, removes its links and keeps a mention plain', () => {
+    const evil =
+      'Done <img src=x onerror=alert(1)> see https://evil.example/a, www.evil.example and evil.example/p cc @someone';
+    const { html, text } = renderSummary(
+      input({ hotl: [row(evil)], waiting: [waitingItem({ reason: evil, state: '<b>x</b>' })] }),
     );
     expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;');
     expect(html).not.toContain('<img');
+    expect(html).not.toContain('<b>x</b>');
     expect(html).not.toContain('evil.example');
     expect(text).not.toContain('evil.example');
     expect(html).toContain('@someone');
-    // The only link: the item on github.com, built by code.
-    expect([...html.matchAll(/href="([^"]*)"/g)].map((m) => m[1])).toEqual([
-      `https://github.com/${REPO}/issues/7`,
-    ]);
     expect(html).toContain('model text, untrusted');
+    // The only links: items on github.com and the approval link, all built by code.
+    expect(hrefs(html)).toEqual([
+      `https://github.com/${REPO}/issues/7`,
+      `https://github.com/${REPO}/pull/12`,
+      `${BASE}/${TOKEN}`,
+    ]);
   });
 
-  it('shows counts by state, stops and fallbacks as numbers, and drops an invalid row', () => {
-    const { text, subject } = render('ok', -1);
-    expect(subject).toBe(`[custodes] backlog-review ${REPO}: 0 done, 3 waiting in the digest`);
-    expect(text).toContain('Waiting in /backlog-digest: waiting_author 2, close 1');
+  it('builds /pull/N or /issues/N by kind and labels each HOTL class', () => {
+    const ci: BrokerAction = {
+      type: 'pr.ci.approve',
+      repo: REPO,
+      pull: 9,
+      headSha: 'a'.repeat(40),
+    };
+    const hw: BrokerAction = {
+      type: 'issue.label.add',
+      repo: REPO,
+      issue: 8,
+      labels: ['HELP_WANTED'],
+    };
+    const { html, text } = renderSummary(
+      input({
+        hotl: [row('r', 9, ci), row('r', 8, hw)],
+        look: [{ issue: 5, kind: 'issue', why: 'no_proposal' }],
+      }),
+    );
+    expect(hrefs(html)).toEqual([
+      `https://github.com/${REPO}/pull/9`,
+      `https://github.com/${REPO}/issues/8`,
+      `https://github.com/${REPO}/issues/5`,
+    ]);
+    expect(text).toContain('#9 CI approval: ok');
+    expect(text).toContain('#8 HELP_WANTED added: ok');
+    expect(text).toContain('#5: needs a human, nothing proposed');
+  });
+
+  it('drops a malformed token or a bad link base: the item stays, with no link', () => {
+    for (const over of [
+      { token: 'not-a-token' },
+      { token: `${TOKEN}"><a href="https://evil.example` },
+    ]) {
+      const { html, text } = renderSummary(input({ waiting: [waitingItem(over)] }));
+      expect(hrefs(html)).toEqual([`https://github.com/${REPO}/pull/12`]);
+      expect(text).toContain('No valid approval link');
+      expect(html).not.toContain('evil.example');
+    }
+    for (const linkBase of ['http://custodes.work/x', 'javascript:alert(1)', '', `${BASE}?a=1`])
+      expect(hrefs(renderSummary(input({ linkBase, waiting: [waitingItem()] })).html)).toEqual([
+        `https://github.com/${REPO}/pull/12`,
+      ]);
+  });
+
+  it('shows the rest over the cap as a count, and deferred, approvals and stops as numbers', () => {
+    const { text, subject } = renderSummary(
+      input({
+        waiting: [waitingItem()],
+        waitingMore: 30,
+        deferred: [{ reason: 'not_quiet', n: 2, oldest: '2026-11-30T06:00:00Z' }],
+        lookMore: 4,
+        approvals: { pending_cap: 1, expired: 2 },
+        counts: { fallbacks: 1, 'child:budget': 2 },
+        hotl: [row('ok', -1)],
+      }),
+    );
+    expect(subject).toBe(`[custodes] backlog-review ${REPO}: 0 done, 31 waiting for your approval`);
+    expect(text).toContain('and 30 more in the next e-mail');
+    expect(text).toContain('Deferred (tried again without a model call): not_quiet 2 (oldest 3d)');
+    expect(text).toContain('and 4 more in the next e-mail');
+    expect(text).toContain('Approvals not created or expired: pending_cap 1, expired 2');
     expect(text).toContain('Stops and fallbacks: fallbacks 1, child:budget 2');
     expect(text).not.toContain('#-1');
+    expect(text).toContain('Last run: 2026-12-03 05:41 UTC · approval links not expired: 0');
   });
 
   it('has no content when nothing happened and nothing waits', () => {
-    expect(hasContent({ hotl: [], waiting: {}, counts: { fallbacks: 0 } })).toBe(false);
-    expect(hasContent({ hotl: [], waiting: { close: 1 }, counts: {} })).toBe(true);
+    expect(hasContent(input({ counts: { fallbacks: 0 } }))).toBe(false);
+    expect(hasContent(input({ waitingMore: 1 }))).toBe(true);
+    expect(hasContent(input({ look: [{ issue: 1, kind: 'issue', why: 'no_proposal' }] }))).toBe(
+      true,
+    );
+    expect(hasContent(input({ approvals: { expired: 1 } }))).toBe(true);
+  });
+  it('builds approval links only from an https base and a token of the broker shape', () => {
+    expect(approvalLink(`${BASE}/`, TOKEN)).toBe(`${BASE}/${TOKEN}`);
+    expect(approvalLink(BASE, 'x')).toBeNull();
+    expect(itemUrl(REPO, 'pull', 3)).toBe(`https://github.com/${REPO}/pull/3`);
+    expect(itemUrl(REPO, 'issue', 3)).toBe(`https://github.com/${REPO}/issues/3`);
   });
 });

@@ -244,12 +244,18 @@ function isStatusPing(
   );
 }
 
-/** The class shown for a HOTL action in the summary e-mail and the digest (by its type). */
-export function hotlLabel(type: string): string {
+/** The class shown for a HOTL action in the summary e-mail (by its type and labels). */
+export function hotlLabel(a: BrokerAction): string {
   // The class, not a past tense: a row may say `halted` or `stale` (security review r7 of #188).
-  if (type === 'issue.comment') return 'status ping';
-  if (type === 'pr.ci.approve') return 'CI approval';
-  return type === 'issue.label.add' ? 'full review requested' : 'HELP_WANTED removal';
+  if (a.type === 'issue.comment') return 'status ping';
+  if (a.type === 'pr.ci.approve') return 'CI approval';
+  const helpWanted = (labels: readonly string[]) =>
+    labels.some((l) => l.toLowerCase() === 'help_wanted');
+  if (a.type === 'issue.label.add')
+    return helpWanted(a.labels) ? 'HELP_WANTED added' : 'full review requested';
+  if (a.type === 'issue.label.remove')
+    return helpWanted(a.labels) ? 'HELP_WANTED removal' : 'label removal';
+  return a.type;
 }
 
 /**

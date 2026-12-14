@@ -294,13 +294,16 @@ beforeEach(async () => {
   mail.sent = [];
   mail.fail = false;
   await DB().exec('DROP TABLE IF EXISTS verdict_actions; DROP TABLE IF EXISTS verdicts;');
-  // Deferred actions and approval links live in the Durable Object, which outlives a test.
+  // Deferred actions, approval links, "Needs a look" rows and summary facts live in the Durable
+  // Object, which outlives a test.
   for (const name of [SANDBOX_INSTANCE, OWASP_INSTANCE]) {
     const stub = await getAgentByName(testEnv.BacklogReviewAgent!, name);
     await runInDurableObject(stub, (a: BacklogReviewAgent) => {
       const sql = (a as unknown as Internals).sql.bind(a);
       sql`DROP TABLE IF EXISTS deferred_actions`;
       sql`DROP TABLE IF EXISTS approval_links`;
+      sql`DROP TABLE IF EXISTS look_items`;
+      sql`DROP TABLE IF EXISTS summary_meta`;
     });
   }
   // Every migration, in order, as wrangler applies them.
@@ -549,6 +552,8 @@ describe('backlog-review (#132 v1)', () => {
     await inAgent([issue], itemScript(unsure), async (agent, calls) => {
       const sql = (agent as unknown as Internals).sql.bind(agent);
       sql`DROP TABLE IF EXISTS approval_links`;
+      sql`DROP TABLE IF EXISTS look_items`;
+      sql`DROP TABLE IF EXISTS summary_meta`;
       await agent.review({ kind: 'manual' }, NOW);
       expect(calls.approvals).toHaveLength(1);
       expect(sql`SELECT name FROM sqlite_master WHERE name = 'approval_links'`).toEqual([]);
@@ -653,7 +658,14 @@ describe('backlog-review (#132 v1)', () => {
       expect(rows).toEqual([
         expect.objectContaining({ issue: 7, kind: 'issue', why: 'no_proposal', reported_at: null }),
       ]);
+      // Listed in one e-mail, with the issue link, then not again.
+      expect(await agent.summary(NOW, true)).toMatchObject({ ok: true });
+      expect(await agent.summary(NOW, true)).toMatchObject({ detail: 'nothing to report' });
     });
+    expect(mail.sent).toHaveLength(1);
+    expect(mail.sent[0]?.text).toContain(
+      `#7: needs a human, nothing proposed https://github.com/${REPO}/issues/7`,
+    );
   });
 
   it('drops a deferred action when its item closed, and lists one deferred for 7 days under Needs a look (ADR 0032)', async () => {
@@ -1631,7 +1643,9 @@ describe('summary e-mail (#132 cutover)', () => {
     });
     expect(mail.sent).toHaveLength(1);
     const [m] = mail.sent;
-    expect(m?.subject).toBe(`[custodes] backlog-review ${REPO}: 1 done, 0 waiting in the digest`);
+    expect(m?.subject).toBe(
+      `[custodes] backlog-review ${REPO}: 1 done, 0 waiting for your approval`,
+    );
     expect(m?.html).toContain(`href="https://github.com/${REPO}/issues/7"`);
     // Model text: escaped, links removed, a mention stays plain text.
     expect(m?.html).toContain('&lt;script&gt;');
@@ -1645,14 +1659,61 @@ describe('summary e-mail (#132 cutover)', () => {
     ).toBe(true);
   });
 
-  it('counts proposals waiting in the digest by state, numbers only', async () => {
-    await (await store()).record(actRow('d', 'digest'), ctx);
-    await inAgent([], [], async (agent) => {
+  it('lists an approval with its link once, after a successful send, and counts a refused one (ADR 0032)', async () => {
+    const unsure = { ...verdict, confidence: 'medium', uncertainBecause: ['scope_judgment'] };
+    await inAgent([issue], itemScript(unsure), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.approvals).toHaveLength(1);
+      mail.fail = true;
+      expect(await agent.summary(NOW, true)).toMatchObject({ ok: false });
+      mail.fail = false;
       expect(await agent.summary(NOW, true)).toMatchObject({ ok: true });
+      // Listed once: the next summary has nothing new.
+      expect(await agent.summary(NOW, true)).toMatchObject({ detail: 'nothing to report' });
     });
-    expect(mail.sent[0]?.text).toContain('Waiting in /backlog-digest: waiting_author 1');
-    // A waiting proposal's reason is not in the e-mail.
-    expect(mail.sent[0]?.text).not.toContain('script');
+    expect(mail.sent).toHaveLength(1);
+    const m = mail.sent[0];
+    expect(m?.subject).toBe(
+      `[custodes] backlog-review ${REPO}: 0 done, 1 waiting for your approval`,
+    );
+    expect(m?.text).toContain('#7 waiting_author: issue.comment');
+    const links = [...(m?.html ?? '').matchAll(/href="([^"]*)"/g)].map((x) => x[1]);
+    expect(links).toEqual([
+      `https://github.com/${REPO}/issues/7`,
+      expect.stringMatching(
+        new RegExp(
+          `^https://custodes\\.work/admin/approvals/link/[0-9a-f-]{36}\\.1764417600\\.${TOKEN_MAC}$`,
+        ),
+      ),
+      'https://custodes.work/admin/kill-switch/page',
+    ]);
+  });
+
+  it('counts an approval the broker refused under "Approvals not created", once', async () => {
+    approvalError = 'too many pending approvals';
+    const unsure = { ...verdict, confidence: 'medium', uncertainBecause: ['scope_judgment'] };
+    await inAgent([issue], itemScript(unsure), async (agent) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(await agent.summary(NOW, true)).toMatchObject({ ok: true });
+      expect(await agent.summary(NOW, true)).toMatchObject({ detail: 'nothing to report' });
+    });
+    expect(mail.sent).toHaveLength(1);
+    expect(mail.sent[0]?.text).toContain('Approvals not created or expired: pending_cap 1');
+  });
+
+  it('sends the 07:00 heartbeat on a quiet day, with the last run time, but not at 16:00', async () => {
+    // 06:00 UTC in November is 07:00 in Warsaw; 15:00 UTC is 16:00.
+    await inAgent([], [], async (agent) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(await agent.summary(new Date('2026-11-27T15:00:00Z'))).toMatchObject({
+        detail: 'nothing to report',
+      });
+      expect(await agent.summary(new Date('2026-11-27T06:00:00Z'))).toMatchObject({ ok: true });
+    });
+    expect(mail.sent).toHaveLength(1);
+    expect(mail.sent[0]?.text).toContain(
+      'Last run: 2026-11-26 12:00 UTC · approval links not expired: 0',
+    );
   });
 
   it('sends nothing when nothing happened and nothing waits, outside the hours, or while halted', async () => {

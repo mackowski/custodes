@@ -10,9 +10,6 @@ const REASON_CAP = 2_000;
 /** A comment body or label list in an action, as stored: bounded like the broker's own limits. */
 const ACTION_CAP = 70_000;
 
-/** Verdicts newer than this count as waiting in the digest: the 72-hour re-review plus a run. */
-export const WAITING_WINDOW_MS = 73 * 3_600_000;
-
 /** One HOTL action as the summary e-mail reads it (D1 text: untrusted, rendered inert). */
 export interface HotlRow {
   verdict_id: number;
@@ -149,25 +146,30 @@ export class VerdictStore {
   }
 
   /**
-   * Proposals waiting in the digest, counted by state: items whose newest verdict has a digest
-   * action. Only verdicts from the last WAITING_WINDOW_MS: an open item is reviewed again within
-   * 72 hours, so an older newest verdict belongs to an item that was closed since.
-   * shortcut: an item stays counted until it is reviewed again, even when the operator already
-   * acted on it; its next review (the change makes it due within the hour) replaces the verdict.
+   * The verdicts that asked for these approvals (ADR 0032), by their child run id: the state, the
+   * model's reason (untrusted) and the action types that went to the approval.
    */
-  async waitingByState(repo: string, now: Date): Promise<Record<string, number>> {
-    const since = new Date(now.getTime() - WAITING_WINDOW_MS).toISOString();
+  async approvalVerdicts(
+    runIds: readonly string[],
+  ): Promise<Map<string, { state: string; reason: string; actions: string[] }>> {
+    const out = new Map<string, { state: string; reason: string; actions: string[] }>();
+    if (runIds.length === 0) return out;
     const { results } = await this.db
       .prepare(
-        `SELECT v.state AS state, COUNT(*) AS n FROM verdicts v
-         WHERE v.repo = ? AND v.status = 'ok' AND v.at >= ?
-           AND v.at = (SELECT MAX(w.at) FROM verdicts w WHERE w.repo = v.repo AND w.issue = v.issue)
-           AND EXISTS (SELECT 1 FROM verdict_actions a WHERE a.verdict_id = v.id AND a.route = 'digest')
-         GROUP BY v.state`,
+        `SELECT v.run_id AS run_id, v.state AS state, v.reason AS reason,
+           json_extract(a.action, '$.type') AS type
+         FROM verdicts v LEFT JOIN verdict_actions a ON a.verdict_id = v.id AND a.route = 'approval'
+         WHERE v.run_id IN (${runIds.map(() => '?').join(', ')})
+         ORDER BY v.run_id, a.position`,
       )
-      .bind(repo, since)
-      .all<{ state: string | null; n: number }>();
-    return Object.fromEntries(results.map((r) => [r.state ?? 'unknown', r.n]));
+      .bind(...runIds)
+      .all<{ run_id: string; state: string | null; reason: string | null; type: string | null }>();
+    for (const r of results) {
+      const v = out.get(r.run_id) ?? { state: r.state ?? '', reason: r.reason ?? '', actions: [] };
+      if (r.type !== null) v.actions.push(r.type);
+      out.set(r.run_id, v);
+    }
+    return out;
   }
 
   /**

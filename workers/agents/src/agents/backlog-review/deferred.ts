@@ -26,6 +26,7 @@ export interface DeferredRow {
   item_updated_at: string;
   /** The model that drafted it, for the broker's `llm` disclosure; '' when unknown. */
   model: string;
+  /** 1: listed under "Needs a look"; 2: a sent e-mail listed it. Neither is tried again. */
   needs_look: number;
 }
 
@@ -88,6 +89,11 @@ export class DeferredStore {
 
   markNeedsLook(id: number): void {
     this.sql`UPDATE deferred_actions SET needs_look = 1 WHERE id = ${id}`;
+  }
+
+  /** A "Needs a look" row a sent e-mail listed: not listed again, not tried again (2). */
+  markLookReported(ids: readonly number[]): void {
+    for (const id of ids) this.sql`UPDATE deferred_actions SET needs_look = 2 WHERE id = ${id}`;
   }
 
   remove(id: number): void {
