@@ -12,6 +12,8 @@ import {
 import {
   BacklogVerdict,
   BrokerReadResponse,
+  numberOf,
+  type ApprovalBundle,
   type BrokerReadRequest,
   type Trigger,
 } from '@custodes/schema';
@@ -49,9 +51,9 @@ export { BACKLOG_REVIEW_MANIFEST };
 
 /**
  * Shadow per instance (#132 cutover, decisions 2026-12-03). In shadow every routed action goes to
- * the D1 digest and nothing reaches GitHub. Live, the HOTL classes (`hotl.ts`: the author status
- * ping and HELP_WANTED removal) run through the broker within the caps, and every other action
- * still goes to the digest (`approvals: 'digest'`: no approval link, no approval e-mail).
+ * the D1 digest and nothing reaches GitHub. Live, the HOTL classes (`hotl.ts`) run through the
+ * broker within the caps, and every other action of a verdict goes into one broker approval,
+ * linked from the summary e-mail (ADR 0032).
  * The sandbox went live with #188; OWASP went live on 2026-12-10 (operator decision on #132,
  * docs/runbooks/backlog-review-cutover.md §3) after the sandbox e2e of HELP_WANTED removal. The
  * operator accepted going live before the sandbox status-ping run (due 2026-12-17) and before the
@@ -272,9 +274,12 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
             ...(snapshot ? { snapshot } : {}),
             ...(model !== undefined ? { model } : {}),
           }),
-        // Never called: actions that need a human go to the digest (`approvals: 'digest'`), so
-        // this agent asks the broker for no approval link (decisions on #132, 2026-12-03).
-        requestBundle: () => Promise.resolve({ ok: false }),
+        // One bundle per verdict (ADR 0032): the token stays in this Durable Object for the
+        // summary e-mail; only the approval id and an error enum go back to the runtime.
+        requestBundle: (bundle, rationale, runId, model) =>
+          this.askApproval(bundle, rationale, runId, triggeredBy, model, now),
+        // Never called: backlog-review's policy is bundle-only, and the runtime asks a bundle-only
+        // agent for no single approval (a single action is a one-action bundle).
         requestApproval: () => Promise.resolve({ ok: false }),
         now: () => now,
       };
@@ -376,7 +381,6 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       const task = `Today is ${now.toISOString().slice(0, 10)}. Review these open items of ${repo}. Issues (target kind "issue"): ${list(dueIssues)}. Pull requests (target kind "pull"): ${list(duePulls)}. Delegate them at most ${String(DELEGATE_BATCH)} per response.`;
       const result = await runAgentTree(port, root, roles, task, {
         shadow: inShadow(this.name),
-        approvals: 'digest',
         hotlPerDay: HOTL_WRITES_PER_DAY,
         child: hook,
         // Only the items code selected, each as its own kind: the caps, triage's stream and the
@@ -420,6 +424,56 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
     } finally {
       this.busy = false;
     }
+  }
+
+  /**
+   * Asks the broker for one approval of a verdict's bundle (ADR 0032) and keeps its link token in
+   * this Durable Object's SQLite (`approval_links`) for the summary e-mail: never in D1, a log or a
+   * span. A refusal comes back as an `ApprovalAskFailure` enum, which D1 keeps in the action's
+   * detail for the e-mail. A halt is not a failure: it stops the tree.
+   */
+  private async askApproval(
+    bundle: ApprovalBundle,
+    rationale: string,
+    runId: string,
+    triggeredBy: Trigger,
+    model: string | undefined,
+    now: Date,
+  ): Promise<{ ok: boolean; approvalId?: string; error?: ApprovalAskFailure }> {
+    let res: Awaited<ReturnType<BacklogReviewAgent['requestBundleApproval']>>;
+    try {
+      res = await this.requestBundleApproval(bundle, rationale, runId, triggeredBy, model);
+    } catch (err) {
+      if (err instanceof Error && err.name === 'AgentHaltedError') throw err;
+      return { ok: false, error: 'broker_down' };
+    }
+    if (!res.ok) return { ok: false, error: approvalAskFailure(res.status, res.error) };
+    const { approval, token } = res.created;
+    const target = bundle.actions[0];
+    if (target === undefined) return { ok: false, error: 'refused' };
+    this.approvalLinksTable();
+    this.sql`INSERT OR REPLACE INTO approval_links
+      (approval_id, run_id, kind, issue, token, expires_at, created_at, reported_at)
+      VALUES (${approval.id}, ${runId}, ${'headSha' in bundle.snapshot ? 'pull' : 'issue'},
+        ${numberOf(target) ?? 0}, ${token}, ${approval.expiresAt}, ${now.toISOString()}, NULL)`;
+    // Kept a week past expiry, for the e-mail's "expired" section; tokens of expired approvals
+    // are worthless, the broker refuses them.
+    const cutoff = new Date(now.getTime() - APPROVAL_LINK_KEEP_MS).toISOString();
+    this.sql`DELETE FROM approval_links WHERE expires_at < ${cutoff}`;
+    return { ok: true, approvalId: approval.id };
+  }
+
+  /**
+   * Approval links of this instance (ADR 0032): the approval id, the child run that proposed it
+   * (its D1 verdict's `run_id`), the item, the link token, its expiry and when a summary e-mail
+   * listed it. The token is a credential for the operator's click: it leaves this table only into
+   * the e-mail to the operator.
+   */
+  private approvalLinksTable(): void {
+    this.sql`CREATE TABLE IF NOT EXISTS approval_links (
+      approval_id TEXT PRIMARY KEY, run_id TEXT NOT NULL, kind TEXT NOT NULL,
+      issue INTEGER NOT NULL, token TEXT NOT NULL, expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL, reported_at TEXT)`;
   }
 
   /**
@@ -542,6 +596,26 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
  * #132, 2026-12-11; lean review of #212). The broker still counts and enforces its own cooldown.
  * Pings and HELP_WANTED removals keep "whatever the broker answered" (security review r3 of #188).
  */
+/**
+ * Why the broker made no approval for a bundle (ADR 0032), for the summary e-mail's "approvals not
+ * created" section: an enum, never the broker's text.
+ */
+export type ApprovalAskFailure =
+  'pending_cap' | 'rate' | 'stale' | 'broker_down' | 'supervisor_hold' | 'refused';
+
+/** Approval links are kept this long past their expiry (the e-mail's "expired" section). */
+export const APPROVAL_LINK_KEEP_MS = 7 * 24 * 3_600_000;
+
+/** The enum for a refused approval request, from the broker's status and reason. */
+export function approvalAskFailure(status: number, error?: string): ApprovalAskFailure {
+  if (error === 'supervisor_hold') return 'supervisor_hold';
+  if (status === 0 || status >= 500 || status === 401) return 'broker_down';
+  if (error === 'too many pending approvals') return 'pending_cap';
+  if (error === 'too many approval requests this hour') return 'rate';
+  if (error?.startsWith('stale') === true) return 'stale';
+  return 'refused';
+}
+
 export function capRefusedLabelAdd(type: string, detail: string): boolean {
   return type === 'issue.label.add' && detail === 'policy_denied';
 }

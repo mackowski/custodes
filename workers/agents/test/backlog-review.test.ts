@@ -7,6 +7,7 @@ import type { RunStore } from '@custodes/core';
 import { HOTL_WRITES_PER_DAY } from '../src/agents/backlog-review/hotl.js';
 import { MAX_CALLS_PER_ROUND } from '@custodes/llm';
 import {
+  approvalAskFailure,
   DELEGATE_BATCH,
   LIST_FROM,
   inShadow,
@@ -46,7 +47,42 @@ const issue = {
 
 interface Calls {
   reads: string[];
+  /** Every call that is not a read or an approval request. */
   writes: string[];
+  /** Bundle approval requests (ADR 0032): the action types of each. */
+  approvals: string[][];
+}
+
+/** The token every fake approval answers with (ApprovalToken format). */
+const TOKEN_MAC = 'm'.repeat(32);
+/** When true, the fake broker refuses bundle approvals with this error. */
+let approvalError: string | undefined;
+
+/** The broker's 201 answer to a bundle approval request, built from the request. */
+function approvalCreated(body: string): Response {
+  if (approvalError !== undefined) return Response.json({ error: approvalError }, { status: 403 });
+  const ask = JSON.parse(body) as {
+    request: { agentId: string; runId: string; bundle: { actions: { type: string }[] } };
+    rationale: string;
+  };
+  const id = crypto.randomUUID();
+  return Response.json(
+    {
+      approval: {
+        id,
+        agentId: ask.request.agentId,
+        runId: ask.request.runId,
+        action: ask.request.bundle.actions[0],
+        rationale: ask.rationale,
+        createdAt: '2026-11-26T12:00:00.000Z',
+        expiresAt: '2026-11-29T12:00:00.000Z',
+        status: 'pending',
+        bundle: ask.request.bundle,
+      },
+      token: `${id}.1764417600.${TOKEN_MAC}`,
+    },
+    { status: 201 },
+  );
 }
 
 /** A broker that lists `open`, reads issue 7 and refuses everything else; records every call. */
@@ -62,6 +98,13 @@ let actModels: unknown[] = [];
 function fakeBroker(open: unknown[], calls: Calls) {
   return withHaltState({
     fetch: (url: string, init: RequestInit) => {
+      if (url === 'https://broker.internal/v1/approvals/bundle') {
+        const ask = JSON.parse(init.body as string) as {
+          request: { bundle: { actions: { type: string }[] } };
+        };
+        calls.approvals.push(ask.request.bundle.actions.map((a) => a.type));
+        return approvalCreated(init.body as string);
+      }
       if (url !== 'https://broker.internal/v1/read') {
         calls.writes.push(url);
         if (url === 'https://broker.internal/v1/act')
@@ -203,7 +246,7 @@ async function inAgent<T>(
   const stub = await getAgentByName(testEnv.BacklogReviewAgent!, opts.instance ?? SANDBOX_INSTANCE);
   return runInDurableObject(stub, async (agent: BacklogReviewAgent) => {
     const i = agent as unknown as Internals;
-    const calls: Calls = { reads: [], writes: [] };
+    const calls: Calls = { reads: [], writes: [], approvals: [] };
     const model = fakeModel(script);
     const original = i.env;
     const originalClock = i.clock;
@@ -244,6 +287,7 @@ beforeEach(async () => {
   actOk = false;
   actModels = [];
   actBroken = false;
+  approvalError = undefined;
   mail.sent = [];
   mail.fail = false;
   await DB().exec('DROP TABLE IF EXISTS verdict_actions; DROP TABLE IF EXISTS verdicts;');
@@ -430,15 +474,77 @@ describe('backlog-review (#132 v1)', () => {
       acts.find((a) => (JSON.parse(a['action'] as string) as { type: string }).type === t);
     expect(by('issue.label.remove')).toMatchObject({ route: 'act', detail: 'ok' });
     // Not a status ping (another state): the digest, as hitl.
-    expect(by('issue.comment')).toMatchObject({ route: 'digest', live: 'approval' });
-    expect(by('issue.label.add')).toMatchObject({ route: 'digest', live: 'approval' });
+    expect(by('issue.comment')).toMatchObject({ route: 'approval', detail: 'approval requested' });
+    expect(by('issue.label.add')).toMatchObject({
+      route: 'approval',
+      detail: 'approval requested',
+    });
 
     // A maintainer adds HELP_WANTED back: the agent never removes it a second time (r2 of #188, M1).
     await inAgent([helpWanted], itemScript(mixed), async (agent, calls) => {
       await agent.review({ kind: 'manual' }, new Date(NOW.getTime() + 80 * 86_400_000));
       expect(calls.writes).toEqual([]);
     });
-    expect((await actionRows()).at(-2)).toMatchObject({ route: 'digest', live: 'approval' });
+    expect((await actionRows()).at(-2)).toMatchObject({
+      route: 'approval',
+      detail: 'approval requested',
+    });
+  });
+
+  it('asks one approval per verdict after the HOTL write, with a fresh read, and keeps the token in the Durable Object only (ADR 0032)', async () => {
+    actOk = true;
+    const helpWanted = {
+      ...issue,
+      labels: [{ name: 'ACK_OBTAINED' }, { name: 'HELP_WANTED' }],
+    };
+    extraReads = { issue: helpWanted };
+    const mixed: BacklogVerdict = {
+      ...verdict,
+      state: 'waiting_maintainer',
+      actions: [
+        { type: 'issue.comment', repo: REPO, issue: 7, body: '@jmanico could you decide?' },
+        { type: 'issue.label.remove', repo: REPO, issue: 7, labels: ['HELP_WANTED'] },
+        { type: 'issue.label.add', repo: REPO, issue: 7, labels: ['WAITING_UPDATE'] },
+      ],
+    };
+    await inAgent([helpWanted], itemScript(mixed), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      // One bundle, in BUNDLE_ORDER, asked after the item was read again.
+      expect(calls.approvals).toEqual([['issue.label.add', 'issue.comment']]);
+      expect(calls.reads.filter((r) => r === 'issue')).toHaveLength(2);
+      const links = (agent as unknown as Internals).sql`SELECT * FROM approval_links`;
+      expect(links).toEqual([
+        expect.objectContaining({
+          kind: 'issue',
+          issue: 7,
+          token: expect.stringMatching(new RegExp(`\\.${TOKEN_MAC}$`)) as unknown,
+          expires_at: '2026-11-29T12:00:00.000Z',
+          reported_at: null,
+        }),
+      ]);
+      const [v] = await rows();
+      expect(links[0]).toMatchObject({ run_id: v?.['run_id'] });
+    });
+    // The token never reaches D1.
+    const dump = JSON.stringify([await rows(), await actionRows()]);
+    expect(dump).not.toContain(TOKEN_MAC);
+  });
+
+  it('records why the broker made no approval as an enum (ADR 0032)', async () => {
+    approvalError = 'too many pending approvals';
+    const unsure = { ...verdict, confidence: 'medium', uncertainBecause: ['scope_judgment'] };
+    await inAgent([issue], itemScript(unsure), async (agent, calls) => {
+      const sql = (agent as unknown as Internals).sql.bind(agent);
+      sql`DROP TABLE IF EXISTS approval_links`;
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.approvals).toHaveLength(1);
+      expect(sql`SELECT name FROM sqlite_master WHERE name = 'approval_links'`).toEqual([]);
+    });
+    expect((await actionRows())[0]).toMatchObject({
+      route: 'approval',
+      detail: 'approval refused:pending_cap',
+    });
   });
 
   it('stops before the write when the kill switch is set after the answer (#132 cutover)', async () => {
@@ -494,7 +600,7 @@ describe('backlog-review (#132 v1)', () => {
       expect(calls.writes).toEqual([]);
     });
     const latest = (await actionRows()).at(-1);
-    expect(latest).toMatchObject({ route: 'digest', live: 'approval' });
+    expect(latest).toMatchObject({ route: 'approval', detail: 'approval requested' });
   });
 
   it('holds HOTL writes over the daily cap in the digest (#132 cutover: 5 a day)', async () => {
@@ -508,7 +614,10 @@ describe('backlog-review (#132 v1)', () => {
       expect(calls.writes).toEqual([]);
     });
     // live 'act': a HOTL class the cap held.
-    expect((await actionRows())[0]).toMatchObject({ route: 'digest', live: 'act' });
+    expect((await actionRows())[0]).toMatchObject({
+      route: 'approval',
+      detail: 'approval requested',
+    });
   });
 
   it('never acts on a verdict whose reads failed or were clipped (security review of #178, r4)', async () => {
@@ -528,7 +637,10 @@ describe('backlog-review (#132 v1)', () => {
       await agent.review({ kind: 'manual' }, NOW);
       expect(calls.writes).toEqual([]);
     });
-    expect((await actionRows())[0]).toMatchObject({ route: 'digest', live: 'approval' });
+    expect((await actionRows())[0]).toMatchObject({
+      route: 'approval',
+      detail: 'approval requested',
+    });
   });
 
   it('raises a verdict short of high confidence to a human in code', async () => {
@@ -547,7 +659,7 @@ describe('backlog-review (#132 v1)', () => {
     // Stored as routed: the model said false, code raised it.
     expect(v).toMatchObject({ confidence: 'medium', needs_human: 1 });
     const [a] = await actionRows();
-    expect(a).toMatchObject({ route: 'digest', live: 'approval' });
+    expect(a).toMatchObject({ route: 'approval', detail: 'approval requested' });
   });
 
   it('keeps a close backed by a merged PR that names the issue (pull is readable for evidence)', async () => {
@@ -597,7 +709,7 @@ describe('backlog-review (#132 v1)', () => {
     ];
     await inAgent([issue], script, (agent) => agent.review({ kind: 'manual' }, NOW));
     const [a] = await actionRows();
-    expect(a).toMatchObject({ route: 'digest', live: 'approval' });
+    expect(a).toMatchObject({ route: 'approval', detail: 'approval requested' });
   });
 
   it('reviews a settled community pull request as kind pull: the full-review label acts, the comment waits (#132 v2, ADR 0030)', async () => {
@@ -655,7 +767,10 @@ describe('backlog-review (#132 v1)', () => {
       acts.find((a) => (JSON.parse(String(a['action'])) as { type: string }).type === t);
     expect(byType('issue.label.add')).toMatchObject({ route: 'act' });
     // A comment on a pull request stays in the digest (#207).
-    expect(byType('issue.comment')).toMatchObject({ route: 'digest', live: 'approval' });
+    expect(byType('issue.comment')).toMatchObject({
+      route: 'approval',
+      detail: 'approval requested',
+    });
   });
 
   /** A settled community PR, a needs_full_review verdict asking only for the full-review label. */
@@ -745,7 +860,10 @@ describe('backlog-review (#132 v1)', () => {
       expect(calls.writes).toEqual([]);
     });
     // No cooldown: the pull request comes back at the 72-hour re-review.
-    expect((await actionRows()).at(-1)).toMatchObject({ route: 'digest', live: 'approval' });
+    expect((await actionRows()).at(-1)).toMatchObject({
+      route: 'approval',
+      detail: 'approval requested',
+    });
   });
 
   it('adds the full-review label to one pull request per run (option D)', async () => {
@@ -779,7 +897,7 @@ describe('backlog-review (#132 v1)', () => {
       expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
     });
     const routes = (await actionRows()).map((a) => a['route']);
-    expect(routes.sort()).toEqual(['act', 'digest']);
+    expect(routes.sort()).toEqual(['act', 'approval']);
   });
 
   it('leaves no cooldown mark after the broker refused the add, so the next re-review acts (ADR 0030, P2)', async () => {
@@ -836,7 +954,10 @@ describe('backlog-review (#132 v1)', () => {
       await agent.review({ kind: 'manual' }, NOW);
       expect(calls.writes).toEqual([]);
     });
-    expect((await actionRows()).at(-1)).toMatchObject({ route: 'digest', live: 'approval' });
+    expect((await actionRows()).at(-1)).toMatchObject({
+      route: 'approval',
+      detail: 'approval requested',
+    });
   });
 
   it('asks again at the next re-review when the broker refused the add by a cap (ADR 0030, P2)', async () => {
@@ -982,7 +1103,10 @@ describe('backlog-review (#132 v1)', () => {
     const [v] = await rows();
     expect(v).toMatchObject({ issue: 7, status: 'ok', state: 'waiting_author' });
     // live 'approval': held by the fallback gate, not by a cap ('act').
-    expect((await actionRows())[0]).toMatchObject({ route: 'digest', live: 'approval' });
+    expect((await actionRows())[0]).toMatchObject({
+      route: 'approval',
+      detail: 'approval requested',
+    });
   });
 
   it('lists open issues from 2000, not the epoch: GitHub returns nothing for since=1970 (first OWASP run)', async () => {
@@ -1015,6 +1139,15 @@ describe('backlog-review (#132 v1)', () => {
   it('keeps the orchestrator batch below the runtime cap, in the prompt and the task (first OWASP run)', () => {
     expect(DELEGATE_BATCH).toBeLessThanOrEqual(MAX_CALLS_PER_ROUND);
     expect(backlogAgents(REPO).root.prompt).toContain(`at most ${String(DELEGATE_BATCH)}`);
+  });
+
+  it('maps a refused approval request to its enum, never the broker text (ADR 0032)', () => {
+    expect(approvalAskFailure(403, 'too many pending approvals')).toBe('pending_cap');
+    expect(approvalAskFailure(403, 'too many approval requests this hour')).toBe('rate');
+    expect(approvalAskFailure(403, 'stale: the target changed since the proposal')).toBe('stale');
+    expect(approvalAskFailure(502)).toBe('broker_down');
+    expect(approvalAskFailure(0, 'supervisor_hold')).toBe('supervisor_hold');
+    expect(approvalAskFailure(403, 'issue.comment: mentions a stranger')).toBe('refused');
   });
 
   it('raises to a human below high confidence, on any doubt, or for an unknown state', () => {

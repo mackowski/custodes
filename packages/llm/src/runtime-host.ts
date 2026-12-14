@@ -86,12 +86,17 @@ export interface HostPort {
    * stops the run. Writes and approvals are judged inside `act()` and the approval methods.
    */
   supervise(runId: string, step: { tool: string; args: unknown }): Promise<boolean>;
+  /**
+   * `CustodesAgent.requestBundleApproval()`. The agent keeps the link token itself (backlog-review:
+   * in its Durable Object's SQLite, ADR 0032): only the approval id comes back here, so no token
+   * reaches an outcome, a log or a span. `error` is an enum the agent maps the broker's refusal to.
+   */
   requestBundle(
     bundle: ApprovalBundle,
     rationale: string,
     runId: string,
     model?: string,
-  ): Promise<{ ok: boolean }>;
+  ): Promise<{ ok: boolean; approvalId?: string; error?: string }>;
   requestApproval(
     action: BrokerAction,
     rationale: string,
@@ -178,6 +183,34 @@ export function proposalOf(out: Proposal, raise: boolean): Proposal {
     reason: out.reason,
     needsHuman: out.needsHuman || raise,
   };
+}
+
+/**
+ * The target as the broker reads it now, with the snapshot the broker checks (`@custodes/core`
+ * builds it from the item and its whole thread), or null when a read fails. For an approval asked
+ * after a direct write on the same item (ADR 0032): the snapshot the run read is stale by then.
+ */
+export async function readSnapshot(
+  port: Pick<HostPort, 'read'>,
+  runId: string,
+  target: ProposalTarget,
+): Promise<IssueSnapshot | PullSnapshot | null> {
+  const { repo, number } = target;
+  const read = (req: Omit<BrokerReadRequest, 'agentId' | 'runId'>) => port.read(runId, req);
+  const pages = (resource: 'comments' | 'pull_reviews') =>
+    readAllPages((page) => read({ repo, resource, number, query: { per_page: 100, page } }));
+  const got = await read({ repo, resource: target.kind, number, query: {} });
+  if (!got.ok) return null;
+  const comments = await pages('comments');
+  if (!comments.ok) return null;
+  if (target.kind === 'issue') {
+    const thread = await issueThreadFrom(got.data, comments.items);
+    return thread.ok ? thread.snapshot : null;
+  }
+  const reviews = await pages('pull_reviews');
+  if (!reviews.ok) return null;
+  const thread = await pullThreadFrom(got.data, comments.items, reviews.items);
+  return thread.ok ? thread.snapshot : null;
 }
 
 /**
@@ -1049,28 +1082,46 @@ export async function runAgentTree(
       if (!res?.ok) stopped = true;
     }
     if (approvals.length === 0) return;
-    // Approvals on a target this proposal already wrote to would carry a stale snapshot.
-    if (acts.length > 0) {
-      for (const r of approvals) record(r, 'not requested');
-      return;
-    }
     if (!(await stillAllowed())) {
       for (const r of approvals) record(r, 'halted');
       return;
+    }
+    // A direct write on this target made the snapshot the run read stale: the approval carries the
+    // target as the broker reads it now (ADR 0032), or is not asked when that read fails.
+    let snapshot = approvals[0]?.snapshot;
+    if (acts.length > 0) {
+      const fresh = await attempt(() => readSnapshot(port, runId, proposal.target));
+      if (fresh === undefined || fresh === null) {
+        for (const r of approvals) record(r, 'not requested');
+        return;
+      }
+      snapshot = fresh;
     }
     // One approval for the actions on this target when they form a bundle (ADR 0019, 0024).
     const bundle = ApprovalBundle.safeParse({
       actions: [...approvals]
         .sort((a, b) => order(a.action.type) - order(b.action.type))
         .map((r) => r.action),
-      snapshot: approvals[0]?.snapshot,
+      snapshot,
     });
     if (bundle.success) {
       const res = await attempt(() =>
         port.requestBundle(bundle.data, proposal.reason, runId, answeredBy.get(runId)),
       );
-      for (const r of approvals)
-        record(r, res === undefined ? 'error' : res.ok ? 'approval requested' : 'approval refused');
+      const detail =
+        res === undefined
+          ? 'error'
+          : res.ok
+            ? 'approval requested'
+            : res.error !== undefined
+              ? `approval refused:${res.error}`
+              : 'approval refused';
+      for (const r of approvals) record(r, detail);
+      return;
+    }
+    // A bundle-only agent (ADR 0032) asks for no single approvals: the broker would refuse them.
+    if (port.policy.agents[agentId]?.bundleOnly === true) {
+      for (const r of approvals) record(r, 'approval refused:not_a_bundle');
       return;
     }
     for (const r of approvals) {
@@ -1151,12 +1202,25 @@ export async function runAgentTree(
   const result = await run(rootRunId, root, task, tools, ProposalList);
   if (result.ok)
     for (const p of (result.output as z.infer<typeof ProposalList>).proposals)
-      await dispatch(
-        rootRunId,
-        p,
-        result.reads,
-        () => !result.incomplete && opts.child?.hotl === undefined,
-      );
+      if (opts.child?.hotl !== undefined)
+        // An agent with HOTL classes routes its roles' answers only: the orchestrator read no
+        // item in full, so its own proposals neither act nor ask for an approval (ADR 0032).
+        for (const action of p.actions)
+          outcomes.push({
+            runId: rootRunId,
+            target: p.target,
+            action: action.type,
+            brokerAction: action,
+            route: 'drop',
+            detail: 'orchestrator proposal',
+          });
+      else
+        await dispatch(
+          rootRunId,
+          p,
+          result.reads,
+          () => !result.incomplete && opts.child?.hotl === undefined,
+        );
   return {
     rootRunId,
     status: tree.halted

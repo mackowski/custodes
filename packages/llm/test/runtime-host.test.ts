@@ -821,7 +821,7 @@ function port(
   opts: { actThrows?: boolean; actResults?: BrokerResponse[] } = {},
 ) {
   const store = new RunStore(memorySql());
-  const { read } = fakeRead();
+  const { read, calls } = fakeRead();
   const acts: { action: BrokerAction; runId: string; snapshot: unknown; model?: string }[] = [];
   const bundles: { runId: string; actions: string[]; model?: string }[] = [];
   const approvalsAsked: { action: BrokerAction; runId: string; snapshot: unknown }[] = [];
@@ -859,7 +859,7 @@ function port(
       return Promise.resolve({ ok: true });
     },
   };
-  return { p, store, acts, bundles, approvalsAsked };
+  return { p, store, acts, bundles, approvalsAsked, calls };
 }
 
 const agent = (def = definition()): BundledAgent => ({ definition: def, prompt: 'Review.' });
@@ -1358,16 +1358,81 @@ describe('runAgentTree', () => {
       labels: ['question'],
     };
     const two = { ...proposalOn7, actions: [commentOn7, label] };
-    const { p, acts, approvalsAsked, bundles } = port('hotl', [
+    const { p, acts, approvalsAsked, bundles, calls } = port('hotl', [
       toolUse('issue', { repo: REPO, number: 7 }, 0),
       answer(JSON.stringify({ proposals: [two] }), 1),
     ]);
     p.policy = pol;
+    const issueReads = () => calls.filter((c) => c.resource === 'issue').length;
     const r = await runAgentTree(p, agent(), {}, 'Review.', { shadow: false });
     expect(acts.map((a) => a.action.type)).toEqual(['issue.comment']);
     expect(approvalsAsked).toEqual([]);
+    // Read again after the write: the approval carries the target as the broker reads it now.
+    expect(issueReads()).toBe(2);
+    expect(bundles.map((b) => b.actions)).toEqual([['issue.label.add']]);
+    expect(r.outcomes.find((o) => o.action === 'issue.label.add')?.detail).toBe(
+      'approval requested',
+    );
+
+    // When that read fails, no approval is asked.
+    const failing = port('hotl', [
+      toolUse('issue', { repo: REPO, number: 7 }, 0),
+      answer(JSON.stringify({ proposals: [two] }), 1),
+    ]);
+    failing.p.policy = pol;
+    const read = failing.p.read;
+    let n = 0;
+    failing.p.read = (runId, req) =>
+      req.resource === 'issue' && n++ > 0
+        ? Promise.resolve({ ok: false, reason: 'not_found' })
+        : read(runId, req);
+    const f = await runAgentTree(failing.p, agent(), {}, 'Review.', { shadow: false });
+    expect(failing.bundles).toEqual([]);
+    expect(f.outcomes.find((o) => o.action === 'issue.label.add')?.detail).toBe('not requested');
+  });
+
+  it('records why an approval was not made, and asks a bundle-only agent for no single approval (ADR 0032)', async () => {
+    const refused = port('hitl', [
+      toolUse('issue', { repo: REPO, number: 7 }, 0),
+      answer(JSON.stringify({ proposals: [proposalOn7] }), 1),
+    ]);
+    refused.p.requestBundle = () => Promise.resolve({ ok: false, error: 'pending_cap' });
+    const r = await runAgentTree(refused.p, agent(), {}, 'Review.', { shadow: false });
+    expect(r.outcomes.map((o) => o.detail)).toEqual(['approval refused:pending_cap']);
+
+    const again: BrokerAction = { ...commentOn7, body: 'Second.' };
+    const two = { ...proposalOn7, actions: [commentOn7, again] };
+    const only = port('hitl', [
+      toolUse('issue', { repo: REPO, number: 7 }, 0),
+      answer(JSON.stringify({ proposals: [two] }), 1),
+    ]);
+    const pol = only.p.policy.agents['backlog-review']!;
+    only.p.policy = {
+      ...only.p.policy,
+      agents: { 'backlog-review': { ...pol, bundleOnly: true } },
+    };
+    const b = await runAgentTree(only.p, agent(), {}, 'Review.', { shadow: false });
+    expect(only.approvalsAsked).toEqual([]);
+    expect(b.outcomes.map((o) => o.detail)).toEqual([
+      'approval refused:not_a_bundle',
+      'approval refused:not_a_bundle',
+    ]);
+  });
+
+  it("drops the orchestrator's own proposals when the roles have HOTL classes (ADR 0032)", async () => {
+    const { p, acts, bundles } = port('hotl', [
+      toolUse('issue', { repo: REPO, number: 7 }, 0),
+      answer(JSON.stringify({ proposals: [proposalOn7] }), 1),
+    ]);
+    const r = await runAgentTree(p, agent(), {}, 'Review.', {
+      shadow: false,
+      child: { schema: Proposal, hotl: () => true },
+    });
+    expect(acts).toEqual([]);
     expect(bundles).toEqual([]);
-    expect(r.outcomes.find((o) => o.action === 'issue.label.add')?.detail).toBe('not requested');
+    expect(r.outcomes).toEqual([
+      expect.objectContaining({ route: 'drop', detail: 'orchestrator proposal' }),
+    ]);
   });
 
   it('caps each body in the compact read at 4000 characters and keeps author_association', async () => {
