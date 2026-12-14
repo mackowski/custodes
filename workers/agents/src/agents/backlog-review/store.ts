@@ -173,7 +173,8 @@ export class VerdictStore {
    * Items of `repo` where a HOTL action of `type` was attempted since `since`, whatever the broker
    * answered (an error may follow a write): the cooldowns, whatever the model says (enforced in
    * code). Except a full-review label add the broker refused before running it (`policy_denied`):
-   * that one comes back at the 72-hour re-review (`capRefusedLabelAdd`, ADR 0030).
+   * that one comes back at the 72-hour re-review (`capRefusedLabelAdd`, ADR 0030); and a write the
+   * supervisor held (`supervisor_hold`, ADR 0031), which never reached the broker.
    */
   async recentHotl(
     repo: string,
@@ -185,6 +186,7 @@ export class VerdictStore {
         `SELECT DISTINCT v.issue AS issue FROM verdict_actions a JOIN verdicts v ON v.id = a.verdict_id
          WHERE v.repo = ? AND v.at >= ? AND a.route = 'act'
            AND json_extract(a.action, '$.type') = ?
+           AND a.detail <> 'supervisor_hold'
            AND NOT (json_extract(a.action, '$.type') = 'issue.label.add' AND a.detail = 'policy_denied')`,
       )
       .bind(repo, since.toISOString(), type)

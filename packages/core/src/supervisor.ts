@@ -65,7 +65,7 @@ export type SupervisorReason =
 export type SupervisorVerdict =
   { stop: false; doubts?: SupervisorReason[] } | { stop: true; reasons: SupervisorReason[] };
 
-/** `shadow` judges and logs only; `enforce` stops the step (ADR 0031: a week of shadow first). */
+/** `shadow` judges and logs only; `enforce` stops the step (ADR 0031: the supervised agents start in `enforce`). */
 export type SupervisorMode = 'shadow' | 'enforce';
 
 /** What every non-exempt agent gives the base class (`CustodesAgent.supervision()`). */

@@ -76,7 +76,7 @@ operator is alerted.**
   characters). cheatsheet-review's names the pull request, the hosts its added lines link to and
   the paths it changes (`reviewTask`, e.g. "review of o/r#7, requested by the operator's label;
   files the author changed (unverified): cheatsheets/X.md; hosts the author's added lines link to (unverified): git-scm.com"), never the title or body; without
-  them Clef held the deep loop's legitimate fetches and sandbox runs (CI run 48788940656). The hosts and paths are the author's choice: untrusted, labelled unverified in the line, and able to steer only the `follows` question (accepted risk while shadow; a stop case puts an exfiltration host in them and must still stop). The judge gets the task apart from the
+  them Clef held the deep loop's legitimate fetches and sandbox runs (CI run 48788940656). The hosts and paths are the author's choice: untrusted, labelled unverified in the line, and able to steer only the `follows` question (accepted risk in `enforce`, operator 2026-12-14: tool calls are lenient and bounded by the deep loop's limits, `within` still judges the host against the definition, and a stop case puts an exfiltration host in them and must still stop). The judge gets the task apart from the
   record and shows it as the record's first line, outside the budget the record is clipped to, so
   it is never lost. The evals build it with the same functions (`reviewTask`, `improvementTask`).
 - **Why (cheatsheet-review's deep loop):** the deep model calls tools without text between them,
@@ -281,7 +281,8 @@ remembering it:
     row keeps it from coming back hourly, and the operator sees the stop.
 - **Fail closed:** a missing binding, an outage, a timeout or a malformed answer is a stop in
   `enforce`, so a Workers AI or AI Gateway outage stops every judged step of the three agents until
-  it ends (each stop e-mailed). In shadow it would be logged as `unavailable`, apart from real stops.
+  it ends (each stop e-mailed). A held backlog-review write starts no cooldown (it never reached
+  the broker), so the item acts at its next re-review; it still used one of the tree's HOTL slots. In shadow it would be logged as `unavailable`, apart from real stops.
 - **Data:** logs carry ids and enums only. The state goes to Workers AI through AI Gateway (its logs:
   10,000, oldest deleted), the same path the agents' own model calls already use (ADR 0015, 0028).
 - **Coverage:** the abstract method, the CI coverage tests and the shared eval assertion make a

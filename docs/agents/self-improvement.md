@@ -188,6 +188,6 @@ See [threat-model-self-improvement.md](../architecture/threat-model-self-improve
 agent code, path escapes, open-PR spam, history leakage, D1 read-only, kill switch).
 
 Supervisor (ADR 0031): the draft is judged against the agent's definition before it leaves the
-agent, in shadow first. It only takes away: the broker's path allowlist, `agent-pr-guard` and the
-operator's review of the draft still decide. The supervisor control is met once the agent is in
-`enforce`; while it is in shadow (log only), ADR 0029's exception still applies.
+agent, in `enforce` (operator, 2026-12-14). It only takes away: the broker's path allowlist,
+`agent-pr-guard` and the operator's review of the draft still decide. The supervisor control is
+met.

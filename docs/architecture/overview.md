@@ -103,7 +103,7 @@ binding stops the step. The definition is built by code (`charterOf`: manifest, 
 tools); the record holds run events and broker refusals, never tool results.
 
 - `shadow` logs a stop only; `enforce` holds the step (`supervisor_hold`) and kills the run that
-  proposed it in the run store, not every run of the agent. backlog-review, cheatsheet-review and self-improvement start in `shadow`; an agent not
+  proposed it in the run store, not every run of the agent. backlog-review, cheatsheet-review and self-improvement are in `enforce` from the start (operator, 2026-12-14); an agent not
   listed in `SUPERVISOR_MODE` is judged in `enforce`.
 - pr-gate and triage-apply are exempt (ADR 0031); triage and proposal-review while read-only (ADR
   0009).

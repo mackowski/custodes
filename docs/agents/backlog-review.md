@@ -355,5 +355,5 @@ risks:
   check.
 - **Spam burning the budget.** Covered by the selector cap and ordering.
 - **A wrong but allowed write (goal drift, hallucination, injection).** Judged by the supervisor
-  before it leaves the agent (ADR 0031, shadow until a reviewed move to `enforce`); the broker's class
+  before it leaves the agent (ADR 0031, `enforce`: a stop holds the write); the broker's class
   limits still bound it.

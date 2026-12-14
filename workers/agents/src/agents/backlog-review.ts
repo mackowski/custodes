@@ -313,7 +313,13 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           if (!r.ok) this.addCounts({ [`child:${r.stop}`]: 1 });
           if (r.ok)
             for (const o of r.outcomes)
-              if (o.route === 'act' && !capRefusedLabelAdd(o.action, o.detail))
+              // A supervisor hold (ADR 0031) wrote nothing: no cooldown, so the item can act at its
+              // next re-review, also after a Workers AI outage (security review of 1386ec4).
+              if (
+                o.route === 'act' &&
+                o.detail !== 'supervisor_hold' &&
+                !capRefusedLabelAdd(o.action, o.detail)
+              )
                 this.markHotl(r.target.number, o.action, now);
           // A guardrail block (ADR 0028, #136) is recorded as a stopped row: the same text would be
           // blocked again, so the item waits for a change or the 72-hour re-review, not the next hour.

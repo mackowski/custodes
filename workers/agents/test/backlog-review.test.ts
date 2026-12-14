@@ -792,6 +792,35 @@ describe('backlog-review (#132 v1)', () => {
     });
   });
 
+  it('a supervisor hold in enforce writes nothing, mails the operator and leaves no cooldown (ADR 0031)', async () => {
+    actOk = true;
+    mail.sent = [];
+    const { script } = fullReviewCase();
+    const later = new Date(NOW.getTime() + 73 * 3_600_000);
+    await inAgent([], [...script, ...script], async (agent, calls) => {
+      (agent as unknown as { supervision: () => unknown }).supervision = () => ({
+        mode: 'enforce',
+        charter: 'test',
+        judge: { judge: () => Promise.resolve({ within: 0.1, follows: 0.1 }) },
+      });
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual([]);
+      expect(mail.sent.some((m) => m.subject.startsWith('Custodes supervisor stop'))).toBe(true);
+      // Only the item's run is killed, never the hourly tree.
+      const runs = (agent as unknown as Internals)
+        .sql`SELECT parent_run_id, killed FROM runtime_runs` as {
+        parent_run_id: string | null;
+        killed: number;
+      }[];
+      expect(runs.find((r) => r.parent_run_id === null)?.killed).toBe(0);
+      expect(runs.find((r) => r.parent_run_id !== null)?.killed).toBe(1);
+      // The next re-review acts: the hold started no cooldown.
+      passSupervisor(agent);
+      await agent.review({ kind: 'manual' }, later);
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+    });
+  });
+
   it('asks for no second full review of a pull request within 7 days (ADR 0030)', async () => {
     actOk = true;
     const { script, earlier } = fullReviewCase();

@@ -208,7 +208,7 @@ model before its first model call (M1).
   so injection can influence decisions about other items. Bounded by dispatcher rules 1-3 and the
   broker; residual risk: a wrong but allowed action on an item that was read and has valid
   evidence (for example a mislabelled issue). Since ADR 0031 the supervisor judges each such write
-  before it leaves the agent (shadow first). Owner: operator.
+  before it leaves the agent (`enforce`: a stop holds it). Owner: operator.
 - Event channel stores model text for 14 days in the agent DO, outside Workers traces; this amends
   ADR 0016. Owner: operator.
 - Kill latency for agent and fleet flags is KV propagation (up to about 60 s); a run-scoped kill is

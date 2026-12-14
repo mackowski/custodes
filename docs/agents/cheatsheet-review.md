@@ -672,8 +672,7 @@ review (D4) and the `cheatsheet-review-deep` suite passing on both models (LLM01
 operator 2026-12-08: `Workers Containers: Edit` on `CLOUDFLARE_API_TOKEN_DEPLOY`
 (`docs/runbooks/rotate-cf-token.md`), which the deploy needs to push the sandbox image. ADR 0021's exception is extended to T3; it lapses with the OWASP approval as before. Since ADR 0031 the
 supervisor judges every tool call of the deep loop (section "Supervisor" above). The supervisor
-control (#135) is met once the agent is in `enforce`; while it is in shadow (log only), the
-exception still applies.
+control (#135) is met: the agent is in `enforce` (operator, 2026-12-14).
 
 #### Accepted risks (deep mode)
 
