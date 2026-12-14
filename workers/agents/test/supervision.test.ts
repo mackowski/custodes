@@ -13,11 +13,11 @@ import {
 const env = { AI_GATEWAY_ID: 'custodes' } as Pick<AgentsEnv, 'AI' | 'AI_GATEWAY_ID'>;
 
 describe('supervisor configuration (#135, ADR 0031)', () => {
-  it('pins the mode of every agent in the week of shadow', () => {
+  it('pins the mode of every agent: enforce from the start (operator, 2026-12-14)', () => {
     expect(SUPERVISOR_MODE).toEqual({
-      'backlog-review': 'shadow',
-      'cheatsheet-review': 'shadow',
-      'self-improvement': 'shadow',
+      'backlog-review': 'enforce',
+      'cheatsheet-review': 'enforce',
+      'self-improvement': 'enforce',
     });
   });
 
@@ -43,11 +43,11 @@ describe('supervisor configuration (#135, ADR 0031)', () => {
     if (!('exempt' in s)) expect(s.mode).toBe('enforce');
   });
 
-  it('returns the exemption for an exempt agent and a shadow supervision for a listed one', () => {
+  it('returns the exemption for an exempt agent and an enforce supervision for a listed one', () => {
     expect(supervisionOf(env, TRIAGE_MANIFEST)).toEqual({ exempt: 'ADR 0009' });
     const s = supervisionOf(env, BACKLOG_REVIEW_MANIFEST);
     expect('exempt' in s).toBe(false);
-    if (!('exempt' in s)) expect(s.mode).toBe('shadow');
+    if (!('exempt' in s)) expect(s.mode).toBe('enforce');
   });
 
   it("keeps backlog-review's charter tools equal to its agent.md files", () => {

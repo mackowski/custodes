@@ -353,10 +353,12 @@ describe('CustodesAgent.supervise', () => {
     await withAgent(
       { answers: [], keepRealSupervision: true, envOver: { AI: { run } } },
       async (a, p) => {
-        // self-improvement is in shadow: the stop is logged and the step still goes out.
-        expect(await a.act(comment('x'), 'run-n', TRIGGER)).toMatchObject({ ok: true });
+        // self-improvement is in enforce (operator, 2026-12-14): the stop holds the write.
+        expect(await a.act(comment('x'), 'run-n', TRIGGER)).toMatchObject({
+          code: 'supervisor_hold',
+        });
         expect(run).toHaveBeenCalledTimes(2);
-        expect(p.brokerCalls).toEqual(['https://broker.internal/v1/act']);
+        expect(p.brokerCalls).toEqual([]);
       },
     );
   });

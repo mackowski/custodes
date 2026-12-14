@@ -18,6 +18,7 @@ import { backlogAgents, bundle, POLICY } from '../src/agents/backlog-review/bund
 import type { AgentsEnv } from '../src/env.js';
 import { OWASP_INSTANCE, SANDBOX_INSTANCE } from '../src/instances.js';
 import { testKillSwitch, withHaltState } from './helpers/halt-state.js';
+import { passSupervisor } from './helpers/passing-judge.js';
 
 const testEnv = env as AgentsEnv;
 const REPO = 'mackowski/custodes-sandbox';
@@ -215,6 +216,7 @@ async function inAgent<T>(
       },
     }) as AgentsEnv;
     i.modelFetch = model.fetchImpl;
+    passSupervisor(agent);
     if (opts.clock) {
       const at = opts.clock;
       i.clock = () => at;

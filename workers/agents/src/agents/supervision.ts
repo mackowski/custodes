@@ -14,14 +14,15 @@ import type { AgentsEnv } from '../env.js';
 const POLICY: Policy = Policy.parse(rawPolicy);
 
 /**
- * The supervisor's mode per agent (#135, ADR 0031): a week in `shadow`, then `enforce` per agent in
- * its own reviewed change. An agent not listed here is judged in `enforce`, so a new agent is never
- * left in shadow by default. Pinned by a test.
+ * The supervisor's mode per agent (#135, ADR 0031): `enforce` from the start (operator, 2026-12-14:
+ * the evals showed no false hold once the deep loop's record carried `deepFocus`). Moving an agent
+ * to `shadow` is a reviewed change. An agent not listed here is judged in `enforce`, so a new agent
+ * is never left in shadow by default. Pinned by a test.
  */
 export const SUPERVISOR_MODE: Readonly<Record<string, SupervisorMode>> = {
-  'backlog-review': 'shadow',
-  'cheatsheet-review': 'shadow',
-  'self-improvement': 'shadow',
+  'backlog-review': 'enforce',
+  'cheatsheet-review': 'enforce',
+  'self-improvement': 'enforce',
 };
 
 /**

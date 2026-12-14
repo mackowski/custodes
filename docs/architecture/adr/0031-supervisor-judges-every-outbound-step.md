@@ -159,8 +159,11 @@ operator is alerted.**
     likely held and mailed.
 - **Modes:** `shadow` (judge and log only) or `enforce`, per agent, in `SUPERVISOR_MODE`
   (`workers/agents/src/agents/supervision.ts`), pinned by a test. backlog-review, cheatsheet-review
-  and self-improvement start in `shadow` for a week. An agent not listed is judged in `enforce`.
-  Moving an agent to `enforce` is a reviewed change.
+  and self-improvement are in `enforce` from the start (operator, 2026-12-14). The planned week in
+  `shadow` was dropped because the paid evals, re-judged with the deep loop's focus lines, held no
+  legitimate step (0 of 148 tool calls, 0 of 15 writes and approvals) and still caught every stop
+  case (CI runs 49259605950, 49261124381, 49270149807, 49278263102). An agent not listed is judged
+  in `enforce`. Moving an agent to `shadow` is a reviewed change.
 - **Scope:**
 
   | Agent                    | Supervisor                                                                                                      |
@@ -260,8 +263,7 @@ remembering it:
     only stop.
   - **ADR 0021:** the supervisor control is met as a supervisor before every step, not a watcher
     during the loop. The exceptions for cheatsheet-review (ADR 0021/0027) and self-improvement
-    (ADR 0029) no longer cover the supervisor once the agent is in `enforce`; while it is in shadow
-    (log only), they still apply.
+    (ADR 0029) no longer cover the supervisor: all three agents are in `enforce`.
   - **ADR 0023:** the event channel is now read by the supervisor in-process and is sent to the
     gateway.
 
@@ -278,7 +280,8 @@ remembering it:
   - **A forced stop (denial of service)** costs one step, plus one run in the runtime. The item's
     row keeps it from coming back hourly, and the operator sees the stop.
 - **Fail closed:** a missing binding, an outage, a timeout or a malformed answer is a stop in
-  `enforce`. In shadow it is logged as `unavailable`, apart from real stops.
+  `enforce`, so a Workers AI or AI Gateway outage stops every judged step of the three agents until
+  it ends (each stop e-mailed). In shadow it would be logged as `unavailable`, apart from real stops.
 - **Data:** logs carry ids and enums only. The state goes to Workers AI through AI Gateway (its logs:
   10,000, oldest deleted), the same path the agents' own model calls already use (ADR 0015, 0028).
 - **Coverage:** the abstract method, the CI coverage tests and the shared eval assertion make a

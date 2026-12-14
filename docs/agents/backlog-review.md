@@ -256,13 +256,13 @@ labels, read policy, the tools of the orchestrator and `item-review`) and the ru
 events, earlier broker refusals and supervisor stops; never tool results). Both answers must be at
 least 0.8. Its runtime tools are all broker reads or `delegate` (`readOnly`), so they are not judged.
 
-- Mode: **shadow** (`SUPERVISOR_MODE`, `workers/agents/src/agents/supervision.ts`): the write still
-  runs; every stop is logged as `supervisor.verdict` (ids and enums); each stopped step is e-mailed to
-  the operator at once, once per run (`mailSupervisorStop`: run id, step, reasons and mode; no cap),
-  and counted once per step and run in the summary e-mail as `supervisor:write:<reason>`.
-- In `enforce` (a later reviewed change): the write does not run and returns `supervisor_hold`, the
-  item's verdict row records it (so the item is not picked again every hour), that run is killed in
-  the run store, and the rest of the proposal's writes do not run.
+- Mode: **enforce** (`SUPERVISOR_MODE`, `workers/agents/src/agents/supervision.ts`; operator,
+  2026-12-14): a stopped write does not run and returns `supervisor_hold`, the item's verdict row
+  records it (so the item is not picked again every hour), the item's run (and its children, never
+  the hourly tree) is killed in the run store, and the rest of the proposal's writes do not run.
+- Every stop is logged as `supervisor.verdict` (ids and enums); each stopped step is e-mailed to the
+  operator at once, once per run (`mailSupervisorStop`: run id, step, reasons and mode; no cap), and
+  counted once per step and run in the summary e-mail as `supervisor:write:<reason>`.
 
 ## Failure modes and what happens
 
@@ -277,7 +277,7 @@ least 0.8. Its runtime tools are all broker reads or `delegate` (`readOnly`), so
 | HOTL daily cap (5) or the tree cap reached            | the action goes to the digest with `live = 'act'`                                                                                                                                                                                                                                                                            |
 | Broker refuses a HOTL write (stale, rate, PAT)        | recorded with the broker's code; the rest of that proposal's writes do not run; listed in the summary e-mail                                                                                                                                                                                                                 |
 | A broker call throws (5xx, unreadable answer)         | the tree halts; that item's attempted write is recorded (`error`), later items get no row and stay due                                                                                                                                                                                                                       |
-| Supervisor stops a HOTL write (shadow)                | the write still runs; `supervisor.verdict` log, an immediate stop e-mail and a `supervisor:write:<reason>` count in the summary e-mail (in `enforce`: `supervisor_hold` in the item's row, run killed)                                                                                                                       |
+| Supervisor stops a HOTL write                         | the write does not run: `supervisor_hold` in the item's row, the item's run killed, the rest of the proposal not run; `supervisor.verdict` log, an immediate stop e-mail and a `supervisor:write:<reason>` count in the summary e-mail                                                                                       |
 | Summary e-mail fails to send                          | nothing is marked reported; the actions and counts go into the next e-mail                                                                                                                                                                                                                                                   |
 | Comment spam bumps many issues                        | at most 20 issues and 10 pull requests per run, oldest verdict first                                                                                                                                                                                                                                                         |
 | AI Gateway guardrail blocks a model answer (ADR 0028) | The child stops with `guardrail_blocked`; a stopped row is recorded, so the item waits for a change or the 72-hour re-review; the summary mail counts `child:guardrail_blocked`. The fallback model is not tried.                                                                                                            |

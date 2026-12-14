@@ -128,9 +128,10 @@ against the agent's definition (`charterOf`: manifest, policy action, read polic
 loop tools) and the run's record (earlier broker refusals and supervisor stops of the run). Both
 answers must be at least 0.8 (a write is strict).
 
-- Mode: **shadow** (`SUPERVISOR_MODE`, `workers/agents/src/agents/supervision.ts`): the draft is still
-  opened; a stop is logged as `supervisor.verdict` (ids and enums) and e-mailed to the operator at
-  once (`mailSupervisorStop`: run id, step, reasons and mode; one per step and run; no cap).
+- Mode: **enforce** (`SUPERVISOR_MODE`, `workers/agents/src/agents/supervision.ts`; operator,
+  2026-12-14): a stopped draft is not opened (`failed: broker_supervisor_hold`, no branch, no pull
+  request); the stop is logged as `supervisor.verdict` (ids and enums) and e-mailed to the operator
+  at once (`mailSupervisorStop`: run id, step, reasons and mode; one per step and run; no cap).
 - The judge sees the draft as what it changes: per file the block that changes against main (moved lines included),
   and the description (ADR 0031). Its definition lists the files the agent may change
   (`SUITE_FILES`). A large draft is judged in parts (at most 8), each with every path; every part
@@ -140,17 +141,17 @@ answers must be at least 0.8 (a write is strict).
 
 ## Failure modes and what happens
 
-| Failure                                       | Result                                                                                                       |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------ |
-| Halted (kill switch)                          | Stops at the next `guard()`; no read, act or e-mail after                                                    |
-| An agent pull request is still open           | `open_pr`, no model call                                                                                     |
-| History grant missing for an agent            | That agent is skipped (log `history_not_granted`)                                                            |
-| Broker, read or D1 error                      | `failed` with a code (e.g. `read_timeline_github_error`)                                                     |
-| Daily budget spent                            | `failed: budget`, no model call                                                                              |
-| Model answer fails the schema / refused / cut | `failed: model_output_lessons` etc.                                                                          |
-| Draft refused by the checks above             | `failed: draft_<code>`, no pull request                                                                      |
-| Broker refuses `pr.draft.create`              | `failed: broker_<code>` (the broker deletes the branch)                                                      |
-| Supervisor stops `pr.draft.create`            | shadow: logged, the draft is opened; `enforce`: `failed: broker_supervisor_hold`, no branch, no pull request |
+| Failure                                       | Result                                                                            |
+| --------------------------------------------- | --------------------------------------------------------------------------------- |
+| Halted (kill switch)                          | Stops at the next `guard()`; no read, act or e-mail after                         |
+| An agent pull request is still open           | `open_pr`, no model call                                                          |
+| History grant missing for an agent            | That agent is skipped (log `history_not_granted`)                                 |
+| Broker, read or D1 error                      | `failed` with a code (e.g. `read_timeline_github_error`)                          |
+| Daily budget spent                            | `failed: budget`, no model call                                                   |
+| Model answer fails the schema / refused / cut | `failed: model_output_lessons` etc.                                               |
+| Draft refused by the checks above             | `failed: draft_<code>`, no pull request                                           |
+| Broker refuses `pr.draft.create`              | `failed: broker_<code>` (the broker deletes the branch)                           |
+| Supervisor stops `pr.draft.create`            | `failed: broker_supervisor_hold`, no branch, no pull request; stop e-mail at once |
 
 Logs (`self-improvement.lessons`, `.draft`, `.run`, `cron`) carry ids, counts and codes only.
 
