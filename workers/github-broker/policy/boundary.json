@@ -110,6 +110,8 @@
         "WEBSITE",
         "custodes_cheatsheet_review"
       ],
+      "$comment_trailer": "ADR 0032: the LLM disclosure; hidden is a widening.",
+      "trailer": "llm",
       "$comment_approvals": "ADR 0032: bundle approvals only, 72 hours (narrowed from 168).",
       "bundleOnly": true,
       "approvalTtlHours": 72,

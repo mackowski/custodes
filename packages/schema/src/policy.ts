@@ -114,9 +114,12 @@ const AgentPolicyObject = z
     maxPendingApprovals: z.number().int().min(1).max(200).optional(),
     /**
      * `hidden`: comments carry only the HTML-comment trailer (agent and attestation id, read by
-     * /verify) and no visible footer. Operator decision for triage-apply (#108).
+     * /verify) and no visible footer. Operator decision for triage-apply (#108). `llm`: a collapsed
+     * block built by the broker says an LLM drafted the text on the operator's behalf, with the
+     * model, the agent version and the attestation link, plus the HTML-comment trailer; no Custodes
+     * footer (ADR 0032, backlog-review).
      */
-    trailer: z.enum(['visible', 'hidden']).default('visible'),
+    trailer: z.enum(['visible', 'hidden', 'llm']).default('visible'),
     /**
      * Only bundle approvals (ADR 0019): the plain one-action approval route refuses this agent, so
      * every request goes through the bundle checks (snapshot, thread people). Which targets it can
@@ -141,9 +144,10 @@ const AgentPolicyObject = z
     error: 'labelsToAdd must be a subset of labels',
     path: ['labelsToAdd'],
   })
-  .refine((a) => a.trailer === 'visible' || (a.mode === 'hitl' && a.bundleOnly), {
+  .refine((a) => a.trailer !== 'hidden' || (a.mode === 'hitl' && a.bundleOnly), {
     // A hidden trailer makes model-drafted text look like the operator's own words: only behind
-    // an approval of the exact bundle (ADR 0019, Claude review of #106).
+    // an approval of the exact bundle (ADR 0019, Claude review of #106). `llm` discloses the model
+    // in every comment, so it needs neither (ADR 0032).
     error: 'trailer "hidden" needs mode "hitl" and bundleOnly',
     path: ['trailer'],
   })

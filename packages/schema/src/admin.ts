@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { AgentId, SemVer } from './agent.js';
-import { BrokerResponse, Trigger } from './broker.js';
+import { BrokerResponse, ModelId, Trigger } from './broker.js';
 import { BrokerAction, BrokerActionType } from './actions.js';
 import { IssueSnapshot, PullSnapshot } from './snapshots.js';
 
@@ -111,6 +111,8 @@ export const BundleApprovalAsk = z.object({
     agentVersion: SemVer,
     runId: z.uuid(),
     triggeredBy: Trigger,
+    /** The model whose answer proposed the bundle, for the `llm` disclosure (ADR 0032). */
+    model: ModelId.optional(),
     bundle: ApprovalBundle,
   }),
   rationale: z.string().max(4000),

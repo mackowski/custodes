@@ -50,8 +50,10 @@ function agentViolations(id: string, b: AgentPolicy, p: AgentPolicy): string[] {
   if (ttl(p) > ttl(b)) v(`approvalTtlHours ${ttl(p)} above ${ttl(b)}`);
   const pending = (a: AgentPolicy) => a.maxPendingApprovals ?? DEFAULT_MAX_PENDING_APPROVALS;
   if (pending(p) > pending(b)) v(`maxPendingApprovals ${pending(p)} above ${pending(b)}`);
-  if (b.trailer === 'visible' && p.trailer !== 'visible')
-    v('trailer hidden, boundary says visible');
+  // Less disclosure is a widening: hidden < llm (model and attestation, ADR 0032) < visible.
+  const disclosure = { hidden: 0, llm: 1, visible: 2 } as const;
+  if (disclosure[p.trailer] < disclosure[b.trailer])
+    v(`trailer ${p.trailer}, boundary says ${b.trailer}`);
   if (b.bundleOnly && !p.bundleOnly) v('bundleOnly off, boundary says on');
   if (p.executesCode === true && b.executesCode !== true)
     v('executesCode on, boundary says off (ADR 0027)');

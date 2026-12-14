@@ -120,6 +120,8 @@
         "WEBSITE",
         "custodes_cheatsheet_review"
       ],
+      "$comment_trailer": "ADR 0032 (#214, operator decision 2026-12-14): every text this agent posts, HOTL or approved, ends with a collapsed block the broker builds from typed fields: drafted with an LLM on behalf of the operator (profile link from OPERATOR_GITHUB_LOGIN, never a mention), the model that answered (request field model, ModelId), the agent version and the attestation link; then the hidden HTML trailer (/verify, own-comment detection). No visible Custodes footer. The broker refuses a body with its own details or summary tag or an unclosed code fence (llmDisclosureProblem).",
+      "trailer": "llm",
       "$comment_approvalTtlHours": "ADR 0032: a link from the 07:00 summary e-mail is still valid after a weekend; down from 168 (no approvals were asked under the digest).",
       "approvalTtlHours": 72,
       "maxPendingApprovals": 50

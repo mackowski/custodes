@@ -266,8 +266,11 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
             );
           },
         ),
-        act: (action, runId, snapshot) =>
-          this.act(action, runId, triggeredBy, snapshot ? { snapshot } : {}),
+        act: (action, runId, snapshot, model) =>
+          this.act(action, runId, triggeredBy, {
+            ...(snapshot ? { snapshot } : {}),
+            ...(model !== undefined ? { model } : {}),
+          }),
         // Never called: actions that need a human go to the digest (`approvals: 'digest'`), so
         // this agent asks the broker for no approval link (decisions on #132, 2026-12-03).
         requestBundle: () => Promise.resolve({ ok: false }),

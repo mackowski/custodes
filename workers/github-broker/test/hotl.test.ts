@@ -4,6 +4,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { KillSwitch } from '@custodes/core';
 import { act } from '../src/act.js';
 import { createBundleApproval, decideApproval } from '../src/approvals.js';
+import { LLM_DISCLOSURE_SUMMARY } from '@custodes/github';
 import type { BrokerEnv } from '../src/env.js';
 import {
   FULL_REVIEW_LABEL,
@@ -19,6 +20,8 @@ import { readIssueThread, readPullThread } from '../src/thread.js';
 
 const REPO = 'mackowski/custodes-sandbox';
 const runId = '3f1c2b9e-7a4d-4c1e-9b2a-5d6e7f8a9b0c';
+/** The model the runtime names for the `llm` disclosure (ADR 0032). */
+const MODEL = 'openai/gpt-6.2-sol';
 const DAY = 86_400_000;
 
 /** Each test gets its own 30-day window, later than the last: no audit row counts in another. */
@@ -57,6 +60,8 @@ afterEach(() => {
 /** A fake GitHub serving these issues (no comments); records writes. */
 function fakeGithub(items: Record<number, Item>) {
   const writes: string[] = [];
+  /** The text of every write that posts one (comments, reviews). */
+  const bodies: string[] = [];
   vi.spyOn(globalThis, 'fetch').mockImplementation((input, init) => {
     const url = new URL(typeof input === 'string' ? input : (input as Request).url);
     const method = init?.method ?? 'GET';
@@ -90,13 +95,16 @@ function fakeGithub(items: Record<number, Item>) {
       );
     }
     writes.push(`${method} ${path}`);
+    const sent =
+      typeof init?.body === 'string' ? (JSON.parse(init.body) as { body?: unknown }) : {};
+    if (typeof sent.body === 'string') bodies.push(sent.body);
     if (m?.[3] === '/comments')
       return Promise.resolve(
         Response.json({ html_url: 'https://github.com/x/y/issues/1#c1' }, { status: 201 }),
       );
     return Promise.resolve(Response.json([]));
   });
-  return { writes };
+  return { writes, bodies };
 }
 
 const quiet = (now: Date, days = 6) => new Date(now.getTime() - days * DAY).toISOString();
@@ -116,6 +124,7 @@ async function request(action: BrokerAction, issue: number, pull = false): Promi
     runId,
     triggeredBy: { kind: 'cli', ref: 'hotl' },
     action,
+    model: MODEL,
     snapshot: thread.snapshot,
   };
 }
@@ -658,6 +667,7 @@ describe('pr.review.approve (ADR 0032)', () => {
         runId,
         triggeredBy: { kind: 'cli', ref: 'hotl' },
         action: a,
+        model: MODEL,
       });
       const stale = refused('stale: the pull request is not open at that commit');
       expect(await act(testEnv, bare(approve(54, 'ok', 'b'.repeat(40))), now)).toMatchObject(stale);
@@ -669,5 +679,99 @@ describe('pr.review.approve (ADR 0032)', () => {
       Reflect.deleteProperty(policy.agents, id);
       Reflect.deleteProperty(policy.reads, id);
     }
+  });
+});
+
+describe('the llm disclosure on every backlog-review text (ADR 0032)', () => {
+  /** The block and hidden trailer the broker appends for this request's attestation. */
+  const tail = (attestationId: string) =>
+    '\n\n<details><summary>🤖 LLM-assisted</summary>\n\n' +
+    'Drafted with an LLM on behalf of [mackowski](https://github.com/mackowski) · ' +
+    `model \`${MODEL}\` · backlog-review \`0.1.0\` · ` +
+    `[attestation](https://custodes.work/verify/${attestationId})\n</details>` +
+    `\n<!--\nCustodes-Agent: backlog-review@0.1.0\nCustodes-Attestation: ${attestationId}\n-->`;
+
+  it('ends a direct (HOTL) comment with the exact block and the hidden trailer, no footer', async () => {
+    const now = nextNow();
+    const { bodies } = fakeGithub({ 70: { updatedAt: quiet(now) } });
+    const r = await act(testEnv, await request(ping(70), 70), now);
+    if (!r.ok) throw new Error(r.reason);
+    expect(bodies).toEqual([`Any update on this?${tail(r.attestationId)}`]);
+    expect(bodies[0]).not.toContain('<sub>');
+    expect(bodies[0]).not.toContain('🛡️');
+  });
+
+  it('ends an approved comment with it too', async () => {
+    const now = nextNow();
+    const { bodies } = fakeGithub({ 71: { updatedAt: quiet(now, 1) } });
+    const req = await request(ping(71, 'Thanks, this is done.'), 71);
+    const { action, snapshot, approvalId: _i, ...base } = req;
+    const asked = await createBundleApproval(
+      testEnv,
+      { request: { ...base, bundle: { actions: [action], snapshot: snapshot! } }, rationale: 'r' },
+      now,
+    );
+    if (!asked.ok) throw new Error(asked.error);
+    const out = await decideApproval(testEnv, asked.approval.id, 'approved', 'op', now);
+    if (out.result !== 'ok' || out.decision !== 'approved' || !out.executed.ok)
+      throw new Error('not executed');
+    expect(bodies).toEqual([`Thanks, this is done.${tail(out.executed.attestationId)}`]);
+  });
+
+  it('refuses a body that could fake or swallow the block, and a request without its model', async () => {
+    const now = nextNow();
+    const { writes } = fakeGithub({ 72: { updatedAt: quiet(now) } });
+    const refusedWith = async (body: string, reason: string) => {
+      expect(await act(testEnv, await request(ping(72, body), 72), now)).toMatchObject(
+        refused(`llm disclosure: ${reason}`),
+      );
+    };
+    const tag = 'comment contains a details or summary tag';
+    await refusedWith(`Any news?\n<details><summary>${LLM_DISCLOSURE_SUMMARY}</summary>`, tag);
+    await refusedWith('Any news? </details>', tag);
+    await refusedWith('Any news? <SUMMARY >x', tag);
+    await refusedWith('Any news?\n```\nopen fence', 'comment has an unclosed code fence');
+    await refusedWith('Any news?\n~~~~\nopen fence', 'comment has an unclosed code fence');
+    const { model: _m, ...noModel } = await request(ping(72), 72);
+    expect(await act(testEnv, noModel, now)).toMatchObject(
+      refused('llm disclosure: the model id is missing'),
+    );
+    for (const model of ['claude `x`', 'Claude-Sonnet', 'a b'])
+      expect(await act(testEnv, { ...(await request(ping(72), 72)), model }, now)).toMatchObject(
+        refused('llm disclosure: the model id is missing'),
+      );
+    expect(writes).toEqual([]);
+  });
+
+  it('refuses a bundle approval request whose text could fake the block', async () => {
+    const now = nextNow();
+    fakeGithub({ 73: { updatedAt: quiet(now) } });
+    const req = await request(ping(73, 'Done.\n<details>hidden</details>'), 73);
+    const { action, snapshot, approvalId: _i, ...base } = req;
+    expect(
+      await createBundleApproval(
+        testEnv,
+        {
+          request: { ...base, bundle: { actions: [action], snapshot: snapshot! } },
+          rationale: 'r',
+        },
+        now,
+      ),
+    ).toMatchObject({
+      ok: false,
+      status: 403,
+      error: 'llm disclosure: comment contains a details or summary tag',
+    });
+  });
+
+  it('needs no model for an action without text', async () => {
+    const now = nextNow();
+    fakeGithub({ 74: { updatedAt: quiet(now, 0), pull: true } });
+    const { model: _m, ...noModel } = await request(
+      { type: 'issue.label.add', repo: REPO, issue: 74, labels: [FULL_REVIEW_LABEL] },
+      74,
+      true,
+    );
+    expect(await act(testEnv, noModel, now)).toMatchObject({ ok: true });
   });
 });

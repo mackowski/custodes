@@ -33,6 +33,7 @@ import { keyring, secretBinding, type BrokerEnv } from './env.js';
 import {
   ciApproveProblem,
   commentBody,
+  llmDisclosureProblem,
   namedBy,
   readIssueThread,
   readPullThread,
@@ -204,6 +205,11 @@ export async function act(
       return deny('policy_denied', `comment refused: ${problem.replace('_', ' ')}`);
   }
 
+  // ADR 0032: a `trailer: llm` agent's text carries a disclosure built from typed fields, which the
+  // body must not hide or fake.
+  const disclosure = llmDisclosureProblem(env, req.agentId, req.model, req.action);
+  if (disclosure !== null) return deny('policy_denied', disclosure);
+
   // ADR 0024: an action names only thread people (or, in text, listed maintainers), hotl included.
   // issue.close always reads the issue: GitHub's issue endpoints accept a pull request number, and
   // closing one is pr.close's grant, not issue.close's. A runtime write carries the snapshot the
@@ -275,6 +281,10 @@ export async function act(
           attestationId,
           verifyUrl: env.VERIFY_URL,
           visibility: agentPolicy.trailer,
+          // Checked above (llmDisclosureProblem) for every text of a `trailer: llm` agent.
+          ...(agentPolicy.trailer === 'llm' && req.model !== undefined
+            ? { disclosure: { model: req.model, operatorLogin: env.OPERATOR_GITHUB_LOGIN } }
+            : {}),
         }),
       draft,
     );

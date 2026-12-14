@@ -10,6 +10,14 @@ export const Trigger = z.object({
 });
 export type Trigger = z.infer<typeof Trigger>;
 
+/**
+ * A model id as the agent runtime names the model that answered (ADR 0032): lower-case letters,
+ * digits and `._/-`, e.g. `claude-sonnet-5-5` or `openai/gpt-6.2-sol`. Set by code from the
+ * agent's definition or its declared fallback, never from model text; the broker prints it in a
+ * code span of the LLM disclosure, so no backtick, space or markup can pass.
+ */
+export const ModelId = z.string().regex(/^[a-z0-9][a-z0-9._/-]{0,79}$/);
+
 export const BrokerRequest = z.object({
   agentId: AgentId,
   agentVersion: SemVer,
@@ -19,6 +27,8 @@ export const BrokerRequest = z.object({
   /** Approval id for actions that policy marks as requiring approval. */
   approvalId: z.uuid().optional(),
   action: BrokerAction,
+  /** The model whose answer proposed this action, for the `llm` disclosure (ADR 0032). */
+  model: ModelId.optional(),
   /**
    * The target as the agent read it, for a runtime write (ADR 0023): the broker reads it again and
    * refuses the action if anything changed, closing the gap between the read and the write. Signed

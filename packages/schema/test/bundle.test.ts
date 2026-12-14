@@ -8,6 +8,7 @@ import {
   IssueSnapshot,
   PullSnapshot,
   isPullBundle,
+  ModelId,
 } from '../src/index.js';
 
 const repo = 'o/r';
@@ -143,6 +144,18 @@ describe('policy: a hidden trailer only behind a bundle approval (Claude review 
         .success,
     ).toBe(false);
     expect(AgentPolicy.safeParse(agent).success).toBe(true);
+  });
+  it('accepts trailer llm on a hotl agent without bundleOnly: it discloses the model (ADR 0032)', () => {
+    expect(AgentPolicy.safeParse({ ...agent, mode: 'hotl', trailer: 'llm' }).success).toBe(true);
+  });
+});
+
+describe('ModelId for the llm disclosure (ADR 0032)', () => {
+  it('takes the runtime model ids and nothing that could break out of a code span', () => {
+    for (const m of ['claude-sonnet-5-5', 'openai/gpt-6.2-sol', 'claude-opus-5-5'])
+      expect(ModelId.safeParse(m).success, m).toBe(true);
+    for (const m of ['', 'Claude', 'a b', 'x`y', '[x](y)', '-x', 'a'.repeat(81), 'x\ny'])
+      expect(ModelId.safeParse(m).success, m).toBe(false);
   });
 });
 

@@ -24,6 +24,7 @@ import { act, triggerLabelCapped } from './act.js';
 import {
   commentBody,
   commentProblem,
+  llmDisclosureProblem,
   readIssueThread,
   readPullThread,
   strangerProblem,
@@ -108,6 +109,9 @@ export async function createBundleApproval(
   for (const action of bundle.actions) {
     const decision = evaluatePolicy(policy, { ...base, action });
     if (!decision.allow) return { ok: false, status: 403, error: decision.reason };
+    // Refused now rather than at the click (ADR 0032): act() checks it again before posting.
+    const disclosure = llmDisclosureProblem(env, base.agentId, base.model, action);
+    if (disclosure !== null) return { ok: false, status: 403, error: disclosure };
   }
   if ((await new KillSwitch(env.KILL_SWITCH).state(base.agentId)).halted)
     return { ok: false, status: 403, error: 'agent is halted' };

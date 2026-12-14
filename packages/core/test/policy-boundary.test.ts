@@ -143,6 +143,21 @@ describe('boundaryViolations (ADR 0022)', () => {
     expect(boundaryViolations(t3, ceiling)).toEqual([]);
   });
 
+  it('ranks the llm disclosure between hidden and visible (ADR 0032)', () => {
+    const withTrailer = (trailer: AgentPolicy['trailer']): Policy => ({
+      ...ceiling,
+      agents: { x: { ...agent, mode: 'hitl', trailer, bundleOnly: true } },
+    });
+    expect(boundaryViolations(withTrailer('visible'), withTrailer('llm'))).toEqual([
+      'agents.x: trailer llm, boundary says visible',
+    ]);
+    expect(boundaryViolations(withTrailer('llm'), withTrailer('hidden'))).toEqual([
+      'agents.x: trailer hidden, boundary says llm',
+    ]);
+    expect(boundaryViolations(withTrailer('llm'), withTrailer('visible'))).toEqual([]);
+    expect(live.agents['backlog-review']?.trailer).toBe('llm');
+  });
+
   it('treats a hidden trailer under a visible boundary as a widening', () => {
     const strict: Policy = {
       ...ceiling,

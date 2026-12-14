@@ -822,8 +822,8 @@ function port(
 ) {
   const store = new RunStore(memorySql());
   const { read } = fakeRead();
-  const acts: { action: BrokerAction; runId: string; snapshot: unknown }[] = [];
-  const bundles: { runId: string; actions: string[] }[] = [];
+  const acts: { action: BrokerAction; runId: string; snapshot: unknown; model?: string }[] = [];
+  const bundles: { runId: string; actions: string[]; model?: string }[] = [];
   const approvalsAsked: { action: BrokerAction; runId: string; snapshot: unknown }[] = [];
   let i = 0;
   const p: HostPort = {
@@ -840,14 +840,18 @@ function port(
       if (!next) throw new Error('script ran out');
       return Promise.resolve(next);
     },
-    act: (action, runId, snapshot) => {
+    act: (action, runId, snapshot, model) => {
       if (opts.actThrows) return Promise.reject(new Error('broker down: secret-ish detail'));
-      acts.push({ action, runId, snapshot });
+      acts.push({ action, runId, snapshot, ...(model !== undefined ? { model } : {}) });
       const scripted = opts.actResults?.[acts.length - 1];
       return Promise.resolve(scripted ?? { ok: true, attestationId: crypto.randomUUID() });
     },
-    requestBundle: (bundle, _r, runId) => {
-      bundles.push({ runId, actions: bundle.actions.map((a) => a.type) });
+    requestBundle: (bundle, _r, runId, model) => {
+      bundles.push({
+        runId,
+        actions: bundle.actions.map((a) => a.type),
+        ...(model !== undefined ? { model } : {}),
+      });
       return Promise.resolve({ ok: true });
     },
     requestApproval: (action, _r, runId, snapshot) => {
@@ -1171,6 +1175,26 @@ describe('runAgentTree', () => {
     } finally {
       delete prices['test-fallback'];
     }
+  });
+
+  it('names the model that answered the run on every write and bundle, fallback included (ADR 0032)', async () => {
+    const script = (model?: string) => [
+      toolUse('issue', { repo: REPO, number: 7 }, 0),
+      { ...answer(JSON.stringify({ proposals: [proposalOn7] }), 1), ...(model ? { model } : {}) },
+    ];
+    const primary = port('hotl', script());
+    await runAgentTree(primary.p, agent(), {}, 'Review.', { shadow: false });
+    expect(primary.acts.map((a) => a.model)).toEqual(['claude-sonnet-5-5']);
+
+    const fallback = port('hitl', script('openai/gpt-6.2-sol'));
+    fallback.p.fallbackModel = 'openai/gpt-6.2-sol';
+    await runAgentTree(fallback.p, agent(), {}, 'Review.', { shadow: false });
+    expect(fallback.bundles.map((b) => b.model)).toEqual(['openai/gpt-6.2-sol']);
+
+    // A response naming another model is not believed: the agent's own model is named.
+    const named = port('hotl', script('openai/gpt-6.2-sol'));
+    await runAgentTree(named.p, agent(), {}, 'Review.', { shadow: false });
+    expect(named.acts.map((a) => a.model)).toEqual(['claude-sonnet-5-5']);
   });
 
   it('refuses a tree whose fallback model has no price', async () => {

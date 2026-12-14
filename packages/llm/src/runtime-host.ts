@@ -71,19 +71,27 @@ export interface HostPort {
   fallbackModel?: string;
   /**
    * `CustodesAgent.act()`. The first write on a target carries the route's snapshot; later writes
-   * of the same proposal do not, because the first one changed the target (ADR 0023).
+   * of the same proposal do not, because the first one changed the target (ADR 0023). `model` is
+   * the model that answered the run that proposed it (its definition's or the declared fallback),
+   * for the broker's `llm` disclosure (ADR 0032).
    */
   act(
     action: BrokerAction,
     runId: string,
     snapshot?: IssueSnapshot | PullSnapshot,
+    model?: string,
   ): Promise<BrokerResponse>;
   /**
    * `CustodesAgent.supervise()` (#135, ADR 0031) for a tool call that is not a broker read: false
    * stops the run. Writes and approvals are judged inside `act()` and the approval methods.
    */
   supervise(runId: string, step: { tool: string; args: unknown }): Promise<boolean>;
-  requestBundle(bundle: ApprovalBundle, rationale: string, runId: string): Promise<{ ok: boolean }>;
+  requestBundle(
+    bundle: ApprovalBundle,
+    rationale: string,
+    runId: string,
+    model?: string,
+  ): Promise<{ ok: boolean }>;
   requestApproval(
     action: BrokerAction,
     rationale: string,
@@ -866,6 +874,11 @@ export async function runAgentTree(
   const rootRunId = store.start(agentId);
   const outcomes: Outcome[] = [];
   const digest: Route[] = [];
+  /**
+   * The model that answered each run last, as priced (its definition's model or the declared
+   * fallback, never a name a response gives): what the `llm` disclosure names (ADR 0032).
+   */
+  const answeredBy = new Map<string, string>();
 
   const run = async (
     runId: string,
@@ -910,7 +923,11 @@ export async function runAgentTree(
           // Each run is priced at its own model's rates, not the root's (security review of #166, M1).
           // The agent's own model, or its declared fallback when that answered (withFallback names
           // it); never another model a response names (security review of #166, M1).
-          costOf: (u, m) => costOf(m !== undefined && m === port.fallbackModel ? m : d.model, u),
+          costOf: (u, m) => {
+            const priced = m !== undefined && m === port.fallbackModel ? m : d.model;
+            answeredBy.set(runId, priced);
+            return costOf(priced, u);
+          },
           daily: { ledger: storeLedger(store, agentId, runId, now), usd: d.budget.usdPerDay },
           supervise: (step) => port.supervise(runId, step),
           record: (e) => {
@@ -1024,7 +1041,9 @@ export async function runAgentTree(
         continue;
       }
       const res = await attempt(() =>
-        i === 0 ? port.act(r.action, runId, r.snapshot) : port.act(r.action, runId),
+        i === 0
+          ? port.act(r.action, runId, r.snapshot, answeredBy.get(runId))
+          : port.act(r.action, runId, undefined, answeredBy.get(runId)),
       );
       record(r, res === undefined ? 'error' : res.ok ? 'ok' : res.code);
       if (!res?.ok) stopped = true;
@@ -1047,7 +1066,9 @@ export async function runAgentTree(
       snapshot: approvals[0]?.snapshot,
     });
     if (bundle.success) {
-      const res = await attempt(() => port.requestBundle(bundle.data, proposal.reason, runId));
+      const res = await attempt(() =>
+        port.requestBundle(bundle.data, proposal.reason, runId, answeredBy.get(runId)),
+      );
       for (const r of approvals)
         record(r, res === undefined ? 'error' : res.ok ? 'approval requested' : 'approval refused');
       return;

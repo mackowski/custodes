@@ -8,7 +8,7 @@ import {
   type IssueThread,
   type PullThread,
 } from '@custodes/core';
-import type { BrokerAction } from '@custodes/schema';
+import { GitHubLogin, ModelId, type BrokerAction } from '@custodes/schema';
 import type { BrokerEnv } from './env.js';
 import { policy } from './policy.js';
 import { read } from './read.js';
@@ -158,6 +158,32 @@ const PROBLEM_TEXT: Record<CommentProblem, string> = {
 export function commentProblem(body: string, repo: string): string | null {
   const problem = sharedCommentProblem(body, repo);
   return problem === null ? null : PROBLEM_TEXT[problem];
+}
+
+/**
+ * Why an action of a `trailer: llm` agent may not be posted with its disclosure (ADR 0032), or
+ * null. The disclosure is built from typed fields only, so they must be there and well formed;
+ * and the body must not be able to hide or fake the block that follows it: no `<details>` or
+ * `<summary>` tag of its own, and no unclosed code fence that would swallow the block. Other
+ * agents and actions without text pass.
+ */
+export function llmDisclosureProblem(
+  env: BrokerEnv,
+  agentId: string,
+  model: string | undefined,
+  action: BrokerAction,
+): string | null {
+  if (policy.agents[agentId]?.trailer !== 'llm') return null;
+  const body = commentBody(action);
+  if (body === null) return null;
+  if (!ModelId.safeParse(model).success) return 'llm disclosure: the model id is missing';
+  if (!GitHubLogin.safeParse(env.OPERATOR_GITHUB_LOGIN).success)
+    return 'llm disclosure: the operator login is not configured';
+  if (/<\/?\s*(details|summary)\b/i.test(body))
+    return 'llm disclosure: comment contains a details or summary tag';
+  const fences = body.split('\n').filter((l) => /^ {0,3}(`{3,}|~{3,})/.test(l)).length;
+  if (fences % 2 !== 0) return 'llm disclosure: comment has an unclosed code fence';
+  return null;
 }
 
 /**

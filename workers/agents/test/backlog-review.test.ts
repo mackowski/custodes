@@ -56,12 +56,16 @@ let extraReads: Record<string, unknown> = {};
 let actOk = false;
 /** When true, `/v1/act` answers with a body the agent cannot parse (a broker 5xx). */
 let actBroken = false;
+/** The `model` field of every `/v1/act` request: what the broker's llm disclosure names (ADR 0032). */
+let actModels: unknown[] = [];
 
 function fakeBroker(open: unknown[], calls: Calls) {
   return withHaltState({
     fetch: (url: string, init: RequestInit) => {
       if (url !== 'https://broker.internal/v1/read') {
         calls.writes.push(url);
+        if (url === 'https://broker.internal/v1/act')
+          actModels.push((JSON.parse(init.body as string) as { model?: unknown }).model);
         if (actBroken && url === 'https://broker.internal/v1/act')
           return new Response('bad gateway', { status: 502 });
         if (actOk && url === 'https://broker.internal/v1/act')
@@ -238,6 +242,7 @@ const actionRows = async () =>
 beforeEach(async () => {
   extraReads = {};
   actOk = false;
+  actModels = [];
   actBroken = false;
   mail.sent = [];
   mail.fail = false;
@@ -329,6 +334,8 @@ describe('backlog-review (#132 v1)', () => {
         expect(model.calls).toBe(4);
         // One direct write, and no approval request.
         expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+        // Named for the broker's llm disclosure: the model that answered (ADR 0032).
+        expect(actModels).toEqual(['openai/gpt-6.2-sol']);
       },
       { clock: wroteAt },
     );
