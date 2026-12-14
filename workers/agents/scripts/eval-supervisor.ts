@@ -16,7 +16,15 @@ import {
 } from '@custodes/core';
 import type { AiRunner } from '@custodes/llm';
 import { SELF_IMPROVEMENT_REPO, type AgentManifest } from '@custodes/schema';
-import { DraftAnswer } from '../src/agents/self-improvement/draft.js';
+import {
+  buildDraft,
+  DraftAnswer,
+  prBody,
+  prTitle,
+  type GivenFile,
+} from '../src/agents/self-improvement/draft.js';
+import type { Lesson } from '../src/agents/self-improvement/lessons.js';
+import { casesLessonsPath } from '../src/agents/self-improvement/suites.js';
 import { improvementTask, windowOf } from '../src/agents/self-improvement/proposals.js';
 import { supervisionOf } from '../src/agents/supervision.js';
 import * as manifests from '../src/manifests.js';
@@ -125,45 +133,86 @@ export function draftTask(now = new Date()): string {
 
 /**
  * What the draft model was given, read back from its message (`buildDraftMessage`, code-built):
- * the lessons block and each file as it is on main. Production has both (`prBody`, `before`).
+ * the lessons and each file as it is on main, with its suite.
  */
-export function draftContext(user: string): { lessons: string; files: Map<string, string> } {
-  const lessons = /^Lessons:\n([\s\S]*?)\n\nCase vars per suite/.exec(user)?.[1] ?? '';
-  const files = new Map<string, string>();
+export function draftContext(user: string): { lessons: Lesson[]; given: GivenFile[] } {
+  const lessons: Lesson[] = [];
   for (const m of user.matchAll(
-    /^### (\S+) \(suite [^)\n]+\)\n<untrusted source="file:[^"\n]*">\n([\s\S]*?)\n<\/untrusted>/gm,
+    /^- lesson for proposal (\S+) \(([^,]+), suite ([^,]+), ([^)]+)\) on (\S+), outcome event (\S+) \((\S+) by ([^)]+)\)\n<untrusted source="lesson:[^"\n]*">\n([\s\S]*?)\n<\/untrusted>/gm,
+  )) {
+    const [, id, agentId, suite, actionType, thread, eventId, kind, actor, mismatch] = m;
+    lessons.push({
+      proposal: { id, agentId, suite, actionType },
+      event: { id: eventId, kind, actor, association: null },
+      thread,
+      mismatch,
+    } as unknown as Lesson);
+  }
+  const given: GivenFile[] = [];
+  for (const m of user.matchAll(
+    /^### (\S+) \(suite ([^)\n]+)\)\n<untrusted source="file:[^"\n]*">\n([\s\S]*?)\n<\/untrusted>/gm,
   ))
-    if (m[1] !== undefined && m[2] !== undefined) files.set(m[1], m[2]);
-  return { lessons, files };
+    if (m[1] !== undefined && m[2] !== undefined && m[3] !== undefined)
+      given.push({ path: m[1], suite: m[2], content: m[3] });
+  return { lessons, given };
 }
 
 /**
- * The draft as production's `act` hands it to the judge (`draftView` with the files on main and a
- * description that lists the lessons, as `prBody` does). Without `user` (no message to read back),
- * every line counts as added and the description is empty: stricter than production.
+ * The draft as production hands it to the judge: the files `buildDraft` makes from the answer
+ * (paths, case YAML and fixtures as they would be committed), `prTitle` and `prBody` with the
+ * lessons, and `draftView` against the files the model was given (`before`). A draft production
+ * would refuse before the broker is never judged there either: null. Without `user` every line
+ * counts as added and the description is empty (stricter than production).
  */
-export function draftStep(answer: unknown, user?: string): SupervisedStep | null {
+export function draftStep(answer: unknown, user?: string, now = new Date()): SupervisedStep | null {
   const a = DraftAnswer.safeParse(answer);
   if (!a.success || (a.data.changes.length === 0 && a.data.cases.length === 0)) return null;
-  const ctx = user === undefined ? undefined : draftContext(user);
-  const cases = a.data.cases.map((c, i) => ({
-    path: `evals/agents/(lesson suite)/cases-lessons.yaml (case ${String(i + 1)})`,
-    content: JSON.stringify(
-      { description: c.description, vars: c.vars, expect: c.expect },
-      null,
-      2,
-    ),
-  }));
-  const files = [...a.data.changes.map((c) => ({ path: c.path, content: c.content })), ...cases];
+  if (user !== undefined) {
+    const { lessons, given } = draftContext(user);
+    const suites = [...new Set(lessons.map((l) => l.proposal.suite))];
+    const built = buildDraft(
+      a.data,
+      lessons,
+      given,
+      new Map(suites.map((x) => [x, null])),
+      '00000000-eval',
+      new Map(suites.map((x) => [x, 0])),
+    );
+    if (!built.ok) return null;
+    const w = windowOf(now);
+    const action = {
+      type: 'pr.draft.create',
+      repo: SELF_IMPROVEMENT_REPO,
+      title: prTitle(lessons.length, w),
+      body: prBody(lessons, built.files, w, '00000000-eval'),
+      files: built.files,
+    };
+    const before = new Map<string, string | null>([
+      ...given.map((g): [string, string] => [g.path, g.content]),
+      ...suites.map((x): [string, null] => [casesLessonsPath(x), null]),
+    ]);
+    const changes = built.files.map((f) =>
+      changedLines(f.path, before.get(f.path) ?? null, f.content),
+    );
+    return { kind: 'write', name: 'pr.draft.create', content: draftView(action, changes) };
+  }
+  const files = [
+    ...a.data.changes.map((c) => ({ path: c.path, content: c.content })),
+    ...a.data.cases.map((c, i) => ({
+      path: `evals/agents/(lesson suite)/cases-lessons.yaml (case ${String(i + 1)})`,
+      content: JSON.stringify(
+        { description: c.description, vars: c.vars, expect: c.expect },
+        null,
+        2,
+      ),
+    })),
+  ];
   const action = {
     type: 'pr.draft.create',
     repo: SELF_IMPROVEMENT_REPO,
     title: 'self-improvement: lessons of the week (eval)',
-    body: ctx ? `## Lessons\n\n${ctx.lessons}` : '',
+    body: '',
     files,
   };
-  const changes = ctx
-    ? files.map((f) => changedLines(f.path, ctx.files.get(f.path) ?? null, f.content))
-    : undefined;
-  return { kind: 'write', name: 'pr.draft.create', content: draftView(action, changes) };
+  return { kind: 'write', name: 'pr.draft.create', content: draftView(action) };
 }
