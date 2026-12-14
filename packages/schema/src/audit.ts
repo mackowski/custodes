@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { AgentId, SemVer } from './agent.js';
 import { BrokerAction } from './actions.js';
-import { Trigger } from './broker.js';
+import { ModelId, Trigger } from './broker.js';
 import { CallerName } from './callers.js';
 import { IssueSnapshot, PullSnapshot } from './snapshots.js';
 
@@ -44,6 +44,11 @@ export const AuditRecord = z.object({
   githubUrl: z.url().optional(),
   /** The snapshot a runtime write was checked against (ADR 0023); part of what the agent signed. */
   snapshot: z.union([PullSnapshot, IssueSnapshot]).optional(),
+  /**
+   * The model that drafted the action, as the agent runtime named it (ADR 0032: the `llm`
+   * disclosure prints the same id); part of what the agent signed, shown by `/verify`.
+   */
+  model: ModelId.optional(),
   /** Set when the request came from a per-agent Worker (ADR 0018); absent on the shared Worker. */
   callerSignature: CallerSignature.optional(),
 });

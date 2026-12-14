@@ -620,6 +620,14 @@ describe('public /verify (ADR 0018, R1)', () => {
     });
   });
 
+  it('shows the model that drafted the action, signed in the record (ADR 0032)', async () => {
+    const broker = await brokerWith((r) => ({ ...r, model: 'openai/gpt-6.2-sol' }));
+    expect(await verify(broker)).toMatchObject({
+      valid: true,
+      attestation: { record: { model: 'openai/gpt-6.2-sol' } },
+    });
+  });
+
   it('is invalid when the stored row is a copy of another record (id mismatch)', async () => {
     const other = '0b6b8a4e-6a9c-4f7e-8d2a-3c1b5e7f9a10';
     const broker = await brokerWith((r) => ({ ...r, id: other }));

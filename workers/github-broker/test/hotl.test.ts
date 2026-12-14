@@ -793,6 +793,8 @@ describe('the llm disclosure on every backlog-review text (ADR 0032)', () => {
     expect(bodies).toEqual([`Any update on this?${tail(r.attestationId)}`]);
     expect(bodies[0]).not.toContain('<sub>');
     expect(bodies[0]).not.toContain('🛡️');
+    // The signed record names the same model, for /verify.
+    expect((await new AuditStore(testEnv.AUDIT).get(r.attestationId))?.record.model).toBe(MODEL);
   });
 
   it('ends an approved comment with it too', async () => {
