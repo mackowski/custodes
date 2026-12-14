@@ -5,6 +5,7 @@
  * holds a credential or calls GitHub: every read and write still goes through the broker.
  */
 import {
+  approvedAtHead,
   issueThreadFrom,
   MAINTAINER_ASSOCIATIONS,
   MAX_HOTL_WRITES_PER_TREE,
@@ -12,6 +13,7 @@ import {
   readAllPages,
   routeProposal,
   runGuard,
+  runsSettledAt,
   storeLedger,
   type EvidenceChecker,
   type HotlDecision,
@@ -64,6 +66,11 @@ export interface HostPort {
   repos: readonly [string, ...string[]];
   resources: readonly ReadResource[];
   store: RunStore;
+  /**
+   * The operator's GitHub login, from code (ADR 0032): an approving review (`pr.review.approve`)
+   * is dropped when this account already approved the head, and always when it is unset.
+   */
+  operatorLogin?: string;
   /** `CustodesAgent.guard()`: the agent and fleet kill switch through the broker. */
   brokerGuard(): Promise<void>;
   read: ReadFn;
@@ -765,8 +772,38 @@ function sameRepo(full: unknown, repo: string): boolean {
  */
 export function brokerEvidence(
   read: (req: Omit<BrokerReadRequest, 'agentId' | 'runId'>) => ReturnType<ReadFn>,
+  opts: { operatorLogin?: string | undefined } = {},
 ): EvidenceChecker {
   return async (action, proposal) => {
+    // ADR 0032: an approving review only when CI at its head has settled (every run completed,
+    // none held for approval) and the operator has not approved that head already. In code, not
+    // only in the prompt: a model that misreads `pull_runs` cannot get an approval asked for.
+    if (action.type === 'pr.review.approve') {
+      const operator = opts.operatorLogin;
+      if (operator === undefined) return { ok: false, reason: 'no operator login' };
+      const runs = await read({
+        repo: action.repo,
+        resource: 'pull_runs',
+        number: action.pull,
+        query: {},
+      });
+      if (!runs.ok) return { ok: false, reason: 'evidence unreadable' };
+      const list = (runs.data as { workflow_runs?: unknown } | null)?.workflow_runs;
+      if (!Array.isArray(list) || !runsSettledAt(list, action.commitId))
+        return { ok: false, reason: 'CI at the head has not settled' };
+      const reviews = await readAllPages((page) =>
+        read({
+          repo: action.repo,
+          resource: 'pull_reviews',
+          number: action.pull,
+          query: { per_page: 100, page },
+        }),
+      );
+      if (!reviews.ok) return { ok: false, reason: 'evidence unreadable' };
+      return approvedAtHead(reviews.items, operator, action.commitId)
+        ? { ok: false, reason: 'the operator already approved this head' }
+        : { ok: true };
+    }
     // ADR 0024 (security review of #180): a trigger label is asked for at most once per head of a
     // pull request; an unreadable timeline drops the add.
     if (action.type === 'issue.label.add' && action.labels.some(isTriggerLabel)) {
@@ -1036,7 +1073,9 @@ export async function runAgentTree(
         proposal,
         reads,
         shadow: opts.shadow,
-        checkEvidence: brokerEvidence((req) => port.read(runId, req)),
+        checkEvidence: brokerEvidence((req) => port.read(runId, req), {
+          operatorLogin: port.operatorLogin,
+        }),
         guard,
         // An exempt type is capped by the agent itself and by the broker (ADR 0032), outside the
         // tree's slots and the daily count.

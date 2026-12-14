@@ -87,6 +87,11 @@ export interface HotlContext {
   now: Date;
   /** The repository's listed maintainers (`policy.maintainers`). */
   maintainers?: readonly string[];
+  /**
+   * The verdict's status ping waits for its guard (deferred, ADR 0032): then a `HELP_WANTED`
+   * removal in the same verdict is the only direct write left and may act.
+   */
+  pingWaits?: boolean;
 }
 
 /** Evidence types that mean a comment is about something else than a status question. */
@@ -105,7 +110,8 @@ const NOT_A_PING = new Set(['merged_pr', 'unresolved_thread', 'ci_fail', 'review
  * - `help_wanted_removal`: removing `HELP_WANTED` alone from an assigned item (the broker's read),
  *   when the verdict has no status ping (one HOTL write per verdict, because a second direct write
  *   carries no snapshot and the broker refuses it: lean review of #188; the ping goes first,
- *   operator decision 2026-12-10, and the removal waits for an approval) and does not also propose an
+ *   operator decision 2026-12-10, and the removal waits for an approval; when the ping's guard
+ *   defers it, `pingWaits`, the removal is the verdict's only direct write and acts) and does not also propose an
  *   assignment (that waits for the operator; removing the label first would hide an unassigned
  *   issue from volunteers: security review r2 of #188, L1).
  */
@@ -129,7 +135,7 @@ export function hotlClass(
       v.actions.filter((x) => x.type === 'issue.label.remove').length === 1 &&
       a.labels[0]?.toLowerCase() === 'help_wanted' &&
       !v.actions.some((x) => x.type === 'issue.assign' || x.type === 'issue.unassign') &&
-      !v.actions.some((x) => x.type === 'issue.comment' && isStatusPing(v, x, ctx)) &&
+      (ctx.pingWaits === true || statusPingOf(v, ctx) === undefined) &&
       ctx.snapshot.assignees.length > 0 &&
       ctx.snapshot.labels.some((l) => l.toLowerCase() === 'help_wanted')
       ? 'help_wanted_removal'
@@ -203,6 +209,17 @@ function isHelpWantedAdd(
     a.labels.length === 1 &&
     a.labels[0]?.toLowerCase() === 'help_wanted' &&
     !ctx.snapshot.labels.some((l) => l.toLowerCase() === 'help_wanted')
+  );
+}
+
+/** The verdict's status ping (its class holds), if it has one. */
+export function statusPingOf(
+  v: BacklogVerdict,
+  ctx: HotlContext,
+): Extract<BrokerAction, { type: 'issue.comment' }> | undefined {
+  return v.actions.find(
+    (x): x is Extract<BrokerAction, { type: 'issue.comment' }> =>
+      x.type === 'issue.comment' && isStatusPing(v, x, ctx),
   );
 }
 

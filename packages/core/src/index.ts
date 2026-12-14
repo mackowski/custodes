@@ -15,6 +15,7 @@ export * from './issue-digest.js';
 export * from './access-jwt.js';
 export * from './comment-rules.js';
 export * from './help-wanted.js';
+export * from './pull-checks.js';
 export * from './maintainers.js';
 export * from './thread-snapshot.js';
 export * from './runtime/dispatcher.js';

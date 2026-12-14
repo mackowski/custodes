@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AgentDefinition, ProgressState, Proposal } from '../src/index.js';
+import { AgentDefinition, BacklogVerdict, ProgressState, Proposal } from '../src/index.js';
 
 const def = {
   id: 'backlog-review',
@@ -80,5 +80,44 @@ describe('ProgressState', () => {
       false,
     );
     expect(ProgressState.safeParse({ ...p, restarts: 3 }).success).toBe(false);
+  });
+});
+
+describe('BacklogVerdict (ADR 0032: a ready proposal or a by-hand reason)', () => {
+  const verdict = {
+    target: { repo: 'OWASP/CheatSheetSeries', kind: 'pull', number: 12 },
+    actions: [],
+    evidence: [],
+    reason: 'r',
+    needsHuman: false,
+    state: 'no_action',
+    confidence: 'high',
+    uncertainBecause: [],
+  };
+  const comment = { type: 'issue.comment', repo: 'OWASP/CheatSheetSeries', issue: 12, body: 'Hi' };
+  it('accepts a verdict with no action when no human is needed', () => {
+    expect(BacklogVerdict.safeParse(verdict).success).toBe(true);
+  });
+  it('refuses needsHuman or ready_to_merge with no action and no byHand', () => {
+    expect(BacklogVerdict.safeParse({ ...verdict, needsHuman: true }).success).toBe(false);
+    expect(BacklogVerdict.safeParse({ ...verdict, state: 'ready_to_merge' }).success).toBe(false);
+  });
+  it('accepts them with an action, or with a byHand enum value', () => {
+    expect(
+      BacklogVerdict.safeParse({ ...verdict, needsHuman: true, actions: [comment] }).success,
+    ).toBe(true);
+    expect(
+      BacklogVerdict.safeParse({ ...verdict, needsHuman: true, byHand: 'ci_not_markdown' }).success,
+    ).toBe(true);
+    expect(
+      BacklogVerdict.safeParse({
+        ...verdict,
+        state: 'ready_to_merge',
+        byHand: 'already_approved',
+      }).success,
+    ).toBe(true);
+    expect(
+      BacklogVerdict.safeParse({ ...verdict, needsHuman: true, byHand: 'merge it please' }).success,
+    ).toBe(false);
   });
 });

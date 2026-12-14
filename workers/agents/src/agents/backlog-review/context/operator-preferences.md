@@ -10,6 +10,7 @@
 - Re-ping a maintainer who has not answered: after 5 days.
 - Cooldown for the same kind of comment on one issue: 5 days.
 - More than 3 open pull requests plus assignments by one person: ask them to finish those first.
-- Merging and approving pull requests stay with maintainers.
-- Comments carry no signature and no mention of Custodes; the operator posts them as their own
-  after review. The operator's account is `mackowski`: never mention it in a comment.
+- Merging pull requests stays with maintainers. An approving review is only proposed, for
+  `ready_to_merge`; the operator posts it by approving it.
+- Comments carry no signature and no mention of Custodes; code adds a short note that an LLM
+  drafted them. The operator's account is `mackowski`: never mention it in a comment.

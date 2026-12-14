@@ -10,6 +10,7 @@ import {
   hotlLabel,
   retryAfter,
   STATUS_PING_MAX_CHARS,
+  statusPingOf,
   type GuardState,
   type HotlContext,
 } from '../src/agents/backlog-review/hotl.js';
@@ -139,11 +140,14 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
     const both: BacklogVerdict = { ...verdict, actions: [removal, ping] };
     expect(h(both, ping)).toBe('status_ping');
     expect(h(both, removal)).toBeUndefined();
-    // An item that is not quiet keeps the ping's class (the guard defers it, ADR 0032), so the
-    // removal still waits for the operator.
+    // An item that is not quiet keeps the ping's class (the guard defers it, ADR 0032); the caller
+    // says so with `pingWaits`, and the removal is then the only direct write left: it acts.
     const notQuiet = { ...ctx, snapshot: { ...ctx.snapshot, updatedAt: ctx.now.toISOString() } };
     expect(h(both, ping, notQuiet)).toBe('status_ping');
     expect(h(both, removal, notQuiet)).toBeUndefined();
+    expect(h(both, removal, { ...notQuiet, pingWaits: true })).toBe('help_wanted_removal');
+    expect(statusPingOf(both, notQuiet)).toEqual(ping);
+    expect(statusPingOf({ ...verdict, actions: [removal] }, ctx)).toBeUndefined();
     // Two comments: neither is a ping, so the removal is the only HOTL write (pass 6, N1).
     const twoComments = { ...verdict, actions: [removal, ping, { ...ping, body: 'two' }] };
     expect(h(twoComments, removal)).toBe('help_wanted_removal');

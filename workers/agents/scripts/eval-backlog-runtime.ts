@@ -15,10 +15,15 @@ import {
   runWithRestarts,
   type ReadFn,
 } from '@custodes/llm';
-import { BacklogVerdict, type BrokerReadRequest } from '@custodes/schema';
-import { hotlClass, hotlGuard } from '../src/agents/backlog-review/hotl.js';
+import {
+  BacklogVerdict,
+  type BrokerReadRequest,
+  type IssueSnapshot,
+  type PullSnapshot,
+} from '@custodes/schema';
+import { hotlClass, hotlGuard, statusPingOf } from '../src/agents/backlog-review/hotl.js';
 import { raisesToHuman } from '../src/agents/backlog-review/raise.js';
-import { backlogAgents, POLICY } from '../src/agents/backlog-review/bundle.js';
+import { backlogAgents, OPERATOR_LOGIN, POLICY } from '../src/agents/backlog-review/bundle.js';
 
 /**
  * What a case gives: the item and everything the broker would return for it. For a pull request
@@ -198,6 +203,17 @@ export async function runItemReview(
       supervised: [],
     };
   const verdict = result.output;
+  const now = new Date(fixture.now ?? Date.now());
+  // The guard as the agent runs it, with no cooldowns or caps in a case (only the quiet rule).
+  const guardAt = (c: Parameters<typeof hotlGuard>[0], snapshot: IssueSnapshot | PullSnapshot) =>
+    hotlGuard(c, { snapshot, now, inCooldown: false, reviewRunning: false, reviewAdds: 0 });
+  // As the agent: a ping its guard holds leaves a HELP_WANTED removal as the only direct write.
+  const classCtx = (snapshot: IssueSnapshot | PullSnapshot) => {
+    const base = { snapshot, now, maintainers: POLICY.maintainers[verdict.target.repo] ?? [] };
+    const pingWaits =
+      statusPingOf(verdict, base) !== undefined && guardAt('status_ping', snapshot) !== null;
+    return { ...base, pingWaits };
+  };
   const needsHuman = proposalOf(verdict, raisesToHuman(verdict)).needsHuman;
   const routes = await routeProposal({
     policy: POLICY,
@@ -205,28 +221,15 @@ export async function runItemReview(
     proposal: proposalOf(verdict, raisesToHuman(verdict)),
     reads: result.reads,
     shadow: true,
-    checkEvidence: brokerEvidence((req) => read(runId, req)),
+    checkEvidence: brokerEvidence((req) => read(runId, req), { operatorLogin: OPERATOR_LOGIN }),
     guard: () => Promise.resolve(),
     takeHotlSlot: () => false,
     // As the agent routes (#132 cutover, ADR 0032): `live` is `act` only for its HOTL classes,
     // `defer` when the guard holds one (here only the quiet rule: no cooldowns or caps in a case).
     hotl: (a, snapshot) => {
-      const now = new Date(fixture.now ?? Date.now());
-      const c = result.incomplete
-        ? undefined
-        : hotlClass(verdict, a, {
-            snapshot,
-            now,
-            maintainers: POLICY.maintainers[verdict.target.repo] ?? [],
-          });
+      const c = result.incomplete ? undefined : hotlClass(verdict, a, classCtx(snapshot));
       if (c === undefined) return 'approval';
-      const reason = hotlGuard(c, {
-        snapshot,
-        now,
-        inCooldown: false,
-        reviewRunning: false,
-        reviewAdds: 0,
-      });
+      const reason = guardAt(c, snapshot);
       return reason === null ? 'act' : { defer: reason };
     },
   });
@@ -243,12 +246,7 @@ export async function runItemReview(
             ...(r.route !== 'defer' && r.live ? { live: r.live } : {}),
             // The agent's HOTL class, whatever the policy holds: what acts on a live repository
             // (r7 of #188).
-            hotl:
-              hotlClass(verdict, r.action, {
-                snapshot: r.snapshot,
-                now: new Date(fixture.now ?? Date.now()),
-                maintainers: POLICY.maintainers[verdict.target.repo] ?? [],
-              }) ?? null,
+            hotl: hotlClass(verdict, r.action, classCtx(r.snapshot)) ?? null,
           },
     ),
     tools: toolNames,

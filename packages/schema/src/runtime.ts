@@ -114,15 +114,40 @@ export const UncertainBecause = z.enum([
 ]);
 
 /**
+ * Why a verdict that needs a human carries no action (ADR 0032): the move is one no agent action
+ * can make. A fixed enum, checked by code against the broker's reads before the e-mail shows it.
+ * - `ci_not_markdown`: runs are held at the head of a pull request that changes a file other than
+ *   Markdown; only a maintainer approves them, by hand.
+ * - `already_approved`: a `ready_to_merge` pull request the operator already approved at its head;
+ *   merging is the maintainers' call.
+ */
+export const ByHand = z.enum(['ci_not_markdown', 'already_approved']);
+export type ByHand = z.infer<typeof ByHand>;
+
+/**
  * backlog-review's `item-review` answer (#132 v1): a `Proposal` plus the item's state and the
  * model's confidence. The dispatcher sees only the `Proposal` fields; anything below `high`
  * confidence, any `uncertainBecause` or `unknown` raises `needsHuman` in code, never lowers it.
+ * A verdict whose `needsHuman` the model set, or a `ready_to_merge` one, carries a ready proposal
+ * (at least one action) or names why the move is by hand (`byHand`); anything else does not parse
+ * (ADR 0032: the operator approves from the e-mail, so a bare "a human should look" is no answer).
  */
 export const BacklogVerdict = Proposal.extend({
   state: BacklogState,
   confidence: z.enum(['high', 'medium', 'low']),
   uncertainBecause: z.array(UncertainBecause).max(6),
-});
+  byHand: ByHand.optional(),
+}).refine(
+  (v) =>
+    !(v.needsHuman || v.state === 'ready_to_merge') ||
+    v.actions.length > 0 ||
+    v.byHand !== undefined,
+  {
+    error:
+      'needsHuman and ready_to_merge need at least one action, or byHand when no action can make the move',
+    path: ['actions'],
+  },
+);
 export type BacklogVerdict = z.infer<typeof BacklogVerdict>;
 
 /** An orchestrator's answer: several proposals, one per target (ADR 0023). A child answers one. */

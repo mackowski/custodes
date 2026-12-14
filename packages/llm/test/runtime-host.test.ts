@@ -754,6 +754,83 @@ describe('brokerEvidence (never ok by default for issue.close)', () => {
     expect(await withTimeline(null)).toEqual({ ok: false, reason: 'evidence unreadable' });
   });
 
+  describe('pr.review.approve (ADR 0032)', () => {
+    const HEAD = 'a'.repeat(40);
+    const approve: BrokerAction = {
+      type: 'pr.review.approve',
+      repo: REPO,
+      pull: 12,
+      commitId: HEAD,
+      body: 'Every point is fixed and CI is green.',
+    };
+    const run = (over: Record<string, unknown> = {}) => ({
+      head_sha: HEAD,
+      status: 'completed',
+      conclusion: 'success',
+      ...over,
+    });
+    const check = (
+      runs: unknown[] | null,
+      reviews: unknown[] | null,
+      opts: { operatorLogin?: string } = { operatorLogin: 'mackowski' },
+    ) =>
+      brokerEvidence((req) => {
+        if (req.resource === 'pull_runs')
+          return Promise.resolve(
+            runs === null
+              ? { ok: false as const, reason: 'x' }
+              : { ok: true as const, data: { workflow_runs: runs } },
+          );
+        if (req.resource === 'pull_reviews')
+          return Promise.resolve(
+            reviews === null
+              ? { ok: false as const, reason: 'x' }
+              : { ok: true as const, data: req.query.page === 1 ? reviews : [] },
+          );
+        return Promise.resolve({ ok: false as const, reason: 'policy_denied' });
+      }, opts)(approve, proposalWith([]));
+
+    it('passes when every run at the head completed, none held, and the operator has not approved', async () => {
+      expect(await check([run(), run({ conclusion: 'failure' })], [])).toEqual({ ok: true });
+      // Another maintainer's approval, or the operator's at an older commit, does not stop it.
+      expect(
+        await check(
+          [run()],
+          [
+            { user: { login: 'jmanico' }, state: 'APPROVED', commit_id: HEAD },
+            { user: { login: 'mackowski' }, state: 'APPROVED', commit_id: 'b'.repeat(40) },
+            { user: { login: 'mackowski' }, state: 'COMMENTED', commit_id: HEAD },
+          ],
+        ),
+      ).toEqual({ ok: true });
+    });
+    it('drops it while CI has not settled at the head: held, running, no runs or another head', async () => {
+      const unsettled = { ok: false, reason: 'CI at the head has not settled' };
+      expect(await check([run(), run({ conclusion: 'action_required' })], [])).toEqual(unsettled);
+      expect(await check([run({ status: 'in_progress', conclusion: null })], [])).toEqual(
+        unsettled,
+      );
+      expect(await check([], [])).toEqual(unsettled);
+      expect(await check([run({ head_sha: 'c'.repeat(40) })], [])).toEqual(unsettled);
+    });
+    it('drops it when the operator already approved this head (any case of the login)', async () => {
+      expect(
+        await check(
+          [run()],
+          [{ user: { login: 'MackowskI' }, state: 'APPROVED', commit_id: HEAD }],
+        ),
+      ).toEqual({ ok: false, reason: 'the operator already approved this head' });
+    });
+    it('fails closed on an unreadable read or no operator login', async () => {
+      expect(await check(null, [])).toEqual({ ok: false, reason: 'evidence unreadable' });
+      expect(await check([run()], null)).toEqual({ ok: false, reason: 'evidence unreadable' });
+      expect(await check([run()], [], {})).toEqual({
+        ok: false,
+        reason: 'no operator login',
+      });
+    });
+  });
+
   it('needs nothing for an action without evidence rules', async () => {
     const { read } = fakeRead();
     const comment: BrokerAction = { type: 'issue.comment', repo: REPO, issue: 7, body: 'hi' };

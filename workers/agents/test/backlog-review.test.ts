@@ -12,11 +12,13 @@ import {
   LIST_FROM,
   inShadow,
   LIVE_INSTANCES,
+  lookWhy,
   raisesToHuman,
   type BacklogReviewAgent,
 } from '../src/agents/backlog-review.js';
 import { backlogAgents, bundle, POLICY } from '../src/agents/backlog-review/bundle.js';
 import { DeferredStore, type SqlTag } from '../src/agents/backlog-review/deferred.js';
+import { LookStore } from '../src/agents/backlog-review/look.js';
 import type { AgentsEnv } from '../src/env.js';
 import { OWASP_INSTANCE, SANDBOX_INSTANCE } from '../src/instances.js';
 import { testKillSwitch, withHaltState } from './helpers/halt-state.js';
@@ -604,6 +606,54 @@ describe('backlog-review (#132 v1)', () => {
     // The D1 row is now the HOTL write, for the e-mail and the cooldowns.
     expect((await actionRows())[0]).toMatchObject({ route: 'act', detail: 'ok' });
     expect((await rows())[0]).toMatchObject({ issue_updated_at: '2026-12-01T12:00:01.000Z' });
+  });
+
+  it('removes HELP_WANTED directly when the ping of the same verdict is deferred (not quiet)', async () => {
+    actOk = true;
+    const busy = {
+      ...issue,
+      labels: [{ name: 'ACK_OBTAINED' }, { name: 'HELP_WANTED' }],
+      updated_at: '2026-11-25T12:00:00Z',
+    };
+    extraReads = { issue: busy };
+    const both: BacklogVerdict = {
+      ...verdict,
+      actions: [
+        ...verdict.actions,
+        { type: 'issue.label.remove', repo: REPO, issue: 7, labels: ['HELP_WANTED'] },
+      ],
+    };
+    await inAgent([busy], itemScript(both), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      // The removal is the only direct write left; nothing goes to an approval.
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      expect(calls.approvals).toEqual([]);
+    });
+    const actions = await actionRows();
+    expect(actions.map((a) => [a['route'], a['detail']])).toEqual([
+      ['drop', 'deferred:not_quiet'],
+      ['act', 'ok'],
+    ]);
+  });
+
+  it('lists a verdict that needs a human but proposes nothing under Needs a look (ADR 0032)', async () => {
+    const unsure = {
+      ...verdict,
+      actions: [],
+      state: 'waiting_maintainer',
+      confidence: 'medium',
+      uncertainBecause: ['scope_judgment'],
+    };
+    await inAgent([issue], itemScript(unsure), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.approvals).toEqual([]);
+      const rows = new LookStore(
+        (agent as unknown as Internals).sql.bind(agent) as SqlTag,
+      ).unreported();
+      expect(rows).toEqual([
+        expect.objectContaining({ issue: 7, kind: 'issue', why: 'no_proposal', reported_at: null }),
+      ]);
+    });
   });
 
   it('drops a deferred action when its item closed, and lists one deferred for 7 days under Needs a look (ADR 0032)', async () => {
@@ -1618,5 +1668,82 @@ describe('summary e-mail (#132 cutover)', () => {
     });
     expect(mail.sent).toEqual([]);
     expect(await reported()).toEqual([{ reported_at: null }]);
+  });
+});
+
+describe('lookWhy (ADR 0032)', () => {
+  const HEAD = 'a'.repeat(40);
+  const pullVerdict: BacklogVerdict = {
+    ...verdict,
+    target: { repo: REPO, kind: 'pull', number: 12 },
+    actions: [],
+    state: 'needs_rereview',
+  };
+  const reads = (over: Record<string, unknown> = {}) => {
+    const data: Record<string, unknown> = {
+      pull: { head: { sha: HEAD } },
+      pull_runs: {
+        workflow_runs: [{ head_sha: HEAD, status: 'completed', conclusion: 'action_required' }],
+      },
+      pull_files: [{ filename: 'cheatsheets/A.md' }, { filename: 'scripts/x.py' }],
+      pull_reviews: [{ user: { login: 'mackowski' }, state: 'APPROVED', commit_id: HEAD }],
+      ...over,
+    };
+    const read: Parameters<typeof lookWhy>[2] = (req) =>
+      Promise.resolve(
+        data[req.resource] === null
+          ? { ok: false as const, reason: 'x' }
+          : {
+              ok: true as const,
+              data:
+                Array.isArray(data[req.resource]) && (req.query.page ?? 1) > 1
+                  ? []
+                  : data[req.resource],
+            },
+      );
+    return read;
+  };
+
+  it('confirms ci_not_markdown only with held runs and a file that is not Markdown', async () => {
+    const v = { ...pullVerdict, byHand: 'ci_not_markdown' as const };
+    expect(await lookWhy(v, [], reads())).toBe('by_hand:ci_not_markdown');
+    expect(await lookWhy(v, [], reads({ pull_files: [{ filename: 'cheatsheets/A.md' }] }))).toBe(
+      'by_hand_unconfirmed',
+    );
+    expect(await lookWhy(v, [], reads({ pull_runs: { workflow_runs: [] } }))).toBe(
+      'by_hand_unconfirmed',
+    );
+    expect(await lookWhy(v, [], reads({ pull_files: null }))).toBe('by_hand_unconfirmed');
+    // An issue has no CI: never confirmed.
+    expect(await lookWhy({ ...v, target: { ...v.target, kind: 'issue' } }, [], reads())).toBe(
+      'by_hand_unconfirmed',
+    );
+  });
+  it("confirms already_approved only with the operator's approval at the head", async () => {
+    const v = {
+      ...pullVerdict,
+      state: 'ready_to_merge' as const,
+      byHand: 'already_approved' as const,
+    };
+    expect(await lookWhy(v, [], reads())).toBe('by_hand:already_approved');
+    expect(
+      await lookWhy(
+        v,
+        [],
+        reads({
+          pull_reviews: [{ user: { login: 'jmanico' }, state: 'APPROVED', commit_id: HEAD }],
+        }),
+      ),
+    ).toBe('by_hand_unconfirmed');
+  });
+  it('lists a needsHuman or ready_to_merge verdict whose actions all dropped, not one with a proposal', async () => {
+    const v = { ...pullVerdict, needsHuman: true };
+    expect(await lookWhy(v, [{ route: 'drop' }], reads())).toBe('no_proposal');
+    expect(await lookWhy({ ...pullVerdict, state: 'ready_to_merge' }, [], reads())).toBe(
+      'no_proposal',
+    );
+    expect(await lookWhy(v, [{ route: 'approval' }], reads())).toBeUndefined();
+    expect(await lookWhy(v, [{ route: 'defer' }], reads())).toBeUndefined();
+    expect(await lookWhy(pullVerdict, [], reads())).toBeUndefined();
   });
 });

@@ -38,7 +38,8 @@ import {
   UnknownInstanceError,
   unknownInstance,
 } from '../instances.js';
-import { backlogAgents, POLICY } from './backlog-review/bundle.js';
+import { backlogAgents, OPERATOR_LOGIN, POLICY } from './backlog-review/bundle.js';
+import { byHandConfirmed, LookStore, type LookWhy } from './backlog-review/look.js';
 import { mailSupervisorStop, type SupervisorStop, supervisionOf } from './supervision.js';
 import {
   DEFER_MAX_MS,
@@ -53,6 +54,7 @@ import {
   hotlClass,
   hotlGuard,
   retryAfter,
+  statusPingOf,
   type DeferReason,
   type HotlClass,
 } from './backlog-review/hotl.js';
@@ -274,6 +276,8 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       const shadow = inShadow(this.name);
       const deferred = new DeferredStore(this.sql.bind(this));
       deferred.prune(now);
+      const look = new LookStore(this.sql.bind(this));
+      look.prune(now);
       // Deferred HOTL actions first (ADR 0032): no model call; an item that acted is not reviewed
       // again in this run (its write changed it).
       const replayed = shadow
@@ -317,6 +321,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         repos: [repo],
         resources: reads.resources,
         store: runStore,
+        operatorLogin: OPERATOR_LOGIN,
         brokerGuard: () => this.guard(),
         supervise: (runId, step) =>
           this.supervise(runId, { kind: 'tool', name: step.tool, content: step.args }),
@@ -368,7 +373,13 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         // The HOTL classes (shape) and their guards, from typed fields and the broker's read only
         // (ADR 0032): a class whose guard fails is deferred, anything else asks for an approval.
         hotl: async (v, a, snapshot) => {
-          const ctx = { snapshot, now, maintainers: POLICY.maintainers[repo] ?? [] };
+          const base = { snapshot, now, maintainers: POLICY.maintainers[repo] ?? [] };
+          const n = v.target.number;
+          // A status ping its guard holds (not quiet, cooldown) leaves a HELP_WANTED removal in the
+          // same verdict as the only direct write: it acts instead of asking (ADR 0032).
+          const pingWaits =
+            statusPingOf(v, base) !== undefined && guardOf('status_ping', n, snapshot) !== null;
+          const ctx = { ...base, pingWaits };
           const c = hotlClass(v, a, ctx);
           if (c === undefined) return 'approval';
           // The fallback model has not passed the eval suite (#168 M1): once any call of this run
@@ -376,7 +387,6 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           // operator decides through an approval (security review of the OWASP switch,
           // 2026-12-10). `fallbacks` counts before the fallback's answer returns: fails safe.
           if (fallbacks > 0) return 'approval';
-          const n = v.target.number;
           // An open linked pull request or a maintainer's removal is no case for a direct add.
           if (c === 'help_wanted_add' && (await helpWantedBlocked(n))) return 'approval';
           deferInfo.set(deferKey(n, a), { cls: c, updatedAt: snapshot.updatedAt });
@@ -471,6 +481,19 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
                 ];
               }),
             );
+          }
+          // A verdict that needs a human but carries no proposal, or names a by-hand move, goes
+          // under "Needs a look" (ADR 0032); a by-hand reason only as the broker's reads confirm it.
+          if (r.ok && !shadow) {
+            const why = await lookWhy(r.output, r.outcomes, (req) => this.readFn()(listRunId, req));
+            if (why !== undefined)
+              look.add({
+                run_id: r.runId,
+                issue: r.target.number,
+                kind: r.target.kind,
+                why,
+                at: now.toISOString(),
+              });
           }
           try {
             await store.record(r, {
@@ -852,6 +875,26 @@ export function approvalAskFailure(status: number, error?: string): ApprovalAskF
   if (error === 'too many approval requests this hour') return 'rate';
   if (error?.startsWith('stale') === true) return 'stale';
   return 'refused';
+}
+
+/**
+ * Why a routed verdict needs a look (ADR 0032), or undefined: a by-hand reason (confirmed by the
+ * broker's reads or not), or a verdict that needs a human, or is `ready_to_merge`, with no action
+ * that acted, waits for an approval or was deferred.
+ */
+export async function lookWhy(
+  v: BacklogVerdict,
+  outcomes: readonly { route: string }[],
+  read: Parameters<typeof byHandConfirmed>[2],
+): Promise<LookWhy | undefined> {
+  if (v.byHand !== undefined)
+    return (await byHandConfirmed(v.byHand, v.target, read, OPERATOR_LOGIN))
+      ? `by_hand:${v.byHand}`
+      : 'by_hand_unconfirmed';
+  const proposed = outcomes.some(
+    (o) => o.route === 'act' || o.route === 'approval' || o.route === 'defer',
+  );
+  return (v.needsHuman || v.state === 'ready_to_merge') && !proposed ? 'no_proposal' : undefined;
 }
 
 /** Whether a deferral detail names a known reason (D1 and the DO keep only these). */
