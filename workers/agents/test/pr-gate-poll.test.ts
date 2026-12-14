@@ -124,6 +124,7 @@ afterEach(async () => {
 
 describe('pr-gate summary', () => {
   it('keeps an error a poll recorded while the e-mail was being sent', async () => {
+    const sent: { text: string; html: string }[] = [];
     const left = await runInDurableObject(await stub(), async (agent: PrGateAgent) => {
       const i = agent as unknown as Internals & { recordErrors(e: string[]): void };
       agent.setState({ ...agent.state, lastErrors: ['sent with this summary'] });
@@ -131,7 +132,8 @@ describe('pr-gate summary', () => {
       i.env = Object.create(env, {
         EMAIL: {
           value: {
-            send: () => {
+            send: (m: { text: string; html: string }) => {
+              sent.push(m);
               i.recordErrors(['recorded during the send']);
               return Promise.resolve();
             },
@@ -146,6 +148,11 @@ describe('pr-gate summary', () => {
       return agent.state.lastErrors;
     });
     expect(left).toEqual(['recorded during the send']);
+    // The stop link from config ends the summary (#211).
+    expect(
+      sent[0]?.text.trimEnd().endsWith('Stop agents: https://custodes.work/admin/kill-switch/page'),
+    ).toBe(true);
+    expect(sent[0]?.html).toContain('href="https://custodes.work/admin/kill-switch/page"');
   });
 });
 

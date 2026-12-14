@@ -4,6 +4,7 @@ import { CustodesAgent } from '@custodes/core/agent';
 import { AnthropicGateway, OpenRouterMessages, withFallback } from '@custodes/llm';
 import type { Trigger } from '@custodes/schema';
 import type { AgentsEnv } from '../env.js';
+import { sendOperatorMail } from '../operator-mail.js';
 import { SELF_IMPROVEMENT_MANIFEST } from '../manifests.js';
 import { noSuchAction } from '../instances.js';
 import { SelfImprovementBrokerClient, SelfImprovementError } from './self-improvement/client.js';
@@ -164,12 +165,7 @@ export class SelfImprovementAgent extends CustodesAgent<AgentsEnv> {
     }
     const { subject, text } = weeklyMail(outcome, window, runId);
     try {
-      await this.env.EMAIL.send({
-        from: { name: 'Custodes self-improvement', email: this.env.EMAIL_FROM },
-        to: this.env.OPERATOR_EMAIL,
-        subject,
-        text,
-      });
+      await sendOperatorMail(this.env, 'self-improvement', { subject, text });
     } catch (err) {
       console.warn(
         JSON.stringify({ event: 'self-improvement.mail_failed', runId, what: errorType(err) }),

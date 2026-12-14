@@ -134,6 +134,7 @@ After every run, to `OPERATOR_EMAIL` only (`send_email.allowed_destination_addre
 request link and lesson count; or "no lessons" with the number of proposals checked and the window;
 or `open_pr` when an earlier agent pull request is still open; or the failure code; plus the
 injection warning line when a model step flagged one. Ids, counts and code-written words only. A halted agent sends nothing.
+Like every agent e-mail it ends with "Stop agents:" and the kill switch page (`KILL_SWITCH_URL`, #211).
 
 ## Supervisor (ADR 0031)
 

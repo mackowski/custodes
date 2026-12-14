@@ -1263,7 +1263,12 @@ describe('summary e-mail (#132 cutover)', () => {
     expect(m?.html).toContain('&lt;script&gt;');
     expect(m?.html).not.toContain('<script>');
     expect(m?.html).not.toContain('evil.example');
-    expect(m?.html.match(/href="/g)).toHaveLength(1);
+    // The issue link and the configured stop link (#211), nothing from model text.
+    expect(m?.html.match(/href="/g)).toHaveLength(2);
+    expect(m?.html).toContain('href="https://custodes.work/admin/kill-switch/page"');
+    expect(
+      m?.text.trimEnd().endsWith('Stop agents: https://custodes.work/admin/kill-switch/page'),
+    ).toBe(true);
   });
 
   it('counts proposals waiting in the digest by state, numbers only', async () => {

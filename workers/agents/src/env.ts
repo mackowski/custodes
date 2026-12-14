@@ -26,6 +26,11 @@ export interface AgentsEnv extends CustodesEnv {
   OPERATOR_EMAIL: string;
   /** Approval links in e-mails (ADR 0017 amendment): the gateway page behind Cloudflare Access. */
   APPROVAL_LINK_BASE: string;
+  /**
+   * The gateway's kill switch page behind Access (#211), linked at the end of every e-mail
+   * (`sendOperatorMail`); set in every Worker that binds `EMAIL`.
+   */
+  KILL_SWITCH_URL: string;
   /** pr-gate closes pull requests while this is "true" (ADR 0011). */
   PR_GATE_ENFORCE: string;
   /** Jev transport (ADR 0011): "direct" calls OpenRouter with `OPENROUTER_API_KEY`. */

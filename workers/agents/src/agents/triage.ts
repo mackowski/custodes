@@ -4,6 +4,7 @@ import { CustodesAgent } from '@custodes/core/agent';
 import { AnthropicGateway, inertText } from '@custodes/llm';
 import { ApprovalToken } from '@custodes/schema';
 import type { AgentsEnv } from '../env.js';
+import { sendOperatorMail } from '../operator-mail.js';
 import {
   instanceOf,
   noSuchAction,
@@ -448,13 +449,7 @@ export class TriageAgent extends CustodesAgent<AgentsEnv, TriageState> {
     try {
       // Re-check right before the side effect: the closed-issue read above may have taken a while.
       await this.guard();
-      await this.env.EMAIL.send({
-        from: { name: 'Custodes triage', email: this.env.EMAIL_FROM },
-        to: this.env.OPERATOR_EMAIL,
-        subject: digest.subject,
-        text: digest.text,
-        html: digest.html,
-      });
+      await sendOperatorMail(this.env, 'triage', digest);
     } catch (err) {
       const detail = `digest not sent: ${err instanceof Error ? err.message : 'send failed'}`.slice(
         0,

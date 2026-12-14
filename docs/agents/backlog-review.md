@@ -144,7 +144,8 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
   counts). No e-mail when nothing happened and nothing waits, and none while halted. Each HOTL
   action has `reported_at` in D1 (migration `0002_reported.sql`), set only after a sent e-mail, so
   a failed send carries it into the next one. Sender and recipient as triage's digest
-  (`EMAIL_FROM`, `OPERATOR_EMAIL`, `send_email` to the operator only).
+  (`EMAIL_FROM`, `OPERATOR_EMAIL`, `send_email` to the operator only). It, like the stop e-mail,
+  ends with "Stop agents:" and the kill switch page (`KILL_SWITCH_URL`, #211).
 - **HOTL comments carry the broker's visible footer**: a hidden trailer needs `hitl` and
   `bundleOnly` (ADR 0019), so an unreviewed comment is marked as an agent's (accepted by the
   operator on #188, 2026-12-09).

@@ -17,6 +17,7 @@ import {
 } from '@custodes/schema';
 import { BACKLOG_REVIEW_MANIFEST } from '../manifests.js';
 import type { AgentsEnv } from '../env.js';
+import { sendOperatorMail } from '../operator-mail.js';
 import {
   instanceOf,
   noSuchAction,
@@ -497,13 +498,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       const mail = renderSummary({ repo, hotl, waiting, counts, now });
       // Again right before the side effect: the reads above may have taken a while.
       await this.guard();
-      await this.env.EMAIL.send({
-        from: { name: 'Custodes backlog-review', email: this.env.EMAIL_FROM },
-        to: this.env.OPERATOR_EMAIL,
-        subject: mail.subject,
-        text: mail.text,
-        html: mail.html,
-      });
+      await sendOperatorMail(this.env, 'backlog-review', mail);
       await store.markReported(hotl, now.toISOString());
       this.settleCounts(counts);
       console.log(

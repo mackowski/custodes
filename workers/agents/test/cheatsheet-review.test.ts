@@ -458,6 +458,12 @@ describe('cheatsheet-review: failing safe', () => {
       'if no review is on the pull request and no approval e-mail follows',
     );
     expect(mailed.join('\n')).not.toContain('github_error');
+    expect(
+      mailed
+        .at(-1)
+        ?.trimEnd()
+        .endsWith('Stop agents: https://custodes.work/admin/kill-switch/page'),
+    ).toBe(true);
   });
 });
 

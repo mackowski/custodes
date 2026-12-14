@@ -11,6 +11,10 @@ custodes agents resume <agent|*>
 
 On a phone (no CLI): `https://custodes.work/admin/kill-switch/page` shows every agent's state with
 a Halt form (any operator, a reason is required) and a Resume button (approvers only).
+Every agent e-mail ends with a "Stop agents:" link to this page (#211): the Worker's
+`KILL_SWITCH_URL` var, checked on use to be https on exactly this path (pinned to the gateway's
+domain by `packages/core/test/bindings.test.ts`); a bad value sends no e-mail. The link only opens
+the page; halting is still the form's POST.
 
 Only the broker writes the kill switch (#104). The gateway passes the request on with your own
 Cloudflare Access token, and the broker checks it: any operator signed in as a person may halt (the

@@ -239,7 +239,8 @@ published: the operator gets the partial review by e-mail and the label stays on
   posted as COMMENT unless a security or links reviewer confirmed a blocker) and, on OWASP, only in
   the same approved bundle, after the review is posted (#161 item 3). If the review fails, the
   label is not added. pr-gate skips a pull request with this label (`pr-gate/rules.ts`).
-- E-mail to `OPERATOR_EMAIL` only (`send_email.allowed_destination_addresses`).
+- E-mail to `OPERATOR_EMAIL` only (`send_email.allowed_destination_addresses`). Every e-mail
+  ends with "Stop agents:" and the kill switch page (`KILL_SWITCH_URL`, #211).
 
 ## PAT scopes
 

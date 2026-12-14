@@ -286,6 +286,11 @@ describe('SelfImprovementAgent', () => {
       expect(mail[0]?.text).toContain('https://github.com/mackowski/custodes/pull/301');
       // Ids and counts only: no GitHub text, model text or file content.
       expect(mail[0]?.text).not.toMatch(/removed|prompt|typo/);
+      expect(
+        mail[0]?.text
+          .trimEnd()
+          .endsWith('Stop agents: https://custodes.work/admin/kill-switch/page'),
+      ).toBe(true);
     });
   });
 

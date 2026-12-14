@@ -92,7 +92,8 @@ on OWASP/CheatSheetSeries. Rotate it per [rotate-pat](../runbooks/rotate-pat.md)
 - With the webhook installed and the caps not reached, a PR that breaks the guide is closed about
   30–35 minutes after its last change; otherwise at the first poll after that.
 - **07:00 UTC daily** (`0 7 * * *`): sends the summary e-mail. It lists closed PRs, PRs it would
-  close, PRs that need a maintainer, and errors. Nothing is sent when nothing happened.
+  close, PRs that need a maintainer, and errors. Nothing is sent when nothing happened. It
+  ends with "Stop agents:" and the kill switch page (`KILL_SWITCH_URL`, #211).
 - **Caps:** at most 30 evaluations and 5 closes per poll, and 300 evaluations and 10 closes per UTC
   day. One PR is evaluated at most 12 times per UTC day (sandbox runs on demand are exempt), so a few
   PRs edited over and over cannot use up the daily budget; the summary names a PR once when the cap stops a further evaluation (after a change or an error) until the next day. The broker also enforces 5 per hour. Closes over a cap are reported as "would close", and a

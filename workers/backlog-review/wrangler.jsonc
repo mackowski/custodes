@@ -27,6 +27,8 @@
     "EMAIL_FROM": "custodes@custodes.work",
     // Recipient of the summary. Must be a verified Email Routing destination (infra/terraform email module).
     "OPERATOR_EMAIL": "jkb.mackowski@gmail.com",
+    // "Stop agents" link at the end of every e-mail (#211): the gateway's kill switch page.
+    "KILL_SWITCH_URL": "https://custodes.work/admin/kill-switch/page",
   },
   // Secrets (set by deploy-workers with `wrangler secret put -c`): AI_GATEWAY_TOKEN
   "durable_objects": {

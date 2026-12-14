@@ -48,7 +48,7 @@ Issue text and recent titles are wrapped with `untrusted()`.
 ## Outputs
 
 - Daily e-mail to `OPERATOR_EMAIL` (a verified Email Routing destination) at 07:00 UTC, only when
-  there is something to report.
+  there is something to report. It ends with "Stop agents:" and the kill switch page (`KILL_SWITCH_URL`, #211).
 - Status and the last 20 assessments at `/agents/triage-agent/owasp-cheatsheetseries` through the
   Access-protected gateway.
 - Nothing on GitHub, ever.

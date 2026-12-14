@@ -73,6 +73,7 @@ export default defineConfig({
           OPERATOR_EMAIL: 'jkb.mackowski@gmail.com',
           TRACE_PAYLOADS: 'true',
           APPROVAL_LINK_BASE: 'https://custodes.work/admin/approvals/link',
+          KILL_SWITCH_URL: 'https://custodes.work/admin/kill-switch/page',
           PR_GATE_ENFORCE: 'true',
           JEV_TRANSPORT: 'direct',
           JEV_GATEWAY_PATH: 'api/alpha/decisions',
