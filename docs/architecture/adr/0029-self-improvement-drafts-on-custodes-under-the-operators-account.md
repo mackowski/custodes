@@ -169,3 +169,46 @@ merge.
   control is the operator's review of the diff before ready.
 - **Auditability.** Every pull request is attributed by the broker's signed attestation, its
   `Custodes-Agent:` commit trailer and the branch prefix.
+
+## Amendment (2026-12-14): lessons from what the agent knew, inputs from the real thread
+
+The first draft (#217) had four weak lessons:
+
+- two were false: cheatsheet-review removing its own trigger label, under the operator's account,
+  looked like a maintainer's rejection;
+- one real lesson (OWASP 3098, proposal-review accepting self-promotion) went to triage's digest
+  prompt, through the user message, with a model-written caricature fixture that already held the
+  new rule;
+- one was not an agent error (OWASP 2972: a maintainer later finished the pull request himself),
+  and its fixture carried a comment the thread never had.
+
+The operator closed it and decided (2026-12-14, #133), after three independent reviews of the plan:
+
+- **Control labels are no outcome.** Events on `custodes_*` labels are dropped before the model
+  (`isControlLabelEvent`). Other labels an agent sets itself still pass (`shortcut:`).
+- **triage-apply's lessons are proposal-review's.** triage-apply carries out proposal-review's
+  labels and comment unchanged; the assignee is chosen by code, so a lesson about it is described,
+  not encoded. triage has no action of its own and pr-gate's prompt is still code: both leave the
+  lesson suites. The history grant drops them and proposal-review (read-only, no broker records).
+- **Judged on what the agent knew.** The lessons step sees the opening post and the events before
+  the first proposal (context, never citable) through a new `issue` read (public data). A lesson
+  needs a correction the agent could have avoided then; later developments and Custodes' own
+  automation are not lessons. At most 3 lessons a run.
+- **Case inputs come from the real thread, built by code.** proposal-review's input is rebuilt with
+  its own message builder from the thread before the proposal (no cheat sheet text: approximate,
+  marked in the description); template syntax is broken up, not refused. The model writes only the
+  description and `expect`. backlog-review lessons get no case (code cannot rebuild its input yet);
+  its markdown rules may change without one, and its suite still runs on ready.
+- **The agent writes no TypeScript.** proposal-review's system prompt moves to
+  `specialists/proposal-system.md` (imported as text) with a placeholder line
+  `[[UNTRUSTED_DATA_RULES]]` that `withUntrustedRules` fills; `SUITE_FILES` lists the text file. The
+  committed `evals/agents/proposal-review/system.txt` is gone: `evals.yml` writes it with
+  `evals/lib/write-prompts.ts`, which reads the file as text and refuses template syntax in the
+  built prompt, so no agent-written file is imported or run in the job that holds eval secrets
+  (security review of the plan: importing the TypeScript there would have been a new execution
+  path). This replaces the 2026-12-10 decision to keep prompt copies out of the agent's reach.
+
+Consequences: the T4 "code in CI" risk is closed in code for every writable file; a real third-party
+thread now lands in committed fixtures (data, templates broken up; it can steer the Claude review on
+ready, the operator's diff review is the control); a lesson about pr-gate or triage is not drafted
+until their prompts are text files too.

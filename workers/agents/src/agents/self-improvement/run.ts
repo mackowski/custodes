@@ -13,7 +13,7 @@ import {
   type BrokerResponse,
   type HistoryEntry,
 } from '@custodes/schema';
-import type { OutcomeEvent } from './client.js';
+import type { OutcomeEvent, ThreadIssue } from './client.js';
 import { SelfImprovementError } from './client.js';
 import {
   buildDraft,
@@ -26,9 +26,11 @@ import {
 import {
   buildLessonsInput,
   citedLessons,
+  isControlLabelEvent,
   LessonsAnswer,
   MAX_THREADS,
   outcomeEvents,
+  priorEvents,
   type ThreadInput,
 } from './lessons.js';
 import type { RunOutcome } from './mail.js';
@@ -63,6 +65,8 @@ export interface RunDeps {
   verdicts(since: string, until: string): Promise<VerdictRow[]>;
   /** The thread's timeline, comments included, without other agents' comments. */
   timeline(repo: string, number: number): Promise<OutcomeEvent[]>;
+  /** The thread's opening post (title, body, author); null when GitHub has none. */
+  issue(repo: string, number: number): Promise<ThreadIssue | null>;
   /** Open self-improvement pull requests on mackowski/custodes (fork pull requests not counted). */
   openAgentPulls(): Promise<number>;
   file(path: string): Promise<string | null>;
@@ -113,8 +117,9 @@ const OWN_ANCHOR = /#(?:issuecomment|pullrequestreview|discussion_r)-/;
 
 /**
  * Groups proposals by thread (newest thread first, each thread's proposals oldest first) and reads
- * each thread's outcome. What a proposal itself made on GitHub (its own comment or review, by link
- * or id) is never its outcome.
+ * each thread's opening post and timeline: what came before the first proposal is context, what
+ * came after is the outcome. What a proposal itself made on GitHub (its own comment or review, by
+ * link or id) and Custodes' control labels are neither.
  */
 async function threadsOf(d: RunDeps, proposals: readonly Proposal[]): Promise<ThreadInput[]> {
   const byThread = new Map<string, Proposal[]>();
@@ -131,9 +136,15 @@ async function threadsOf(d: RunDeps, proposals: readonly Proposal[]): Promise<Th
         if (id !== undefined && /^\d{1,20}$/.test(id)) own.add(id);
       }
     const events = (await d.timeline(first.repo, first.number)).filter(
-      (e) => !own.has(e.id) && (e.url === null || !own.has(e.url)),
+      (e) => !own.has(e.id) && (e.url === null || !own.has(e.url)) && !isControlLabelEvent(e),
     );
-    out.push({ thread, proposals: ps, events: outcomeEvents(events, first.at) });
+    out.push({
+      thread,
+      issue: await d.issue(first.repo, first.number),
+      before: priorEvents(events, first.at),
+      proposals: ps,
+      events: outcomeEvents(events, first.at),
+    });
   }
   return out;
 }

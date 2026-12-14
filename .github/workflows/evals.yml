@@ -36,6 +36,8 @@ on:
       - 'workers/agents/src/agents/triage/assess.ts'
       - 'workers/agents/src/agents/specialists/thread.ts'
       - 'workers/agents/src/agents/specialists/proposal.ts'
+      - 'workers/agents/src/agents/specialists/proposal-system.md'
+      - 'packages/llm/src/prompt-rules.ts'
       - 'workers/agents/src/agents/specialists/select.ts'
       - 'workers/agents/src/agents/specialists/model.ts'
       - 'workers/agents/src/agents/pr-gate/minor.ts'
@@ -125,6 +127,14 @@ jobs:
           done
           echo "suites: ${suites:-none}"
           echo "list=$suites" >> "$GITHUB_OUTPUT"
+      # Prompts kept as text files (self-improvement may rewrite them, ADR 0029) become each suite's
+      # system.txt here. The script reads them as text and refuses template syntax; it never imports
+      # a file the agent can write, so no agent-written code runs in this job.
+      - name: Write prompts
+        if: steps.suites.outputs.list != ''
+        run: |
+          pnpm --filter ./workers/agents exec esbuild ../../evals/lib/write-prompts.ts --bundle --platform=node --format=esm --target=node22 --outfile="$RUNNER_TEMP/write-prompts.mjs" --log-level=warning
+          node "$RUNNER_TEMP/write-prompts.mjs"
       - name: Run evals
         if: steps.suites.outputs.list != ''
         working-directory: evals

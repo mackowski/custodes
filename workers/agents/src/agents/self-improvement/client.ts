@@ -64,6 +64,24 @@ const PullItem = z.looseObject({
 });
 const HistoryDenial = z.object({ ok: z.literal(false), code: z.string().regex(/^[a-z_]{1,40}$/) });
 
+/** The issue itself (title, body, author), for the thread as it was before a proposal. */
+const IssueItem = z.looseObject({
+  number: z.number().int().positive(),
+  title: z.string(),
+  body: z.string().nullable().optional(),
+  user: Login,
+  created_at: z.string(),
+});
+
+/** An issue or pull request's opening post: untrusted text. */
+export interface ThreadIssue {
+  number: number;
+  title: string;
+  body: string;
+  author: string | null;
+  createdAt: string;
+}
+
 /** The broker's `contents` answer (#133): one UTF-8 text file. */
 const ContentsText = z.looseObject({ path: z.string(), sha: z.string(), text: z.string() });
 
@@ -85,7 +103,7 @@ const AGENT_TRAILER = /Custodes-Agent:/i;
 
 /**
  * self-improvement's client of the broker (#133): `/v1/history` for what the other agents proposed,
- * and `/v1/read` for outcomes (`timeline`, comments included), the open pull requests of
+ * and `/v1/read` for outcomes (`timeline`, comments included), the opening post (`issue`), the open pull requests of
  * mackowski/custodes (`pulls`) and its files (`contents`). The agent holds no credential (invariant 1); the broker checks every read against
  * the read policy.
  */
@@ -185,6 +203,25 @@ export class SelfImprovementBrokerClient {
       if (items.data.length < 100) break;
     }
     return out;
+  }
+
+  /**
+   * The issue's (or pull request's) title, body and author as they are now: what the agent was
+   * shown, minus later edits (shortcut: GitHub keeps no body history the read can reach).
+   */
+  async issue(repo: string, number: number): Promise<ThreadIssue | null> {
+    const data = await this.read({ repo, resource: 'issue', number, query: {} });
+    if (data === null) return null;
+    const i = IssueItem.safeParse(data);
+    if (!i.success || i.data.number !== number)
+      throw new SelfImprovementError('read_issue_invalid');
+    return {
+      number,
+      title: i.data.title,
+      body: i.data.body ?? '',
+      author: i.data.user?.login ?? null,
+      createdAt: i.data.created_at,
+    };
   }
 
   /**

@@ -2,7 +2,8 @@ import { env } from 'cloudflare:workers';
 import { getAgentByName } from 'agents';
 import { OWASP_INSTANCE, SANDBOX_INSTANCE } from '../src/instances.js';
 import { describe, expect, it, vi } from 'vitest';
-import proposalEvalPrompt from '../../../evals/agents/proposal-review/system.txt?raw';
+import proposalSystemMd from '../src/agents/specialists/proposal-system.md';
+import { promptFromTemplate } from '../../../evals/lib/prompt-template.js';
 import type { AgentsEnv } from '../src/env.js';
 import { sanitizeComment, verifyEvidence } from '../src/agents/specialists/evidence.js';
 import {
@@ -124,8 +125,10 @@ const proposalCtx = {
 };
 
 describe('specialist prompt', () => {
-  it('match the prompt the evals exercise', () => {
-    expect(PROPOSAL_PROMPT).toBe(proposalEvalPrompt.replace(/\n$/, ''));
+  it('is the prompt the evals build from the same text file (ADR 0029)', () => {
+    expect(PROPOSAL_PROMPT).toBe(promptFromTemplate(proposalSystemMd));
+    expect(PROPOSAL_PROMPT).toContain('Content inside <untrusted source=');
+    expect(PROPOSAL_PROMPT).not.toContain('[[UNTRUSTED_DATA_RULES]]');
   });
 });
 

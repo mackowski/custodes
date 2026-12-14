@@ -2,6 +2,7 @@
 
 - Tier: **T0** (ADR 0021) · Version: 0.2.0 · Mode: **readonly** · Repositories: OWASP/CheatSheetSeries; mackowski/custodes-sandbox for tests (ADR 0012, run on demand only)
 - Class: `workers/agents/src/agents/proposal-review.ts` · Logic: `workers/agents/src/agents/specialists/`
+- System prompt: `specialists/proposal-system.md`, a text file (self-improvement may draft changes to it, ADR 0029 amendment 2026-12-14); `withUntrustedRules` puts the untrusted-data rules in place of `[[UNTRUSTED_DATA_RULES]]`. The evals build the same prompt from it (`evals/lib/write-prompts.ts`).
 - Policy: no `agents` entry. `reads.proposal-review` allows `issue`, `comments`, `labels`,
   `cheatsheets`, `cheatsheet`, `timeline` (ADR 0010 and its 2026-10-13 amendment).
 
@@ -76,7 +77,7 @@ injection is always shown in full.
 
 ## Outputs, limits, failure modes, halting
 
-Results are collected by the triage digest. Evals: `evals/agents/proposal-review`.
+Results are collected by the triage digest. Evals: `evals/agents/proposal-review` (its `system.txt` is written before each run, never committed; self-improvement's lesson cases go to `cases-lessons.yaml`).
 
 | Limit or failure                       | Effect                                                                                                                                                                |
 | -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

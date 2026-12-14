@@ -10,14 +10,13 @@ import { LESSON_SUITE_NAMES, SUITE_FILES } from '@custodes/schema';
  * it with a suite per role once v1's lessons are reviewed.
  */
 export const SUITE_OF_AGENT: Readonly<Record<string, string>> = {
-  triage: 'triage',
-  // triage-apply carries out triage's proposals: a correction of one is a lesson for triage.
-  'triage-apply': 'triage',
-  'proposal-review': 'proposal-review',
-  'pr-gate': 'pr-gate',
+  // triage-apply carries out proposal-review's answer unchanged (labels, comment; the assignee is
+  // chosen by code): a correction of one is a lesson for proposal-review (2026-12-14, #217 sent
+  // the 3098 lesson to triage's digest prompt). triage and proposal-review are read-only: no
+  // broker record of theirs to correct.
+  'triage-apply': 'proposal-review',
   'backlog-review': 'backlog-review',
 };
-
 export { SUITE_FILES };
 export const SUITES: readonly string[] = LESSON_SUITE_NAMES;
 

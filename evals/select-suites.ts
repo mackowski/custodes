@@ -52,21 +52,19 @@ export const SUITE_PATHS: Record<string, readonly string[]> = {
     'evals/fixtures/backlog-review/',
     ...LESSONS,
   ],
-  triage: [
-    `${AGENTS}triage/prompt.ts`,
-    `${AGENTS}triage/model.ts`,
-    `${AGENTS}triage/assess.ts`,
-    ...LESSONS,
-  ],
+  triage: [`${AGENTS}triage/prompt.ts`, `${AGENTS}triage/model.ts`, `${AGENTS}triage/assess.ts`],
   'proposal-review': [
     `${AGENTS}specialists/proposal.ts`,
+    // The system prompt as a text file and the code that fills its rules placeholder.
+    `${AGENTS}specialists/proposal-system.md`,
+    'packages/llm/src/prompt-rules.ts',
     // Builds the thread part of proposal-review's message.
     `${AGENTS}specialists/thread.ts`,
     `${AGENTS}specialists/select.ts`,
     `${AGENTS}specialists/model.ts`,
     ...LESSONS,
   ],
-  'pr-gate': [`${AGENTS}pr-gate/minor.ts`, `${AGENTS}pr-gate/rules.ts`, ...JEV, ...LESSONS],
+  'pr-gate': [`${AGENTS}pr-gate/minor.ts`, `${AGENTS}pr-gate/rules.ts`, ...JEV],
   // #133: both steps' prompts, request, message builders and their schemas.
   'self-improvement': [`${AGENTS}self-improvement/`],
   'pr-gate-approval': [`${AGENTS}pr-gate/approval.ts`, `${AGENTS}pr-gate/rules.ts`, ...JEV],

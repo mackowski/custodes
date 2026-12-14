@@ -90,7 +90,7 @@ const close = { type: 'pr.close', repo: 'OWASP/CheatSheetSeries', pull: 3, body:
 describe('/v1/history (#133, ADR 0029)', () => {
   it('refuses an unsigned request', async () => {
     const res = await call(
-      { agentId: 'pr-gate', since: '2026-11-01T00:00:00Z', until: '2026-11-02T00:00:00Z' },
+      { agentId: 'triage-apply', since: '2026-11-01T00:00:00Z', until: '2026-11-02T00:00:00Z' },
       { unsigned: true },
     );
     expect(res.status).toBe(401);
@@ -112,11 +112,11 @@ describe('/v1/history (#133, ADR 0029)', () => {
       { since: '2026-11-02T00:00:00Z', until: '2026-11-01T00:00:00Z' },
       { since: '2026-11-01T00:00:00Z', until: '2026-11-02T00:00:00Z', cursor: 'x' },
     ]) {
-      const res = await call({ agentId: 'pr-gate', ...w });
+      const res = await call({ agentId: 'triage-apply', ...w });
       expect(res.status, JSON.stringify(w)).toBe(400);
     }
     const sixty = await call({
-      agentId: 'pr-gate',
+      agentId: 'triage-apply',
       since: '2026-09-02T00:00:00Z',
       until: '2026-11-01T00:00:00Z',
     });
@@ -124,14 +124,14 @@ describe('/v1/history (#133, ADR 0029)', () => {
   });
 
   it('returns audit and approval rows of that agent in the window, ids and actions only', async () => {
-    await auditRow(uuid(1), '2026-10-05T10:00:00.000Z', 'backlog-review', close, {
+    await auditRow(uuid(1), '2026-10-05T10:00:00.000Z', 'triage-apply', close, {
       githubUrl: 'https://github.com/OWASP/CheatSheetSeries/pull/3',
     });
     await auditRow(uuid(2), '2026-10-05T11:00:00.000Z', 'pr-gate', close);
-    await auditRow(uuid(3), '2026-09-01T10:00:00.000Z', 'backlog-review', close);
+    await auditRow(uuid(3), '2026-09-01T10:00:00.000Z', 'triage-apply', close);
     const store = new ApprovalStore(env.AUDIT);
     const req: BrokerRequest = {
-      agentId: 'backlog-review',
+      agentId: 'triage-apply',
       agentVersion: '0.1.0',
       runId: uuid(9),
       triggeredBy: { kind: 'schedule' },
@@ -152,7 +152,7 @@ describe('/v1/history (#133, ADR 0029)', () => {
     );
 
     const res = await call({
-      agentId: 'backlog-review',
+      agentId: 'triage-apply',
       since: '2026-10-01T00:00:00Z',
       until: '2026-10-10T00:00:00Z',
     });
@@ -164,7 +164,7 @@ describe('/v1/history (#133, ADR 0029)', () => {
         kind: 'audit',
         id: uuid(1),
         at: '2026-10-05T10:00:00.000Z',
-        agentId: 'backlog-review',
+        agentId: 'triage-apply',
         actionType: 'pr.close',
         repo: 'OWASP/CheatSheetSeries',
         status: 'allowed',
@@ -175,7 +175,7 @@ describe('/v1/history (#133, ADR 0029)', () => {
         kind: 'approval',
         id: approval.id,
         at: '2026-10-06T00:00:00.000Z',
-        agentId: 'backlog-review',
+        agentId: 'triage-apply',
         actionType: 'issue.label.add',
         repo: 'OWASP/CheatSheetSeries',
         status: 'rejected',
@@ -214,7 +214,7 @@ describe('/v1/history (#133, ADR 0029)', () => {
     const ks = new KillSwitch(env.KILL_SWITCH);
     await ks.halt('self-improvement', 'test', 'tester');
     const res = await call({
-      agentId: 'pr-gate',
+      agentId: 'triage-apply',
       since: '2026-11-01T00:00:00Z',
       until: '2026-11-02T00:00:00Z',
     });
@@ -253,9 +253,9 @@ const fileAnswer = (path: string, text: string, over: object = {}) => ({
 
 describe('contents read (#133)', () => {
   it.each([
-    'workers/agents/src/agents/triage/prompt.ts',
-    'docs/agents/triage.md',
-    'evals/agents/triage/cases-lessons.yaml',
+    'workers/agents/src/agents/specialists/proposal-system.md',
+    'docs/agents/proposal-review.md',
+    'evals/agents/proposal-review/cases-lessons.yaml',
     'evals/agents/self-improvement/cases-lessons.yaml',
     'evals/fixtures/backlog-review/feedback/2026-12-02.jsonl',
     // Read only, to count it against the suite limit (operator decision 2026-12-10).
@@ -284,7 +284,7 @@ describe('contents read (#133)', () => {
   });
 
   it('reads the default branch as text and refuses another repository', async () => {
-    const path = 'docs/agents/triage.md';
+    const path = 'docs/agents/proposal-review.md';
     const fetchImpl = vi.fn((_u: RequestInfo | URL, _i?: RequestInit) =>
       Promise.resolve(Response.json(fileAnswer(path, 'zażółć\n'))),
     );

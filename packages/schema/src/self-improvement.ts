@@ -34,9 +34,11 @@ const A = 'workers/agents/src/agents/';
  * evals/lib/cases-lessons.ts `LESSON_SUITES` must name the same suites (tested).
  */
 export const SUITE_FILES: Readonly<Record<string, readonly string[]>> = {
-  triage: [`${A}triage/prompt.ts`, 'docs/agents/triage.md'],
-  'proposal-review': [`${A}specialists/proposal.ts`, 'docs/agents/proposal-review.md'],
-  'pr-gate': [`${A}pr-gate/minor.ts`, 'docs/agents/pr-gate.md'],
+  // Its system prompt as a text file: the agent writes no TypeScript (ADR 0029, 2026-12-14
+  // addendum). triage and pr-gate are not lesson suites: triage has no action of its own (its
+  // proposals are carried out by triage-apply from proposal-review's answer), and pr-gate's prompt
+  // is still code (shortcut: move it to a text file before adding it back).
+  'proposal-review': [`${A}specialists/proposal-system.md`, 'docs/agents/proposal-review.md'],
   'backlog-review': [
     // Its frontmatter (tools, model, tier) may not change (`existingFileProblem`).
     `${A}backlog-review/item-review/agent.md`,
