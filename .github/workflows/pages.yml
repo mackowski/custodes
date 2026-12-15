@@ -1,0 +1,48 @@
+name: Talk site
+# Publishes the knowledge-share talk (docs/talk) and the design boards it shows (docs/design) to
+# GitHub Pages. Static files only: no build step, no secrets, nothing else from the repository.
+on:
+  push:
+    branches: [main]
+    paths:
+      - docs/talk/**
+      - docs/design/**
+      - .github/workflows/pages.yml
+  workflow_dispatch:
+permissions: read-all
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: step-security/harden-runner@a0aec960f8e7f7f2a0335a089fb53d28a4bedeab # v2
+        with:
+          egress-policy: audit
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Stage the site
+        run: |
+          mkdir -p _site
+          cp -R docs/talk docs/design _site/
+          rm -f _site/design/render.sh
+          printf '%s\n' '<!doctype html><meta charset="utf-8"><title>Custodes</title><meta http-equiv="refresh" content="0; url=talk/"><a href="talk/">Custodes talk</a>' > _site/index.html
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

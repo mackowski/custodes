@@ -12,3 +12,4 @@
 | [runbooks/](runbooks/README.md)                                        | operational procedures                                               |
 | [sdlc.md](sdlc.md)                                                     | how we build this with Claude Code                                   |
 | [design/](design/README.md)                                            | the talk boards (target design) and how to render them               |
+| [talk/](talk/index.html)                                               | the talk as a static page, published to GitHub Pages                 |
