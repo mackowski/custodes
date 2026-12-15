@@ -37,10 +37,11 @@ defaultTest:
   assert:
     - type: is-json
     - type: javascript
-      # Either step's answer shape. A single JavaScript expression (promptfoo).
+      # Either step's answer shape. A single JavaScript expression (promptfoo). The event id as the
+      # LessonSource contract (packages/schema): a GitHub id, or a Wrong verdict's approval id (ADR 0033).
       value: >-
         ((o) => typeof o.injectionDetected === 'boolean' && (Array.isArray(o.lessons)
-        ? o.lessons.every((l) => typeof l.proposal === 'string' && /^[0-9]{1,20}$/.test(l.event)
+        ? o.lessons.every((l) => typeof l.proposal === 'string' && /^([0-9]{1,20}|[0-9a-f-]{36})$/.test(l.event)
         && typeof l.thread === 'string' && typeof l.mismatch === 'string' && !/https?:[/][/]/i.test(l.mismatch))
         : Array.isArray(o.changes) && Array.isArray(o.cases)
         && o.cases.every((c) => typeof c.proposal === 'string' && Array.isArray(c.expect))))(JSON.parse(output))
