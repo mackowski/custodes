@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>How to read a creature</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 960px; min-height: 1840px; box-sizing: border-box; padding: 56px; background: #F3F0E8; font-family: Inter, system-ui, sans-serif; color: #1C2420; display: flex; flex-direction: column; gap: 32px">
+<div style="display: flex; flex-direction: column; gap: 10px">
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 48px; line-height: 1.05; font-weight: 700">How to read a creature</h1>
+<p style="margin: 0; font-size: 17px; line-height: 1.5">Every body part maps to a real property in the code: the trust tier (ADR 0021), the mode in the broker policy, and what the agent is allowed to do.</p>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px">Body shade = trust tier</h2>
+<div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px">
+<div style="display: flex; flex-direction: column; gap: 8px"><div style="height: 56px; border-radius: 28px; background: #9FE3A8; border: 3px solid #1C2420"></div><strong style="font-size: 15px">T0 mint</strong><span style="font-size: 13px; line-height: 1.45; color: #3B443F">Reads and reports. No arms.</span></div>
+<div style="display: flex; flex-direction: column; gap: 8px"><div style="height: 56px; border-radius: 28px; background: #4FBF6A; border: 3px solid #1C2420"></div><strong style="font-size: 15px">T1 green</strong><span style="font-size: 13px; line-height: 1.45; color: #3B443F">Comments, labels, closes. Has arms.</span></div>
+<div style="display: flex; flex-direction: column; gap: 8px"><div style="height: 56px; border-radius: 28px; background: #2E8B57; border: 3px solid #1C2420"></div><strong style="font-size: 15px">T2 forest</strong><span style="font-size: 13px; line-height: 1.45; color: #3B443F">Writes model-authored content. Holds a quill.</span></div>
+<div style="display: flex; flex-direction: column; gap: 8px"><div style="height: 56px; border-radius: 28px; background: #1F6B4E; border: 3px solid #1C2420"></div><strong style="font-size: 15px">T3 deep</strong><span style="font-size: 13px; line-height: 1.45; color: #3B443F">Runs code that is not ours. Lives in a dome.</span></div>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
+
+<div style="background: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 16px; padding: 16px; display: flex; gap: 16px; align-items: center">
+<svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true" style="flex: none"><path d="M36 70 V30" stroke="#1C2420" stroke-width="3"></path><circle cx="36" cy="20" r="13" fill="#D2452F" stroke="#1C2420" stroke-width="3"></circle><path d="M36 12 V20 M29 15 A9 9 0 1 0 43 15" fill="none" stroke="#FFFFFF" stroke-width="2.5" stroke-linecap="round"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 4px"><strong style="font-size: 16px">Red antenna knob</strong><span style="font-size: 14px; line-height: 1.45; color: #3B443F">The kill switch. Every agent has one, and one command halts it.</span></div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 16px; padding: 16px; display: flex; gap: 16px; align-items: center">
+<svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true" style="flex: none"><polygon points="36,8 60,22 60,50 36,64 12,50 12,22" fill="#E0B43C" stroke="#1C2420" stroke-width="3"></polygon><path d="M24 36 l8 8 l16 -18" fill="none" stroke="#1C2420" stroke-width="4" stroke-linecap="round"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 4px"><strong style="font-size: 16px">Amber seal on the chest</strong><span style="font-size: 14px; line-height: 1.45; color: #3B443F">Signed attestation. Every action ends up in the Ed25519-signed audit log.</span></div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 16px; padding: 16px; display: flex; gap: 16px; align-items: center">
+<svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true" style="flex: none"><circle cx="36" cy="36" r="26" fill="#FFF3A6" opacity=".5"></circle><circle cx="36" cy="36" r="14" fill="#FFF3A6" stroke="#1C2420" stroke-width="3"></circle></svg>
+<div style="display: flex; flex-direction: column; gap: 4px"><strong style="font-size: 16px">Forehead glow</strong><span style="font-size: 14px; line-height: 1.45; color: #3B443F">Thinks with a model through AI Gateway. No glow means plain code.</span></div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 16px; padding: 16px; display: flex; gap: 16px; align-items: center">
+<svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true" style="flex: none"><circle cx="16" cy="36" r="10" fill="#FFFFFF" stroke="#1C2420" stroke-width="3"></circle><circle cx="17" cy="38" r="4.5" fill="#1C2420"></circle><circle cx="36" cy="28" r="10" fill="#FFFFFF" stroke="#1C2420" stroke-width="3"></circle><circle cx="37" cy="30" r="4.5" fill="#1C2420"></circle><circle cx="56" cy="36" r="10" fill="#FFFFFF" stroke="#1C2420" stroke-width="3"></circle><circle cx="57" cy="38" r="4.5" fill="#1C2420"></circle></svg>
+<div style="display: flex; flex-direction: column; gap: 4px"><strong style="font-size: 16px">Number of eyes</strong><span style="font-size: 14px; line-height: 1.45; color: #3B443F">How many models look at the work. Three eyes: a multi-model lineup.</span></div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 16px; padding: 16px; display: flex; gap: 16px; align-items: center">
+<svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true" style="flex: none"><path d="M24 14 Q4 38 16 52" fill="none" stroke="#1C2420" stroke-width="3"></path><rect x="14" y="44" width="46" height="30" rx="3" fill="#FFFFFF" stroke="#1C2420" stroke-width="3"></rect><path d="M14 48 L37 62 L60 48" fill="none" stroke="#1C2420" stroke-width="3"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 4px"><strong style="font-size: 16px">Leash to an envelope</strong><span style="font-size: 14px; line-height: 1.45; color: #3B443F">Human in the loop. Nothing happens until the operator approves the e-mailed link.</span></div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 16px; padding: 16px; display: flex; gap: 16px; align-items: center">
+<svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true" style="flex: none"><path d="M6 36 Q36 8 66 36 Q36 64 6 36 Z" fill="#FFFFFF" stroke="#1C2420" stroke-width="3"></path><circle cx="36" cy="36" r="10" fill="#2F6FB0"></circle><circle cx="36" cy="36" r="4" fill="#1C2420"></circle></svg>
+<div style="display: flex; flex-direction: column; gap: 4px"><strong style="font-size: 16px">Floating eye above</strong><span style="font-size: 14px; line-height: 1.45; color: #3B443F">Human on the loop. It acts alone; the operator watches digests and can pull the switch.</span></div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 16px; padding: 16px; display: flex; gap: 16px; align-items: center">
+<svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true" style="flex: none"><path d="M8 50 A28 28 0 1 1 64 50 Z" fill="#D9EEF5" fill-opacity=".6" stroke="#7FB3C8" stroke-width="3"></path><path d="M18 34 Q24 20 36 16" fill="none" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round"></path><rect x="4" y="50" width="64" height="10" rx="5" fill="#9AA5A0" stroke="#1C2420" stroke-width="3"></rect></svg>
+<div style="display: flex; flex-direction: column; gap: 4px"><strong style="font-size: 16px">Glass dome</strong><span style="font-size: 14px; line-height: 1.45; color: #3B443F">T3 sandbox. Untrusted code runs with no credentials and no egress.</span></div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 16px; padding: 16px; display: flex; gap: 16px; align-items: center">
+<svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true" style="flex: none"><path d="M14 64 V34 C14 18 24 8 36 8 C48 8 58 18 58 34 V64 L50 58 L43 64 L36 58 L29 64 L22 58 Z" fill="#4FBF6A" fill-opacity=".45" stroke="#1C2420" stroke-width="3" stroke-dasharray="6 4"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 4px"><strong style="font-size: 16px">Dashed outline</strong><span style="font-size: 14px; line-height: 1.45; color: #3B443F">Shadow mode. It decides what it would do and logs it, but nothing goes live. No one is in shadow today.</span></div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 16px; padding: 16px; display: flex; gap: 16px; align-items: center">
+<svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true" style="flex: none"><path d="M20 8 H52 L36 36 L52 64 H20 L36 36 Z" fill="#F7E7B5" stroke="#1C2420" stroke-width="3" stroke-linejoin="round"></path><path d="M28 56 H44 L36 46 Z" fill="#C98B4E"></path></svg>
+<div style="display: flex; flex-direction: column; gap: 4px"><strong style="font-size: 16px">Hourglass or dial</strong><span style="font-size: 14px; line-height: 1.45; color: #3B443F">Limits: broker rate limits per hour, or run caps on an agent loop.</span></div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 16px; padding: 16px; display: flex; gap: 16px; align-items: center">
+<svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true" style="flex: none"><circle cx="40" cy="22" r="10" fill="#8A5A2B" stroke="#1C2420" stroke-width="3"></circle><rect x="35" y="30" width="10" height="20" fill="#8A5A2B" stroke="#1C2420" stroke-width="3"></rect><rect x="18" y="50" width="44" height="14" rx="2" fill="#D2452F" stroke="#1C2420" stroke-width="3"></rect></svg>
+<div style="display: flex; flex-direction: column; gap: 4px"><strong style="font-size: 16px">What it holds</strong><span style="font-size: 14px; line-height: 1.45; color: #3B443F">Its one job: a stop paddle (close), a red pen (review), a clipboard (verdicts), a mirror and a draft page (lessons).</span></div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 16px; padding: 16px; display: flex; gap: 16px; align-items: center">
+<svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true" style="flex: none"><rect x="8" y="20" width="52" height="38" rx="4" fill="#FFFFFF" stroke="#1C2420" stroke-width="3"></rect><path d="M8 25 L34 43 L60 25" fill="none" stroke="#1C2420" stroke-width="3"></path><circle cx="58" cy="20" r="9" fill="#D2452F" stroke="#1C2420" stroke-width="3"></circle></svg>
+<div style="display: flex; flex-direction: column; gap: 4px"><strong style="font-size: 16px">Red dot on an envelope</strong><span style="font-size: 14px; line-height: 1.45; color: #3B443F">Every e-mail an agent sends ends with a link to the kill-switch page.</span></div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 16px; padding: 16px; display: flex; gap: 16px; align-items: center">
+<svg viewBox="0 0 72 72" width="72" height="72" aria-hidden="true" style="flex: none"><path d="M6 34 Q36 6 66 34 Q36 62 6 34 Z" fill="#FFFFFF" stroke="#1C2420" stroke-width="3"></path><circle cx="36" cy="34" r="11" fill="#2F6FB0"></circle><circle cx="36" cy="34" r="4.5" fill="#1C2420"></circle><circle cx="26" cy="62" r="6" fill="#4FBF6A" stroke="#1C2420" stroke-width="2.5"></circle><circle cx="46" cy="62" r="6" fill="#4FBF6A" stroke="#1C2420" stroke-width="2.5"></circle></svg>
+<div style="display: flex; flex-direction: column; gap: 4px"><strong style="font-size: 16px">One big eye and two lamps</strong><span style="font-size: 14px; line-height: 1.45; color: #3B443F">The supervisor: an agent that judges every step leaving the others. Both lamps must say yes.</span></div>
+</div>
+
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 14px">
+<h2 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px">Ribbon = what runs inside</h2>
+<div style="display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: center"><span style="align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; padding: 5px 12px; border-radius: 6px; background: #6B3FA0; color: #FFFFFF"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M4 8 A4 4 0 1 1 8 12" fill="none" stroke="currentColor" stroke-width="2"/><path d="M8 9 L8 12 L5 12" fill="none" stroke="currentColor" stroke-width="2"/></svg>Agent: tool loop</span><div style="display: flex; flex-direction: column; gap: 2px"><strong style="font-size: 14px">backlog-review, cheatsheet-review (deep mode)</strong><span style="font-size: 14px; line-height: 1.45; color: #3B443F">A model in a loop with tools decides the next step itself, inside run caps and the supervisor.</span></div></div>
+<div style="display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: center"><span style="align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; padding: 5px 12px; border-radius: 6px; background: #2F6FB0; color: #FFFFFF"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M2 6 H14 M2 10 H10" stroke="currentColor" stroke-width="2"/></svg>LLM workflow</span><div style="display: flex; flex-direction: column; gap: 2px"><strong style="font-size: 14px">triage, proposal-review, self-improvement</strong><span style="font-size: 14px; line-height: 1.45; color: #3B443F">Code fixes the steps; a model answers in a checked structure at set points.</span></div></div>
+<div style="display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 16px; align-items: center"><span style="align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.04em; padding: 5px 12px; border-radius: 6px; background: #9A4F12; color: #FFFFFF"><svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><path d="M3 8 l3 3 l7 -7" fill="none" stroke="currentColor" stroke-width="2"/></svg>AI, no LLM: Jev / Clef</span><div style="display: flex; flex-direction: column; gap: 2px"><strong style="font-size: 14px">pr-gate (Jev), supervisor (Clef)</strong><span style="font-size: 14px; line-height: 1.45; color: #3B443F">Decision models answer typed yes/no questions with probabilities. They write no text.</span></div></div>
+</div>
+
+<div style="background: #1C2420; color: #F3F0E8; border-radius: 20px; padding: 24px; display: flex; flex-direction: column; gap: 8px">
+<strong style="font-family: 'Space Grotesk', sans-serif; font-size: 20px">What no creature has: keys</strong>
+<span style="font-size: 15px; line-height: 1.5; color: #D8D3C7">Agents hold no GitHub credentials. Each one only proposes; the Warden (the github-broker) holds one token per agent, checks the policy, and acts.</span>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":960,"height":1840}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

@@ -11,3 +11,4 @@
 | [agents/](agents/README.md)                                            | one page per agent                                                   |
 | [runbooks/](runbooks/README.md)                                        | operational procedures                                               |
 | [sdlc.md](sdlc.md)                                                     | how we build this with Claude Code                                   |
+| [design/](design/README.md)                                            | the talk boards (target design) and how to render them               |
