@@ -115,7 +115,7 @@ function bundleStep(a: ApprovalRequest['action'], i: number): string {
     case 'pr.ci.approve':
       return `<dt>${n} Approve the held CI runs</dt><dd>at commit ${escapeHtml(a.headSha.slice(0, 12))} (the broker checks that only Markdown files changed)</dd>`;
     case 'pr.review.approve':
-      // ADR 0032: an approving review, possibly the pull request's first maintainer approval.
+      // ADR 0033: an approving review, possibly the pull request's first maintainer approval.
       return [
         `<dt>${n} Approve the pull request (APPROVE review) at commit <code>${escapeHtml(a.commitId)}</code></dt><dd>`,
         '<p class="note">This may be its first maintainer approval. Nothing is merged.</p>',
@@ -159,7 +159,7 @@ ${checked}`;
 }
 
 /**
- * "Wrong verdict" (ADR 0032): rejects and tells self-improvement which state was right. A form of
+ * "Wrong verdict" (ADR 0033): rejects and tells self-improvement which state was right. A form of
  * its own, so Approve and Reject never send a state or a note. Options and limits come from code.
  */
 function wrongVerdictForm(): string {

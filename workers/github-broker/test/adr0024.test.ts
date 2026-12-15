@@ -476,7 +476,7 @@ describe('issue.close through act (ADR 0024)', () => {
           issue: 7,
           body: 'Done in #8.',
           stateReason: 'completed',
-          // backlog-review's own HOTL limits refuse a direct close (ADR 0032): the copy has none.
+          // backlog-review's own HOTL limits refuse a direct close (ADR 0033): the copy has none.
         },
         CAP_AGENT,
       ),
@@ -1243,10 +1243,10 @@ describe('runtime writes carry the snapshot the agent read (ADR 0023)', () => {
 
 describe('pr.ci.approve through act() (#132 v2)', () => {
   // Under the copy of the entry: no HOTL limits; backlog-review's own (open, head read, 10 a day,
-  // ADR 0032) are tested below and in hotl.test.ts.
+  // ADR 0033) are tested below and in hotl.test.ts.
   const ci: BrokerAction = { type: 'pr.ci.approve', repo: REPO, pull: 7, headSha: SHA_A };
 
-  it('approves CI directly for backlog-review on any Markdown, with the snapshot it read (ADR 0032)', async () => {
+  it('approves CI directly for backlog-review on any Markdown, with the snapshot it read (ADR 0033)', async () => {
     const gh = fakeGithub({ pull: true, files: ['.github/skills/review.md', 'docs/a.md'] });
     const read = await readPullThread(testEnv, 'backlog-review', runId, REPO, 7);
     if (!read.ok) throw new Error(read.reason);

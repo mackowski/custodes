@@ -23,7 +23,7 @@ export const FULL_REVIEW_LABEL = 'custodes_cheatsheet_review';
 export const FULL_REVIEW_COOLDOWN_MS = 7 * 24 * 3_600_000;
 const HOTL_TYPES = ['issue.comment', 'issue.label.remove', 'issue.label.add'] as const;
 /**
- * Direct CI approvals a rolling day per repository (ADR 0032, operator decision 2026-12-14): not
+ * Direct CI approvals a rolling day per repository (ADR 0033, operator decision 2026-12-14): not
  * part of HOTL_WRITES_PER_DAY; only approvals without an approval id count.
  */
 export const CI_APPROVALS_PER_DAY = 10;
@@ -45,7 +45,7 @@ export async function hotlProblem(
   // order; re-check if dispatch ever runs writes in parallel (security review of #188, Info).
   const audit = new AuditStore(env.AUDIT);
   const since = (ms: number) => new Date(now.getTime() - ms).toISOString();
-  // CI approval of a Markdown-only pull request (ADR 0032): `ciApproveProblem` checks the files
+  // CI approval of a Markdown-only pull request (ADR 0033): `ciApproveProblem` checks the files
   // and the head again after this; here the pull request as the agent read it, and the CI cap.
   if (a.type === 'pr.ci.approve') {
     if (snap === undefined) return 'hotl: a direct write needs the snapshot the agent read';
@@ -66,7 +66,7 @@ export async function hotlProblem(
   }
   // Every other action of this agent runs only behind an approval: a type this function does not
   // handle is refused, so a policy change that drops an action from requiresApproval cannot open
-  // an unbounded direct write (ADR 0032).
+  // an unbounded direct write (ADR 0033).
   if (a.type !== 'issue.comment' && a.type !== 'issue.label.remove' && a.type !== 'issue.label.add')
     return `hotl: ${a.type} needs an approval`;
   if (snap === undefined) return 'hotl: a direct write needs the snapshot the agent read';
@@ -84,7 +84,7 @@ export async function hotlProblem(
       a.issue,
       label === undefined ? {} : { label },
     )) > 0;
-  // Only direct writes count: approved writes (ADR 0032) do not use up the HOTL budget.
+  // Only direct writes count: approved writes (ADR 0033) do not use up the HOTL budget.
   const dailyCap = async () =>
     (await audit.countActionsSince(req.agentId, a.repo, HOTL_TYPES, since(86_400_000), undefined, {
       directOnly: true,
@@ -97,7 +97,7 @@ export async function hotlProblem(
   // act() caps it at 3 a day (TRIGGER_LABEL_DAILY_CAP) before this runs; the OWASP review it
   // starts still waits for the operator's approval (ADR 0024). The 7 days bound the once-per-head
   // evidence check's `committed`-date shortcut (runtime-host `brokerEvidence`).
-  // HELP_WANTED on an unclaimed issue (ADR 0032, operator decision 2026-12-14): open, nobody
+  // HELP_WANTED on an unclaimed issue (ADR 0033, operator decision 2026-12-14): open, nobody
   // assigned, no open pull request linking it, never after a maintainer removed it, one add per
   // item per 90 days (any add of HELP_WANTED on the item counts, approved or direct).
   if (

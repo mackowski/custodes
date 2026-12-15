@@ -174,7 +174,7 @@ export function commentProblem(body: string, repo: string): string | null {
 }
 
 /**
- * Why an action of a `trailer: llm` agent may not be posted with its disclosure (ADR 0032), or
+ * Why an action of a `trailer: llm` agent may not be posted with its disclosure (ADR 0033), or
  * null. The disclosure is built from typed fields only, so they must be there and well formed;
  * and the body must not be able to hide or fake the block that follows it: no `<details>` or
  * `<summary>` tag of its own, and no unclosed code fence that would swallow the block. Other
@@ -207,7 +207,7 @@ export function llmDisclosureProblem(
 /**
  * More files than this is not a Markdown edit to approve CI for. Markdown means a `*.md` file at
  * any path (`changesNonMarkdown`; widened from the cheat sheets and the root `Index.md` by ADR
- * 0032, operator decision 2026-12-14). Accepted residual (threat model E4): a workflow or tool may
+ * 0033, operator decision 2026-12-14). Accepted residual (threat model E4): a workflow or tool may
  * read Markdown (`.github/**\/*.md`, a symlink named `.md`); a fork's workflow run gets no secrets.
  */
 const MAX_CI_FILES = 100;
@@ -216,7 +216,7 @@ const MAX_CI_FILES = 100;
  * Why `pr.ci.approve` may not run, or null (#132 v2): the pull request must be open against the
  * default branch, its head must still be the commit the action names (read before and after its
  * files, so a push in between refuses), and every file it changes, renamed-from paths included,
- * must be Markdown (`*.md`, ADR 0032), at most MAX_CI_FILES. A workflow run of a fork pull
+ * must be Markdown (`*.md`, ADR 0033), at most MAX_CI_FILES. A workflow run of a fork pull
  * request uses the workflow files of its branch, so a changed workflow is never approved.
  */
 export async function ciApproveProblem(

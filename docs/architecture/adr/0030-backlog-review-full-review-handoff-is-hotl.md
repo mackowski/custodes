@@ -1,6 +1,6 @@
 # 0030. backlog-review hands pull requests to full review without an approval (HOTL)
 
-- Status: accepted, amended by 0032
+- Status: accepted, amended by 0033
 - Date: 2026-12-11
 - Deciders: Jakub Maćkowski (decisions on #132, 2026-12-11)
 
@@ -79,7 +79,7 @@ Comments on pull requests stay in the digest (decision of 2026-12-10, #207), and
   pull request, once per 7 days and 3 a day, which costs money only. Threat
   model row D3 is updated.
 
-## Amendment (2026-12-14): CI and HELP_WANTED as HOTL, approvals from the e-mail (ADR 0032)
+## Amendment (2026-12-14): CI and HELP_WANTED as HOTL, approvals from the e-mail (ADR 0033)
 
 Operator decisions on #214:
 
@@ -89,7 +89,7 @@ Operator decisions on #214:
   the head re-read, the default-branch base and the 100-file limit; a broker class caps direct CI
   approvals at 10 a rolling day per repository, outside the 5 shared HOTL writes. This ends "stays
   in the digest until the E4 hardening" above: the E4 residual (Markdown read by tools in a
-  workflow, symlinks; fork runs have no secrets) is accepted in ADR 0032. CI runs before the
+  workflow, symlinks; fork runs have no secrets) is accepted in ADR 0033. CI runs before the
   full-review label; the label is deferred to the next run.
 - **Adding `HELP_WANTED` is HOTL** on an open issue with no assignee and no open linked pull
   request, at most once per item in 90 days, never after a maintainer removed it.

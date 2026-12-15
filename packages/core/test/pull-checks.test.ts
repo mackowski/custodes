@@ -9,7 +9,7 @@ const run = (over: Record<string, unknown> = {}) => ({
   ...over,
 });
 
-describe('pull checks (ADR 0032)', () => {
+describe('pull checks (ADR 0033)', () => {
   it('runsSettledAt: at least one run, all at the head, completed, none held', () => {
     expect(runsSettledAt([run(), run({ conclusion: 'failure' })], HEAD)).toBe(true);
     expect(runsSettledAt([], HEAD)).toBe(false);

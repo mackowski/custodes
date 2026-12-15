@@ -110,7 +110,7 @@ export class AuditStore {
    * Actions of these types by an agent on a repository since a time, counted like the hourly limit
    * (allowed, or started and failed); on one issue or pull request number when `issue` is given.
    * For the HOTL class limits (`hotl.ts`). `directOnly` leaves out records that ran behind an
-   * approval (their record carries `approvalId`), for the HOTL daily caps (ADR 0032). `label`
+   * approval (their record carries `approvalId`), for the HOTL daily caps (ADR 0033). `label`
    * counts only records whose action's labels include it (case-insensitive), for the label
    * cooldowns.
    */
@@ -267,7 +267,7 @@ export class ApprovalStore {
 
   /**
    * Records a human decision. Only pending, unexpired requests can be decided. A rejection may
-   * carry a "Wrong verdict" (ADR 0032): stored in the record's JSON in the same update, so it
+   * carry a "Wrong verdict" (ADR 0033): stored in the record's JSON in the same update, so it
    * needs no migration and `/v1/history` reads it with the record.
    */
   async decide(

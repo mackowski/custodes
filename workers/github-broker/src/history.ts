@@ -41,7 +41,7 @@ export function historyReaders(
 /**
  * The broker's records of what `req.agentId` proposed and did (#133, ADR 0029): audit rows and
  * approval requests in `[since, until)`, oldest first, `HISTORY_PAGE` at a time. Ids, types,
- * statuses and the action JSON only, plus a rejected approval's "Wrong verdict" (ADR 0032): no
+ * statuses and the action JSON only, plus a rejected approval's "Wrong verdict" (ADR 0033): no
  * rationale, reasons, snapshots, signatures or who decided.
  * The readers' kill switch applies, as for `/v1/read`.
  */
@@ -100,7 +100,7 @@ export async function history(
       githubUrl?: string;
       feedback?: unknown;
     };
-    // A "Wrong verdict" on a rejected approval (ADR 0032): only in the stored shape.
+    // A "Wrong verdict" on a rejected approval (ADR 0033): only in the stored shape.
     const feedback =
       row.kind === 'approval' && row.status === 'rejected'
         ? WrongVerdictRecord.safeParse(parsed.feedback)

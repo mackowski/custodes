@@ -7,14 +7,14 @@ export interface TrailerInput {
   /**
    * `hidden`: only the HTML comment, no visible footer (policy `trailer`, ADR 0019). The
    * attestation stays machine-readable for /verify. `llm`: the collapsed LLM disclosure
-   * (`llmDisclosure`) and the HTML comment, no Custodes footer (ADR 0032); needs `disclosure`.
+   * (`llmDisclosure`) and the HTML comment, no Custodes footer (ADR 0033); needs `disclosure`.
    */
   visibility?: 'visible' | 'hidden' | 'llm';
   /** For `llm`: checked by the broker before execution, never model text. */
   disclosure?: LlmDisclosure;
 }
 
-/** What the `llm` disclosure names (ADR 0032). The broker checks both against fixed patterns. */
+/** What the `llm` disclosure names (ADR 0033). The broker checks both against fixed patterns. */
 export interface LlmDisclosure {
   /** The model that answered, fallback included (`ModelId`, set by the agent runtime). */
   model: string;
@@ -26,7 +26,7 @@ export interface LlmDisclosure {
 export const LLM_DISCLOSURE_SUMMARY = '🤖 LLM-assisted';
 
 /**
- * The collapsed disclosure every comment of a `trailer: llm` agent ends with (ADR 0032), built
+ * The collapsed disclosure every comment of a `trailer: llm` agent ends with (ADR 0033), built
  * only from typed fields: the operator's profile link, the model id, the agent and its version,
  * and the attestation link. The broker appends it after the comment rules ran on the body.
  */

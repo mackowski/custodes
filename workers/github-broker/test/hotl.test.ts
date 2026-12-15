@@ -24,7 +24,7 @@ import { readIssueThread, readPullThread } from '../src/thread.js';
 
 const REPO = 'mackowski/custodes-sandbox';
 const runId = '3f1c2b9e-7a4d-4c1e-9b2a-5d6e7f8a9b0c';
-/** The model the runtime names for the `llm` disclosure (ADR 0032). */
+/** The model the runtime names for the `llm` disclosure (ADR 0033). */
 const MODEL = 'openai/gpt-6.2-sol';
 const DAY = 86_400_000;
 
@@ -41,7 +41,7 @@ interface Item {
   pull?: boolean;
   /** The pull request's head commit; `a` × 40 when unset. */
   head?: string;
-  /** The issue's timeline events (the HELP_WANTED add rules, ADR 0032). */
+  /** The issue's timeline events (the HELP_WANTED add rules, ADR 0033). */
   timeline?: unknown[];
 }
 
@@ -448,7 +448,7 @@ describe('daily cap in the broker', () => {
   });
 });
 
-describe('approvals for backlog-review (ADR 0032)', () => {
+describe('approvals for backlog-review (ADR 0033)', () => {
   /** Asks for one bundle approval of these actions on item `n`, at the snapshot the broker reads. */
   async function approved(actions: BrokerAction[], n: number, now: Date, pull = false) {
     const req = await request(actions[0]!, n, pull);
@@ -559,7 +559,7 @@ describe('approvals for backlog-review (ADR 0032)', () => {
     });
   });
 
-  describe('a wrong verdict through the link (ADR 0032)', () => {
+  describe('a wrong verdict through the link (ADR 0033)', () => {
     /** A pending bundle approval of a ping on item `n` and its link token. */
     async function linked(n: number, now: Date) {
       fakeGithub({ [n]: { updatedAt: quiet(now) } });
@@ -664,7 +664,7 @@ describe('approvals for backlog-review (ADR 0032)', () => {
     );
   });
 
-  it('lets a CI approval through only on an open pull request at the head read, 10 a day (ADR 0032)', async () => {
+  it('lets a CI approval through only on an open pull request at the head read, 10 a day (ADR 0033)', async () => {
     const now = nextNow();
     fakeGithub({
       51: { updatedAt: quiet(now), pull: true },
@@ -709,7 +709,7 @@ describe('approvals for backlog-review (ADR 0032)', () => {
     );
   });
 
-  it('adds HELP_WANTED directly to an open, unassigned, unlinked issue only (ADR 0032)', async () => {
+  it('adds HELP_WANTED directly to an open, unassigned, unlinked issue only (ADR 0033)', async () => {
     const now = nextNow();
     policy.maintainers = { ...policy.maintainers, [REPO]: ['mackowski'] };
     const unlabeled = (login: string) => ({
@@ -797,7 +797,7 @@ describe('label cooldowns count the class label only', () => {
   });
 });
 
-describe('pr.review.approve (ADR 0032)', () => {
+describe('pr.review.approve (ADR 0033)', () => {
   const HEAD = 'a'.repeat(40);
   const approve = (pull: number, body = 'Looks good, thanks.', commitId = HEAD): BrokerAction => ({
     type: 'pr.review.approve',
@@ -901,7 +901,7 @@ describe('pr.review.approve (ADR 0032)', () => {
   });
 });
 
-describe('the llm disclosure on every backlog-review text (ADR 0032)', () => {
+describe('the llm disclosure on every backlog-review text (ADR 0033)', () => {
   /** The block and hidden trailer the broker appends for this request's attestation. */
   const tail = (attestationId: string) =>
     '\n\n<details><summary>🤖 LLM-assisted</summary>\n\n' +

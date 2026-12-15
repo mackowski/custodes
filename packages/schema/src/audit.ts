@@ -45,7 +45,7 @@ export const AuditRecord = z.object({
   /** The snapshot a runtime write was checked against (ADR 0023); part of what the agent signed. */
   snapshot: z.union([PullSnapshot, IssueSnapshot]).optional(),
   /**
-   * The model that drafted the action, as the agent runtime named it (ADR 0032: the `llm`
+   * The model that drafted the action, as the agent runtime named it (ADR 0033: the `llm`
    * disclosure prints the same id); part of what the agent signed, shown by `/verify`.
    */
   model: ModelId.optional(),

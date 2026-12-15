@@ -42,7 +42,7 @@ for its judge, like `custodes-cheatsheet-review` and `custodes-pr-gate`; the bin
 and a compromised Worker could use it to spend Workers AI credit outside AI Gateway (as E2 for
 `AI_GATEWAY_TOKEN`).
 
-**Since ADR 0032 (#214):** `custodes-backlog-review` asks for bundle approvals and keeps each link
+**Since ADR 0033 (#214):** `custodes-backlog-review` asks for bundle approvals and keeps each link
 token in its own Durable Object SQLite (`approval_links`) until the summary e-mail, as
 cheatsheet-review and triage already put tokens into their e-mails. Code running in that Worker can
 read its own tokens, but a token decides nothing without an Access session on the approver list,

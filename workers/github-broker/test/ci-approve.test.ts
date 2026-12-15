@@ -40,7 +40,7 @@ describe('ciApproveProblem (#132 v2: CI approval for Markdown-only fork PRs)', (
     expect(await check(github(files))).toBeNull();
   });
 
-  it('passes Markdown at any path (ADR 0032)', async () => {
+  it('passes Markdown at any path (ADR 0033)', async () => {
     const files = [
       { filename: '.github/skills/review.md' },
       { filename: 'foo/Index.md' },

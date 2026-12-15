@@ -1,6 +1,6 @@
 # 0029. self-improvement: draft pull requests on Custodes under the operator's account
 
-- Status: accepted, amended by 0032
+- Status: accepted, amended by 0033
 - Date: 2026-12-10
 - Deciders: Jakub Maćkowski (grill on #133, confirmed 2026-12-09)
 
@@ -213,7 +213,7 @@ thread now lands in committed fixtures (data, templates broken up; it can steer 
 ready, the operator's diff review is the control); a lesson about pr-gate or triage is not drafted
 until their prompts are text files too.
 
-## Amendment (2026-12-14): a "Wrong verdict" rejection is a lesson (ADR 0032)
+## Amendment (2026-12-14): a "Wrong verdict" rejection is a lesson (ADR 0033)
 
 Operator decision on #214: the backlog-review approval page gets a third button, "Wrong verdict". It
 rejects the approval through the broker and stores `{operatorState, note}` on the approval record:

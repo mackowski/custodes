@@ -6,7 +6,7 @@ Proposed change: [agent runtime (ADR 0023)](threat-model-agent-runtime.md).
 Proposed change: [cheatsheet-review deep mode, the first T3 agent (ADR 0027)](../agents/cheatsheet-review.md#deep-mode-adr-0027-accepted).
 Proposed change: [self-improvement, draft pull requests on Custodes itself (ADR 0029)](threat-model-self-improvement.md).
 Proposed change: [the supervisor, a judge before every outbound step (ADR 0031)](adr/0031-supervisor-judges-every-outbound-step.md), section "Security considerations".
-Proposed change: [backlog-review approvals from the e-mail, `pr.review.approve` and the LLM disclosure (ADR 0032)](threat-model-backlog-review.md), section 8.
+Proposed change: [backlog-review approvals from the e-mail, `pr.review.approve` and the LLM disclosure (ADR 0033)](threat-model-backlog-review.md), section 8.
 
 ## Assets
 

@@ -45,7 +45,7 @@ describe('boundaryViolations (ADR 0022)', () => {
     expect(boundaryViolations(boundary, live)).toEqual([]);
   });
 
-  it("holds backlog-review's approvals to bundles, 72 hours and 20 an hour (ADR 0032)", () => {
+  it("holds backlog-review's approvals to bundles, 72 hours and 20 an hour (ADR 0033)", () => {
     const b = boundary.agents['backlog-review']!;
     const p = live.agents['backlog-review']!;
     expect(p).toMatchObject({ bundleOnly: true, approvalTtlHours: 72, rateLimitPerHour: 20 });
@@ -143,7 +143,7 @@ describe('boundaryViolations (ADR 0022)', () => {
     expect(boundaryViolations(t3, ceiling)).toEqual([]);
   });
 
-  it('ranks the llm disclosure between hidden and visible (ADR 0032)', () => {
+  it('ranks the llm disclosure between hidden and visible (ADR 0033)', () => {
     const withTrailer = (trailer: AgentPolicy['trailer']): Policy => ({
       ...ceiling,
       agents: { x: { ...agent, mode: 'hitl', trailer, bundleOnly: true } },

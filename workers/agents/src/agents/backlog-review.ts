@@ -82,7 +82,7 @@ export { BACKLOG_REVIEW_MANIFEST };
  * Shadow per instance (#132 cutover, decisions 2026-12-03). In shadow every routed action goes to
  * the D1 digest and nothing reaches GitHub. Live, the HOTL classes (`hotl.ts`) run through the
  * broker within the caps, and every other action of a verdict goes into one broker approval,
- * linked from the summary e-mail (ADR 0032).
+ * linked from the summary e-mail (ADR 0033).
  * The sandbox went live with #188; OWASP went live on 2026-12-10 (operator decision on #132,
  * docs/runbooks/backlog-review-cutover.md §3) after the sandbox e2e of HELP_WANTED removal. The
  * operator accepted going live before the sandbox status-ping run (due 2026-12-17) and before the
@@ -249,13 +249,13 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         ci_approve: new Set(),
         help_wanted_add: labelled,
       };
-      // Direct CI approvals of the last 24 hours (ADR 0032): the agent's copy of the broker's cap.
+      // Direct CI approvals of the last 24 hours (ADR 0033): the agent's copy of the broker's cap.
       const ciBefore = this.countMarks('pr.ci.approve', ago(24 * 3_600_000));
       // One full-review add per run, none while a review runs (option D on #212): each review
       // started by the agent gets cheatsheet-review's one deep pass per repository (ADR 0027).
       const reviewRunning = fullReviewRunning(pulls, now);
       const run = { reviewAdds: 0, ci: 0 };
-      /** The guard of class `c` on item `n` now (ADR 0032): why it must wait, or null. */
+      /** The guard of class `c` on item `n` now (ADR 0033): why it must wait, or null. */
       const guardOf = (c: HotlClass, n: number, snapshot: IssueSnapshot | PullSnapshot) =>
         hotlGuard(c, {
           snapshot,
@@ -287,7 +287,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       deferred.prune(now);
       const look = new LookStore(this.sql.bind(this));
       look.prune(now);
-      // Deferred HOTL actions first (ADR 0032): no model call; an item that acted is not reviewed
+      // Deferred HOTL actions first (ADR 0033): no model call; an item that acted is not reviewed
       // again in this run (its write changed it).
       const replayed = shadow
         ? new Set<number>()
@@ -364,7 +364,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
             ...(snapshot ? { snapshot } : {}),
             ...(model !== undefined ? { model } : {}),
           }),
-        // One bundle per verdict (ADR 0032): the token stays in this Durable Object for the
+        // One bundle per verdict (ADR 0033): the token stays in this Durable Object for the
         // summary e-mail; only the approval id and an error enum go back to the runtime.
         requestBundle: (bundle, rationale, runId, model) =>
           this.askApproval(bundle, rationale, runId, triggeredBy, model, now),
@@ -383,12 +383,12 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         // Code raises: anything short of certain, or a state no rule covers, goes to a human.
         raiseNeedsHuman: raisesToHuman,
         // The HOTL classes (shape) and their guards, from typed fields and the broker's read only
-        // (ADR 0032): a class whose guard fails is deferred, anything else asks for an approval.
+        // (ADR 0033): a class whose guard fails is deferred, anything else asks for an approval.
         hotl: async (v, a, snapshot) => {
           const base = { snapshot, now, maintainers: POLICY.maintainers[repo] ?? [] };
           const n = v.target.number;
           // A status ping its guard holds (not quiet, cooldown) leaves a HELP_WANTED removal in the
-          // same verdict as the only direct write: it acts instead of asking (ADR 0032).
+          // same verdict as the only direct write: it acts instead of asking (ADR 0033).
           const pingWaits =
             statusPingOf(v, base) !== undefined && guardOf('status_ping', n, snapshot) !== null;
           const ctx = { ...base, pingWaits };
@@ -402,7 +402,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           // An open linked pull request or a maintainer's removal is no case for a direct add.
           if (c === 'help_wanted_add' && (await helpWantedBlocked(n))) return 'approval';
           deferInfo.set(deferKey(n, a), { cls: c, updatedAt: snapshot.updatedAt });
-          // One HOTL write per verdict, the CI approval first (ADR 0032): the full-review label
+          // One HOTL write per verdict, the CI approval first (ADR 0033): the full-review label
           // waits for the next run.
           if (
             c === 'full_review_label' &&
@@ -429,7 +429,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           // hour; the tree's usdPerDay bounds it, and a non-zero `unrecorded` across consecutive
           // `backlog-review.run` logs is the signal (security review r3 of #168, L1).
           if (!r.ok) this.addCounts({ [`child:${r.stop}`]: 1 });
-          // An approval the broker did not create, once per verdict, for the e-mail (ADR 0032).
+          // An approval the broker did not create, once per verdict, for the e-mail (ADR 0033).
           if (r.ok) {
             const failed = approvalFailureOf(r.outcomes);
             if (failed !== undefined) this.addCounts({ [`approval:${failed}`]: 1 });
@@ -472,7 +472,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
           const issueUpdatedAt = wrote
             ? this.clock().toISOString()
             : (updatedAt.get(r.target.number) ?? '');
-          // The verdict's deferred HOTL actions replace the item's earlier ones (ADR 0032).
+          // The verdict's deferred HOTL actions replace the item's earlier ones (ADR 0033).
           if (r.ok && !shadow) {
             const n = r.target.number;
             deferred.replaceFor(
@@ -504,7 +504,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
             );
           }
           // A verdict that needs a human but carries no proposal, or names a by-hand move, goes
-          // under "Needs a look" (ADR 0032); a by-hand reason only as the broker's reads confirm it.
+          // under "Needs a look" (ADR 0033); a by-hand reason only as the broker's reads confirm it.
           if (r.ok && !shadow) {
             const why = await lookWhy(r.output, r.outcomes, (req) => this.readFn()(listRunId, req));
             if (why !== undefined)
@@ -588,7 +588,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
   }
 
   /**
-   * Tries the deferred HOTL actions that are due (ADR 0032), with no model call: an item changed
+   * Tries the deferred HOTL actions that are due (ADR 0033), with no model call: an item changed
    * since its verdict (or closed) drops them, so the usual re-review decides again; an unchanged
    * one gets a fresh broker read, the class's guard again, a HOTL slot, and the stored action.
    * After DEFER_MAX_MS an action that never acted is left for "Needs a look". Returns the items
@@ -707,7 +707,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
   }
 
   /**
-   * Asks the broker for one approval of a verdict's bundle (ADR 0032) and keeps its link token in
+   * Asks the broker for one approval of a verdict's bundle (ADR 0033) and keeps its link token in
    * this Durable Object's SQLite (`approval_links`) for the summary e-mail: never in D1, a log or a
    * span. A refusal comes back as an `ApprovalAskFailure` enum, which D1 keeps in the action's
    * detail for the e-mail. A halt is not a failure: it stops the tree.
@@ -748,7 +748,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
   }
 
   /**
-   * Approval links of this instance (ADR 0032): the approval id, the child run that proposed it
+   * Approval links of this instance (ADR 0033): the approval id, the child run that proposed it
    * (its D1 verdict's `run_id`), the item, the link token, its expiry and when a summary e-mail
    * listed it. The token is a credential for the operator's click: it leaves this table only into
    * the e-mail to the operator.
@@ -843,7 +843,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
   }
 
   /**
-   * The summary e-mail (#132 cutover, ADR 0032): from the cron only at 07:00 and 16:00 Warsaw time,
+   * The summary e-mail (#132 cutover, ADR 0033): from the cron only at 07:00 and 16:00 Warsaw time,
    * or on demand (`force`, the operator's `/summary` route). The 07:00 one goes out even on a quiet
    * day (heartbeat); at 16:00 nothing is sent when nothing happened and nothing waits. Each approval
    * link and "Needs a look" item is listed in one e-mail only, at most SECTION_CAP of each, oldest
@@ -940,7 +940,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
         counts: otherCounts,
         heartbeat: { lastRun: this.meta('last_run'), pending: pending?.n ?? 0 },
       };
-      // The 07:00 cron e-mail goes out on a quiet day too, so a stopped cron shows (ADR 0032).
+      // The 07:00 cron e-mail goes out on a quiet day too, so a stopped cron shows (ADR 0033).
       const heartbeat = !force && warsawHour(now) === HEARTBEAT_HOUR;
       if (!heartbeat && !hasContent(input)) return { ok: true, detail: 'nothing to report' };
       const mail = renderSummary(input);
@@ -1002,7 +1002,7 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
 }
 
 /**
- * Why the broker made no approval for a bundle (ADR 0032), for the summary e-mail's "approvals not
+ * Why the broker made no approval for a bundle (ADR 0033), for the summary e-mail's "approvals not
  * created" section: an enum, never the broker's text.
  */
 export type ApprovalAskFailure =
@@ -1022,7 +1022,7 @@ export function approvalAskFailure(status: number, error?: string): ApprovalAskF
 }
 
 /**
- * Why a routed verdict needs a look (ADR 0032), or undefined: a by-hand reason (confirmed by the
+ * Why a routed verdict needs a look (ADR 0033), or undefined: a by-hand reason (confirmed by the
  * broker's reads or not), or a verdict that needs a human, or is `ready_to_merge`, with no action
  * that acted, waits for an approval or was deferred.
  */
@@ -1042,7 +1042,7 @@ export async function lookWhy(
 }
 
 /**
- * Why a verdict's approval was not created (ADR 0032), from its outcomes' details: the
+ * Why a verdict's approval was not created (ADR 0033), from its outcomes' details: the
  * `ApprovalAskFailure` enum, `not_requested` (the fresh read failed), or undefined.
  */
 export function approvalFailureOf(

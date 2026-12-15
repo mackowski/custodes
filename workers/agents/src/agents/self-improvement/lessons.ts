@@ -51,7 +51,7 @@ export function isControlLabelEvent(e: OutcomeEvent): boolean {
 export const WRONG_VERDICT_EVENT = 'wrong_verdict';
 
 /**
- * The outcome events of the operator's "Wrong verdict" rejections (ADR 0032, ADR 0029 amendment):
+ * The outcome events of the operator's "Wrong verdict" rejections (ADR 0033, ADR 0029 amendment):
  * one per proposal that carries one, with the approval id as its event id (the citation), the
  * state the operator says was right and the note as its body. Built by code from the broker's
  * record; the note reaches the model inside the thread's `untrusted()` block like every event.

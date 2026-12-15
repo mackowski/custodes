@@ -179,7 +179,7 @@ export const LessonSource = z.strictObject({
   proposal: z.string().regex(/^([0-9a-f-]{36}|verdict:\d{1,12})$/),
   /**
    * The GitHub timeline event or comment id that showed the outcome, or, for a "Wrong verdict"
-   * rejection (ADR 0029 amendment, ADR 0032), the approval id itself.
+   * rejection (ADR 0029 amendment, ADR 0033), the approval id itself.
    */
   event: z.string().regex(/^(\d{1,20}|[0-9a-f-]{36})$/),
   /** The issue or pull request, `owner/repo#n`. */
@@ -229,7 +229,7 @@ export const HistoryEntry = z.strictObject({
   action: z.unknown(),
   githubUrl: z.url().optional(),
   /**
-   * approval only: the operator rejected it as a wrong verdict (ADR 0032), with the state they say
+   * approval only: the operator rejected it as a wrong verdict (ADR 0033), with the state they say
    * was right and their note (untrusted for the reader, like every history field).
    */
   feedback: WrongVerdictRecord.optional(),

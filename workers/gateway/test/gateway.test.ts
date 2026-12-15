@@ -638,7 +638,7 @@ describe('public /verify (ADR 0018, R1)', () => {
     });
   });
 
-  it('shows the model that drafted the action, signed in the record (ADR 0032)', async () => {
+  it('shows the model that drafted the action, signed in the record (ADR 0033)', async () => {
     const broker = await brokerWith((r) => ({ ...r, model: 'openai/gpt-6.2-sol' }));
     expect(await verify(broker)).toMatchObject({
       valid: true,
@@ -980,7 +980,7 @@ describe('bundle approval page for a pull request (ADR 0024)', () => {
     expect(html).not.toContain('<img');
     expect(html).not.toContain('<b>x</b>');
   });
-  it('shows an approving review with its commit and full body, escaped (ADR 0032)', () => {
+  it('shows an approving review with its commit and full body, escaped (ADR 0033)', () => {
     const approve = {
       type: 'pr.review.approve' as const,
       repo,
@@ -1000,7 +1000,7 @@ describe('bundle approval page for a pull request (ADR 0024)', () => {
     expect(html).toContain('LGTM &lt;img src=x onerror=alert(1)&gt;');
     expect(html).not.toContain('<img');
   });
-  it('says a click while the agent is halted decided nothing (ADR 0032)', () => {
+  it('says a click while the agent is halted decided nothing (ADR 0033)', () => {
     const html = resultPage({ result: 'halted' });
     expect(html).toContain('the agent is halted');
     expect(html).toContain('still pending');
@@ -1256,7 +1256,7 @@ describe("admin writes forward the operator's own Access token to the broker (#1
     expect(JSON.parse(seen[0]?.body ?? '{}')).toEqual({ decision: 'rejected' });
   });
 
-  it('sends a wrong verdict to the broker as a rejection with the state and note (ADR 0032)', async () => {
+  it('sends a wrong verdict to the broker as a rejection with the state and note (ADR 0033)', async () => {
     const { res, seen, jwt } = await send(
       '/admin/approvals/link/abc.1.def',
       approver(),

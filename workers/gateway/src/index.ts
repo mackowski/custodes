@@ -281,7 +281,7 @@ admin.post('/approvals/link/:token', async (c) => {
   const choice = form['decision'];
   if (choice !== 'approve' && choice !== 'reject' && choice !== 'wrong_verdict')
     return c.json({ error: 'bad decision' }, 400);
-  // "Wrong verdict" (ADR 0032): a rejection with the state the operator says was right and a
+  // "Wrong verdict" (ADR 0033): a rejection with the state the operator says was right and a
   // short note; the broker stores both on the approval and checks the agent again.
   let feedback: WrongVerdict | undefined;
   if (choice === 'wrong_verdict') {

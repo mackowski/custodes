@@ -26,7 +26,7 @@ describe('ACTION_REGISTRY (ADR 0021, ADR 0022)', () => {
     expect(Object.keys(ACTION_REGISTRY).sort()).toEqual([...BrokerActionType.options].sort());
   });
 
-  it('makes pr.review.approve T1 and critical: a hotl agent must keep it behind an approval (ADR 0032)', () => {
+  it('makes pr.review.approve T1 and critical: a hotl agent must keep it behind an approval (ADR 0033)', () => {
     expect(ACTION_REGISTRY['pr.review.approve']).toEqual({ tier: 'T1', risk: 'critical' });
     const grant = { ...agent, actions: ['issue.comment', 'pr.review.approve'] };
     expect(AgentPolicy.safeParse(grant).success).toBe(false);

@@ -554,7 +554,7 @@ describe('decideApproval on a bundle', () => {
     expect(run.writes()).toEqual([]);
   });
 
-  it('runs nothing and decides nothing when the agent is halted at decision time (ADR 0032)', async () => {
+  it('runs nothing and decides nothing when the agent is halted at decision time (ADR 0033)', async () => {
     const c = await created();
     const run = fakeGithub(c.issue, c.n);
     const ks = new KillSwitch(env.KILL_SWITCH);

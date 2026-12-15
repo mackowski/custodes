@@ -83,7 +83,7 @@ describe('ProgressState', () => {
   });
 });
 
-describe('BacklogVerdict (ADR 0032: a ready proposal or a by-hand reason)', () => {
+describe('BacklogVerdict (ADR 0033: a ready proposal or a by-hand reason)', () => {
   const verdict = {
     target: { repo: 'OWASP/CheatSheetSeries', kind: 'pull', number: 12 },
     actions: [],

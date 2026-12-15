@@ -143,10 +143,10 @@ export async function act(
   if (halt.halted) return deny('halted', halt.reason ?? 'halted', 'halted');
 
   // Set only once the approval below was verified in this call: what lets an approved action skip
-  // the HOTL class limits (ADR 0032). Never derived from `req.approvalId` alone.
+  // the HOTL class limits (ADR 0033). Never derived from `req.approvalId` alone.
   let approvalVerified = false;
   // An approval id on an action that needs none is still checked in full: a bundle may cover an
-  // action the agent narrowed out of HOTL (ADR 0032). `/v1/act` refuses an agent request that
+  // action the agent narrowed out of HOTL (ADR 0033). `/v1/act` refuses an agent request that
   // carries an approval id, so only `decideApproval` and `runBundle` get here with one.
   if (decision.needsApproval || req.approvalId !== undefined) {
     if (!req.approvalId) return deny('approval_required', 'this action needs a human approval');
@@ -205,7 +205,7 @@ export async function act(
       return deny('policy_denied', `comment refused: ${problem.replace('_', ' ')}`);
   }
 
-  // ADR 0032: a `trailer: llm` agent's text carries a disclosure built from typed fields, which the
+  // ADR 0033: a `trailer: llm` agent's text carries a disclosure built from typed fields, which the
   // body must not hide or fake.
   const disclosure = llmDisclosureProblem(env, req.agentId, req.model, req.action);
   if (disclosure !== null) return deny('policy_denied', disclosure);
@@ -214,7 +214,7 @@ export async function act(
   // issue.close always reads the issue: GitHub's issue endpoints accept a pull request number, and
   // closing one is pr.close's grant, not issue.close's. A runtime write carries the snapshot the
   // agent read, and runs only if the target still matches it (ADR 0023). A failed read refuses.
-  // pr.review.approve always reads the pull request: it runs only on the head it names (ADR 0032).
+  // pr.review.approve always reads the pull request: it runs only on the head it names (ADR 0033).
   if (
     req.action.type === 'issue.close' ||
     req.action.type === 'pr.review.approve' ||
@@ -226,7 +226,7 @@ export async function act(
   }
 
   // ADR 0021, #132 cutover (option B, 2026-12-09): backlog-review's HOTL class limits, for its
-  // direct writes only (an approval verified above means a human checked it, ADR 0032).
+  // direct writes only (an approval verified above means a human checked it, ADR 0033).
   if (req.agentId === HOTL_AGENT && !approvalVerified) {
     const problem = await hotlProblem(env, req, now);
     if (problem !== null) return deny('policy_denied', problem);
@@ -360,7 +360,7 @@ async function threadProblem(env: BrokerEnv, req: BrokerRequest): Promise<string
   if (!thread.ok) return `cannot check the thread: ${thread.reason}`;
   if (req.snapshot !== undefined && canonicalJson(thread.snapshot) !== canonicalJson(req.snapshot))
     return 'stale: the target changed since it was read';
-  // An approving review lands on an open pull request at exactly the commit it names (ADR 0032).
+  // An approving review lands on an open pull request at exactly the commit it names (ADR 0033).
   if (
     req.action.type === 'pr.review.approve' &&
     (!('headSha' in thread.snapshot) ||

@@ -1,6 +1,6 @@
 /**
  * Facts about a pull request's head that code checks before backlog-review's approving review and
- * its "by hand" reasons (ADR 0032), from GitHub's raw `pull_runs`, `pull_reviews` and `pull_files`
+ * its "by hand" reasons (ADR 0033), from GitHub's raw `pull_runs`, `pull_reviews` and `pull_files`
  * answers through the broker; never model text. One rule for the dispatcher's evidence check
  * (`brokerEvidence`) and the agent's `byHand` check.
  */

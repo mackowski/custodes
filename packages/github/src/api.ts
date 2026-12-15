@@ -395,7 +395,7 @@ export async function executeAction(
     }
     case 'pr.review.approve': {
       // The same review endpoint, APPROVE with no inline comments, pinned to the commit the broker
-      // checked is still the head (ADR 0032).
+      // checked is still the head (ADR 0033).
       const r = await api.createInlinePullReview(action.repo, action.pull, {
         commitId: action.commitId,
         event: 'APPROVE',

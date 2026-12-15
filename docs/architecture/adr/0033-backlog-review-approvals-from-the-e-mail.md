@@ -1,4 +1,4 @@
-# 0032. backlog-review: approvals from the e-mail, LLM disclosure, deferring and CI HOTL
+# 0033. backlog-review: approvals from the e-mail, LLM disclosure, deferring and CI HOTL
 
 - Status: accepted
 - Date: 2026-12-14

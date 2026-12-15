@@ -181,7 +181,7 @@ describe('/v1/history (#133, ADR 0029)', () => {
         repo: 'OWASP/CheatSheetSeries',
         status: 'rejected',
         action: req.action,
-        // A wrong verdict (ADR 0032): the state and note, never who decided.
+        // A wrong verdict (ADR 0033): the state and note, never who decided.
         feedback: {
           operatorState: 'waiting_author',
           note: 'Asked for changes yesterday.',

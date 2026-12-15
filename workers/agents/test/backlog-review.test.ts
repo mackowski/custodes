@@ -52,7 +52,7 @@ interface Calls {
   reads: string[];
   /** Every call that is not a read or an approval request. */
   writes: string[];
-  /** Bundle approval requests (ADR 0032): the action types of each. */
+  /** Bundle approval requests (ADR 0033): the action types of each. */
   approvals: string[][];
 }
 
@@ -95,7 +95,7 @@ let extraReads: Record<string, unknown> = {};
 let actOk = false;
 /** When true, `/v1/act` answers with a body the agent cannot parse (a broker 5xx). */
 let actBroken = false;
-/** The `model` field of every `/v1/act` request: what the broker's llm disclosure names (ADR 0032). */
+/** The `model` field of every `/v1/act` request: what the broker's llm disclosure names (ADR 0033). */
 let actModels: unknown[] = [];
 
 function fakeBroker(open: unknown[], calls: Calls) {
@@ -393,7 +393,7 @@ describe('backlog-review (#132 v1)', () => {
         expect(model.calls).toBe(4);
         // One direct write, and no approval request.
         expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
-        // Named for the broker's llm disclosure: the model that answered (ADR 0032).
+        // Named for the broker's llm disclosure: the model that answered (ADR 0033).
         expect(actModels).toEqual(['openai/gpt-6.2-sol']);
       },
       { clock: wroteAt },
@@ -464,7 +464,7 @@ describe('backlog-review (#132 v1)', () => {
     ]);
   });
 
-  it('removes HELP_WANTED directly and sends every other action to one approval (ADR 0032)', async () => {
+  it('removes HELP_WANTED directly and sends every other action to one approval (ADR 0033)', async () => {
     actOk = true;
     const helpWanted = {
       ...issue,
@@ -506,7 +506,7 @@ describe('backlog-review (#132 v1)', () => {
     });
   });
 
-  it('asks one approval per verdict after the HOTL write, with a fresh read, and keeps the token in the Durable Object only (ADR 0032)', async () => {
+  it('asks one approval per verdict after the HOTL write, with a fresh read, and keeps the token in the Durable Object only (ADR 0033)', async () => {
     actOk = true;
     const helpWanted = {
       ...issue,
@@ -546,7 +546,7 @@ describe('backlog-review (#132 v1)', () => {
     expect(dump).not.toContain(TOKEN_MAC);
   });
 
-  it('records why the broker made no approval as an enum (ADR 0032)', async () => {
+  it('records why the broker made no approval as an enum (ADR 0033)', async () => {
     approvalError = 'too many pending approvals';
     const unsure = { ...verdict, confidence: 'medium', uncertainBecause: ['scope_judgment'] };
     await inAgent([issue], itemScript(unsure), async (agent, calls) => {
@@ -564,7 +564,7 @@ describe('backlog-review (#132 v1)', () => {
     });
   });
 
-  it('defers a status ping on a busy item, then sends it unchanged after 5 quiet days with no model call (ADR 0032)', async () => {
+  it('defers a status ping on a busy item, then sends it unchanged after 5 quiet days with no model call (ADR 0033)', async () => {
     actOk = true;
     const busy = { ...issue, updated_at: '2026-11-25T12:00:00Z' };
     extraReads = { issue: busy };
@@ -641,7 +641,7 @@ describe('backlog-review (#132 v1)', () => {
     ]);
   });
 
-  it('lists a verdict that needs a human but proposes nothing under Needs a look (ADR 0032)', async () => {
+  it('lists a verdict that needs a human but proposes nothing under Needs a look (ADR 0033)', async () => {
     const unsure = {
       ...verdict,
       actions: [],
@@ -668,7 +668,7 @@ describe('backlog-review (#132 v1)', () => {
     );
   });
 
-  it('drops a deferred action when its item closed, and lists one deferred for 7 days under Needs a look (ADR 0032)', async () => {
+  it('drops a deferred action when its item closed, and lists one deferred for 7 days under Needs a look (ADR 0033)', async () => {
     const busy = { ...issue, updated_at: '2026-11-25T12:00:00Z' };
     extraReads = { issue: busy };
     await inAgent([busy], itemScript(verdict), async (agent) => {
@@ -739,7 +739,7 @@ describe('backlog-review (#132 v1)', () => {
     });
   });
 
-  it('adds HELP_WANTED directly to an unclaimed issue, unless a maintainer removed it (ADR 0032)', async () => {
+  it('adds HELP_WANTED directly to an unclaimed issue, unless a maintainer removed it (ADR 0033)', async () => {
     actOk = true;
     const unclaimed = { ...issue, labels: [{ name: 'ACK_OBTAINED' }], assignees: [] };
     extraReads = { issue: unclaimed };
@@ -893,12 +893,12 @@ describe('backlog-review (#132 v1)', () => {
       await agent.review({ kind: 'manual' }, NOW);
       expect(calls.writes).toEqual([]);
     });
-    // The class holds, its cooldown does not: deferred (ADR 0032), never an approval.
+    // The class holds, its cooldown does not: deferred (ADR 0033), never an approval.
     const latest = (await actionRows()).at(-1);
     expect(latest).toMatchObject({ route: 'drop', detail: 'deferred:cooldown' });
   });
 
-  it('defers HOTL writes over the daily cap (#132 cutover: 5 a day; ADR 0032)', async () => {
+  it('defers HOTL writes over the daily cap (#132 cutover: 5 a day; ADR 0033)', async () => {
     actOk = true;
     await inAgent([issue], itemScript(verdict), async (agent, calls) => {
       const s = await (agent as unknown as { runStore(): Promise<RunStore> }).runStore();
@@ -1136,7 +1136,7 @@ describe('backlog-review (#132 v1)', () => {
     return { script, earlier };
   };
 
-  it('approves CI first and adds the full-review label at the next run, with no model call (ADR 0032)', async () => {
+  it('approves CI first and adds the full-review label at the next run, with no model call (ADR 0033)', async () => {
     actOk = true;
     const { script } = fullReviewCase();
     const v = JSON.parse((script[2] as { content: { text: string }[] }).content[0]!.text) as {
@@ -1537,7 +1537,7 @@ describe('backlog-review (#132 v1)', () => {
     expect(backlogAgents(REPO).root.prompt).toContain(`at most ${String(DELEGATE_BATCH)}`);
   });
 
-  it('maps a refused approval request to its enum, never the broker text (ADR 0032)', () => {
+  it('maps a refused approval request to its enum, never the broker text (ADR 0033)', () => {
     expect(approvalAskFailure(403, 'too many pending approvals')).toBe('pending_cap');
     expect(approvalAskFailure(403, 'too many approval requests this hour')).toBe('rate');
     expect(approvalAskFailure(403, 'stale: the target changed since the proposal')).toBe('stale');
@@ -1728,7 +1728,7 @@ describe('summary e-mail (#132 cutover)', () => {
     ).toBe(true);
   });
 
-  it('lists an approval with its link once, after a successful send, and counts a refused one (ADR 0032)', async () => {
+  it('lists an approval with its link once, after a successful send, and counts a refused one (ADR 0033)', async () => {
     const unsure = { ...verdict, confidence: 'medium', uncertainBecause: ['scope_judgment'] };
     await inAgent([issue], itemScript(unsure), async (agent, calls) => {
       await agent.review({ kind: 'manual' }, NOW);
@@ -1818,7 +1818,7 @@ describe('summary e-mail (#132 cutover)', () => {
   });
 });
 
-describe('lookWhy (ADR 0032)', () => {
+describe('lookWhy (ADR 0033)', () => {
   const HEAD = 'a'.repeat(40);
   const pullVerdict: BacklogVerdict = {
     ...verdict,

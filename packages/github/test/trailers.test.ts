@@ -37,7 +37,7 @@ describe('hidden trailers', () => {
   });
 });
 
-describe('llm disclosure (ADR 0032)', () => {
+describe('llm disclosure (ADR 0033)', () => {
   const input = {
     agentId: 'backlog-review',
     agentVersion: '0.4.0',

@@ -30,9 +30,9 @@
 | [0026](0026-cheatsheet-review-runs-in-a-workflow.md)                            | cheatsheet-review runs its review in a Cloudflare Workflow                               | accepted (2026-12-08)           |
 | [0027](0027-cheatsheet-review-deep-mode-tool-loop-and-sandbox.md)               | cheatsheet-review deep mode: the security reviewer as a tool loop with a sandbox (T3)    | accepted (2026-12-09)           |
 | [0028](0028-ai-gateway-guardrails-in-flag-mode.md)                              | AI Gateway Guardrails in FLAG mode, managed by Terraform (answers BLOCK since update 2)  | accepted (2026-12-09)           |
-| [0029](0029-self-improvement-drafts-on-custodes-under-the-operators-account.md) | self-improvement: draft pull requests on Custodes under the operator's account           | accepted, amended by 0032       |
-| [0030](0030-backlog-review-full-review-handoff-is-hotl.md)                      | backlog-review hands pull requests to full review without an approval (HOTL)             | accepted, amended by 0032       |
+| [0029](0029-self-improvement-drafts-on-custodes-under-the-operators-account.md) | self-improvement: draft pull requests on Custodes under the operator's account           | accepted, amended by 0033       |
+| [0030](0030-backlog-review-full-review-handoff-is-hotl.md)                      | backlog-review hands pull requests to full review without an approval (HOTL)             | accepted, amended by 0033       |
 | [0031](0031-supervisor-judges-every-outbound-step.md)                           | Supervisor: a judge before every step that leaves an agent                               | accepted                        |
-| [0032](0032-backlog-review-approvals-from-the-e-mail.md)                        | backlog-review: approvals from the e-mail, LLM disclosure, deferring and CI HOTL         | accepted (2026-12-14)           |
+| [0033](0033-backlog-review-approvals-from-the-e-mail.md)                        | backlog-review: approvals from the e-mail, LLM disclosure, deferring and CI HOTL         | accepted (2026-12-14)           |
 
 Create new records with the `/adr` skill.

@@ -27,7 +27,7 @@ export type Route =
       live?: 'approval' | 'act' | 'defer';
     }
   /**
-   * A HOTL action whose class holds but whose guard does not, yet (ADR 0032): nothing is written
+   * A HOTL action whose class holds but whose guard does not, yet (ADR 0033): nothing is written
    * and nothing is asked; the agent keeps it and tries again (`reason` is the agent's enum, or
    * `daily_cap` when the run tree had no HOTL slot left).
    */
@@ -40,7 +40,7 @@ export type Route =
   | { action: BrokerAction; route: 'drop'; reason: string };
 
 /**
- * The agent's HOTL answer for one action (ADR 0032): act directly, ask for an approval (not a
+ * The agent's HOTL answer for one action (ADR 0033): act directly, ask for an approval (not a
  * HOTL class), or defer (a HOTL class whose guard, such as a cooldown or a cap, holds it now).
  */
 export type HotlDecision = 'act' | 'approval' | { defer: string };
@@ -143,7 +143,7 @@ export async function routeProposal(input: DispatchInput): Promise<Route[]> {
       drop('CI approval is not for the head read in this run');
       continue;
     }
-    // An approving review (ADR 0032) only on the head this run read, like the CI approval.
+    // An approving review (ADR 0033) only on the head this run read, like the CI approval.
     if (
       action.type === 'pr.review.approve' &&
       (t.kind !== 'pull' || !('headSha' in snapshot) || snapshot.headSha !== action.commitId)

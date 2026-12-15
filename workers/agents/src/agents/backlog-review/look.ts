@@ -4,7 +4,7 @@ import type { ByHand, ProposalTarget } from '@custodes/schema';
 import type { SqlTag } from './deferred.js';
 
 /**
- * Why a verdict is listed under "Needs a look" in the summary e-mail (ADR 0032), an enum only:
+ * Why a verdict is listed under "Needs a look" in the summary e-mail (ADR 0033), an enum only:
  * - `no_proposal`: it needs a human (or is `ready_to_merge`) but nothing was proposed that
  *   survived the checks (every action dropped, or none);
  * - `by_hand:<reason>`: the model named a by-hand move (`ByHand`) and the broker's reads confirm it;
@@ -32,7 +32,7 @@ export interface LookRow {
 const KEEP_MS = 90 * 24 * 3_600_000;
 
 /**
- * backlog-review's verdicts that need a look but carry no approval (ADR 0032), in its Durable
+ * backlog-review's verdicts that need a look but carry no approval (ADR 0033), in its Durable
  * Object's SQLite: ids and enums only, no model text. Each is listed in one e-mail (`reported_at`).
  * A newer verdict on the same item replaces an unreported row.
  */
@@ -67,7 +67,7 @@ export class LookStore {
 }
 
 /**
- * Whether the broker's reads confirm a by-hand reason (ADR 0032), now:
+ * Whether the broker's reads confirm a by-hand reason (ADR 0033), now:
  * - `ci_not_markdown`: a pull request with runs held at its head and a changed file that is not
  *   Markdown (what `pr.ci.approve` would be refused for);
  * - `already_approved`: a pull request the operator approved at its head.

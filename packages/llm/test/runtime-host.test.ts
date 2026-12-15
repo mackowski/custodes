@@ -754,7 +754,7 @@ describe('brokerEvidence (never ok by default for issue.close)', () => {
     expect(await withTimeline(null)).toEqual({ ok: false, reason: 'evidence unreadable' });
   });
 
-  describe('pr.review.approve (ADR 0032)', () => {
+  describe('pr.review.approve (ADR 0033)', () => {
     const HEAD = 'a'.repeat(40);
     const approve: BrokerAction = {
       type: 'pr.review.approve',
@@ -1158,7 +1158,7 @@ describe('runAgentTree', () => {
     expect(slot).toHaveBeenCalledWith(r.rootRunId, MAX_HOTL_WRITES_PER_TREE, undefined);
   });
 
-  it('passes the daily HOTL cap through: over it a HOTL class is deferred (ADR 0032)', async () => {
+  it('passes the daily HOTL cap through: over it a HOTL class is deferred (ADR 0033)', async () => {
     const child = agent(definition({ id: 'item-review', outputSchema: 'Proposal' }));
     const root = agent(definition({ tools: ['issue', 'delegate'], agents: ['item-review'] }));
     const { p, store, acts, bundles } = port('hotl', [
@@ -1264,7 +1264,7 @@ describe('runAgentTree', () => {
     }
   });
 
-  it('names the model that answered the run on every write and bundle, fallback included (ADR 0032)', async () => {
+  it('names the model that answered the run on every write and bundle, fallback included (ADR 0033)', async () => {
     const script = (model?: string) => [
       toolUse('issue', { repo: REPO, number: 7 }, 0),
       { ...answer(JSON.stringify({ proposals: [proposalOn7] }), 1), ...(model ? { model } : {}) },
@@ -1478,7 +1478,7 @@ describe('runAgentTree', () => {
     expect(f.outcomes.find((o) => o.action === 'issue.label.add')?.detail).toBe('not requested');
   });
 
-  it('records why an approval was not made, and asks a bundle-only agent for no single approval (ADR 0032)', async () => {
+  it('records why an approval was not made, and asks a bundle-only agent for no single approval (ADR 0033)', async () => {
     const refused = port('hitl', [
       toolUse('issue', { repo: REPO, number: 7 }, 0),
       answer(JSON.stringify({ proposals: [proposalOn7] }), 1),
@@ -1506,7 +1506,7 @@ describe('runAgentTree', () => {
     ]);
   });
 
-  it("drops the orchestrator's own proposals when the roles have HOTL classes (ADR 0032)", async () => {
+  it("drops the orchestrator's own proposals when the roles have HOTL classes (ADR 0033)", async () => {
     const { p, acts, bundles } = port('hotl', [
       toolUse('issue', { repo: REPO, number: 7 }, 0),
       answer(JSON.stringify({ proposals: [proposalOn7] }), 1),

@@ -54,7 +54,7 @@ export interface Proposal {
   /** What the executed action made on GitHub (audit), e.g. its own comment: never an outcome. */
   githubUrl: string | null;
   /**
-   * The operator rejected this approval as a wrong verdict (ADR 0032, ADR 0029 amendment): the
+   * The operator rejected this approval as a wrong verdict (ADR 0033, ADR 0029 amendment): the
    * state they say was right and their note. The note is untrusted for the model.
    */
   feedback?: WrongVerdictRecord;

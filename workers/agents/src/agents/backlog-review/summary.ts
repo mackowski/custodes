@@ -1,4 +1,4 @@
-// backlog-review's summary e-mail (#132 cutover; ADR 0032): the operator's only view of the agent.
+// backlog-review's summary e-mail (#132 cutover; ADR 0033): the operator's only view of the agent.
 // Sections: Done (HOTL), Waiting for your approval, Deferred, Needs a look, Approvals not created,
 // Links no longer pending, plus stops and a heartbeat line. Built by code: every piece of D1 text is untrusted
 // (issue text reached the model), made inert and HTML-escaped. The only links are github.com URLs
@@ -12,7 +12,7 @@ import type { HotlRow } from './store.js';
 
 /** The local hours of the e-mail in Europe/Warsaw; crons fire at both UTC hours of each. */
 export const SUMMARY_HOURS: readonly number[] = [7, 16];
-/** The hour whose e-mail goes out even on a quiet day, so a stopped cron shows (ADR 0032). */
+/** The hour whose e-mail goes out even on a quiet day, so a stopped cron shows (ADR 0033). */
 export const HEARTBEAT_HOUR = 7;
 /** Characters of the model's reason shown per item. */
 const REASON_CHARS = 400;

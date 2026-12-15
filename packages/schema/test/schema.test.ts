@@ -97,7 +97,7 @@ describe('read resource pulls', () => {
   });
 });
 
-describe('pr.review.approve action (ADR 0032)', () => {
+describe('pr.review.approve action (ADR 0033)', () => {
   const sha = '0123456789abcdef0123456789abcdef01234567';
   const approve = {
     type: 'pr.review.approve',

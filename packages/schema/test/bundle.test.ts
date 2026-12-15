@@ -145,12 +145,12 @@ describe('policy: a hidden trailer only behind a bundle approval (Claude review 
     ).toBe(false);
     expect(AgentPolicy.safeParse(agent).success).toBe(true);
   });
-  it('accepts trailer llm on a hotl agent without bundleOnly: it discloses the model (ADR 0032)', () => {
+  it('accepts trailer llm on a hotl agent without bundleOnly: it discloses the model (ADR 0033)', () => {
     expect(AgentPolicy.safeParse({ ...agent, mode: 'hotl', trailer: 'llm' }).success).toBe(true);
   });
 });
 
-describe('ModelId for the llm disclosure (ADR 0032)', () => {
+describe('ModelId for the llm disclosure (ADR 0033)', () => {
   it('takes the runtime model ids and nothing that could break out of a code span', () => {
     for (const m of ['claude-sonnet-5-5', 'openai/gpt-6.2-sol', 'claude-opus-5-5'])
       expect(ModelId.safeParse(m).success, m).toBe(true);
@@ -196,7 +196,7 @@ describe('ApprovalBundle for pull requests and closing actions (ADR 0024)', () =
     expect(bundle([review, waiting]).success).toBe(false);
   });
 
-  it('takes an approving review on a pull request at the snapshot head, before labels (ADR 0032)', () => {
+  it('takes an approving review on a pull request at the snapshot head, before labels (ADR 0033)', () => {
     const approve = {
       type: 'pr.review.approve' as const,
       repo,
@@ -259,7 +259,7 @@ describe('ApprovalBundle for pull requests and closing actions (ADR 0024)', () =
       false,
     );
   });
-  it('takes CI approval on a pull request only, before label changes and the comment (#132 v2, ADR 0032)', () => {
+  it('takes CI approval on a pull request only, before label changes and the comment (#132 v2, ADR 0033)', () => {
     const ci = {
       type: 'pr.ci.approve' as const,
       repo: prClose.repo,

@@ -378,7 +378,7 @@ const refusal = (r: 'unauthorized' | 'forbidden') =>
 const Decide = z.object({ decision: z.enum(['approved', 'rejected']) });
 /**
  * Through the link only (its page shows the proposal): a rejection may say the verdict was wrong
- * (ADR 0032), for agents whose approvals carry a verdict (`WRONG_VERDICT_AGENTS`).
+ * (ADR 0033), for agents whose approvals carry a verdict (`WRONG_VERDICT_AGENTS`).
  */
 const DecideByLink = z.object({
   decision: z.enum(['approved', 'rejected']),

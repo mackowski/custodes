@@ -4,7 +4,7 @@ import type { BacklogVerdict, BrokerAction, IssueSnapshot, PullSnapshot } from '
 /**
  * backlog-review's HOTL classes (#132 cutover, operator decisions 2026-12-03): the only actions
  * that run directly through the broker. Everything else goes into one broker approval per verdict
- * (ADR 0032). The class is the action's shape (`hotlClass`); whether it may act now is the guard
+ * (ADR 0033). The class is the action's shape (`hotlClass`); whether it may act now is the guard
  * (`hotlGuard`: quiet, cooldowns, caps), and a class whose guard fails is deferred. Decided by code
  * from typed fields only (the verdict's state and evidence enums, the action's type and labels),
  * never from free text; the enums are still chosen by the model, so an injection can choose them
@@ -71,7 +71,7 @@ export const HOTL_LABEL_COOLDOWN_MS = 90 * 24 * 3_600_000;
 /** HOTL writes a day for a start (decisions 2026-12-03), on top of MAX_HOTL_WRITES_PER_TREE. */
 export const HOTL_WRITES_PER_DAY = 5;
 /**
- * Direct CI approvals a rolling day (ADR 0032, operator decision 2026-12-14), outside
+ * Direct CI approvals a rolling day (ADR 0033, operator decision 2026-12-14), outside
  * HOTL_WRITES_PER_DAY; the broker holds the same cap (`CI_APPROVALS_PER_DAY` in its hotl.ts).
  */
 export const CI_APPROVALS_PER_DAY = 10;
@@ -88,7 +88,7 @@ export interface HotlContext {
   /** The repository's listed maintainers (`policy.maintainers`). */
   maintainers?: readonly string[];
   /**
-   * The verdict's status ping waits for its guard (deferred, ADR 0032): then a `HELP_WANTED`
+   * The verdict's status ping waits for its guard (deferred, ADR 0033): then a `HELP_WANTED`
    * removal in the same verdict is the only direct write left and may act.
    */
   pingWaits?: boolean;
@@ -168,7 +168,7 @@ function isFullReviewLabel(
 }
 
 /**
- * `ci_approve` (ADR 0032, operator decision 2026-12-14): the single CI approval of a verdict on an
+ * `ci_approve` (ADR 0033, operator decision 2026-12-14): the single CI approval of a verdict on an
  * open pull request, for the head the broker read. The broker checks that every changed file is
  * Markdown (`ciApproveProblem`) and refuses otherwise; a refusal is the e-mail's to show.
  */
@@ -187,7 +187,7 @@ function isCiApprove(
 }
 
 /**
- * `help_wanted_add` (ADR 0032, operator decision 2026-12-14): adding `HELP_WANTED` alone to an
+ * `help_wanted_add` (ADR 0033, operator decision 2026-12-14): adding `HELP_WANTED` alone to an
  * open issue nobody is assigned to and that does not carry it, as the verdict's only label add and
  * with no assignment or close proposed. The timeline rules (no open linked pull request, never after a
  * maintainer removed it: `helpWantedAddProblem`) are read by the agent before it acts.
@@ -259,7 +259,7 @@ export function hotlLabel(a: BrokerAction): string {
 }
 
 /**
- * Why a HOTL class may not act now (ADR 0032): the action is deferred and tried again at
+ * Why a HOTL class may not act now (ADR 0033): the action is deferred and tried again at
  * `retryAfter`, with no model call, if the item has not changed by then.
  * - `not_quiet`: a status ping on an item changed within STATUS_PING_QUIET_MS.
  * - `cooldown`: the class already wrote on the item within its cooldown.

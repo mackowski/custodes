@@ -6,7 +6,7 @@ export type SqlTag = <T = Record<string, string | number | boolean | null>>(
   ...values: (string | number | boolean | null)[]
 ) => T[];
 
-/** One deferred HOTL action (ADR 0032), as kept in the Durable Object. */
+/** One deferred HOTL action (ADR 0033), as kept in the Durable Object. */
 export interface DeferredRow {
   id: number;
   issue: number;
@@ -36,7 +36,7 @@ export type NewDeferred = Omit<DeferredRow, 'id' | 'needs_look'>;
 const KEEP_MS = 90 * 24 * 3_600_000;
 
 /**
- * backlog-review's deferred HOTL actions (ADR 0032) in its Durable Object's SQLite: no D1
+ * backlog-review's deferred HOTL actions (ADR 0033) in its Durable Object's SQLite: no D1
  * migration (D1 keeps such an action as route `drop` with detail `deferred:<reason>`). Only the
  * newest verdict of an item keeps rows: a new verdict replaces them.
  */

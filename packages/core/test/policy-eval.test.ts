@@ -204,7 +204,7 @@ describe('evaluatePolicy for pr-gate (real broker policy)', () => {
       }),
     ).toEqual({ allow: true, needsApproval: false });
   });
-  it('lets backlog-review skip approval only for its four HOTL actions, on the sandbox and OWASP (#132 cutover, ADR 0030, ADR 0032)', () => {
+  it('lets backlog-review skip approval only for its four HOTL actions, on the sandbox and OWASP (#132 cutover, ADR 0030, ADR 0033)', () => {
     const entry = real.agents['backlog-review'];
     if (!entry) throw new Error('fixture');
     const direct = (repo: string) =>

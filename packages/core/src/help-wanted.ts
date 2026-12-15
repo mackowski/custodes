@@ -1,6 +1,6 @@
 /**
  * Whether an issue's timeline rules out adding `HELP_WANTED` without a human (backlog-review's
- * HOTL class, ADR 0032): an open pull request cross-references the issue (someone works on it),
+ * HOTL class, ADR 0033): an open pull request cross-references the issue (someone works on it),
  * or a listed maintainer removed the label (they meant it; the operator's own account counts, so
  * an agent removal is never undone). An `unlabeled` event with no actor counts as a maintainer's
  * (fails safe). One rule for the agent (`hotl.ts`) and the broker (`hotl.ts`), from GitHub's raw

@@ -11,7 +11,7 @@
   "vars": {
     "ENVIRONMENT": "prod",
     "VERIFY_URL": "https://custodes.work/verify",
-    // The operator named in the `llm` disclosure as a profile link, never a mention (ADR 0032).
+    // The operator named in the `llm` disclosure as a profile link, never a mention (ADR 0033).
     "OPERATOR_GITHUB_LOGIN": "mackowski",
     // The broker verifies the operator's own Cloudflare Access token on every admin write instead
     // of trusting the gateway (#104). Same values as the gateway's (bindings.test pins that).

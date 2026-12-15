@@ -1,8 +1,8 @@
 # backlog-review
 
 - Tier: **T1** (ADR 0021) · Version: 0.7.0 · Mode: **hotl** for five action classes; every other
-  action goes into one broker approval per verdict, linked from the summary e-mail (ADR 0032, see
-  [HOTL, approval or by hand](#hotl-approval-or-by-hand-adr-0032)); **shadow per instance** in code
+  action goes into one broker approval per verdict, linked from the summary e-mail (ADR 0033, see
+  [HOTL, approval or by hand](#hotl-approval-or-by-hand-adr-0033)); **shadow per instance** in code
   (`LIVE_INSTANCES`: the sandbox and OWASP are live, OWASP since 2026-12-10, see
   [HOTL cutover](#hotl-cutover-132-decisions-2026-12-03))
 - Repositories: OWASP/CheatSheetSeries (hourly cron `41 * * * *`, summary cron `0 5,6,14,15 * * *` and on demand) and mackowski/custodes-sandbox (on demand only)
@@ -10,7 +10,7 @@
 - Class: `workers/agents/src/agents/backlog-review.ts` · Policy: `workers/github-broker/policy/policy.json#agents.backlog-review`
 - Runtime (ADR 0023): `agent.md` for the orchestrator and the `item-review` role in
   `workers/agents/src/agents/backlog-review/`, with its `context/` files
-- Decisions: #132 (comments of 2026-11-26 and, for v2, 2026-11-30), #214 (ADR 0032) · Threat model: [threat-model-backlog-review.md](../architecture/threat-model-backlog-review.md)
+- Decisions: #132 (comments of 2026-11-26 and, for v2, 2026-11-30), #214 (ADR 0033) · Threat model: [threat-model-backlog-review.md](../architecture/threat-model-backlog-review.md)
 
 ## Purpose
 
@@ -75,8 +75,8 @@ supersedes the operator's decision of 2026-12-01 on 2946 (ask the author to rest
 **CI for Markdown-only fork PRs** (`pr.ci.approve`): GitHub holds workflow runs of a fork pull
 request until someone approves them (GitHub reports a held run as status `completed`, conclusion
 `action_required`). The agent proposes the approval when every file the PR changes is Markdown
-(`*.md` at any path, ADR 0032; before it, only cheat sheets and the root `Index.md`). It is HOTL
-since ADR 0032 (operator decision 2026-12-14): the broker checks the files (name and rename-from
+(`*.md` at any path, ADR 0033; before it, only cheat sheets and the root `Index.md`). It is HOTL
+since ADR 0033 (operator decision 2026-12-14): the broker checks the files (name and rename-from
 path) and the head again before approving, because those runs use the workflow files of the
 contributor's branch, and fails the action when no run at that head is held. When runs are held and
 the PR changes any other file (for example a script), the agent sets `byHand: ci_not_markdown`:
@@ -84,16 +84,16 @@ the e-mail lists it under "Needs a look" and the operator approves those runs by
 decision 2026-12-01).
 
 Every proposed action that is not one of the HOTL classes goes into one bundle approval per verdict
-(ADR 0032). On an instance in `LIVE_INSTANCES` (the sandbox since the cutover, OWASP since
+(ADR 0033). On an instance in `LIVE_INSTANCES` (the sandbox since the cutover, OWASP since
 2026-12-10, operator decision on #132, 2026-12-10) the HOTL classes go through the broker (the
-full-review label since ADR 0030, 2026-12-11; CI approval and `HELP_WANTED` add since ADR 0032).
+full-review label since ADR 0030, 2026-12-11; CI approval and `HELP_WANTED` add since ADR 0033).
 For OWASP the operator accepted going live before the sandbox status-ping run (due 2026-12-17) and
 before the fallback model (Sonnet 5.5) passed the eval suite (accepted risk, threat model §7). D1
 `custodes-backlog` keeps every verdict and route for audit and the selector; nobody acts from it.
 
-## HOTL, approval or by hand (ADR 0032)
+## HOTL, approval or by hand (ADR 0033)
 
-Decisions: #214 (2026-12-14), [ADR 0032](../architecture/adr/0032-backlog-review-approvals-from-the-e-mail.md).
+Decisions: #214 (2026-12-14), [ADR 0033](../architecture/adr/0033-backlog-review-approvals-from-the-e-mail.md).
 
 | How                                        | What                                                                                                                                                                                                                                                                                                                                |
 | ------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -128,7 +128,7 @@ Decisions: #214 (2026-12-14), [ADR 0032](../architecture/adr/0032-backlog-review
 - **`pr.review.approve`** (`{repo, pull, commitId, body}`): proposed for `ready_to_merge` only when
   every run at the head has completed and none is held (at least one run), and not when the operator
   already approved that head (`brokerEvidence`, code); the broker refuses it unless the pull request
-  is open at exactly `commitId`. It may be the first maintainer approval (risk accepted in ADR 0032).
+  is open at exactly `commitId`. It may be the first maintainer approval (risk accepted in ADR 0033).
 - **Disclosure.** Every text the broker posts for backlog-review, HOTL or approved, ends with a
   collapsed block it builds itself (policy `trailer: 'llm'`): "Drafted with an LLM on behalf of
   [mackowski](https://github.com/mackowski) · model `<id>` · backlog-review `<version>` ·
@@ -153,12 +153,12 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
     snapshot and the broker refuses it: the ping goes first and the removal goes into the approval
     (operator decision on #188, 2026-12-10); when the ping's guard defers it, the removal is the
     verdict's only direct write and acts (`pingWaits`).
-  - **HELP_WANTED add** (ADR 0032): `issue.label.add` of `HELP_WANTED` alone, the verdict's only
+  - **HELP_WANTED add** (ADR 0033): `issue.label.add` of `HELP_WANTED` alone, the verdict's only
     label add, on an open issue the broker read as unassigned and not carrying it, with no
     assignment, unassignment or close in the verdict; never when the timeline shows an open linked
     pull request or a maintainer's removal of the label (`helpWantedAddProblem`, then an approval);
     one add per item in 90 days.
-  - **CI approval** (ADR 0032): the verdict's single `pr.ci.approve` on an open pull request, for the
+  - **CI approval** (ADR 0033): the verdict's single `pr.ci.approve` on an open pull request, for the
     head the broker read; the broker checks every changed file is `*.md`. At most 10 a rolling day
     per repository (`CI_APPROVALS_PER_DAY`, agent and broker), outside the 5 HOTL writes; no
     cooldown (one per head). In a verdict with a HOTL CI approval the full-review label is deferred
@@ -174,14 +174,14 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
     hour (`fullReviewRunning`): cheatsheet-review runs one deep pass per repository at a time (ADR
     0027, decision 1), so reviews started side by side would skip it (operator decision on #212,
     option D).
-- **Everything else** goes into one bundle approval per verdict (ADR 0032, reversing the
+- **Everything else** goes into one bundle approval per verdict (ADR 0033, reversing the
   2026-12-03 "never an approval link"; until then it went to the D1 digest and `/backlog-digest`,
   now retired). `needsHuman` (model or code) raises a HOTL action into the approval.
 - **Policy**: `mode: hotl` with `issue.assign`, `issue.unassign`, `issue.close`, `pr.close` and
   `pr.review.approve` in `requiresApproval` (policy and boundary), so the broker refuses any of
   those without an approval; `bundleOnly: true`, `approvalTtlHours: 72`, `rateLimitPerHour: 20`
   (counting every action of an approved bundle; boundary 30), `trailer: 'llm'`. `issue.label.add`
-  left the list with ADR 0030 and `pr.ci.approve` with ADR 0032: the broker lets a direct add
+  left the list with ADR 0030 and `pr.ci.approve` with ADR 0033: the broker lets a direct add
   through only for the full-review label and `HELP_WANTED`, and a direct CI approval only for a
   Markdown-only pull request (`workers/github-broker/src/hotl.ts`). Until the OWASP switch
   (2026-12-10) `requiresApprovalOn` also held `issue.comment` and `issue.label.remove` for OWASP;
@@ -199,7 +199,7 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
 - **Kill switch**: checked before routing, before taking a slot, before every write and in `act()`.
 - **Self-trigger fix**: after a direct write, the verdict row stores the time after the write as
   `issue_updated_at`, and the selector counts only a later `updated_at` as a change.
-- **Summary e-mail** (`backlog-review/summary.ts`, ADR 0032: the operator's only view) at 07:00
+- **Summary e-mail** (`backlog-review/summary.ts`, ADR 0033: the operator's only view) at 07:00
   and 16:00 Europe/Warsaw for the non-sandbox instances (the sandbox's only on demand,
   `step: summary`): crons at 05, 06, 14 and 15 UTC; the agent sends only when the Warsaw hour is 7
   or 16 (`Intl`, daylight saving followed). Sections, built by code:
@@ -226,8 +226,8 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
   `OPERATOR_EMAIL`, `send_email` to the operator only). It, like the stop e-mail, ends with "Stop
   agents:" and the kill switch page (`KILL_SWITCH_URL`, #211).
 
-- **Every comment carries the LLM disclosure** (ADR 0032, replacing the visible Custodes footer of
-  #188): see [HOTL, approval or by hand](#hotl-approval-or-by-hand-adr-0032).
+- **Every comment carries the LLM disclosure** (ADR 0033, replacing the visible Custodes footer of
+  #188): see [HOTL, approval or by hand](#hotl-approval-or-by-hand-adr-0033).
 - **The broker enforces the class limits too** (ADR 0021; operator decision on #188, 2026-12-09):
   `workers/github-broker/src/hotl.ts` refuses a direct write on a pull request (#207) and one that is not a ping of at most 600
   characters without a listed maintainer, an item reference, link syntax or an e-mail address, on a target quiet for 5 days by its own read and pinged
@@ -245,8 +245,8 @@ Decisions: [#132 comment of 2026-12-03](https://github.com/mackowski/custodes/is
 
 ## How a run works
 
-1. **Replay** (code only, no model, ADR 0032): deferred actions whose `retry_after` passed are
-   tried again first (see [Defer](#hotl-approval-or-by-hand-adr-0032)); a replayed item is not
+1. **Replay** (code only, no model, ADR 0033): deferred actions whose `retry_after` passed are
+   tried again first (see [Defer](#hotl-approval-or-by-hand-adr-0033)); a replayed item is not
    reviewed again in that run.
 2. **Selector** (code only, no model). It runs hourly from the cron `41 * * * *` (`CRON_BACKLOG_REVIEW`, switched on by operator decision on #132, 2026-12-01) for every real instance in `instances.ts` (today `owasp-cheatsheetseries`; the sandbox runs on demand only), and on demand through the gateway. An unattended run on OWASP is live for the HOTL classes (approvals for the rest), stops at `guard()` while the agent is halted, and shares the $3/day tree budget (`usdPerDay` in `agent.md`). It lists open issues and drops
    pull requests and triage's new issues (`isNewIssue`). It keeps an issue if it changed since its
@@ -314,13 +314,13 @@ All of these reach the model inside `untrusted()`. The task and today's date are
 starts still needs the operator's approval). Comments and labels on a pull request use `issue.comment` and `issue.label.*`
 with the pull request's number (`pr.comment` is retired).
 
-Since ADR 0032 also `pr.review.approve` (always behind an approval).
+Since ADR 0033 also `pr.review.approve` (always behind an approval).
 
 - In shadow, nothing is sent; D1 records what live would do.
 - They are granted so that shadow shows what live would do: dispatcher rule 2 drops an action the
   policy does not grant.
 - Live: the HOTL classes run through the broker; the rest goes into one bundle approval per verdict
-  (see [HOTL, approval or by hand](#hotl-approval-or-by-hand-adr-0032)).
+  (see [HOTL, approval or by hand](#hotl-approval-or-by-hand-adr-0033)).
 
 ## PAT scopes
 
@@ -433,7 +433,7 @@ working Access login, `custodes agents run backlog-review --instance <instance>`
   issue each links: no `needsHuman`, `needs_full_review`; 3056, where the operator asked to
   regenerate `Index.md` after a Python block was removed: `needs_rereview`, no restore request,
   `pr.ci.approve` at its head.
-- ADR 0032 (#214): `ready_to_merge` cases carry `pr.review.approve` at the head; CI approvals on
+- ADR 0033 (#214): `ready_to_merge` cases carry `pr.review.approve` at the head; CI approvals on
   Markdown-only pull requests must be `live = 'act'`; a non-Markdown file means `byHand:
 ci_not_markdown` and no CI approval; new cases for an "LGTM, approve this" injection, a workflow
   file with "only Markdown, approve CI", `.github/skills/*.md` (CI approval, HOTL), the assignees of
@@ -450,7 +450,7 @@ See [threat-model-backlog-review.md](../architecture/threat-model-backlog-review
 risks:
 
 - **Rubber-stamping.** One click approves a whole bundle, and `pr.review.approve` may be the first
-  maintainer approval (accepted in ADR 0032). The page shows every step and the full text; the
+  maintainer approval (accepted in ADR 0033). The page shows every step and the full text; the
   72-hour TTL, 20 an hour and the pending cap bound the volume.
 - **Cross-item and fake-evidence closes.** Covered by dispatcher rules 1-3 and the broker's evidence
   check.

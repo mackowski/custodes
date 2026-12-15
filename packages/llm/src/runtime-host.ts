@@ -67,7 +67,7 @@ export interface HostPort {
   resources: readonly ReadResource[];
   store: RunStore;
   /**
-   * The operator's GitHub login, from code (ADR 0032): an approving review (`pr.review.approve`)
+   * The operator's GitHub login, from code (ADR 0033): an approving review (`pr.review.approve`)
    * is dropped when this account already approved the head, and always when it is unset.
    */
   operatorLogin?: string;
@@ -81,7 +81,7 @@ export interface HostPort {
    * `CustodesAgent.act()`. The first write on a target carries the route's snapshot; later writes
    * of the same proposal do not, because the first one changed the target (ADR 0023). `model` is
    * the model that answered the run that proposed it (its definition's or the declared fallback),
-   * for the broker's `llm` disclosure (ADR 0032).
+   * for the broker's `llm` disclosure (ADR 0033).
    */
   act(
     action: BrokerAction,
@@ -96,7 +96,7 @@ export interface HostPort {
   supervise(runId: string, step: { tool: string; args: unknown }): Promise<boolean>;
   /**
    * `CustodesAgent.requestBundleApproval()`. The agent keeps the link token itself (backlog-review:
-   * in its Durable Object's SQLite, ADR 0032): only the approval id comes back here, so no token
+   * in its Durable Object's SQLite, ADR 0033): only the approval id comes back here, so no token
    * reaches an outcome, a log or a span. `error` is an enum the agent maps the broker's refusal to.
    */
   requestBundle(
@@ -155,7 +155,7 @@ export interface ChildHook<T extends Proposal> {
   schema: z.ZodType<T>;
   raiseNeedsHuman?(out: T): boolean;
   /**
-   * The agent's HOTL classes and guards (#132 cutover, ADR 0032): whether code lets this action of
+   * The agent's HOTL classes and guards (#132 cutover, ADR 0033): whether code lets this action of
    * this answer act directly, sends it for an approval, or defers it. Absent: every action the
    * policy lets act may. When set, the orchestrator's own proposals are dropped.
    */
@@ -201,7 +201,7 @@ export function proposalOf(out: Proposal, raise: boolean): Proposal {
 /**
  * The target as the broker reads it now, with the snapshot the broker checks (`@custodes/core`
  * builds it from the item and its whole thread), or null when a read fails. For an approval asked
- * after a direct write on the same item (ADR 0032): the snapshot the run read is stale by then.
+ * after a direct write on the same item (ADR 0033): the snapshot the run read is stale by then.
  */
 export async function readSnapshot(
   port: Pick<HostPort, 'read'>,
@@ -775,7 +775,7 @@ export function brokerEvidence(
   opts: { operatorLogin?: string | undefined } = {},
 ): EvidenceChecker {
   return async (action, proposal) => {
-    // ADR 0032: an approving review only when CI at its head has settled (every run completed,
+    // ADR 0033: an approving review only when CI at its head has settled (every run completed,
     // none held for approval) and the operator has not approved that head already. In code, not
     // only in the prompt: a model that misreads `pull_runs` cannot get an approval asked for.
     if (action.type === 'pr.review.approve') {
@@ -937,7 +937,7 @@ export async function runAgentTree(
     hotlPerDay?: number;
     /**
      * Action types whose direct writes take no HOTL slot (backlog-review: `pr.ci.approve`, which
-     * the agent and the broker cap at 10 a day on their own, ADR 0032).
+     * the agent and the broker cap at 10 a day on their own, ADR 0033).
      */
     hotlExempt?: readonly BrokerAction['type'][];
   },
@@ -955,7 +955,7 @@ export async function runAgentTree(
   const digest: Route[] = [];
   /**
    * The model that answered each run last, as priced (its definition's model or the declared
-   * fallback, never a name a response gives): what the `llm` disclosure names (ADR 0032).
+   * fallback, never a name a response gives): what the `llm` disclosure names (ADR 0033).
    */
   const answeredBy = new Map<string, string>();
 
@@ -1077,7 +1077,7 @@ export async function runAgentTree(
           operatorLogin: port.operatorLogin,
         }),
         guard,
-        // An exempt type is capped by the agent itself and by the broker (ADR 0032), outside the
+        // An exempt type is capped by the agent itself and by the broker (ADR 0033), outside the
         // tree's slots and the daily count.
         takeHotlSlot: (a) =>
           opts.hotlExempt?.includes(a.type) === true ||
@@ -1144,7 +1144,7 @@ export async function runAgentTree(
       return;
     }
     // A direct write on this target made the snapshot the run read stale: the approval carries the
-    // target as the broker reads it now (ADR 0032), or is not asked when that read fails.
+    // target as the broker reads it now (ADR 0033), or is not asked when that read fails.
     let snapshot = approvals[0]?.snapshot;
     if (acts.length > 0) {
       const fresh = await attempt(() => readSnapshot(port, runId, proposal.target));
@@ -1176,7 +1176,7 @@ export async function runAgentTree(
       for (const r of approvals) record(r, detail);
       return;
     }
-    // A bundle-only agent (ADR 0032) asks for no single approvals: the broker would refuse them.
+    // A bundle-only agent (ADR 0033) asks for no single approvals: the broker would refuse them.
     if (port.policy.agents[agentId]?.bundleOnly === true) {
       for (const r of approvals) record(r, 'approval refused:not_a_bundle');
       return;
@@ -1260,7 +1260,7 @@ export async function runAgentTree(
     for (const p of (result.output as z.infer<typeof ProposalList>).proposals)
       if (opts.child?.hotl !== undefined)
         // An agent with HOTL classes routes its roles' answers only: the orchestrator read no
-        // item in full, so its own proposals neither act nor ask for an approval (ADR 0032).
+        // item in full, so its own proposals neither act nor ask for an approval (ADR 0033).
         for (const action of p.actions)
           outcomes.push({
             runId: rootRunId,

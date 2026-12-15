@@ -82,7 +82,7 @@ describe('routeProposal', () => {
     expect(await run()).toEqual([{ action: comment, route: 'act', snapshot: SNAP }]);
   });
 
-  describe("the agent's HOTL classes and guards (#132 cutover, ADR 0032)", () => {
+  describe("the agent's HOTL classes and guards (#132 cutover, ADR 0033)", () => {
     const pol = policyWith(agent({ requiresApproval: ['issue.label.add'] }));
     const both = proposal({ actions: [comment, label] });
 
@@ -226,7 +226,7 @@ describe('routeProposal', () => {
     });
   });
 
-  it('takes an approving review only for the head read in this run (ADR 0032)', async () => {
+  it('takes an approving review only for the head read in this run (ADR 0033)', async () => {
     const pol: Policy = policyWith(
       agent({ actions: ['pr.review.approve'], requiresApproval: ['pr.review.approve'] }),
     );

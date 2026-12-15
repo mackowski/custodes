@@ -97,7 +97,7 @@ export const UncertainBecause = z.enum([
 ]);
 
 /**
- * Why a verdict that needs a human carries no action (ADR 0032): the move is one no agent action
+ * Why a verdict that needs a human carries no action (ADR 0033): the move is one no agent action
  * can make. A fixed enum, checked by code against the broker's reads before the e-mail shows it.
  * - `ci_not_markdown`: runs are held at the head of a pull request that changes a file other than
  *   Markdown; only a maintainer approves them, by hand.
@@ -113,7 +113,7 @@ export type ByHand = z.infer<typeof ByHand>;
  * confidence, any `uncertainBecause` or `unknown` raises `needsHuman` in code, never lowers it.
  * A verdict whose `needsHuman` the model set, or a `ready_to_merge` one, carries a ready proposal
  * (at least one action) or names why the move is by hand (`byHand`); anything else does not parse
- * (ADR 0032: the operator approves from the e-mail, so a bare "a human should look" is no answer).
+ * (ADR 0033: the operator approves from the e-mail, so a bare "a human should look" is no answer).
  */
 export const BacklogVerdict = Proposal.extend({
   state: BacklogState,

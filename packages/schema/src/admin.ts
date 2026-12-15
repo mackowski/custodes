@@ -14,11 +14,11 @@ export const ApprovalStatus = z.enum(['pending', 'approved', 'rejected', 'expire
 export const BUNDLE_ORDER = [
   // #161 item 3: cheatsheet-review's review first, then WAITING_UPDATE, in one approval.
   'pr.review.inline',
-  // ADR 0032: backlog-review's approving review, before any label change in the same bundle.
+  // ADR 0033: backlog-review's approving review, before any label change in the same bundle.
   'pr.review.approve',
   'issue.assign',
   'issue.unassign',
-  // ADR 0032: CI approval before label changes, so backlog-review's direct CI approval runs
+  // ADR 0033: CI approval before label changes, so backlog-review's direct CI approval runs
   // before a full-review label in the same verdict (the label is deferred to the next run).
   'pr.ci.approve',
   'issue.label.add',
@@ -82,7 +82,7 @@ export const ApprovalBundle = z
     (b) => {
       const pull = 'headSha' in b.snapshot;
       // An issue is closed with issue.close, a pull request with pr.close; never the other way.
-      // CI runs and reviews belong to a pull request only (#132 v2, ADR 0032).
+      // CI runs and reviews belong to a pull request only (#132 v2, ADR 0033).
       return b.actions.every((a) =>
         pull
           ? a.type !== 'issue.close'
@@ -114,7 +114,7 @@ export const BundleApprovalAsk = z.object({
     agentVersion: SemVer,
     runId: z.uuid(),
     triggeredBy: Trigger,
-    /** The model whose answer proposed the bundle, for the `llm` disclosure (ADR 0032). */
+    /** The model whose answer proposed the bundle, for the `llm` disclosure (ADR 0033). */
     model: ModelId.optional(),
     bundle: ApprovalBundle,
   }),
@@ -136,7 +136,7 @@ export const ApprovalRequest = z.object({
   decidedAt: z.iso.datetime().optional(),
   /** Set for a bundle (ADR 0019); `action` is then its first action. */
   bundle: ApprovalBundle.optional(),
-  /** Set when the operator rejected it as a wrong verdict (ADR 0032). */
+  /** Set when the operator rejected it as a wrong verdict (ADR 0033). */
   feedback: WrongVerdictRecord.optional(),
 });
 export type ApprovalRequest = z.infer<typeof ApprovalRequest>;
@@ -166,7 +166,7 @@ export type BundleStep = z.infer<typeof BundleStep>;
  * gateway parses it: a reply that is not one of these is an unknown outcome, never "nothing done".
  */
 export const DecideOutcome = z.union([
-  // `halted`: the agent's kill switch is on, nothing was decided (ADR 0032).
+  // `halted`: the agent's kill switch is on, nothing was decided (ADR 0033).
   z.object({ result: z.enum(['not_found', 'not_pending', 'expired', 'rate_limited', 'halted']) }),
   z.object({ result: z.literal('ok'), decision: z.literal('rejected') }),
   z.object({

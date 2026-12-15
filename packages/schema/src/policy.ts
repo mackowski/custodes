@@ -117,7 +117,7 @@ const AgentPolicyObject = z
      * /verify) and no visible footer. Operator decision for triage-apply (#108). `llm`: a collapsed
      * block built by the broker says an LLM drafted the text on the operator's behalf, with the
      * model, the agent version and the attestation link, plus the HTML-comment trailer; no Custodes
-     * footer (ADR 0032, backlog-review).
+     * footer (ADR 0033, backlog-review).
      */
     trailer: z.enum(['visible', 'hidden', 'llm']).default('visible'),
     /**
@@ -147,7 +147,7 @@ const AgentPolicyObject = z
   .refine((a) => a.trailer !== 'hidden' || (a.mode === 'hitl' && a.bundleOnly), {
     // A hidden trailer makes model-drafted text look like the operator's own words: only behind
     // an approval of the exact bundle (ADR 0019, Claude review of #106). `llm` discloses the model
-    // in every comment, so it needs neither (ADR 0032).
+    // in every comment, so it needs neither (ADR 0033).
     error: 'trailer "hidden" needs mode "hitl" and bundleOnly',
     path: ['trailer'],
   })

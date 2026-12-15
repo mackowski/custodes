@@ -67,7 +67,7 @@ REST path (`CF_WORKERS_AI_EVAL_TOKEN`, as `providers/clef.mjs`) and decides with
   judge's suite and every suite in `SUITE_PATHS` that carries the assertion (`SUPERVISOR` in
   `select-suites.ts`).
 
-## backlog-review routes and feedback (ADR 0032)
+## backlog-review routes and feedback (ADR 0033)
 
 The backlog-review provider (`providers/backlog-runtime.mjs`) runs the dispatcher in shadow: every
 routed action reports `route: "digest"` (recorded, never sent) and `live`, the route it would take

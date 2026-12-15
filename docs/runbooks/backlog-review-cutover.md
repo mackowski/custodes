@@ -32,7 +32,7 @@ After the cutover PR is deployed, the sandbox instance (`custodes-sandbox`) is l
      scope (for example issue 184, assigned to `mackowski`, with `HELP_WANTED` added). The expected
      action is `issue.label.remove` of `HELP_WANTED` alone.
    - No other open issue or settled community PR on the sandbox should be due, or its proposals go
-     into approvals in the summary e-mail (that is fine, only noisier; ADR 0032).
+     into approvals in the summary e-mail (that is fine, only noisier; ADR 0033).
 4. The kill switch is not set for `backlog-review` (`custodes agents status backlog-review`).
 
 ## 2. The run
@@ -42,7 +42,7 @@ After the cutover PR is deployed, the sandbox instance (`custodes-sandbox`) is l
 2. Check on GitHub:
    - on the run that covers the ping (7 days after preparing it): the ping item has one new comment
      from `mackowski`, short, link-free, mentioning only the reporter, ending with the collapsed
-     "🤖 LLM-assisted" disclosure (model, version, attestation; ADR 0032, which replaced the visible
+     "🤖 LLM-assisted" disclosure (model, version, attestation; ADR 0033, which replaced the visible
      footer accepted on #188);
    - the HELP_WANTED item lost only that label;
    - nothing else changed on the sandbox.
@@ -50,7 +50,7 @@ After the cutover PR is deployed, the sandbox instance (`custodes-sandbox`) is l
    arrives with both actions under "Done (HOTL)" (item links to github.com, the class, `ok`, the
    model's reason marked as model text), any other proposal under "Waiting for your approval" with
    its approval link, deferred actions by reason, "Needs a look", and stops and fallbacks if any
-   (ADR 0032; `/backlog-digest` is retired). Run it again: the answer is `nothing to report` or an
+   (ADR 0033; `/backlog-digest` is retired). Run it again: the answer is `nothing to report` or an
    e-mail without those items (each is listed once).
 4. Open one approval link: the page (Access) shows every step and the full text with the
    disclosure; Approve posts it once, "Reject as a wrong verdict" records the state and note for
@@ -77,8 +77,8 @@ security control C29; operator decision on #188, 2026-12-09).
    `boundary.json` (a policy widening: link #132, the e2e result and the ADR 0021 decision), and updates the tests that pin both, the agent page
    and the threat model's status line.
 2. After its deploy, the next hourly run may send up to 5 HOTL writes a day on OWASP (plus, since
-   ADR 0032, up to 10 CI approvals of Markdown-only pull requests); the summary e-mail at 07:00 and
+   ADR 0033, up to 10 CI approvals of Markdown-only pull requests); the summary e-mail at 07:00 and
    16:00 Warsaw time lists them with the approval links for the rest. The first live CI approval
    shows whether GitHub accepts the classic `public_repo` PAT for it; a refusal is listed under
-   "Done (HOTL)" with the broker's code, and the PAT never gets `repo` scope (ADR 0032).
+   "Done (HOTL)" with the broker's code, and the PAT never gets `repo` scope (ADR 0033).
 3. To stop: `custodes agents halt backlog-review --reason "..."` (no deploy needed).

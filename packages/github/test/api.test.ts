@@ -219,7 +219,7 @@ describe('executeAction issue.unassign (ADR 0024)', () => {
   });
 });
 
-describe('executeAction pr.review.approve (ADR 0032)', () => {
+describe('executeAction pr.review.approve (ADR 0033)', () => {
   it('posts one APPROVE review pinned to the commit, no inline comments, trailers on the body', async () => {
     const sha = '0123456789abcdef0123456789abcdef01234567';
     const fetchMock = vi.fn(() =>

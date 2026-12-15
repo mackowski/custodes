@@ -98,7 +98,7 @@ export async function createApproval(
  * Asks for one approval of a bundle (ADR 0019, ADR 0024) on an issue or a pull request: every action
  * must be allowed, and the assignee must be a thread person and every @mention a thread person or a
  * listed maintainer, right now. An action the policy lets run without an approval may be bundled
- * too: the agent narrowed it out of its HOTL class and asks the operator instead (ADR 0032).
+ * too: the agent narrowed it out of its HOTL class and asks the operator instead (ADR 0033).
  */
 export async function createBundleApproval(
   env: BrokerEnv,
@@ -110,7 +110,7 @@ export async function createBundleApproval(
   for (const action of bundle.actions) {
     const decision = evaluatePolicy(policy, { ...base, action });
     if (!decision.allow) return { ok: false, status: 403, error: decision.reason };
-    // Refused now rather than at the click (ADR 0032): act() checks it again before posting.
+    // Refused now rather than at the click (ADR 0033): act() checks it again before posting.
     const disclosure = llmDisclosureProblem(env, base.agentId, base.model, action);
     if (disclosure !== null) return { ok: false, status: 403, error: disclosure };
   }
@@ -265,14 +265,14 @@ export async function decideApproval(
   decision: 'approved' | 'rejected',
   by: string,
   now = new Date(),
-  /** A "Wrong verdict" (ADR 0032): rejections only; the route checks the agent. */
+  /** A "Wrong verdict" (ADR 0033): rejections only; the route checks the agent. */
   feedback?: WrongVerdict,
 ): Promise<DecideOutcome> {
   const store = new ApprovalStore(env.AUDIT);
   if (decision === 'approved') {
     const pending = await store.get(id);
     // A click while the agent is halted decides nothing: the approval stays pending and can be
-    // approved after Resume, instead of being spent on a run the halt refuses (ADR 0032).
+    // approved after Resume, instead of being spent on a run the halt refuses (ADR 0033).
     // Rejecting is the safe direction and stays possible.
     if (pending && (await new KillSwitch(env.KILL_SWITCH).state(pending.agentId)).halted)
       return { result: 'halted' };

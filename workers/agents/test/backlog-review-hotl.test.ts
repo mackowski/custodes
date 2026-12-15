@@ -51,7 +51,7 @@ const snapshot: IssueSnapshot = {
 const ctx: HotlContext = { snapshot, now: new Date('2026-12-03T10:00:00Z') };
 const h = (v: BacklogVerdict, a: BrokerAction, c: HotlContext = ctx) => hotlClass(v, a, c);
 
-describe('HOTL guards and deferral (ADR 0032)', () => {
+describe('HOTL guards and deferral (ADR 0033)', () => {
   const g = (over: Partial<GuardState> = {}): GuardState => ({
     snapshot,
     now: ctx.now,
@@ -127,7 +127,7 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
       h({ ...verdict, actions: [toMaintainer] }, toMaintainer, { ...ctx, maintainers }),
     ).toBeUndefined();
     // Quiet by the broker's read, not by the model's evidence (security review r4 of #188): the
-    // guard's, not the class's (ADR 0032), so a busy item defers the ping.
+    // guard's, not the class's (ADR 0033), so a busy item defers the ping.
     const busy = { ...ctx, snapshot: { ...snapshot, updatedAt: '2026-11-30T10:00:00Z' } };
     expect(h(verdict, ping, busy)).toBe('status_ping');
     const long = { ...ping, body: 'x'.repeat(STATUS_PING_MAX_CHARS + 1) };
@@ -144,7 +144,7 @@ describe('HOTL classes (#132 cutover, decided by code from typed fields)', () =>
     const both: BacklogVerdict = { ...verdict, actions: [removal, ping] };
     expect(h(both, ping)).toBe('status_ping');
     expect(h(both, removal)).toBeUndefined();
-    // An item that is not quiet keeps the ping's class (the guard defers it, ADR 0032); the caller
+    // An item that is not quiet keeps the ping's class (the guard defers it, ADR 0033); the caller
     // says so with `pingWaits`, and the removal is then the only direct write left: it acts.
     const notQuiet = { ...ctx, snapshot: { ...ctx.snapshot, updatedAt: ctx.now.toISOString() } };
     expect(h(both, ping, notQuiet)).toBe('status_ping');
@@ -257,12 +257,12 @@ describe('full_review_label class (ADR 0030)', () => {
 
   it('takes the single trigger label add of a needs_full_review pull request', () => {
     expect(h(full, add([FULL_REVIEW_LABEL]), pullCtx)).toBe('full_review_label');
-    // Letter case as GitHub compares labels; the CI approval is its own class (ADR 0032).
+    // Letter case as GitHub compares labels; the CI approval is its own class (ADR 0033).
     expect(h(full, add(['Custodes_CheatSheet_Review']), pullCtx)).toBe('full_review_label');
     expect(h(full, ci, pullCtx)).toBe('ci_approve');
     expect(hotlLabel(add([FULL_REVIEW_LABEL]))).toBe('full review requested');
     expect(hotlLabel(ci)).toBe('CI approval');
-    // HELP_WANTED add and removal read as what they are (ADR 0032).
+    // HELP_WANTED add and removal read as what they are (ADR 0033).
     expect(hotlLabel(add(['help_wanted']))).toBe('HELP_WANTED added');
     expect(
       hotlLabel({ type: 'issue.label.remove', repo: REPO, issue: 7, labels: ['HELP_WANTED'] }),
@@ -270,7 +270,7 @@ describe('full_review_label class (ADR 0030)', () => {
     expect(hotlLabel(ping)).toBe('status ping');
   });
 
-  it('takes the single CI approval on an open pull request at the head read (ADR 0032)', () => {
+  it('takes the single CI approval on an open pull request at the head read (ADR 0033)', () => {
     expect(h(full, { ...ci, headSha: 'b'.repeat(40) }, pullCtx)).toBeUndefined();
     const closed = { ...pullCtx, snapshot: { ...pullCtx.snapshot, state: 'closed' as const } };
     expect(h(full, ci, closed)).toBeUndefined();
@@ -315,7 +315,7 @@ describe('full_review_label class (ADR 0030)', () => {
   });
 });
 
-describe('help_wanted_add class (ADR 0032)', () => {
+describe('help_wanted_add class (ADR 0033)', () => {
   const add = (labels: string[]) => ({
     type: 'issue.label.add' as const,
     repo: REPO,
@@ -424,7 +424,7 @@ describe('summary hour in Warsaw (07:00 and 16:00, across daylight saving)', () 
   });
 });
 
-describe('summary e-mail rendering (ADR 0032)', () => {
+describe('summary e-mail rendering (ADR 0033)', () => {
   const row = (reason: string, issue = 7, action: BrokerAction = ping) => ({
     verdict_id: 1,
     position: 0,

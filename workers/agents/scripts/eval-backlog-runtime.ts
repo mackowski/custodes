@@ -244,7 +244,7 @@ export async function runItemReview(
     checkEvidence: brokerEvidence((req) => read(runId, req), { operatorLogin: OPERATOR_LOGIN }),
     guard: () => Promise.resolve(),
     takeHotlSlot: () => false,
-    // As the agent routes (#132 cutover, ADR 0032): `live` is `act` only for its HOTL classes,
+    // As the agent routes (#132 cutover, ADR 0033): `live` is `act` only for its HOTL classes,
     // `defer` when the guard holds one (here only the quiet rule: no cooldowns or caps in a case).
     hotl: (a, snapshot) => {
       const c = result.incomplete ? undefined : hotlClass(verdict, a, classCtx(snapshot));

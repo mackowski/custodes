@@ -161,7 +161,7 @@ describe('deciding', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 
-  it('decides nothing while the agent is halted, and a rejection still works (ADR 0032)', async () => {
+  it('decides nothing while the agent is halted, and a rejection still works (ADR 0033)', async () => {
     const fetchSpy = githubOk();
     const c = await created();
     const ks = new KillSwitch(env.KILL_SWITCH);
@@ -228,7 +228,7 @@ describe('entrypoints', () => {
 });
 
 describe('single shot (review M1)', () => {
-  it('keeps an approval clicked while halted pending, so it posts once after Resume (ADR 0032)', async () => {
+  it('keeps an approval clicked while halted pending, so it posts once after Resume (ADR 0033)', async () => {
     const fetchSpy = githubOk();
     const c = await created(review('halted then resumed'));
     const ks = new KillSwitch(env.KILL_SWITCH);
@@ -425,7 +425,7 @@ describe("admin writes need the operator's own Access token, checked by the brok
     });
   });
 
-  it('refuses a wrong verdict on an approval with no verdict to correct (ADR 0032)', async () => {
+  it('refuses a wrong verdict on an approval with no verdict to correct (ADR 0033)', async () => {
     const fetchSpy = githubOk();
     const c = await created();
     const res = await post(`/v1/approvals/token/${c.token}/decide`, await asOperator(), {

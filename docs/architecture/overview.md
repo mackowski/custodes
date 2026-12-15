@@ -70,7 +70,7 @@ makes the policy decisions (`packages/core`).
 - **Dispatcher.** Routes each proposed action by policy: shadow or T0 to the digest, `hitl` to an
   approval bundle, `hotl` to `act()`. It refuses targets not read in the run, re-verifies evidence
   through the broker and raises every HOTL write after the tenth in a run tree to HITL (an agent
-  with its own HOTL classes, backlog-review, defers it instead, ADR 0032).
+  with its own HOTL classes, backlog-review, defers it instead, ADR 0033).
 - **Run-scoped kill and event channel.** Run state lives in the agent's Durable Object and is
   checked before every round and tool call; killing a run kills its tree. Each round writes an
   event (tool, arguments, result size, capped model text) kept 14 days. The operator kills runs and
@@ -82,7 +82,7 @@ the #132 cutover, OWASP since 2026-12-10) five classes run through the broker wi
 (the author status ping, `HELP_WANTED` add and removal, the full-review label on a pull request, at
 most 5 a day; CI approval of Markdown-only pull requests, at most 10 a day); a class whose guard
 fails is deferred and replayed without a model call. Everything else goes into one broker bundle
-approval per verdict (ADR 0032), linked from the summary e-mail at 07:00 and 16:00 Warsaw time,
+approval per verdict (ADR 0033), linked from the summary e-mail at 07:00 and 16:00 Warsaw time,
 which also lists what was done; D1 `custodes-backlog` keeps every verdict. It
 runs hourly on OWASP/CheatSheetSeries (cron `41 * * * *`, since 2026-12-01) and on demand.
 

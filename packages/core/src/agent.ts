@@ -385,7 +385,7 @@ export abstract class CustodesAgent<
     opts: {
       turn?: Turn;
       snapshot?: IssueSnapshot | PullSnapshot;
-      /** The model whose answer proposed the action, for the `llm` disclosure (ADR 0032). */
+      /** The model whose answer proposed the action, for the `llm` disclosure (ADR 0033). */
       model?: string;
       /**
        * A draft's files as they are on the default branch (null: new), so the judge sees the
@@ -477,7 +477,7 @@ export abstract class CustodesAgent<
     rationale: string,
     runId: string,
     triggeredBy: Trigger,
-    /** The model whose answer proposed the bundle, for the `llm` disclosure (ADR 0032). */
+    /** The model whose answer proposed the bundle, for the `llm` disclosure (ADR 0033). */
     model?: string,
   ): Promise<
     { ok: true; created: ApprovalCreated } | { ok: false; status: number; error?: string }

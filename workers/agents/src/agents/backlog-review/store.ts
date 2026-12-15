@@ -105,7 +105,7 @@ export class VerdictStore {
             r.runId,
             position,
             redact(JSON.stringify(o.brokerAction)).slice(0, ACTION_CAP),
-            // No migration for deferring (ADR 0032): route `drop`, detail `deferred:<reason>`.
+            // No migration for deferring (ADR 0033): route `drop`, detail `deferred:<reason>`.
             o.route === 'defer' ? 'drop' : o.route,
             o.live ?? null,
             o.detail.slice(0, 200),
@@ -146,7 +146,7 @@ export class VerdictStore {
   }
 
   /**
-   * The verdicts that asked for these approvals (ADR 0032), by their child run id: the state, the
+   * The verdicts that asked for these approvals (ADR 0033), by their child run id: the state, the
    * model's reason (untrusted) and the action types that went to the approval.
    */
   async approvalVerdicts(
@@ -198,7 +198,7 @@ export class VerdictStore {
   }
 
   /**
-   * A deferred action that ran later (ADR 0032): its row becomes the HOTL write it is (route
+   * A deferred action that ran later (ADR 0033): its row becomes the HOTL write it is (route
    * `act`, the broker's answer), so the summary e-mail and the cooldowns see it. After a write the
    * verdict keeps the time after it, like any HOTL write (self-trigger fix).
    */
