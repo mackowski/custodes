@@ -67,8 +67,8 @@ already use, plus the moves below. Each is an operator decision of 2026-12-14 on
 7. **CI approval is HOTL for Markdown-only pull requests.** `pr.ci.approve` leaves
    `requiresApproval`. The broker's `ciApproveProblem` widens from `cheatsheets/*.md` and
    `Index.md` to any path matching `*.md` (filename and rename-from path), except paths with a
-   segment starting with `.` (`.github/`, `.claude/`) and the agent instruction files `CLAUDE.md`,
-   `AGENTS.md` and `GEMINI.md`, which tools read as instructions (Claude CI security review of #225,
+   segment starting with `.` (`.github/`, `.claude/`) and agent instruction files (`CLAUDE.md`,
+   `CLAUDE.local.md`, `AGENTS.md`, `AGENTS.override.md`, `AGENT.md`, `GEMINI.md`, `WARP.md`), which tools read as instructions (Claude CI security review of #225,
    L1, operator 2026-12-15), and keeps the open
    state, the head re-read before and after the file list, the default-branch base and the
    100-file limit. A new broker class allows at most 10 direct CI approvals a rolling day per
@@ -76,7 +76,8 @@ already use, plus the moves below. Each is an operator decision of 2026-12-14 on
    approval runs before label changes; the agent defers the label to the next run, so one HOTL
    write per verdict stays. CI for any other file is "by hand" in the e-mail, with no link.
    **Accepted residual (threat model E4):** a Markdown file can still be read by a tool in a
-   workflow (`.github/**/*.md`, prompts of AI actions, a Markdown symlink); fork runs get no
+   workflow (a prompt file an AI action reads outside dot folders, a file pulled in by an `@` import,
+   a Markdown symlink); fork runs get no
    secrets and a read-only token, so the damage is bounded to what a secretless run can do.
 8. **`HELP_WANTED` add is HOTL** on an open issue with no assignee and no open linked pull request,
    at most once per item in 90 days, never when a maintainer removed it. Assign and unassign go

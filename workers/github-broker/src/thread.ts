@@ -208,7 +208,7 @@ export function llmDisclosureProblem(
  * More files than this is not a Markdown edit to approve CI for. Markdown means a `*.md` file
  * (`changesNonMarkdown`; widened from the cheat sheets and the root `Index.md` by ADR 0033,
  * operator decision 2026-12-14), never under a dot folder and never an agent instruction file
- * (`CLAUDE.md`, `AGENTS.md`, `GEMINI.md`; security review of #225, L1). Accepted residual (threat
+ * (`CLAUDE.md`, `AGENTS.md` and the like; security review of #225, L1). Accepted residual (threat
  * model E4): a workflow may still read other Markdown (a symlink named `.md`); a fork's workflow
  * run gets no secrets.
  */

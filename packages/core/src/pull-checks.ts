@@ -58,10 +58,18 @@ export function approvedAtHead(reviews: readonly unknown[], login: string, head:
  * `ciApproveProblem` checks it), its rename-from path included. A file with no name counts as
  * not Markdown (fails safe for "by hand"). Markdown that tools read as instructions counts as not
  * Markdown too: any path with a segment starting with `.` (`.github/`, `.claude/`, ...) and the
- * agent instruction files (security review of #225, L1: a held run of a pull request that changes
+ * agent instruction files such as `CLAUDE.md` and `AGENTS.md` (security review of #225, L1: a held run of a pull request that changes
  * them would otherwise be approved without a human).
  */
-const INSTRUCTION_FILES = new Set(['claude.md', 'agents.md', 'gemini.md']);
+const INSTRUCTION_FILES = new Set([
+  'claude.md',
+  'claude.local.md',
+  'agents.md',
+  'agents.override.md',
+  'agent.md',
+  'gemini.md',
+  'warp.md',
+]);
 export function changesNonMarkdown(files: readonly unknown[]): boolean {
   return files.some((f) => {
     const x = f as { filename?: unknown; previous_filename?: unknown } | null;

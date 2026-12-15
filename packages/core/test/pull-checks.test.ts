@@ -45,6 +45,10 @@ describe('pull checks (ADR 0033)', () => {
       'CLAUDE.md',
       'docs/AGENTS.md',
       'Gemini.md',
+      'CLAUDE.local.md',
+      'AGENTS.override.md',
+      'AGENT.md',
+      'WARP.md',
     ])
       expect(changesNonMarkdown([{ filename: p }]), p).toBe(true);
     expect(changesNonMarkdown([{ filename: 'a.md', previous_filename: '.github/x.md' }])).toBe(
