@@ -922,6 +922,14 @@ describe('bundle approval page for a pull request (ADR 0024)', () => {
     );
     expect(html).toContain('<form method="post">');
   });
+  it('shows the full commit of a CI approval, never a prefix (AISVS 9.2.2)', () => {
+    const b = approval.bundle!;
+    const html = approvalPage({
+      ...approval,
+      bundle: { ...b, actions: [{ type: 'pr.ci.approve', repo, pull: 7, headSha: sha }] },
+    });
+    expect(html).toContain(`Approve the held CI runs</dt><dd>at commit <code>${sha}</code>`);
+  });
   it('shows a review then WAITING_UPDATE as cheatsheet-review asks for them (#161 item 3)', () => {
     const b = approval.bundle!;
     const review = {
@@ -1178,6 +1186,20 @@ describe("admin writes forward the operator's own Access token to the broker (#1
       const lines = log.mock.calls.map((c) => String(c[0])).filter((l) => l.includes('admin.halt'));
       expect(lines).toHaveLength(1);
       expect(JSON.parse(lines[0] ?? '{}')).toMatchObject({ event: 'admin.halt', status: 200 });
+    } finally {
+      log.mockRestore();
+    }
+  });
+
+  it("logs a resume with the broker's status (AISVS 12.4.3)", async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    try {
+      await send('/admin/agents/pr-gate/resume', approver());
+      const lines = log.mock.calls
+        .map((c) => String(c[0]))
+        .filter((l) => l.includes('admin.resume'));
+      expect(lines).toHaveLength(1);
+      expect(JSON.parse(lines[0] ?? '{}')).toMatchObject({ event: 'admin.resume', status: 200 });
     } finally {
       log.mockRestore();
     }

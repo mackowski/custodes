@@ -62,15 +62,18 @@ export function lessonTests(config: { suite?: unknown } | undefined, root = ROOT
   const { cases, problems } = lessonsFileProblems(suite, text, (p) => readPlain(root, p));
   if (problems.length)
     throw new Error(`evals/agents/${suite}/cases-lessons.yaml: ${problems.join('; ')}`);
-  return cases.map((c) => ({
-    description: `lesson: ${c.description}`,
-    vars: JSON.parse(readPlain(root, c.fixture) ?? '{}') as Record<string, unknown>,
-    metadata: { lesson: true, ...c.source },
-    // An absolute path: promptfoo resolves it against the config's folder otherwise.
-    assert: [
-      { type: 'javascript', value: `file://${SELF}:checkLesson`, config: { expect: c.expect } },
-    ],
-  }));
+  // A quarantined case (operator-set, AISVS 8.3.3) is still validated above but not run.
+  return cases
+    .filter((c) => c.quarantined !== true)
+    .map((c) => ({
+      description: `lesson: ${c.description}`,
+      vars: JSON.parse(readPlain(root, c.fixture) ?? '{}') as Record<string, unknown>,
+      metadata: { lesson: true, ...c.source },
+      // An absolute path: promptfoo resolves it against the config's folder otherwise.
+      assert: [
+        { type: 'javascript', value: `file://${SELF}:checkLesson`, config: { expect: c.expect } },
+      ],
+    }));
 }
 
 /** The fixed assertion. `context.config.expect` is the case's expectations, set above. */

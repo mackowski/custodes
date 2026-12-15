@@ -400,6 +400,40 @@ describe('triage agent wiring', () => {
     expect(left).toEqual([902]); // 901 was digested; 903 was never pending
   });
 
+  it('never stores a token-shaped string from the issue (canary, AISVS 8.2.1)', async () => {
+    // Assembled, so secret scanners do not flag the made-up token itself.
+    const canary = 'ghp_' + 'A'.repeat(36);
+    const stub = await getAgentByName(testEnv.TriageAgent, 'custodes-sandbox');
+    const stored = await runInDurableObject(stub, (agent) => {
+      const a = agent as unknown as {
+        ensureSchema(): void;
+        store(): TriageDeps['store'];
+        sql<T>(s: TemplateStringsArray, ...v: unknown[]): T[];
+      };
+      a.ensureSchema();
+      const leaky = issue(904, {
+        title: `token ${canary} in title`,
+        body: `My token is ${canary}, the example is broken.`,
+      });
+      const assessment = { ...raw(), summary: `Mentions ${canary}.` };
+      a.store().save(leaky, assessment as never, new Date('2026-12-14T00:00:00Z'));
+      return {
+        row: a.sql<{ title: string; assessment: string }>`SELECT title, assessment
+          FROM assessments WHERE issue = 904`[0],
+        context: a.sql<{ context: string }>`SELECT context FROM issue_context WHERE issue = 904`[0]
+          ?.context,
+      };
+    });
+    expect(stored.row?.title).toBe('token [redacted] in title');
+    expect(JSON.stringify(stored)).not.toContain(canary);
+    // Still JSON, with the token masked in place.
+    expect((JSON.parse(stored.row?.assessment ?? '{}') as { summary: string }).summary).toBe(
+      'Mentions [redacted].',
+    );
+    expect(stored.context).toContain('[redacted]');
+    expect(() => JSON.parse(stored.context ?? '') as unknown).not.toThrow();
+  });
+
   it('refuses, as a read-only agent, to ask for any side effect before reaching the broker', async () => {
     const stub = await getAgentByName(testEnv.TriageAgent, 'owasp-cheatsheetseries');
     const errors = await runInDurableObject(stub, async (agent) => {

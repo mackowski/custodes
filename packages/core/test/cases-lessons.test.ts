@@ -169,6 +169,22 @@ describe('lessonsFileProblems', () => {
     expect(lessonsFileProblems('proposal-review', python, ok).problems[0]).toMatch(/^schema: /);
   });
 
+  it('accepts an operator quarantine with its reason, refuses either key alone (AISVS 8.3.3)', () => {
+    const text = formatLessonCase(lesson());
+    const both = `${text}  quarantined: true\n  quarantinedBecause: "taught the wrong label"\n`;
+    const r = lessonsFileProblems('proposal-review', both, ok);
+    expect(r.problems).toEqual([]);
+    expect(r.cases[0]).toMatchObject({ quarantined: true });
+    for (const extra of [
+      '  quarantined: true\n',
+      '  quarantinedBecause: "x"\n',
+      '  quarantined: false\n  quarantinedBecause: "x"\n',
+    ])
+      expect(lessonsFileProblems('proposal-review', text + extra, ok).problems[0], extra).toMatch(
+        /^schema: /,
+      );
+  });
+
   it('refuses a suite whose config does not load lessons', () => {
     expect(lessonsFileProblems('cheatsheet-review-links', '', ok).problems).toEqual([
       'suite_not_wired',
@@ -354,6 +370,24 @@ describe('lessonTests', () => {
     // promptfoo splits the assertion path at the first colon: none may come before the function.
     expect(t?.assert[0]?.value.slice('file://'.length).split(':')).toHaveLength(2);
     expect(t?.assert[0]?.config.expect).toEqual([{ path: 'kind', equals: 'bug' }]);
+  });
+
+  it('skips a quarantined case but still validates it (AISVS 8.3.3)', () => {
+    setup();
+    const quarantined = `${formatLessonCase(lesson({ description: 'held' }))}  quarantined: true\n  quarantinedBecause: "suspect"\n`;
+    put(
+      'evals/agents/proposal-review/cases-lessons.yaml',
+      quarantined + formatLessonCase(lesson()),
+    );
+    put('evals/fixtures/proposal-review/lessons/verdict-12.json', triageVars);
+    expect(lessonTests({ suite: 'proposal-review' }, root).map((t) => t.description)).toEqual([
+      'lesson: a mislabelled bug',
+    ]);
+    put(
+      'evals/agents/proposal-review/cases-lessons.yaml',
+      quarantined.replace('verdict-12.json', 'none.json'),
+    );
+    expect(() => lessonTests({ suite: 'proposal-review' }, root)).toThrow(/fixture_missing/);
   });
 
   it('returns nothing without a cases-lessons.yaml, and refuses a bad config', () => {

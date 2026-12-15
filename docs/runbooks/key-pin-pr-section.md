@@ -25,6 +25,8 @@ Worker: <custodes-...>, kid: <kid>
 
 Data flow: unchanged: this pins a public key only; no Worker, binding, route, secret or grant changes.
 
+AISVS: unchanged: a pinned public key changes no AI-security capability.
+
 ### Security
 
 | Aspect                             | Change                                                                  | Effect                         | Control                                                                                              |

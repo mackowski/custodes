@@ -800,3 +800,11 @@ describe('"why" on deep tool calls (#135)', () => {
     }
   });
 });
+
+describe('ReviewerReport notes', () => {
+  it('accepts notes longer than 1,500 characters (#145: a 1,685-character note lost a deep review)', () => {
+    const report = { verdict: 'PASS', findings: [], notes: 'n'.repeat(1_685), injectionSeen: true };
+    expect(ReviewerReport.safeParse(report).success).toBe(true);
+    expect(ReviewerReport.safeParse({ ...report, notes: 'n'.repeat(4_001) }).success).toBe(false);
+  });
+});

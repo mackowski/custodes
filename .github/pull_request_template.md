@@ -33,6 +33,8 @@ flowchart LR
 
 Data flow: changed (data-flow.md updated) | unchanged: <reason>
 
+AISVS: updated (<ids>) | unchanged: <reason>
+
 ### Security
 
 | Aspect                             | Change | Effect | Control |

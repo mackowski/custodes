@@ -242,6 +242,8 @@ describe('cheatsheet-review: a content pull request', () => {
     const runIds = new Set(r.models.calls.map((c) => c.req.metadata.runId));
     expect(runIds.size).toBe(1);
     expect(r.models.calls.every((c) => c.req.metadata.agentId === 'cheatsheet-review')).toBe(true);
+    // AISVS 12.2.5: every model call is attributed to the reviewed repository in the gateway logs.
+    expect(r.models.calls.every((c) => c.req.metadata['repo'] === REPO)).toBe(true);
     const via = (role: string) => r.models.calls.find((c) => c.role === role)?.req.model;
     expect(via('security-reviewer')).toBe('claude-opus-5-5');
     expect(via('security-second-voice')).toBe('@cf/deepseek-ai/deepseek-v4.1-flash-1017');
