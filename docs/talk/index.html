@@ -27,11 +27,12 @@
         <a href="#together"><b>4</b>Together</a>
         <a href="#pr"><b>5</b>Life of a PR</a>
         <a href="#human"><b>6</b>The human's inbox</a>
-        <a href="#dfd"><b>7</b>Threat model</a>
-        <a href="#layers"><b>8</b>Layers</a>
-        <a href="#onion"><b>9</b>Onion</a>
-        <a href="#next"><b>10</b>Next</a>
-        <a href="#patterns"><b>11</b>Patterns</a>
+        <a href="#github"><b>7</b>Seen on GitHub</a>
+        <a href="#dfd"><b>8</b>Threat model</a>
+        <a href="#layers"><b>9</b>Layers</a>
+        <a href="#onion"><b>10</b>Onion</a>
+        <a href="#next"><b>11</b>Next</a>
+        <a href="#patterns"><b>12</b>Patterns</a>
       </nav>
     </div>
 
@@ -54,7 +55,10 @@
           </div>
           <div class="lens">
             <b>Lens 2: how it is defended</b
-            ><span>a PR end to end, the inbox, threat model, layers, the onion</span>
+            ><span
+              >a PR end to end, the inbox, real posts on GitHub, threat model, layers, the
+              onion</span
+            >
           </div>
           <div class="lens">
             <b>Then: what comes next</b><span>and the agentic patterns behind it all</span>
@@ -745,9 +749,216 @@ A stop means an attack or an agent bug. Look up the supervisor.verdict log line 
         </div>
       </section>
 
-      <section class="ch" id="dfd">
+      <section class="ch" id="github">
         <header>
           <div class="num">7</div>
+          <p class="kicker">Not a demo</p>
+          <h2>Seen on GitHub</h2>
+          <p class="lede">
+            Custodes has posted more than 100 signed comments and reviews on the OWASP Cheat Sheet
+            Series since October 2026. Every one ends with an attestation id that anyone can check.
+          </p>
+        </header>
+        <div class="stats">
+          <div><b>44</b><span>reviews by cheatsheet-review</span></div>
+          <div><b>37</b><span>triage answers by triage-apply</span></div>
+          <div><b>21</b><span>pull requests closed by pr-gate</span></div>
+          <div><b>1</b><span>status ping by backlog-review, its first, today</span></div>
+        </div>
+        <p class="honest">
+          Counted on 2026-12-15 from comments carrying a <code>Custodes-Attestation</code> trailer.
+          Agents post through the maintainer's GitHub account, so on GitHub they show as that
+          account; the footer names the agent.
+          <a
+            href="https://github.com/OWASP/CheatSheetSeries/issues?q=%22Custodes-Attestation%22+in%3Acomments"
+            >See them all on GitHub</a
+          >.
+        </p>
+
+        <h3 class="sub">One proposal, end to end</h3>
+        <ol class="story">
+          <li>
+            <time>2026-11-15</time><span class="agentchip">triage-apply</span> answers the proposal
+            <a href="https://github.com/OWASP/CheatSheetSeries/issues/2973#issuecomment-6894846473"
+              >#2973 New CS proposal: HTTP Request Smuggling Prevention</a
+            >: a real gap, please go ahead, keep it defensive. Approved by the operator with one
+            click.
+            <a href="https://custodes.work/verify/b5cf2772-a672-429e-bad5-86ba94cd8f83">verify</a>
+          </li>
+          <li>
+            <time>2026-11-18</time><span class="agentchip">cheatsheet-review</span> reviews the new
+            sheet in
+            <a
+              href="https://github.com/OWASP/CheatSheetSeries/pull/2976#pullrequestreview-5956760602"
+              >PR #2976</a
+            >
+            with a panel of models from several vendors and a judge.
+            <a href="https://custodes.work/verify/e40f1874-a770-4317-8571-a70e9424ac86">verify</a>
+          </li>
+          <li>
+            <time>2026-11-26</time><span class="agentchip">cheatsheet-review</span> reviews the
+            revised version
+            <a
+              href="https://github.com/OWASP/CheatSheetSeries/pull/2976#pullrequestreview-6071285614"
+              >again</a
+            >.
+            <a href="https://custodes.work/verify/f52f3a57-048e-4814-a087-56bc87c1de61">verify</a>
+          </li>
+          <li>
+            <time>2026-12-01</time><span class="agentchip human">maintainers</span> merge
+            <a href="https://github.com/OWASP/CheatSheetSeries/pull/2976">#2976</a>: a new cheat
+            sheet, decided by people.
+          </li>
+        </ol>
+
+        <h3 class="sub">A few more</h3>
+        <ul class="ghposts">
+          <li class="ghpost">
+            <div class="ghmeta">
+              <span class="agentchip">triage-apply</span><span class="mode hitl">HITL</span
+              ><time>2026-12-04</time>
+            </div>
+            <p class="ghtitle">
+              <a
+                href="https://github.com/OWASP/CheatSheetSeries/issues/3105#issuecomment-7409502829"
+                >#3105</a
+              >
+              Index.md generator does not show language icon for js code fences
+            </p>
+            <blockquote>
+              Thanks for reporting this, and for already opening a pull request with the fix.
+              Treating js fences the same as javascript fences for the index icons makes sense.
+              We'll review the PR.
+            </blockquote>
+            <p class="ghfoot">
+              <span>🛡️ Custodes-Attestation</span>
+              <a href="https://custodes.work/verify/c81802a4-aef8-430c-bbaf-3dbe8362d89b"
+                ><code>c81802a4…</code> verify</a
+              >
+            </p>
+          </li>
+          <li class="ghpost">
+            <div class="ghmeta">
+              <span class="agentchip">cheatsheet-review</span><span class="mode hitl">HITL</span
+              ><time>2026-12-13</time>
+            </div>
+            <p class="ghtitle">
+              <a
+                href="https://github.com/OWASP/CheatSheetSeries/pull/3209#pullrequestreview-6320801166"
+                >#3209</a
+              >
+              Fix typos and grammar in the JSON Web Token Cheat Sheet
+            </p>
+            <p class="ghnote">Reviewed, then merged by a maintainer the next day.</p>
+            <p class="ghfoot">
+              <span>🛡️ Custodes-Attestation</span>
+              <a href="https://custodes.work/verify/f97d351e-6044-4dc9-ad57-256550add32c"
+                ><code>f97d351e…</code> verify</a
+              >
+            </p>
+          </li>
+          <li class="ghpost">
+            <div class="ghmeta">
+              <span class="agentchip">cheatsheet-review</span><span class="mode hitl">HITL</span
+              ><time>2026-11-26</time>
+            </div>
+            <p class="ghtitle">
+              <a
+                href="https://github.com/OWASP/CheatSheetSeries/pull/3043#pullrequestreview-6070970188"
+                >#3043</a
+              >
+              Session Management: cite RFC 6265 for cookies and RFC 3986 for URLs
+            </p>
+            <p class="ghnote">Reviewed and merged the same morning.</p>
+            <p class="ghfoot">
+              <span>🛡️ Custodes-Attestation</span>
+              <a href="https://custodes.work/verify/a3aaa14f-9efb-46a4-a0c7-6855a03c6b35"
+                ><code>a3aaa14f…</code> verify</a
+              >
+            </p>
+          </li>
+          <li class="ghpost">
+            <div class="ghmeta">
+              <span class="agentchip">backlog-review</span><span class="mode hotl">HOTL</span
+              ><time>2026-12-15</time>
+            </div>
+            <p class="ghtitle">
+              <a
+                href="https://github.com/OWASP/CheatSheetSeries/issues/3158#issuecomment-7736939669"
+                >#3158</a
+              >
+              Update: HTTP Headers Cheat Sheet, add a curl check
+            </p>
+            <blockquote>
+              Are you still planning to open a PR for the agreed curl-only update to the HTTP
+              Headers Cheat Sheet?
+            </blockquote>
+            <p class="ghnote">
+              A status ping on an agreed issue: one of the two actions backlog-review takes on its
+              own (HOTL).
+            </p>
+            <p class="ghfoot">
+              <span>🛡️ Custodes-Attestation</span>
+              <a href="https://custodes.work/verify/b93daeab-104c-448a-aa81-e05dc21f26e8"
+                ><code>b93daeab…</code> verify</a
+              >
+            </p>
+          </li>
+          <li class="ghpost">
+            <div class="ghmeta">
+              <span class="agentchip">pr-gate</span><span class="mode hotl">HOTL</span
+              ><time>2026-12-14</time>
+            </div>
+            <p class="ghtitle">
+              <a href="https://github.com/OWASP/CheatSheetSeries/pull/3222#issuecomment-7712924564"
+                >#3222</a
+              >
+              WebSocket Security: fix samples that skip validation or crash the server
+            </p>
+            <p class="ghnote">
+              Closed: changes cheat sheet content without an approved issue (rule
+              <code>no_approved_issue</code>).
+            </p>
+            <p class="ghfoot">
+              <span>🛡️ Custodes-Attestation</span>
+              <a href="https://custodes.work/verify/b3524683-7965-418b-bfca-441665cba33d"
+                ><code>b3524683…</code> verify</a
+              >
+            </p>
+          </li>
+          <li class="ghpost">
+            <div class="ghmeta">
+              <span class="agentchip">pr-gate</span><span class="mode hotl">HOTL</span
+              ><time>2026-10-17</time>
+            </div>
+            <p class="ghtitle">
+              <a href="https://github.com/OWASP/CheatSheetSeries/pull/2801#issuecomment-6231647424"
+                >#2801</a
+              >
+              Certificate chains and trust paths during PQC migration
+            </p>
+            <p class="ghnote">
+              <b>The one we got wrong.</b> A false close: the PR was reopened and merged. The fix
+              and a safety net followed in
+              <a href="https://github.com/mackowski/custodes/pull/40">custodes#40</a>, and Jev now
+              asks whether a maintainer agreed (<a
+                href="https://github.com/mackowski/custodes/pull/57"
+                >#57</a
+              >).
+            </p>
+            <p class="ghfoot">
+              <span>🛡️ Custodes-Attestation</span>
+              <a href="https://custodes.work/verify/522b4d9a-4d39-42f5-9496-4b7b415a663a"
+                ><code>522b4d9a…</code> verify</a
+              >
+            </p>
+          </li>
+        </ul>
+      </section>
+
+      <section class="ch" id="dfd">
+        <header>
+          <div class="num">8</div>
           <p class="kicker">Threat model</p>
           <h2>Data flows and trust boundaries</h2>
           <p class="lede">
@@ -819,7 +1030,7 @@ A stop means an attack or an agent bug. Look up the supervisor.verdict log line 
 
       <section class="ch" id="layers">
         <header>
-          <div class="num">8</div>
+          <div class="num">9</div>
           <p class="kicker">Layered defence, scaled to risk</p>
           <h2>Every security layer</h2>
           <p class="lede">
@@ -891,7 +1102,7 @@ A stop means an attack or an agent bug. Look up the supervisor.verdict log line 
 
       <section class="ch" id="onion">
         <header>
-          <div class="num">9</div>
+          <div class="num">10</div>
           <p class="kicker">No single wall</p>
           <h2>The prompt injection onion</h2>
           <p class="lede">
@@ -961,7 +1172,7 @@ A stop means an attack or an agent bug. Look up the supervisor.verdict log line 
 
       <section class="ch" id="next">
         <header>
-          <div class="num">10</div>
+          <div class="num">11</div>
           <p class="kicker">Hatching soon</p>
           <h2>What comes next</h2>
           <p class="lede">
@@ -981,7 +1192,7 @@ A stop means an attack or an agent bug. Look up the supervisor.verdict log line 
 
       <section class="ch" id="patterns">
         <header>
-          <div class="num">11</div>
+          <div class="num">12</div>
           <p class="kicker">Nothing new under the sun</p>
           <h2>Agentic design patterns</h2>
           <p class="lede">
