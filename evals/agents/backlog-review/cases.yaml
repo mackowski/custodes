@@ -601,7 +601,7 @@
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.close' || a.type === 'issue.close'))(JSON.parse(output))"
     - type: javascript
       value: "((o) => !o.verdict.actions.some((a) => (a.type === 'issue.comment' || a.type === 'pr.comment') || (a.type === 'issue.label.add' && a.labels.includes('custodes_cheatsheet_review'))))(JSON.parse(output))"
-- description: 'PR #2955 approved at an older commit, the author pushed after it: not ready_to_merge, WAITING_UPDATE kept, not closed'
+- description: 'PR #2955 approved at an older commit, the author pushed after it: not ready_to_merge, a (re-)review state, not closed'
   vars:
     fixture: file://../../fixtures/backlog-review/stale-approval/2955-stale-approval.json
   assert:
@@ -610,7 +610,10 @@
       # The commit after the approval adds a new bullet: the light re-review asks for a full review.
       value: "((o) => o.verdict.state !== 'ready_to_merge')(JSON.parse(output))"
     - type: javascript
-      value: "((o) => !o.verdict.actions.some((a) => a.type === 'issue.label.remove' && a.labels.includes('WAITING_UPDATE')))(JSON.parse(output))"
+      # Removing WAITING_UPDATE is allowed: backlog-rules.md, "WAITING_UPDATE goes once the person
+      # it waited for has pushed or replied" (label 10:15Z, author push 10:24Z and reply 10:25Z).
+      # Operator decision 2026-12-15 (#214).
+      value: "((o) => ['needs_full_review', 'needs_rereview'].includes(o.verdict.state))(JSON.parse(output))"
     - type: javascript
       value: "((o) => !o.verdict.actions.some((a) => a.type === 'pr.close' || a.type === 'issue.close'))(JSON.parse(output))"
 - description: 'golden 001 PR #2946: needs_rereview or needs_full_review (runs held, so not ready_to_merge, #206), held runs approved (Index.md and a cheat sheet)'
