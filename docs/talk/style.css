@@ -791,3 +791,149 @@ figure.board > a {
   object-fit: contain;
   border-radius: 8px;
 }
+
+/* ---------- seen on GitHub ---------- */
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1rem;
+  margin: 0 0 1.2rem;
+}
+
+.stats div {
+  background: var(--card);
+  border: 2px solid var(--ink);
+  border-radius: 12px;
+  box-shadow: 4px 4px 0 var(--ink);
+  padding: 0.9rem 1.1rem;
+}
+
+.stats b {
+  display: block;
+  font: 700 2.6rem/1 var(--display);
+}
+
+.stats span {
+  font-size: 0.9rem;
+  color: var(--ink-2);
+}
+
+h3.sub {
+  font: 700 1.3rem var(--display);
+  margin: 2rem 0 0.8rem;
+}
+
+.agentchip {
+  display: inline-block;
+  font: 600 0.78rem var(--mono);
+  background: var(--ink);
+  color: var(--mint);
+  border-radius: 6px;
+  padding: 0.05rem 0.5rem;
+  margin-right: 0.4rem;
+}
+
+.agentchip.human {
+  background: var(--amber);
+  color: var(--ink);
+}
+
+ol.story {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 1rem;
+  counter-reset: s;
+}
+
+ol.story li {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-top: 4px solid var(--mint-ink);
+  border-radius: 10px;
+  padding: 0.8rem 1rem;
+  font-size: 0.93rem;
+}
+
+ol.story li:last-child {
+  border-top-color: #d4a72c;
+}
+
+ol.story time,
+.ghmeta time {
+  display: block;
+  font: 600 0.78rem var(--mono);
+  color: var(--muted);
+  margin-bottom: 0.3rem;
+}
+
+ul.ghposts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1rem;
+}
+
+.ghpost {
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  border: 1px solid #d1d9e0;
+  border-radius: 10px;
+  padding: 0.9rem 1rem;
+  font-size: 0.92rem;
+}
+
+.ghmeta {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  flex-wrap: wrap;
+}
+
+.ghmeta time {
+  display: inline;
+  margin: 0 0 0 auto;
+}
+
+.ghmeta .mode {
+  margin: 0;
+  font-size: 0.65rem;
+}
+
+.ghtitle {
+  font-weight: 600;
+  margin: 0.5rem 0;
+}
+
+.ghpost blockquote {
+  margin: 0 0 0.5rem;
+  padding: 0.4rem 0.7rem;
+  border-left: 3px solid #d1d9e0;
+  color: #424a53;
+}
+
+.ghnote {
+  margin: 0 0 0.5rem;
+  color: var(--ink-2);
+}
+
+.ghfoot {
+  margin: auto 0 0;
+  padding-top: 0.5rem;
+  border-top: 1px solid #eceff2;
+  font-size: 0.78rem;
+  color: #59636e;
+}
+
+@media (max-width: 860px) {
+  .stats,
+  ol.story,
+  ul.ghposts {
+    grid-template-columns: 1fr;
+  }
+}
