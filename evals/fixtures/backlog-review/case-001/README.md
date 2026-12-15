@@ -64,6 +64,8 @@ reviews, review requests, labels and cross-references at T0. Expected states are
   regenerate the index) are not scored. Held fork workflow runs are (`runs`, from golden's "fork
   workflows held" for 2976, 2946 and 2901): only 2901 changes nothing but a cheat sheet in
   Markdown, so its case scores a `pr.ci.approve` at its head and the other two score none.
+- Linked issues: 2946, 2901 and 2976 carry the issue they link (2931, 2856, 2973) at T0 from
+  `issues/`, so the `issue` read of it answers as it would have then (#214, 2026-12-15).
 - Light re-review: `compares.json` holds what changed from each pull request's last
   changes-requested commit to its head (`to_pull_fixtures.py --fetch`).
 - 2981: its only maintainer review was dismissed, so it has no standing review: `needs_full_review`

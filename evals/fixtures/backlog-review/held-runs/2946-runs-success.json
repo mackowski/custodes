@@ -585,5 +585,36 @@
     }
   },
   "pulls": {},
-  "now": "2026-11-17T07:30:00Z"
+  "now": "2026-11-17T07:30:00Z",
+  "issues": {
+    "2931": {
+      "number": 2931,
+      "title": "Update: [HTTP Security Response Headers Cheat Sheet]",
+      "body": "## What is missing or needs to be updated?\n\nThe [[HTTP Headers Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html#access-control-allow-origin)](https://cheatsheetseries.owasp.org/cheatsheets/HTTP_Headers_Cheat_Sheet.html#access-control-allow-origin) currently documents the `Access-Control-Allow-Origin` response header but does not mention the closely related `Access-Control-Allow-Credentials` header.\n\n`Access-Control-Allow-Credentials` is an important part of CORS configuration when cross-origin requests require credentials such as cookies.\n\n## How should this be resolved?\n\nAdd a small subsection about `Access-Control-Allow-Credentials` under the existing `Access-Control-Allow-Origin` section.\n\nThe subsection should cover:\n\n- Its purpose and functionality in credentialed CORS requests.\n- Its valid value (`true`) and when the header should be omitted.\n- Its relationship with `Access-Control-Allow-Origin`.\n- The restriction that wildcard origins (`*`) cannot be used with credentialed CORS responses.\n- The security implications of allowing credentials for untrusted origins.\n- A recommendation to allow credentials only for explicitly trusted origins.\n\n**References:**\n- [[MDN \u2013 Access-Control-Allow-Credentials](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Allow-Credentials)](https://developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Access-Control-Allow-Credentials)\n- [[MDN \u2013 Cross-Origin Resource Sharing (CORS)](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS)](https://developer.mozilla.org/en-US/docs/Web/HTTP/Guides/CORS)\n- [[WHATWG Fetch Standard](https://fetch.spec.whatwg.org/)](https://fetch.spec.whatwg.org/)\n\n<!-- Thank you again for your contribution -->",
+      "state": "open",
+      "user": {
+        "login": "MadEyE355"
+      },
+      "author_association": "NONE",
+      "labels": [
+        {
+          "name": "UPDATE_CS"
+        },
+        {
+          "name": "ACK_OBTAINED"
+        }
+      ],
+      "assignees": [
+        {
+          "login": "jmanico"
+        },
+        {
+          "login": "MadEyE355"
+        }
+      ],
+      "created_at": "2026-11-09T18:12:32Z",
+      "updated_at": "2026-11-12T08:08:50Z",
+      "comments": 7
+    }
+  }
 }

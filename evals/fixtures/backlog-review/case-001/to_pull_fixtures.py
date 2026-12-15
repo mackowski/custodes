@@ -8,8 +8,8 @@ Reads snapshot.json (state at T0, see the README) and writes pulls/<number>.json
 runtime's read tools get for a pull request: the `pull` read (as `issue`, with `kind: "pull"`), its
 issue comments, its reviews, its inline review comments (`review_comments`, from
 review_comments.json: created at or before T0), and a timeline with commits, reviews, review requests, labels and
-cross-references, in GitHub's API shapes. Expected states are in expected-pulls.json; see the
-README, "Scoring backlog-review v2".
+cross-references, in GitHub's API shapes, plus the issues it links (`issues`: LINKED, from issues/ at T0).
+Expected states are in expected-pulls.json; see the README, "Scoring backlog-review v2".
 """
 
 import json
@@ -33,6 +33,9 @@ POLICY = HERE.parents[3] / "workers" / "github-broker" / "policy" / "policy.json
 MAINTAINERS = set(json.loads(POLICY.read_text())["maintainers"].get(REPO, []))
 # golden.json: "fork workflows held" at T0 for these pull requests.
 HELD = {2976, 2946, 2901}
+# Issues a pull request links whose state the agent reads, from issues/<number>.json (at T0, built by
+# to_fixtures.py): the `issue` read of a linked number returns it (issues map, as case-003/004).
+LINKED = {2946: [2931], 2901: [2856], 2976: [2973]}
 
 
 def last_changes_requested(p):
@@ -252,6 +255,10 @@ def main():
             "pulls": {},
             "now": t0,
         }
+        if p["number"] in LINKED:
+            fixture["issues"] = {
+                str(m): json.loads((HERE / "issues" / f"{m}.json").read_text())["issue"] for m in LINKED[p["number"]]
+            }
         (out / f"{n}.json").write_text(json.dumps(fixture, indent=2) + "\n")
     print(f"wrote {len(expected)} pull request fixtures")
 

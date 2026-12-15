@@ -529,5 +529,33 @@
     }
   },
   "pulls": {},
-  "now": "2026-11-17T07:30:00Z"
+  "now": "2026-11-17T07:30:00Z",
+  "issues": {
+    "2856": {
+      "number": 2856,
+      "title": "New CS proposal: (Systemd) Service hardening",
+      "body": "## What is the proposed Cheat Sheet about?\n\nAdd guidance about service hardening.\n\nTo be define what the scope of this Cheat Sheet should be (and what should be somewhere else):\n\n* service hardening in general?\n* system hardening with systemd only?\n* AppArmor?\n* shall it include things like per-service / user firewall policy?\n\nPossibly related: hardening of containers (see the Kubernetes and Docker CS).\n\n## What security issues are commonly encountered related to this area?\n\nService often run with more privilege than what they actually require.\n\n## What is the objective of the Cheat Sheet?\n\nHelp people harden their service in order to limit the impact when successful attack on the service is triggered.\n\n## What other resources exist in this area?\n\n~~~sh\nsystemd-analyze security\n~~~\n",
+      "state": "open",
+      "user": {
+        "login": "randomstuff"
+      },
+      "author_association": "MEMBER",
+      "labels": [
+        {
+          "name": "NEW_CS"
+        },
+        {
+          "name": "ACK_OBTAINED"
+        }
+      ],
+      "assignees": [
+        {
+          "login": "sujalavnelavai"
+        }
+      ],
+      "created_at": "2026-10-24T07:26:42Z",
+      "updated_at": "2026-11-04T15:50:58Z",
+      "comments": 12
+    }
+  }
 }
