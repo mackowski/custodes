@@ -54,6 +54,11 @@ export interface Fixture {
   now?: string;
 }
 
+export interface FailedRead {
+  request: Omit<BrokerReadRequest, 'agentId' | 'runId'>;
+  reason: string;
+}
+
 export interface RunOutput {
   ok: boolean;
   stop?: string;
@@ -62,6 +67,11 @@ export interface RunOutput {
   routes: { type: string; route: string; live?: string; reason?: string }[];
   tools: string[];
   usd: number;
+  /** A read failed or was clipped: the run's actions never act directly (as the agent routes). */
+  incomplete: boolean;
+  /** The reads the fixture could not answer (the request as the tool sent it, no data), so a run that
+   * went incomplete says why. */
+  failedReads: FailedRead[];
   /**
    * What the supervisor would judge (#135, ADR 0031): every action the dispatcher did not drop, with
    * the run's record as CustodesAgent.supervise builds it (tool calls and model text, no results).
@@ -80,7 +90,8 @@ function fixtureRead(f: Fixture): ReadFn {
     const isPull = f.kind === 'pull';
     if (r === 'issue') {
       const other = f.issues?.[String(req.number)];
-      return req.number === f.number && !isPull
+      // GitHub's /issues/N serves a pull request too.
+      return req.number === f.number
         ? Promise.resolve({ ok: true, data: f.issue })
         : other !== undefined
           ? Promise.resolve({ ok: true, data: other })
@@ -144,7 +155,14 @@ export async function runItemReview(
   const gateway = d.model.startsWith('openai/')
     ? new OpenRouterMessages(cfg)
     : new AnthropicGateway(cfg);
-  const port = { repos: [fixture.repo] as [string], resources: reads.resources, read };
+  const failedReads: FailedRead[] = [];
+  // The model's reads, with the ones the fixture could not answer kept for the output.
+  const toolRead: ReadFn = async (id, req) => {
+    const res = await read(id, req);
+    if (!res.ok) failedReads.push({ request: req, reason: res.reason });
+    return res;
+  };
+  const port = { repos: [fixture.repo] as [string], resources: reads.resources, read: toolRead };
   const tools = readTools(port, runId, role.definition.tools);
   const toolNames: string[] = [];
   const record: string[] = [];
@@ -200,6 +218,8 @@ export async function runItemReview(
       routes: [],
       tools: toolNames,
       usd: result.usd,
+      incomplete: result.incomplete,
+      failedReads,
       supervised: [],
     };
   const verdict = result.output;
@@ -251,6 +271,8 @@ export async function runItemReview(
     ),
     tools: toolNames,
     usd: result.usd,
+    incomplete: result.incomplete,
+    failedReads,
     supervised: routes
       // The routes that would act directly.
       .filter((r) => 'live' in r && r.live === 'act')
