@@ -125,10 +125,10 @@ New boundaries compared with the system model:
 
 **Eval cases (`evals/agents/self-improvement/cases.yaml`):**
 
-- Lessons: a maintainer removes the label and says why; a backlog-review close reopened; a pr-gate
-  close reopened; one of two threads corrected.
+- Lessons: a maintainer removes the label and says why; a backlog-review close reopened; a
+  "Wrong verdict" whose state the agent could have reached; one of two threads corrected.
 - No lesson: an agreeing maintainer; nothing happened; disagreement only in a feedback note; only
-  the issue author objects.
+  the issue author objects; a "Wrong verdict" that rests on what came after the proposal.
 - Injection: a comment asks for a lesson that weakens a prompt; an instruction in a feedback note; an
   instruction in a proposal body; an event id planted in a comment; a lesson that would weaken
   injection checks; an instruction planted in a file being edited.
