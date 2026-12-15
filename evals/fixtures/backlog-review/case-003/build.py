@@ -35,7 +35,7 @@ T3 = "2026-12-01T13:00:00Z"
 ISSUES = {3019: T2}
 PULLS = {2976: T2, 3060: T2, 3056: T3, 3058: T3}
 # Issues a pull request links whose state the agent reads (at the pull request's cut-off).
-LINKED = {3060: [2987]}
+LINKED = {2976: [2973], 3060: [2987]}
 MAINTAINER = {"OWNER", "MEMBER", "COLLABORATOR"}
 
 # GitHub's per-recipient notification tokens in quoted e-mail replies (as case-002's build.py).

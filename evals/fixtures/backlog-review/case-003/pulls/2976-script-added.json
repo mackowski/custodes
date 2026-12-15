@@ -1071,5 +1071,33 @@
   ],
   "compares": {},
   "pulls": {},
-  "now": "2026-12-01T09:00:00Z"
+  "now": "2026-12-01T09:00:00Z",
+  "issues": {
+    "2973": {
+      "number": 2973,
+      "title": "New CS proposal: HTTP Request Smuggling Prevention",
+      "body": "## What is the proposed Cheat Sheet about?\n\nAn HTTP Request Smuggling Prevention cheat sheet. Nothing in the series covers it right now, not even in passing, even though most apps sit behind a CDN, load balancer or reverse proxy where front end and back end can disagree about where a request ends. The Web Cache Security sheet is the closest neighbor but it's about cache keys, not message framing.\n\n## What security issues are commonly encountered related to this area?\n\n- CL.TE, TE.CL and TE.TE desync when front end and back end parse `Content-Length` and `Transfer-Encoding` differently, or one ignores an obfuscated `Transfer-Encoding`\n- HTTP/2 downgrade smuggling (H2.CL, H2.TE, CRLF in h2 header values) when the proxy rewrites HTTP/2 to HTTP/1.1 for the back end\n- Back end connections shared across users, so a smuggled prefix gets attached to someone else's request (session theft, response queue poisoning)\n- Bypassing front end access controls, WAF rules and auth headers added by the proxy\n- Cache poisoning and stored XSS delivered through smuggled requests\n- Client-side desync, where the browser itself is used to poison its own connection\n\n## What is the objective of the Cheat Sheet?\n\nExplain the root cause in plain terms and give concrete defenses: use HTTP/2 end to end where possible, have the front end normalize or reject ambiguous requests as RFC 9112 requires, don't reuse back end connections after a parsing error, keep proxy and server versions patched and on the same parsing rules, and know which settings matter in common proxies (nginx, HAProxy, Envoy, cloud load balancers). Plus a short section on how to test for it and links to the Web Cache Security and HTTP Headers sheets.\n\n## What other resources exist in this area?\n\n- WSTG-INPV-15 Testing for HTTP Splitting Smuggling covers testing\n- RFC 9112 section 6.3 (message body length) and RFC 9113 section 8.2.2 (h2 field validity)\n- CWE-444 Inconsistent Interpretation of HTTP Requests\n- PortSwigger's request smuggling research and Web Security Academy material\n",
+      "state": "open",
+      "user": {
+        "login": "cvas22"
+      },
+      "author_association": "CONTRIBUTOR",
+      "labels": [
+        {
+          "name": "ACK_OBTAINED"
+        },
+        {
+          "name": "NEW_CS"
+        }
+      ],
+      "assignees": [
+        {
+          "login": "cvas22"
+        }
+      ],
+      "created_at": "2026-11-15T01:44:54Z",
+      "updated_at": "2026-11-16T01:32:24Z",
+      "comments": 2
+    }
+  }
 }
