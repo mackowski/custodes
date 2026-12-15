@@ -40,15 +40,24 @@ describe('ciApproveProblem (#132 v2: CI approval for Markdown-only fork PRs)', (
     expect(await check(github(files))).toBeNull();
   });
 
-  it('passes Markdown at any path (ADR 0033)', async () => {
+  it('passes Markdown at any path outside dot folders (ADR 0033)', async () => {
     const files = [
-      { filename: '.github/skills/review.md' },
       { filename: 'foo/Index.md' },
       { filename: 'index.md' },
       { filename: 'cheatsheets/a/b.md' },
       { filename: 'docs/new.md', previous_filename: 'docs/old.md' },
     ];
     expect(await check(github(files))).toBeNull();
+  });
+
+  it('refuses Markdown that tools read as instructions (#225 review, L1)', async () => {
+    for (const filename of [
+      '.github/skills/review.md',
+      '.claude/agents/x.md',
+      'CLAUDE.md',
+      'AGENTS.md',
+    ])
+      expect(await check(github([{ filename }])), filename).toBe('not a Markdown-only change');
   });
 
   it('refuses a workflow, a script or any file that is not Markdown', async () => {

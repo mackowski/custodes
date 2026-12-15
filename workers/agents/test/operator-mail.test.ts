@@ -100,15 +100,19 @@ describe('sendOperatorMail (#211)', () => {
     expectFooter(m);
   });
 
-  it('refuses to send with a misconfigured URL', async () => {
+  it('sends without the footer and logs it with a misconfigured URL (#225 review, I1)', async () => {
     const send = vi.fn((_m: unknown) => Promise.resolve({}));
-    await expect(
-      sendOperatorMail(mailEnv(send, 'http://custodes.work/admin/kill-switch/page'), 'x', {
-        subject: 's',
-        text: 't',
-      }),
-    ).rejects.toThrow(/KILL_SWITCH_URL/);
-    expect(send).not.toHaveBeenCalled();
+    const err = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await sendOperatorMail(mailEnv(send, 'http://custodes.work/admin/kill-switch/page'), 'x', {
+      subject: 's',
+      text: 't',
+    });
+    const m = send.mock.calls[0]?.[0] as { text: string };
+    expect(m.text).toBe('t');
+    expect(err).toHaveBeenCalledWith(
+      JSON.stringify({ event: 'email.stop_link_invalid', sender: 'x' }),
+    );
+    err.mockRestore();
   });
 });
 

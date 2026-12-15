@@ -54,14 +54,25 @@ export function approvedAtHead(reviews: readonly unknown[], login: string, head:
 }
 
 /**
- * Whether a pull request changes any file that is not Markdown (`*.md`, case as the broker's
+ * Whether a pull request changes any file that is not plain Markdown (`*.md`, case as the broker's
  * `ciApproveProblem` checks it), its rename-from path included. A file with no name counts as
- * not Markdown (fails safe for "by hand").
+ * not Markdown (fails safe for "by hand"). Markdown that tools read as instructions counts as not
+ * Markdown too: any path with a segment starting with `.` (`.github/`, `.claude/`, ...) and the
+ * agent instruction files (security review of #225, L1: a held run of a pull request that changes
+ * them would otherwise be approved without a human).
  */
+const INSTRUCTION_FILES = new Set(['claude.md', 'agents.md', 'gemini.md']);
 export function changesNonMarkdown(files: readonly unknown[]): boolean {
   return files.some((f) => {
     const x = f as { filename?: unknown; previous_filename?: unknown } | null;
-    const md = (p: unknown) => typeof p === 'string' && p.endsWith('.md');
+    const md = (p: unknown) => {
+      if (typeof p !== 'string' || !p.endsWith('.md')) return false;
+      const parts = p.split('/');
+      return (
+        !parts.some((s) => s.startsWith('.')) &&
+        !INSTRUCTION_FILES.has((parts[parts.length - 1] ?? '').toLowerCase())
+      );
+    };
     return !md(x?.filename) || (x?.previous_filename !== undefined && !md(x.previous_filename));
   });
 }

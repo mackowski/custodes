@@ -3,7 +3,9 @@
  * switch page at the end (#211). The page is behind Cloudflare Access and a GET only shows state:
  * halting is a POST form on the page, so the link itself never acts. The URL comes only from the
  * Worker's `KILL_SWITCH_URL` var (pinned to the gateway's domain by packages/core bindings.test),
- * never from model, GitHub or D1 text, and is checked on every use: a bad value sends nothing.
+ * never from model, GitHub or D1 text, and is checked on every use: a bad value sends the mail
+ * without the footer and logs `email.stop_link_invalid` (security review of #225, I1: a broken
+ * var must not silence the supervisor's stop alarm or any other operator e-mail).
  */
 import type { AgentsEnv } from './env.js';
 
@@ -66,13 +68,21 @@ export type OperatorMailEnv = Pick<
   'EMAIL' | 'EMAIL_FROM' | 'OPERATOR_EMAIL' | 'KILL_SWITCH_URL'
 >;
 
-/** One e-mail to the operator from `Custodes <sender>`, with the stop link. The caller guards first. */
+/**
+ * One e-mail to the operator from `Custodes <sender>`, with the stop link (without it, and a log
+ * line, when `KILL_SWITCH_URL` is bad). The caller guards first.
+ */
 export async function sendOperatorMail(
   env: OperatorMailEnv,
   sender: string,
   mail: OperatorMail,
 ): Promise<void> {
-  const m = withStopLink(mail, env.KILL_SWITCH_URL);
+  let m = mail;
+  try {
+    m = withStopLink(mail, env.KILL_SWITCH_URL);
+  } catch {
+    console.error(JSON.stringify({ event: 'email.stop_link_invalid', sender }));
+  }
   await env.EMAIL.send({
     from: { name: `Custodes ${sender}`, email: env.EMAIL_FROM },
     to: env.OPERATOR_EMAIL,

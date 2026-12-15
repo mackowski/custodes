@@ -1247,7 +1247,7 @@ describe('pr.ci.approve through act() (#132 v2)', () => {
   const ci: BrokerAction = { type: 'pr.ci.approve', repo: REPO, pull: 7, headSha: SHA_A };
 
   it('approves CI directly for backlog-review on any Markdown, with the snapshot it read (ADR 0033)', async () => {
-    const gh = fakeGithub({ pull: true, files: ['.github/skills/review.md', 'docs/a.md'] });
+    const gh = fakeGithub({ pull: true, files: ['docs/skills/review.md', 'docs/a.md'] });
     const read = await readPullThread(testEnv, 'backlog-review', runId, REPO, 7);
     if (!read.ok) throw new Error(read.reason);
     const direct = { ...request(ci), snapshot: read.snapshot };

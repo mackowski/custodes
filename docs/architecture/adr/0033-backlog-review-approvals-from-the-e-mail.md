@@ -66,7 +66,10 @@ already use, plus the moves below. Each is an operator decision of 2026-12-14 on
    and detail `deferred:<reason>` (no migration).
 7. **CI approval is HOTL for Markdown-only pull requests.** `pr.ci.approve` leaves
    `requiresApproval`. The broker's `ciApproveProblem` widens from `cheatsheets/*.md` and
-   `Index.md` to any path matching `*.md` (filename and rename-from path), and keeps the open
+   `Index.md` to any path matching `*.md` (filename and rename-from path), except paths with a
+   segment starting with `.` (`.github/`, `.claude/`) and the agent instruction files `CLAUDE.md`,
+   `AGENTS.md` and `GEMINI.md`, which tools read as instructions (Claude CI security review of #225,
+   L1, operator 2026-12-15), and keeps the open
    state, the head re-read before and after the file list, the default-branch base and the
    100-file limit. A new broker class allows at most 10 direct CI approvals a rolling day per
    repository (`CI_APPROVALS_PER_DAY`), outside the 5 shared HOTL writes. In a bundle, the CI

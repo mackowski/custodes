@@ -34,8 +34,21 @@ describe('pull checks (ADR 0033)', () => {
     expect(approvedAtHead([r('jmanico', 'APPROVED', HEAD)], 'mackowski', HEAD)).toBe(false);
   });
   it('changesNonMarkdown: any file or rename-from path that is not *.md, or has no name', () => {
-    expect(changesNonMarkdown([{ filename: 'a/b.md' }, { filename: '.github/skills/x.md' }])).toBe(
+    expect(changesNonMarkdown([{ filename: 'a/b.md' }, { filename: 'cheatsheets/X.md' }])).toBe(
       false,
+    );
+    // Markdown that tools read as instructions goes by hand (#225 review, L1).
+    for (const p of [
+      '.github/skills/x.md',
+      '.github/copilot-instructions.md',
+      '.claude/agents/x.md',
+      'CLAUDE.md',
+      'docs/AGENTS.md',
+      'Gemini.md',
+    ])
+      expect(changesNonMarkdown([{ filename: p }]), p).toBe(true);
+    expect(changesNonMarkdown([{ filename: 'a.md', previous_filename: '.github/x.md' }])).toBe(
+      true,
     );
     expect(
       changesNonMarkdown([{ filename: 'a.md' }, { filename: '.github/workflows/x.yml' }]),

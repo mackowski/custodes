@@ -617,7 +617,8 @@ export class BacklogReviewAgent extends CustodesAgent<AgentsEnv> {
       // for the next run (one HOTL write per item and run), kept, not dropped as changed.
       if (acted.has(row.issue)) continue;
       const current = ctx.updatedAt.get(row.issue);
-      const parsed = BrokerAction.safeParse(JSON.parse(row.action));
+      // A row that does not parse is removed, never retried (security review of #225, I2).
+      const parsed = BrokerAction.safeParse(parseJson(row.action));
       if (
         current === undefined ||
         changedSince(row.item_updated_at, current) ||
@@ -1071,4 +1072,13 @@ function isDeferReason(x: string): x is DeferReason {
  */
 export function capRefusedLabelAdd(type: string, detail: string): boolean {
   return type === 'issue.label.add' && detail === 'policy_denied';
+}
+
+/** JSON.parse that answers undefined for text that is not JSON. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text) as unknown;
+  } catch {
+    return undefined;
+  }
 }
