@@ -1,5 +1,6 @@
 import { getAgentByName } from 'agents';
 import { supervisionOf } from './supervision.js';
+import { redact } from '@custodes/core';
 import { CustodesAgent } from '@custodes/core/agent';
 import { AnthropicGateway, inertText } from '@custodes/llm';
 import { ApprovalToken } from '@custodes/schema';
@@ -225,15 +226,18 @@ export class TriageAgent extends CustodesAgent<AgentsEnv, TriageState> {
         );
       },
       save: (issue: PublicIssue, assessment, now) => {
+        // Token shapes are masked in everything stored from the issue (AISVS 8.2.1); the model saw
+        // the original text.
+        const title = redact(issue.title);
         this
           .sql`INSERT INTO assessments (issue, title, url, issue_updated_at, assessment, assessed_at, digested_at)
-          VALUES (${issue.number}, ${issue.title}, ${issue.html_url}, ${issue.updated_at}, ${JSON.stringify(assessment)}, ${now.toISOString()}, NULL)
+          VALUES (${issue.number}, ${title}, ${issue.html_url}, ${issue.updated_at}, ${redact(JSON.stringify(assessment))}, ${now.toISOString()}, NULL)
           ON CONFLICT(issue) DO UPDATE SET title = excluded.title, url = excluded.url,
             issue_updated_at = excluded.issue_updated_at, assessment = excluded.assessment,
             assessed_at = excluded.assessed_at, digested_at = NULL`;
         // Only the inert excerpt and GitHub facts are kept, never the body.
         this.sql`INSERT INTO issue_context (issue, context)
-          VALUES (${issue.number}, ${JSON.stringify(issueContext(issue))})
+          VALUES (${issue.number}, ${redact(JSON.stringify(issueContext(issue)))})
           ON CONFLICT(issue) DO UPDATE SET context = excluded.context`;
       },
     };
@@ -269,7 +273,12 @@ export class TriageAgent extends CustodesAgent<AgentsEnv, TriageState> {
         complete: async (system, user, issue, turn) => {
           await this.guard(); // re-check between model calls so a halt takes effect mid-run
           const res = await gateway.messages(
-            triageRequest(system, user, { agentId: this.manifest.id, runId, issue: String(issue) }),
+            triageRequest(system, user, {
+              agentId: this.manifest.id,
+              runId,
+              issue: String(issue),
+              repo: this.repo,
+            }),
             turn,
           );
           return AnthropicGateway.text(res);

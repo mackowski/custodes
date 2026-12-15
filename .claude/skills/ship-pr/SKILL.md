@@ -51,6 +51,7 @@ Check each; update it, or note in the PR why it does not apply:
 | an operator procedure                                       | `docs/runbooks/*.md`                                                                                |
 | a decision (architecture, security, model, policy widening) | a new ADR (`/adr`), or an update section in the ADR it changes; never rewrite an old ADR's decision |
 | setup, commands, layout or skills                           | `README.md`, `CLAUDE.md` (map, commands, workflow), `docs/sdlc.md`                                  |
+| always                                                      | run `/aisvs`: it updates `docs/security/aisvs.md` and gives the `AISVS:` line for step 4            |
 
 ## 3. Draw the data flow
 
@@ -100,6 +101,9 @@ values, account ids or token prefixes.
 Data flow: changed (data-flow.md updated) | unchanged: <one-line reason>
 (when files that usually change the flow are in the diff, "unchanged" still needs data-flow.md
 re-checked: bump its "Last checked" line)
+
+AISVS: updated (<ids>) | unchanged: <reason>
+(the line `/aisvs` printed; "updated" needs docs/security/aisvs.md in the diff)
 
 ### Security
 

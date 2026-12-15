@@ -171,6 +171,9 @@ describe('RunStore events (ADR 0023, ADR 0016)', () => {
       });
     const all = JSON.stringify(s.listEvents(id));
     for (const c of canaries) expect(all).not.toContain(c);
+    // Serialized JSON: a token after a newline follows the escape `\n`, a word character.
+    for (const c of canaries)
+      expect(redact(JSON.stringify({ q: `line\n${c}\t${c}` }))).not.toContain(c);
     expect(redact('plain text with no token')).toBe('plain text with no token');
   });
 
@@ -248,5 +251,18 @@ describe('runGuard', () => {
     halted = false;
     expect(s.kill(parent)).toBe(2);
     await expect(guard()).rejects.toThrow('run killed');
+  });
+
+  it('leaves events past the retention out of a read before the alarm prunes them (AISVS 8.3.1)', () => {
+    let now = T0;
+    const s = store(() => now);
+    const id = s.start('a');
+    const event = { runId: id, round: 1, tool: null, args: null, resultSize: 0 };
+    s.recordEvent({ ...event, modelText: 'old' });
+    now = new Date(T0.getTime() + EVENT_RETENTION_MS - 1);
+    s.recordEvent({ ...event, round: 2, modelText: 'recent' });
+    expect(s.listEvents(id).map((e) => e.modelText)).toEqual(['old', 'recent']);
+    now = new Date(T0.getTime() + EVENT_RETENTION_MS + 1);
+    expect(s.listEvents(id).map((e) => e.modelText)).toEqual(['recent']);
   });
 });

@@ -33,6 +33,7 @@
 | [0029](0029-self-improvement-drafts-on-custodes-under-the-operators-account.md) | self-improvement: draft pull requests on Custodes under the operator's account           | accepted, amended by 0033       |
 | [0030](0030-backlog-review-full-review-handoff-is-hotl.md)                      | backlog-review hands pull requests to full review without an approval (HOTL)             | accepted, amended by 0033       |
 | [0031](0031-supervisor-judges-every-outbound-step.md)                           | Supervisor: a judge before every step that leaves an agent                               | accepted                        |
+| [0032](0032-owasp-aisvs-as-the-ai-security-verification-baseline.md)            | OWASP AISVS 1.0 as the AI-security verification baseline                                 | accepted (2026-12-14)           |
 | [0033](0033-backlog-review-approvals-from-the-e-mail.md)                        | backlog-review: approvals from the e-mail, LLM disclosure, deferring and CI HOTL         | accepted (2026-12-14)           |
 
 Create new records with the `/adr` skill.

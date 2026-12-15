@@ -1,6 +1,6 @@
 name: PR architecture
 # Every pull request carries the "Architecture and data flow" section the /ship-pr skill writes:
-# diagrams before and after, the data-flow verdict, the security table and the documentation list
+# diagrams before and after, the data-flow verdict, the AISVS line (ADR 0032), the security table and the documentation list
 # (.claude/skills/ship-pr/SKILL.md). The operator reviews architecture from it. Dependabot is exempt,
 # and so are self-improvement drafts (ADR 0029): see the body check.
 on:

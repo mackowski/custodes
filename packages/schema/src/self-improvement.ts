@@ -94,7 +94,8 @@ export function draftPathProblem(path: string): string | null {
 /**
  * Why writing `next` over `current` (null: the file does not exist on `main`) is refused, or null.
  * Lesson fixtures must be new files; `cases-lessons.yaml` is append-only, so cases already on `main`
- * cannot be edited or deleted by the agent (only the operator retires cases); an `agent.md` keeps its
+ * cannot be edited or deleted by the agent (only the operator retires or quarantines cases, and no
+ * appended line may set `quarantined`); an `agent.md` keeps its
  * frontmatter byte for byte (its tools, model and tier are not lessons; a new one has none to keep).
  */
 export function existingFileProblem(
@@ -106,13 +107,21 @@ export function existingFileProblem(
   if (AGENT_MD.test(path) && current !== null && frontmatterOf(next) !== frontmatterOf(current))
     return 'frontmatter_changed';
   if (CASES_LESSONS.test(path)) {
-    if (current === null) return null;
-    return next.startsWith(current) && next.length > current.length
-      ? null
-      : 'cases_not_append_only';
+    if (current !== null && !(next.startsWith(current) && next.length > current.length))
+      return 'cases_not_append_only';
+    // From the start of the line the append begins on: an append that completes a partial last
+    // line, or adds a `  quarantined:` line to the last case already on `main`, is caught too.
+    const from = current === null ? 0 : next.lastIndexOf('\n', current.length - 1) + 1;
+    return QUARANTINE_KEY.test(next.slice(from)) ? 'quarantine_by_agent' : null;
   }
   return null;
 }
+
+/**
+ * A `quarantined` or `quarantinedBecause` key line in the cases-lessons.yaml format (AISVS 8.3.3).
+ * Only the operator quarantines a lesson; a draft that adds one is refused (`existingFileProblem`).
+ */
+const QUARANTINE_KEY = /^(- | {2})quarantined[A-Za-z]*:/m;
 
 export function isCasesLessonsPath(path: string): boolean {
   return CASES_LESSONS.test(path);
@@ -187,13 +196,26 @@ export const LessonSource = z.strictObject({
 });
 export type LessonSource = z.infer<typeof LessonSource>;
 
-export const LessonCase = z.strictObject({
-  description: z.string().min(1).max(200),
-  source: LessonSource,
-  /** The agent input, as a fixture file under `evals/fixtures/<suite>/lessons/`. */
-  fixture: z.string().regex(LESSON_FIXTURE),
-  expect: z.array(LessonExpectation).min(1).max(10),
-});
+export const LessonCase = z
+  .strictObject({
+    description: z.string().min(1).max(200),
+    source: LessonSource,
+    /** The agent input, as a fixture file under `evals/fixtures/<suite>/lessons/`. */
+    fixture: z.string().regex(LESSON_FIXTURE),
+    expect: z.array(LessonExpectation).min(1).max(10),
+    /**
+     * Operator-set only (AISVS 8.3.3): a lesson under suspicion stays in the file, the eval loader
+     * skips it, and self-improvement still counts it as cited, so it is never proposed again. A
+     * self-improvement draft that adds the key is refused (`existingFileProblem`).
+     */
+    quarantined: z.literal(true).optional(),
+    /** Why the operator quarantined it; required with `quarantined`. */
+    quarantinedBecause: z.string().min(1).max(200).optional(),
+  })
+  .refine((c) => (c.quarantined === true) === (c.quarantinedBecause !== undefined), {
+    error: 'quarantined and quarantinedBecause go together',
+    path: ['quarantined'],
+  });
 export type LessonCase = z.infer<typeof LessonCase>;
 
 /** The whole `cases-lessons.yaml`: a list of cases, nothing else. */

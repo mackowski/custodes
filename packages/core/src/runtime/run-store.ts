@@ -39,14 +39,15 @@ export const EVENT_RETENTION_MS = 14 * 24 * 3_600_000;
 /**
  * Token-shaped strings are removed before anything is stored. The agent holds no GitHub token, but
  * text it read can carry one (or a fake one), and the channel must never become a place tokens
- * are kept (ADR 0016).
+ * are kept (ADR 0016). No leading `\b`: callers redact serialized JSON, where an escape such as `\n`
+ * puts a word character right before the token.
  */
 const TOKEN_SHAPES: readonly RegExp[] = [
-  /\bgh[pousr]_[A-Za-z0-9]{20,}/g,
-  /\bgithub_pat_[A-Za-z0-9_]{20,}/g,
-  /\bsk-(?:ant|or)-[A-Za-z0-9_-]{10,}/g,
-  /\bBearer\s+[A-Za-z0-9._~+/=-]{10,}/gi,
-  /\beyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g,
+  /gh[pousr]_[A-Za-z0-9]{20,}/g,
+  /github_pat_[A-Za-z0-9_]{20,}/g,
+  /sk-(?:ant|or)-[A-Za-z0-9_-]{10,}/g,
+  /Bearer\s+[A-Za-z0-9._~+/=-]{10,}/gi,
+  /eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{4,}/g,
 ];
 
 export function redact(text: string): string {
@@ -223,8 +224,12 @@ export class RunStore {
     );
   }
 
-  /** A run's events and its children's, oldest first. */
+  /**
+   * A run's events and its children's, oldest first. Events past the retention are left out even
+   * before the alarm prunes them (AISVS 8.3.1).
+   */
   listEvents(runId: string, limit = 500): RunEvent[] {
+    const cutoff = new Date(this.now().getTime() - EVENT_RETENTION_MS).toISOString();
     return this.sql
       .exec<{
         run_id: string;
@@ -236,9 +241,10 @@ export class RunStore {
         model_text: string;
         at: string;
       }>(
-        'SELECT * FROM runtime_events WHERE run_id = ? OR parent_run_id = ? ORDER BY at, rowid LIMIT ?',
+        'SELECT * FROM runtime_events WHERE (run_id = ? OR parent_run_id = ?) AND at >= ? ORDER BY at, rowid LIMIT ?',
         runId,
         runId,
+        cutoff,
         Math.min(Math.max(1, limit), 2_000),
       )
       .toArray()

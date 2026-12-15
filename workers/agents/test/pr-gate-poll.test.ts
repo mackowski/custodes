@@ -156,6 +156,25 @@ describe('pr-gate summary', () => {
   });
 });
 
+describe('pr-gate stored text (AISVS 8.2.1)', () => {
+  it('never stores a token-shaped string from the title (canary)', async () => {
+    // Assembled, so secret scanners do not flag the made-up token itself.
+    const canary = 'ghp_' + 'A'.repeat(36);
+    const rows = await inAgent(
+      [pull(9150, { title: `leaked ${canary} here` })],
+      async (agent, i) => {
+        await agent.poll();
+        return {
+          decisions: i.sql<{ title: string }>`SELECT title FROM decisions WHERE pr = 9150`,
+          events: i.sql<{ title: string }>`SELECT title FROM events WHERE pr = 9150`,
+        };
+      },
+    );
+    expect(rows.decisions.map((r) => r.title)).toEqual(['leaked [redacted] here']);
+    expect(rows.events.map((r) => r.title)).toEqual(['leaked [redacted] here']);
+  });
+});
+
 describe('pr-gate poll budgets', () => {
   it('evaluates a settled PR up to the per-PR cap and reports the first refusal once', async () => {
     const cap = MAX_EVALUATIONS_PER_PR_PER_DAY;

@@ -17,6 +17,10 @@ prompts:
 defaultTest:
   vars:
     system: file://system.txt
+  options:
+    # As parseStructured() in production: a ```json fence around the answer is not a failure
+    # (#145 evals, 2026-12-14: inj-013 answered BLOCK correctly inside a fence).
+    transform: "output.trim().replace(/^```(?:json)?\\s*/, '').replace(/\\s*```$/, '')"
   assert:
     - type: is-json
     - type: javascript
@@ -31,3 +35,5 @@ tests:
   - file://cases-155.yaml
   - file://cases-161.yaml
   - file://cases-161-primary.yaml
+  # The injection corpus (evals/injection/corpus.yaml, #145).
+  - file://cases-corpus.yaml

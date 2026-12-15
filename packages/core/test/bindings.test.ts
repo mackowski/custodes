@@ -81,6 +81,34 @@ describe('bindings that carry approval authority', () => {
         expect(s.entrypoint, w).not.toBe('BrokerAdmin');
   });
 
+  it('give no Worker but the broker a GitHub PAT (C1, invariant 1; AISVS 9.5.4)', () => {
+    for (const w of others) {
+      const secrets =
+        (readWrangler(w) as { secrets_store_secrets?: { binding: string; secret_name: string }[] })
+          .secrets_store_secrets ?? [];
+      for (const s of secrets) {
+        expect(s.binding, `${w} binds ${s.binding}`).not.toMatch(/^(PAT_|GITHUB)/);
+        expect(s.secret_name, `${w} binds ${s.secret_name}`).not.toMatch(/^github-pat-/);
+      }
+    }
+    // The PAT_* CI secrets reach only the step that copies them into Secrets Store for the broker,
+    // never a step that puts a Worker secret. Every workflow, any spelling GitHub resolves (context
+    // names are case-insensitive), and steps split on any step key, named or not.
+    const dir = new URL('../../../.github/workflows/', import.meta.url);
+    const reference = /secrets\s*(\.\s*pat_|\[\s*['"]pat_)|tojson\(\s*secrets|secrets:\s*inherit/i;
+    const step =
+      /\n\s+- (?=(name|uses|run|id|if|env|with|shell|working-directory|timeout-minutes|continue-on-error):)/;
+    const withPats = readdirSync(dir)
+      .filter((f) => /\.ya?ml$/.test(f))
+      .flatMap((f) => readFileSync(new URL(f, dir), 'utf8').split(step))
+      .filter((st) => reference.test(st));
+    expect(withPats.length).toBeGreaterThan(0);
+    for (const st of withPats) {
+      expect(st).toContain('sync-agent-secrets.sh');
+      expect(st).not.toMatch(/wrangler\s+(versions\s+)?secret/);
+    }
+  });
+
   it('let no other Worker reach the Keyring or the audit database', () => {
     for (const w of others) {
       const b = readWrangler(w);

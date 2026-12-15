@@ -113,7 +113,7 @@ function bundleStep(a: ApprovalRequest['action'], i: number): string {
         '</dd>',
       ].join('');
     case 'pr.ci.approve':
-      return `<dt>${n} Approve the held CI runs</dt><dd>at commit ${escapeHtml(a.headSha.slice(0, 12))} (the broker checks that only Markdown files changed)</dd>`;
+      return `<dt>${n} Approve the held CI runs</dt><dd>at commit <code>${escapeHtml(a.headSha)}</code> (the broker checks that only Markdown files changed)</dd>`;
     case 'pr.review.approve':
       // ADR 0033: an approving review, possibly the pull request's first maintainer approval.
       return [

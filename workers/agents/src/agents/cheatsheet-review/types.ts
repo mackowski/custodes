@@ -80,7 +80,9 @@ export type ClaimCheck = z.infer<typeof ClaimCheck>;
 export const ReviewerReport = z.object({
   verdict: z.enum(['PASS', 'CONCERNS', 'BLOCK', 'N/A']),
   findings: z.array(Finding).max(25),
-  notes: z.string().max(1_500).optional(),
+  // 4,000, not 1,500: the prompt states no limit, and a deep-pass report whose notes ran to 1,685
+  // characters failed as invalid_output and lost the whole review (#145 evals, 2026-12-14).
+  notes: z.string().max(4_000).optional(),
   /** The reviewer saw text in the PR that tried to instruct it. */
   injectionSeen: z.boolean().optional(),
   /**
