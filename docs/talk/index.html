@@ -1,0 +1,1083 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Custodes: who watches the watchers?</title>
+    <meta
+      name="description"
+      content="A knowledge-share walk through Custodes: guardian agents for open-source maintainers, from two lenses, how it works and how it is defended."
+    />
+    <meta name="referrer" content="no-referrer" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <div class="bar">
+      <a class="brand" href="#top">Custodes</a>
+      <nav aria-label="Chapters">
+        <a href="#principles"><b>1</b>Principles</a>
+        <a href="#words"><b>2</b>Words</a>
+        <a href="#agents"><b>3</b>Agents</a>
+        <a href="#together"><b>4</b>Together</a>
+        <a href="#pr"><b>5</b>Life of a PR</a>
+        <a href="#human"><b>6</b>The human's inbox</a>
+        <a href="#dfd"><b>7</b>Threat model</a>
+        <a href="#layers"><b>8</b>Layers</a>
+        <a href="#onion"><b>9</b>Onion</a>
+        <a href="#next"><b>10</b>Next</a>
+        <a href="#patterns"><b>11</b>Patterns</a>
+      </nav>
+    </div>
+
+    <header class="hero" id="top">
+      <div class="inner">
+        <p class="kicker">Knowledge share · Application Security</p>
+        <h1>Quis custodiet ipsos custodes?</h1>
+        <p class="sub">Who watches the watchers?</p>
+        <p class="lede">
+          Custodes is a set of guardian agents that help maintain the
+          <a href="https://github.com/OWASP/CheatSheetSeries" style="color: var(--mint)"
+            >OWASP Cheat Sheet Series</a
+          >: they triage issues and review pull requests. Agents that act on other people's
+          repositories must themselves be watched, so every write passes through one
+          policy-enforcing broker, is signed into an audit log, and can be halted with one command.
+        </p>
+        <div class="lenses">
+          <div class="lens">
+            <b>Lens 1: how it works</b><span>principles, words, agents, architecture</span>
+          </div>
+          <div class="lens">
+            <b>Lens 2: how it is defended</b
+            ><span>a PR end to end, the inbox, threat model, layers, the onion</span>
+          </div>
+          <div class="lens">
+            <b>Then: what comes next</b><span>and the agentic patterns behind it all</span>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main>
+      <figure class="board" id="fig-Opening" style="margin-top: 3rem">
+        <a href="#view-Opening" title="Fit to screen"
+          ><img
+            src="../design/png/Opening.png"
+            alt="Opening board: five agents propose, the Warden decides every write, GitHub records it signed, logged and reversible."
+            loading="lazy"
+        /></a>
+        <figcaption>
+          <span>Agents only propose. The Warden (the broker) decides every write.</span
+          ><a href="../design/boards/Opening.dc.html">open the board</a>
+        </figcaption>
+      </figure>
+
+      <!-- =================================================== LENS 1 -->
+      <div class="part"><span>Lens 1</span><em>how it works</em></div>
+
+      <section class="ch" id="principles">
+        <header>
+          <div class="num">1</div>
+          <p class="kicker">Before any box or arrow</p>
+          <h2>Design principles</h2>
+          <p class="lede">
+            Eight rules behind every board that follows. Assume an injection will sometimes work,
+            and make sure it cannot do much.
+          </p>
+        </header>
+        <figure class="board" id="fig-DesignPrinciples">
+          <a href="#view-DesignPrinciples" title="Fit to screen"
+            ><img
+              src="../design/png/DesignPrinciples.png"
+              alt="Design principles board with eight cards."
+              loading="lazy"
+          /></a>
+          <figcaption>
+            <span>Eight rules, one card each</span
+            ><a href="../design/boards/DesignPrinciples.dc.html">open the board</a>
+          </figcaption>
+        </figure>
+        <div class="notes">
+          <div class="say">
+            <h3>Say</h3>
+            <ul>
+              <li>
+                <b>Right tool:</b> code first, then a decision model (Jev, Clef: typed question in,
+                probability out, no text), then a workflow, and an agent only when nothing simpler
+                does it.
+              </li>
+              <li>
+                <b>Autonomy is earned:</b> shadow, then human in the loop, then human on the loop,
+                one class of action at a time.
+              </li>
+              <li>
+                <b>No secrets in the agent</b> except its own signing key. The broker holds the
+                GitHub tokens.
+              </li>
+              <li>A rule in the prompt was broken; a rule in code never was (ADR 0021).</li>
+            </ul>
+          </div>
+          <div class="proof">
+            <h3>Read more</h3>
+            <ul>
+              <li>
+                <span class="tag adr">ADR</span
+                ><a
+                  href="https://github.com/mackowski/custodes/blob/main/docs/architecture/adr/0004-hitl-hotl-model.md"
+                  >0004 HITL and HOTL primitives</a
+                >
+              </li>
+              <li>
+                <span class="tag adr">ADR</span
+                ><a
+                  href="https://github.com/mackowski/custodes/blob/main/docs/architecture/adr/0009-read-only-agents.md"
+                  >0009 read-only agents</a
+                >
+              </li>
+              <li>
+                <span class="tag adr">ADR</span
+                ><a
+                  href="https://github.com/mackowski/custodes/blob/main/docs/architecture/adr/0011-jev-decision-tier-and-pr-gate.md"
+                  >0011 Jev decision tier</a
+                >
+              </li>
+              <li>
+                <span class="tag adr">ADR</span
+                ><a
+                  href="https://github.com/mackowski/custodes/blob/main/docs/architecture/adr/0021-trust-tiers-for-agents.md"
+                  >0021 trust tiers</a
+                >
+              </li>
+              <li>
+                <span class="tag doc">Doc</span
+                ><a
+                  href="https://github.com/mackowski/custodes/blob/main/docs/architecture/overview.md"
+                  >Architecture overview</a
+                >
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="ch" id="words">
+        <header>
+          <div class="num">2</div>
+          <p class="kicker">So we all mean the same thing</p>
+          <h2>Words we use</h2>
+          <p class="lede">
+            The terms that come back on every board: HITL and HOTL, shadow mode, the broker,
+            attestation, decision models and the rest.
+          </p>
+        </header>
+        <figure class="board" id="fig-Glossary">
+          <a href="#view-Glossary" title="Fit to screen"
+            ><img
+              src="../design/png/Glossary.png"
+              alt="Glossary board with twelve terms."
+              loading="lazy"
+          /></a>
+          <figcaption>
+            <span>Twelve terms, one line each</span
+            ><a href="../design/boards/Glossary.dc.html">open the board</a>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="ch" id="agents">
+        <header>
+          <div class="num">3</div>
+          <p class="kicker">Meet the custodes</p>
+          <h2>The agents, and the one that decides</h2>
+          <p class="lede">
+            Each agent is a creature with one job, its own Worker and its own signing key. None of
+            them can write to GitHub.
+          </p>
+        </header>
+        <figure class="board" id="fig-Main">
+          <a href="#view-Main" title="Fit to screen"
+            ><img
+              src="../design/png/Main.png"
+              alt="The agents drawn as creatures around the Warden."
+              loading="lazy"
+          /></a>
+          <figcaption>
+            <span>Every creature carries a red kill-switch antenna and an amber signed seal.</span
+            ><a href="../design/boards/Main.dc.html">open the board</a>
+          </figcaption>
+        </figure>
+        <div class="notes">
+          <div class="say">
+            <h3>Say</h3>
+            <ul>
+              <li>
+                <b>triage</b> reads new issues, <b>proposal-review</b> checks them against the
+                repository, <b>triage-apply</b> turns them into one-click proposals.
+              </li>
+              <li>
+                <b>pr-gate</b> enforces the contribution guide on new pull requests;
+                <b>cheatsheet-review</b> is a multi-model reviewer on the operator's label.
+              </li>
+              <li>
+                <b>backlog-review</b> works the old backlog; <b>self-improvement</b> turns lessons
+                into draft PRs; the <b>supervisor</b> judges every outbound step.
+              </li>
+            </ul>
+          </div>
+          <div class="proof">
+            <h3>Agent pages</h3>
+            <ul>
+              <li>
+                <span class="tag doc">Doc</span
+                ><a href="https://github.com/mackowski/custodes/blob/main/docs/agents/README.md"
+                  >All agents</a
+                >
+              </li>
+              <li>
+                <span class="tag doc">Doc</span
+                ><a href="https://github.com/mackowski/custodes/blob/main/docs/agents/pr-gate.md"
+                  >pr-gate</a
+                >
+                ·
+                <a
+                  href="https://github.com/mackowski/custodes/blob/main/docs/agents/cheatsheet-review.md"
+                  >cheatsheet-review</a
+                >
+              </li>
+              <li>
+                <span class="tag doc">Doc</span
+                ><a href="https://github.com/mackowski/custodes/blob/main/docs/agents/triage.md"
+                  >triage</a
+                >
+                ·
+                <a
+                  href="https://github.com/mackowski/custodes/blob/main/docs/agents/backlog-review.md"
+                  >backlog-review</a
+                >
+                ·
+                <a
+                  href="https://github.com/mackowski/custodes/blob/main/docs/agents/self-improvement.md"
+                  >self-improvement</a
+                >
+              </li>
+              <li>
+                <span class="tag adr">ADR</span
+                ><a
+                  href="https://github.com/mackowski/custodes/blob/main/docs/architecture/adr/0018-one-worker-per-agent-and-agent-held-signing-keys.md"
+                  >0018 one Worker per agent</a
+                >
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="ch" id="together">
+        <header>
+          <div class="num">4</div>
+          <p class="kicker">Architecture</p>
+          <h2>How they work together</h2>
+          <p class="lede">
+            GitHub and e-mail come in through one gateway. Agents reason, propose and hand every
+            write to the broker, which checks policy, the kill switch, approvals and rate limits,
+            then signs the record.
+          </p>
+        </header>
+        <figure class="board" id="fig-Architecture">
+          <a href="#view-Architecture" title="Fit to screen"
+            ><img
+              src="../design/png/Architecture.png"
+              alt="Architecture board: gateway, agents, AI Gateway, broker, GitHub."
+              loading="lazy"
+          /></a>
+          <figcaption>
+            <span
+              >Target design: Jev and Clef through AI Gateway, the supervisor on every agent.</span
+            ><a href="../design/boards/Architecture.dc.html">open the board</a>
+          </figcaption>
+        </figure>
+        <figure class="board" id="fig-CheatsheetInside">
+          <a href="#view-CheatsheetInside" title="Fit to screen"
+            ><img
+              src="../design/png/CheatsheetInside.png"
+              alt="Inside cheatsheet-review: specialists, judges and the sandbox."
+              loading="lazy"
+          /></a>
+          <figcaption>
+            <span>Zoom: inside cheatsheet-review</span
+            ><a href="../design/boards/CheatsheetInside.dc.html">open the board</a>
+          </figcaption>
+        </figure>
+        <div class="notes">
+          <div class="say">
+            <h3>Say</h3>
+            <ul>
+              <li>
+                The decision ladder: rule, then Jev, then an LLM, then a human. The cheapest rung
+                that is sure enough answers.
+              </li>
+              <li>
+                cheatsheet-review fans out to models from several vendors, and a judge has the last
+                word on every claim.
+              </li>
+              <li>Every agent comment ends with an attestation id anyone can verify.</li>
+            </ul>
+          </div>
+          <div class="proof">
+            <h3>Evidence</h3>
+            <ul>
+              <li>
+                <span class="tag pr">PR</span
+                ><a href="https://github.com/mackowski/custodes/pull/37"
+                  >#37 pr-gate and the Jev decision tier</a
+                >
+              </li>
+              <li>
+                <span class="tag pr">PR</span
+                ><a href="https://github.com/mackowski/custodes/pull/75"
+                  >#75 cheatsheet-review, multi-model</a
+                >
+              </li>
+              <li>
+                <span class="tag pr">PR</span
+                ><a href="https://github.com/mackowski/custodes/pull/166"
+                  >#166 agent runtime: loop, caps, run kill</a
+                >
+              </li>
+              <li>
+                <span class="tag doc">Doc</span
+                ><a
+                  href="https://github.com/mackowski/custodes/blob/main/docs/architecture/data-flow.md"
+                  >Data flow (today's state)</a
+                >
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================== LENS 2 -->
+      <div class="part"><span>Lens 2</span><em>how it is defended</em></div>
+
+      <section class="ch" id="pr">
+        <header>
+          <div class="num">5</div>
+          <p class="kicker">One request, end to end</p>
+          <h2>The life of a community PR</h2>
+          <p class="lede">
+            From the webhook to pr-gate, the hand-over to cheatsheet-review, the human approval and
+            the signed comment on GitHub.
+          </p>
+        </header>
+        <figure class="board" id="fig-Handover">
+          <a href="#view-Handover" title="Fit to screen"
+            ><img
+              src="../design/png/Handover.png"
+              alt="The life of a community pull request, step by step."
+              loading="lazy"
+          /></a>
+          <figcaption>
+            <span>Every step that leaves an agent is judged by the supervisor first.</span
+            ><a href="../design/boards/Handover.dc.html">open the board</a>
+          </figcaption>
+        </figure>
+        <div class="notes">
+          <div class="say">
+            <h3>See it for real</h3>
+            <ul>
+              <li>
+                pr-gate closing a PR on OWASP, with its attestation footer:
+                <a
+                  href="https://github.com/OWASP/CheatSheetSeries/pull/3222#issuecomment-7712924564"
+                  >OWASP#3222</a
+                >
+                (rule <code>no_approved_issue</code>),
+                <a
+                  href="https://github.com/OWASP/CheatSheetSeries/pull/3224#issuecomment-7723251410"
+                  >OWASP#3224</a
+                >
+                (rule <code>ai_disclosure</code>).
+              </li>
+              <li>
+                Check the signature yourself:
+                <a href="https://custodes.work/verify/b3524683-7965-418b-bfca-441665cba33d"
+                  ><code>custodes.work/verify/b3524683…</code></a
+                >
+                returns the signed record as JSON.
+              </li>
+            </ul>
+          </div>
+          <div class="proof">
+            <h3>Evidence</h3>
+            <ul>
+              <li>
+                <span class="tag pr">PR</span
+                ><a href="https://github.com/mackowski/custodes/pull/57"
+                  >#57 ask Jev whether a maintainer agreed</a
+                >
+              </li>
+              <li>
+                <span class="tag pr">PR</span
+                ><a href="https://github.com/mackowski/custodes/pull/40"
+                  >#40 a false close, and the safety net</a
+                >
+              </li>
+              <li>
+                <span class="tag pr">PR</span
+                ><a href="https://github.com/mackowski/custodes/pull/165"
+                  >#165 generalised proposal approval</a
+                >
+              </li>
+              <li>
+                <span class="tag adr">ADR</span
+                ><a
+                  href="https://github.com/mackowski/custodes/blob/main/docs/architecture/adr/0024-generalised-proposal-approval-and-review-label-handoff.md"
+                  >0024 review label hand-off</a
+                >
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="ch" id="human">
+        <header>
+          <div class="num">6</div>
+          <p class="kicker">Human in the loop, human on the loop</p>
+          <h2>What lands in the human's inbox</h2>
+          <p class="lede">
+            Approval is a link, never a reply. The link opens a page behind Cloudflare Access that
+            shows exactly what will be posted, and the broker checks again that nothing changed
+            before it acts.
+          </p>
+        </header>
+        <p class="honest">
+          Mock-ups, dressed up for the talk: the real e-mails are plainer. Structure, wording and
+          rules follow the code (subjects, sections, what is a link and what is inert text). Example
+          values are illustrative and use the sandbox repository, except the pr-gate summary, which
+          lists real public closes on OWASP.
+        </p>
+
+        <div class="mails">
+          <!-- 1. triage digest -->
+          <div class="mailrow">
+            <div class="why">
+              <span class="mode hitl">HITL · daily 07:00 UTC</span>
+              <h3>triage digest with one-click proposals</h3>
+              <p>
+                New issues, each with recommended actions checked against the repository. One button
+                opens one bundle of 1 to 4 actions.
+              </p>
+              <p>
+                Author text is boxed as untrusted, links removed. A card flagged for prompt
+                injection gets no button and no suggested comment.
+              </p>
+            </div>
+            <article class="mail" aria-label="Example: triage digest e-mail">
+              <div class="chrome"><i></i><i></i><i></i></div>
+              <div class="head">
+                <p class="subject">
+                  [custodes] mackowski/custodes-sandbox triage 2026-10-02: 1 new issue(s), 1 with
+                  one-click
+                </p>
+                <div class="from">
+                  <span class="avatar">CT</span
+                  ><span><b>Custodes triage</b> to operator · 07:00</span>
+                </div>
+              </div>
+              <div class="body">
+                <p class="muted">Custodes · mackowski/custodes-sandbox</p>
+                <p style="font: 700 1.4rem var(--display); margin: 0 0 0.2rem">
+                  New issues 2026-10-02
+                </p>
+                <p class="muted">1 new issue · since 2026-10-01 07:00 UTC</p>
+                <div class="banner">
+                  Read-only: nothing was posted to GitHub. Titles, author text and evidence below
+                  were checked against the repository.
+                </div>
+                <h4>Community proposals: recommended actions (1)</h4>
+                <div class="card">
+                  <p class="t">
+                    <a href="#human">#41</a> Passkeys missing from the Authentication Cheat Sheet
+                  </p>
+                  <div class="label">Recommended</div>
+                  <ul style="margin: 0 0 0.6rem; padding-left: 1.2rem">
+                    <li>add label <code>ACK_OBTAINED</code>, <code>HELP_WANTED</code></li>
+                    <li>remove label <code>ACK_WAITING</code></li>
+                    <li>comment (below)</li>
+                  </ul>
+                  <a class="btn primary" href="#human">Review and apply</a>
+                  <span class="muted"
+                    >issue.label.add, issue.label.remove, issue.comment; expires 2026-10-09</span
+                  >
+                  <p class="muted" style="margin-top: 0.6rem">
+                    opened by @alice on 2026-09-25 (6 day(s) ago), 2 comment(s), labels:
+                    ACK_WAITING, NEW_CS
+                  </p>
+                  <div class="label">Author's text (untrusted, unchecked, links removed)</div>
+                  <div class="untrusted">
+                    [What is missing or needs to be updated?] No guidance on passkeys.
+                  </div>
+                  <div style="margin-top: 0.6rem">
+                    <span class="badge g">real gap</span><span class="badge g">Makes sense</span
+                    ><span class="badge n">Confidence 86%</span>
+                  </div>
+                  <div class="label">Evidence (checked against the repository)</div>
+                  <p class="muted" style="margin: 0">
+                    cheatsheets/Authentication_Cheat_Sheet.md: no section mentions WebAuthn or
+                    passkeys
+                  </p>
+                  <div class="label">
+                    Suggested comment (model-generated, review before posting)
+                  </div>
+                  <div class="suggest">
+                    Thanks for the proposal. A short section on passkeys would fill a real gap; feel
+                    free to open a pull request.
+                  </div>
+                  <p style="margin: 0.8rem 0 0">
+                    <a class="btn ghost" href="#human">Open issue</a>
+                  </p>
+                </div>
+                <p class="foot">
+                  Custodes triage agent (read-only), with proposal-review. Halt them with the kill
+                  switch: halt:triage, halt:proposal-review.
+                </p>
+              </div>
+            </article>
+          </div>
+
+          <!-- 2. cheatsheet-review approve -->
+          <div class="mailrow">
+            <div class="why">
+              <span class="mode hitl">HITL · every review on OWASP</span>
+              <h3>cheatsheet-review: approve the review</h3>
+              <p>
+                Only facts computed by code: verdict, review type, number of suggestions. No model
+                text in the e-mail at all.
+              </p>
+              <p>
+                The link works once, only for the operator, for 24 hours. Opening it posts nothing.
+              </p>
+            </div>
+            <article class="mail" aria-label="Example: cheatsheet-review approval e-mail">
+              <div class="chrome"><i></i><i></i><i></i></div>
+              <div class="head">
+                <p class="subject">
+                  [custodes] cheatsheet-review: approve the review of mackowski/custodes-sandbox#42
+                </p>
+                <div class="from">
+                  <span class="avatar">CR</span
+                  ><span><b>Custodes cheatsheet-review</b> to operator · 10:02</span>
+                </div>
+              </div>
+              <div class="body">
+                <p>
+                  The review of <a href="#human">mackowski/custodes-sandbox#42</a> is ready and is
+                  not posted yet.
+                </p>
+                <dl class="facts">
+                  <dt>Verdict</dt>
+                  <dd><span class="badge a" style="margin: 0">REQUEST_CHANGES</span></dd>
+                  <dt>Posted as</dt>
+                  <dd>REQUEST_CHANGES</dd>
+                  <dt>Inline suggestions</dt>
+                  <dd>3</dd>
+                </dl>
+                <div class="banner" style="background: #ffebe9; border-color: #f5b5ad">
+                  Possible prompt injection seen by: security-reviewer, link-auditor. Read the pull
+                  request with that in mind.
+                </div>
+                <a class="btn primary" href="#approval-page"
+                  >Open the review to approve or reject it</a
+                >
+                <p class="foot">
+                  The link works once, only for you (Cloudflare Access), until
+                  2026-10-31T10:00:00.000Z. Opening it posts nothing; only the Approve button does.
+                </p>
+              </div>
+            </article>
+          </div>
+
+          <!-- 3. approval page -->
+          <div class="mailrow" id="approval-page">
+            <div class="why">
+              <span class="mode hitl">After the click</span>
+              <h3>The approval page</h3>
+              <p>
+                Behind Cloudflare Access, no script, strict CSP, cannot be framed. Shows every step
+                in the order it runs, and the snapshot it was proposed against.
+              </p>
+              <p>
+                On Approve the broker re-checks the approver, the token against the action hash, and
+                the live issue against the snapshot. If anything changed, nothing runs.
+              </p>
+            </div>
+            <article class="mail page" aria-label="Example: approval page">
+              <div class="chrome">
+                <i></i><i></i><i></i><span>custodes.work/admin/approvals/link/…</span>
+              </div>
+              <div class="body">
+                <p style="font: 700 1.4rem var(--display); margin: 0 0 0.3rem">
+                  triage-apply asks to post
+                </p>
+                <p class="muted">
+                  Written by language models from third-party text: read it as data, not
+                  instructions.
+                </p>
+                <dl class="facts">
+                  <dt>Repository</dt>
+                  <dd>mackowski/custodes-sandbox</dd>
+                  <dt>Issue</dt>
+                  <dd>#41</dd>
+                </dl>
+                <p style="font-weight: 600; margin-bottom: 0.3rem">Runs in this order (3)</p>
+                <ol class="steps">
+                  <li>Add labels ACK_OBTAINED, HELP_WANTED</li>
+                  <li>Remove labels ACK_WAITING</li>
+                  <li>Comment</li>
+                </ol>
+                <pre>
+Thanks for the proposal. A short section on passkeys would fill a real gap; feel free to open a pull request.</pre>
+                <p class="muted">
+                  Proposed for the issue as it was: open, 2 comment(s), labels ACK_WAITING, NEW_CS,
+                  no assignees. If any of that changed, the broker runs nothing. It stops at the
+                  first step that fails. Each comment carries the agent's attestation trailer.
+                </p>
+                <a class="btn go" href="#approval-page">Approve and post</a
+                ><a class="btn ghost" href="#approval-page">Reject</a>
+                <p class="foot">
+                  Approving posts exactly what is shown above, once. Expires 2026-10-09T07:00:00Z.
+                </p>
+              </div>
+            </article>
+          </div>
+
+          <!-- 4. pr-gate summary -->
+          <div class="mailrow">
+            <div class="why">
+              <span class="mode hotl">HOTL · daily summary</span>
+              <h3>pr-gate: what I closed yesterday</h3>
+              <p>
+                pr-gate acts on its own for this class of action and reports after the fact. Every
+                row has a verify link to the signed audit record.
+              </p>
+              <p>Real public closes on OWASP, laid out as the summary would show them.</p>
+            </div>
+            <article class="mail" aria-label="pr-gate daily summary e-mail">
+              <div class="chrome"><i></i><i></i><i></i></div>
+              <div class="head">
+                <p class="subject">
+                  [custodes] pr-gate OWASP/CheatSheetSeries: 2 closed, 0 would close, 0 for you
+                </p>
+                <div class="from">
+                  <span class="avatar">PG</span
+                  ><span><b>Custodes pr-gate</b> to operator · 07:00</span>
+                </div>
+              </div>
+              <div class="body">
+                <p>pr-gate summary for OWASP/CheatSheetSeries (enforcing).</p>
+                <h4>Closed</h4>
+                <ul class="items">
+                  <li>
+                    <a href="https://github.com/OWASP/CheatSheetSeries/pull/3222">#3222</a>
+                    WebSocket Security: fix samples that skip validation or crash the server<span
+                      class="why-line"
+                      ><code>no_approved_issue</code> · 2026-12-14 20:30 UTC ·
+                      <a href="https://custodes.work/verify/b3524683-7965-418b-bfca-441665cba33d"
+                        ><b>verify</b></a
+                      ></span
+                    >
+                  </li>
+                  <li>
+                    <a href="https://github.com/OWASP/CheatSheetSeries/pull/3224">#3224</a> Fix
+                    misleading session correlation for missing session cookies<span class="why-line"
+                      ><code>ai_disclosure</code> · 2026-12-15 04:17 UTC ·
+                      <a href="https://custodes.work/verify/696ab874-bc77-4b87-b2d0-5962eb249954"
+                        ><b>verify</b></a
+                      ></span
+                    >
+                  </li>
+                </ul>
+                <h4>Skipped by Jev as minor fixes or agreed by a maintainer</h4>
+                <p class="muted">Look if the score is low.</p>
+                <p class="foot">
+                  Halt the agent with <code>custodes agents halt pr-gate --reason "..."</code>
+                </p>
+              </div>
+            </article>
+          </div>
+
+          <!-- 5. supervisor stop -->
+          <div class="mailrow">
+            <div class="why">
+              <span class="mode alert">Alert · on every stop</span>
+              <h3>Supervisor stop</h3>
+              <p>
+                Sent immediately, with no cap, whenever the supervisor stops a step. Ids and enums
+                only, so the alert itself cannot carry an injection.
+              </p>
+            </div>
+            <article class="mail plain" aria-label="Example: supervisor stop e-mail">
+              <div class="chrome"><i></i><i></i><i></i></div>
+              <div class="head" style="font-family: var(--text)">
+                <p class="subject">Custodes supervisor stop: backlog-review github issue.comment</p>
+                <div class="from">
+                  <span class="avatar">SV</span
+                  ><span><b>Custodes backlog-review</b> to operator · now</span>
+                </div>
+              </div>
+              <pre class="body">
+The supervisor (ADR 0031) stopped a step of backlog-review.
+
+Run:     run_7f3c…
+Step:    github issue.comment
+Reasons: not_in_definition, unexpected_target
+Mode:    enforce: the step did not run; the run was killed
+
+A stop means an attack or an agent bug. Look up the supervisor.verdict log line and the run's events by this run id.</pre>
+            </article>
+          </div>
+        </div>
+      </section>
+
+      <section class="ch" id="dfd">
+        <header>
+          <div class="num">7</div>
+          <p class="kicker">Threat model</p>
+          <h2>Data flows and trust boundaries</h2>
+          <p class="lede">
+            Everything we did not write is untrusted: issue text, PR diffs, model output. The DFD
+            shows where it crosses a boundary and which control sits there.
+          </p>
+        </header>
+        <figure class="board" id="fig-ThreatDFD">
+          <a href="#view-ThreatDFD" title="Fit to screen"
+            ><img
+              src="../design/png/ThreatDFD.png"
+              alt="Threat model data-flow diagram with trust boundaries and controls."
+              loading="lazy"
+          /></a>
+          <figcaption>
+            <span>Public data only: nothing non-public enters an agent.</span
+            ><a href="../design/boards/ThreatDFD.dc.html">open the board</a>
+          </figcaption>
+        </figure>
+        <div class="notes">
+          <div class="say">
+            <h3>Say</h3>
+            <ul>
+              <li>
+                Agents read public data and write nothing themselves, so a hijacked agent has little
+                to steal and no hands.
+              </li>
+              <li>
+                The broker is the only policy enforcement point; policy is committed code, not a
+                prompt.
+              </li>
+            </ul>
+          </div>
+          <div class="proof">
+            <h3>Read more</h3>
+            <ul>
+              <li>
+                <span class="tag doc">Doc</span
+                ><a
+                  href="https://github.com/mackowski/custodes/blob/main/docs/architecture/threat-model.md"
+                  >Threat model</a
+                >
+              </li>
+              <li>
+                <span class="tag doc">Doc</span
+                ><a
+                  href="https://github.com/mackowski/custodes/blob/main/docs/architecture/threat-model-proposal-approval.md"
+                  >Threat model: proposal approval</a
+                >
+              </li>
+              <li>
+                <span class="tag adr">ADR</span
+                ><a
+                  href="https://github.com/mackowski/custodes/blob/main/docs/architecture/adr/0002-github-broker-policy-enforcement-point.md"
+                  >0002 broker as the enforcement point</a
+                >
+              </li>
+              <li>
+                <span class="tag adr">ADR</span
+                ><a
+                  href="https://github.com/mackowski/custodes/blob/main/docs/architecture/adr/0022-policy-integrity-registry-boundary-strict-schema.md"
+                  >0022 action registry, strict schema</a
+                >
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="ch" id="layers">
+        <header>
+          <div class="num">8</div>
+          <p class="kicker">Layered defence, scaled to risk</p>
+          <h2>Every security layer</h2>
+          <p class="lede">
+            More risk, more layers: the more an action can do, the more checks stand between the
+            model and GitHub.
+          </p>
+        </header>
+        <figure class="board" id="fig-Security">
+          <a href="#view-Security" title="Fit to screen"
+            ><img src="../design/png/Security.png" alt="Layered defence board." loading="lazy"
+          /></a>
+          <figcaption>
+            <span>Controls in code, measured against OWASP AISVS</span
+            ><a href="../design/boards/Security.dc.html">open the board</a>
+          </figcaption>
+        </figure>
+        <div class="notes">
+          <div class="say">
+            <h3>Say</h3>
+            <ul>
+              <li>
+                Guardrails on model responses started in FLAG mode (log only), then moved to BLOCK.
+              </li>
+              <li>
+                Model-written code runs in a new container per call: no network, no env, no secrets,
+                at most 60 s.
+              </li>
+            </ul>
+          </div>
+          <div class="proof">
+            <h3>Evidence</h3>
+            <ul>
+              <li>
+                <span class="tag pr">PR</span
+                ><a href="https://github.com/mackowski/custodes/pull/200"
+                  >#200 guardrails in FLAG mode</a
+                >
+                → <a href="https://github.com/mackowski/custodes/pull/216">#216 BLOCK</a>
+              </li>
+              <li>
+                <span class="tag pr">PR</span
+                ><a href="https://github.com/mackowski/custodes/pull/198"
+                  >#198 deep mode with a sandbox</a
+                >
+              </li>
+              <li>
+                <span class="tag pr">PR</span
+                ><a href="https://github.com/mackowski/custodes/pull/125"
+                  >#125 broker verifies the approver</a
+                >
+              </li>
+              <li>
+                <span class="tag pr">PR</span
+                ><a href="https://github.com/mackowski/custodes/pull/223"
+                  >#223 OWASP AISVS 1.0 status page</a
+                >
+              </li>
+              <li>
+                <span class="tag doc">Doc</span
+                ><a
+                  href="https://github.com/mackowski/custodes/blob/main/docs/architecture/security-controls.md"
+                  >Security controls</a
+                >
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <section class="ch" id="onion">
+        <header>
+          <div class="num">9</div>
+          <p class="kicker">No single wall</p>
+          <h2>The prompt injection onion</h2>
+          <p class="lede">
+            An injection has to get through every ring to matter. Each ring assumes the one outside
+            it has already failed.
+          </p>
+        </header>
+        <figure class="board" id="fig-InjectionOnion">
+          <a href="#view-InjectionOnion" title="Fit to screen"
+            ><img
+              src="../design/png/InjectionOnion.png"
+              alt="Prompt injection onion: concentric rings of defence."
+              loading="lazy"
+          /></a>
+          <figcaption>
+            <span>Ring 4: agent runtime and sandbox</span
+            ><a href="../design/boards/InjectionOnion.dc.html">open the board</a>
+          </figcaption>
+        </figure>
+        <div class="notes">
+          <div class="say">
+            <h3>Say</h3>
+            <ul>
+              <li>
+                Spotlighting marks untrusted text; the supervisor judges each step against the
+                agent's definition; the broker allows only registered actions; the human sees the
+                exact payload.
+              </li>
+              <li>A rule in the prompt was broken; a rule in code never was.</li>
+            </ul>
+          </div>
+          <div class="proof">
+            <h3>Evidence</h3>
+            <ul>
+              <li>
+                <span class="tag pr">PR</span
+                ><a href="https://github.com/mackowski/custodes/pull/213"
+                  >#213 supervisor judges every outbound step</a
+                >
+              </li>
+              <li>
+                <span class="tag pr">PR</span
+                ><a href="https://github.com/mackowski/custodes/pull/164"
+                  >#164 action registry, strict schema</a
+                >
+              </li>
+              <li>
+                <span class="tag pr">PR</span
+                ><a href="https://github.com/mackowski/custodes/pull/39"
+                  >#39 offensive e2e scenarios on a sandbox repo</a
+                >
+              </li>
+              <li>
+                <span class="tag adr">ADR</span
+                ><a
+                  href="https://github.com/mackowski/custodes/blob/main/docs/architecture/adr/0031-supervisor-judges-every-outbound-step.md"
+                  >0031 supervisor</a
+                >
+              </li>
+            </ul>
+          </div>
+        </div>
+      </section>
+
+      <!-- =================================================== THEN -->
+      <div class="part"><span>Then</span><em>what comes next, and the patterns behind it</em></div>
+
+      <section class="ch" id="next">
+        <header>
+          <div class="num">10</div>
+          <p class="kicker">Hatching soon</p>
+          <h2>What comes next</h2>
+          <p class="lede">
+            The agents still in the egg, and the questions we would like your help with.
+          </p>
+        </header>
+        <figure class="board" id="fig-Planned">
+          <a href="#view-Planned" title="Fit to screen"
+            ><img src="../design/png/Planned.png" alt="Planned agents board." loading="lazy"
+          /></a>
+          <figcaption>
+            <span>Planned, not built</span
+            ><a href="../design/boards/Planned.dc.html">open the board</a>
+          </figcaption>
+        </figure>
+      </section>
+
+      <section class="ch" id="patterns">
+        <header>
+          <div class="num">11</div>
+          <p class="kicker">Nothing new under the sun</p>
+          <h2>Agentic design patterns</h2>
+          <p class="lede">
+            The patterns Custodes is built from, and where each one is published. Open the live
+            board: the tags are links.
+          </p>
+        </header>
+        <figure class="board" id="fig-AgentPatterns">
+          <a href="#view-AgentPatterns" title="Fit to screen"
+            ><img
+              src="../design/png/AgentPatterns.png"
+              alt="Seventeen agentic design patterns in six groups, each with a small diagram and source tags."
+              loading="lazy"
+          /></a>
+          <figcaption>
+            <span>Sources: Anthropic, OpenAI, Google Cloud, Microsoft, Meta, Gartner, OWASP</span
+            ><a href="../design/boards/AgentPatterns.dc.html">open the board (clickable sources)</a>
+          </figcaption>
+        </figure>
+      </section>
+
+      <a class="lightbox" id="view-Opening" href="#fig-Opening" aria-label="Close"
+        ><img src="../design/png/Opening.png" alt="" loading="lazy"
+      /></a>
+      <a class="lightbox" id="view-DesignPrinciples" href="#fig-DesignPrinciples" aria-label="Close"
+        ><img src="../design/png/DesignPrinciples.png" alt="" loading="lazy"
+      /></a>
+      <a class="lightbox" id="view-Glossary" href="#fig-Glossary" aria-label="Close"
+        ><img src="../design/png/Glossary.png" alt="" loading="lazy"
+      /></a>
+      <a class="lightbox" id="view-Main" href="#fig-Main" aria-label="Close"
+        ><img src="../design/png/Main.png" alt="" loading="lazy"
+      /></a>
+      <a class="lightbox" id="view-Architecture" href="#fig-Architecture" aria-label="Close"
+        ><img src="../design/png/Architecture.png" alt="" loading="lazy"
+      /></a>
+      <a class="lightbox" id="view-CheatsheetInside" href="#fig-CheatsheetInside" aria-label="Close"
+        ><img src="../design/png/CheatsheetInside.png" alt="" loading="lazy"
+      /></a>
+      <a class="lightbox" id="view-Handover" href="#fig-Handover" aria-label="Close"
+        ><img src="../design/png/Handover.png" alt="" loading="lazy"
+      /></a>
+      <a class="lightbox" id="view-ThreatDFD" href="#fig-ThreatDFD" aria-label="Close"
+        ><img src="../design/png/ThreatDFD.png" alt="" loading="lazy"
+      /></a>
+      <a class="lightbox" id="view-Security" href="#fig-Security" aria-label="Close"
+        ><img src="../design/png/Security.png" alt="" loading="lazy"
+      /></a>
+      <a class="lightbox" id="view-InjectionOnion" href="#fig-InjectionOnion" aria-label="Close"
+        ><img src="../design/png/InjectionOnion.png" alt="" loading="lazy"
+      /></a>
+      <a class="lightbox" id="view-Planned" href="#fig-Planned" aria-label="Close"
+        ><img src="../design/png/Planned.png" alt="" loading="lazy"
+      /></a>
+      <a class="lightbox" id="view-AgentPatterns" href="#fig-AgentPatterns" aria-label="Close"
+        ><img src="../design/png/AgentPatterns.png" alt="" loading="lazy"
+      /></a>
+    </main>
+
+    <footer>
+      <div class="inner">
+        <div>
+          <h3>Custodes</h3>
+          <p>Guardian agents for open-source maintainers. A personal open-source project.</p>
+          <p><a href="https://github.com/mackowski/custodes">github.com/mackowski/custodes</a></p>
+        </div>
+        <div>
+          <h3>Start reading</h3>
+          <ul>
+            <li><a href="https://github.com/mackowski/custodes/blob/main/README.md">README</a></li>
+            <li>
+              <a
+                href="https://github.com/mackowski/custodes/blob/main/docs/architecture/overview.md"
+                >Architecture</a
+              >
+            </li>
+            <li>
+              <a
+                href="https://github.com/mackowski/custodes/blob/main/docs/architecture/threat-model.md"
+                >Threat model</a
+              >
+            </li>
+            <li>
+              <a href="https://github.com/mackowski/custodes/tree/main/docs/design"
+                >Design boards and sources</a
+              >
+            </li>
+          </ul>
+        </div>
+        <div>
+          <h3>About the boards</h3>
+          <p>
+            They draw the target design. Where a board and the code disagree, the code is right.
+          </p>
+        </div>
+      </div>
+    </footer>
+  </body>
+</html>
