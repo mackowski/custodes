@@ -30,7 +30,7 @@ workers/agents    agent code (Agents SDK); each agent deploys as its own Worker 
 workers/github-broker   THE policy enforcement point: policy → kill switch → approval → rate limit → execute → audit → sign
 apps/cli          `custodes` operator CLI (Cloudflare Access)
 infra/terraform   Access, Email, DNS, AI Gateway, Secrets Store, KV/D1/Queues
-docs/             architecture, threat model, ADRs, agent pages, runbooks, sdlc.md
+docs/             architecture, threat model, ADRs, agent pages, runbooks, sdlc.md, design boards
 evals/            promptfoo behaviour + injection suites
 ```
 

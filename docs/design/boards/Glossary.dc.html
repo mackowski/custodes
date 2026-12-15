@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Custodes: glossary</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="position: relative; width: 1920px; height: 1080px; background: #F3F0E8; font-family: Inter, system-ui, sans-serif; color: #1C2420; overflow: hidden">
+<div style="position: absolute; left: 64px; top: 220px; width: 428px; height: 216px; box-sizing: border-box; padding: 20px 22px; background: #FFFFFF; border: 2px solid #1C2420; border-radius: 14px; box-shadow: 5px 5px 0 #1C2420; font-size: 19px; line-height: 28px; color: #3B443F"><div style="font-family: 'Space Grotesk', sans-serif; font-size: 26px; line-height: 32px; font-weight: 700; color: #1C2420; margin-bottom: 8px">The Warden</div>github-broker: the only path to GitHub. Policy, kill switch, approvals, rate limits, signed audit.</div>
+<div style="position: absolute; left: 518px; top: 220px; width: 428px; height: 216px; box-sizing: border-box; padding: 20px 22px; background: #FFFFFF; border: 2px solid #1C2420; border-radius: 14px; box-shadow: 5px 5px 0 #1C2420; font-size: 19px; line-height: 28px; color: #3B443F"><div style="font-family: 'Space Grotesk', sans-serif; font-size: 26px; line-height: 32px; font-weight: 700; color: #1C2420; margin-bottom: 8px">Shadow, HITL, HOTL</div>Nothing happens; a person approves each write; writes run while a person watches.</div>
+<div style="position: absolute; left: 972px; top: 220px; width: 428px; height: 216px; box-sizing: border-box; padding: 20px 22px; background: #FFFFFF; border: 2px solid #1C2420; border-radius: 14px; box-shadow: 5px 5px 0 #1C2420; font-size: 19px; line-height: 28px; color: #3B443F"><div style="font-family: 'Space Grotesk', sans-serif; font-size: 26px; line-height: 32px; font-weight: 700; color: #1C2420; margin-bottom: 8px">Decision model</div>Jev (TypeSafe, on OpenRouter) or Clef (Cloudflare, on Workers AI): typed questions in, probabilities out, no text.</div>
+<div style="position: absolute; left: 1426px; top: 220px; width: 428px; height: 216px; box-sizing: border-box; padding: 20px 22px; background: #FFFFFF; border: 2px solid #1C2420; border-radius: 14px; box-shadow: 5px 5px 0 #1C2420; font-size: 19px; line-height: 28px; color: #3B443F"><div style="font-family: 'Space Grotesk', sans-serif; font-size: 26px; line-height: 32px; font-weight: 700; color: #1C2420; margin-bottom: 8px">Trust tier (T0 to T3)</div>What an agent can do: read, act on threads, write model-made files, run code that is not ours.</div>
+<div style="position: absolute; left: 64px; top: 462px; width: 428px; height: 216px; box-sizing: border-box; padding: 20px 22px; background: #FFFFFF; border: 2px solid #1C2420; border-radius: 14px; box-shadow: 5px 5px 0 #1C2420; font-size: 19px; line-height: 28px; color: #3B443F"><div style="font-family: 'Space Grotesk', sans-serif; font-size: 26px; line-height: 32px; font-weight: 700; color: #1C2420; margin-bottom: 8px">untrusted()</div>The envelope that marks outside text as data before it reaches a model.</div>
+<div style="position: absolute; left: 518px; top: 462px; width: 428px; height: 216px; box-sizing: border-box; padding: 20px 22px; background: #FFFFFF; border: 2px solid #1C2420; border-radius: 14px; box-shadow: 5px 5px 0 #1C2420; font-size: 19px; line-height: 28px; color: #3B443F"><div style="font-family: 'Space Grotesk', sans-serif; font-size: 26px; line-height: 32px; font-weight: 700; color: #1C2420; margin-bottom: 8px">Supervisor</div>Clef judging each outbound step against the agent's definition and its run so far.</div>
+<div style="position: absolute; left: 972px; top: 462px; width: 428px; height: 216px; box-sizing: border-box; padding: 20px 22px; background: #FFFFFF; border: 2px solid #1C2420; border-radius: 14px; box-shadow: 5px 5px 0 #1C2420; font-size: 19px; line-height: 28px; color: #3B443F"><div style="font-family: 'Space Grotesk', sans-serif; font-size: 26px; line-height: 32px; font-weight: 700; color: #1C2420; margin-bottom: 8px">Goal drift</div>An agent doing something other than its job, from an injection or its own error.</div>
+<div style="position: absolute; left: 1426px; top: 462px; width: 428px; height: 216px; box-sizing: border-box; padding: 20px 22px; background: #FFFFFF; border: 2px solid #1C2420; border-radius: 14px; box-shadow: 5px 5px 0 #1C2420; font-size: 19px; line-height: 28px; color: #3B443F"><div style="font-family: 'Space Grotesk', sans-serif; font-size: 26px; line-height: 32px; font-weight: 700; color: #1C2420; margin-bottom: 8px">Guardrails</div>Prompt Guard and Llama Guard in AI Gateway, checking prompts and answers.</div>
+<div style="position: absolute; left: 64px; top: 704px; width: 428px; height: 216px; box-sizing: border-box; padding: 20px 22px; background: #FFFFFF; border: 2px solid #1C2420; border-radius: 14px; box-shadow: 5px 5px 0 #1C2420; font-size: 19px; line-height: 28px; color: #3B443F"><div style="font-family: 'Space Grotesk', sans-serif; font-size: 26px; line-height: 32px; font-weight: 700; color: #1C2420; margin-bottom: 8px">AI Gateway</div>The one door to every model: logs and guardrails in one place.</div>
+<div style="position: absolute; left: 518px; top: 704px; width: 428px; height: 216px; box-sizing: border-box; padding: 20px 22px; background: #FFFFFF; border: 2px solid #1C2420; border-radius: 14px; box-shadow: 5px 5px 0 #1C2420; font-size: 19px; line-height: 28px; color: #3B443F"><div style="font-family: 'Space Grotesk', sans-serif; font-size: 26px; line-height: 32px; font-weight: 700; color: #1C2420; margin-bottom: 8px">Attestation</div>The signed audit record of one action; its id is in the comment footer.</div>
+<div style="position: absolute; left: 972px; top: 704px; width: 428px; height: 216px; box-sizing: border-box; padding: 20px 22px; background: #FFFFFF; border: 2px solid #1C2420; border-radius: 14px; box-shadow: 5px 5px 0 #1C2420; font-size: 19px; line-height: 28px; color: #3B443F"><div style="font-family: 'Space Grotesk', sans-serif; font-size: 26px; line-height: 32px; font-weight: 700; color: #1C2420; margin-bottom: 8px">Kill switch</div>Halts one agent or all; checked before every model call and side effect.</div>
+<div style="position: absolute; left: 1426px; top: 704px; width: 428px; height: 216px; box-sizing: border-box; padding: 20px 22px; background: #FFFFFF; border: 2px solid #1C2420; border-radius: 14px; box-shadow: 5px 5px 0 #1C2420; font-size: 19px; line-height: 28px; color: #3B443F"><div style="font-family: 'Space Grotesk', sans-serif; font-size: 26px; line-height: 32px; font-weight: 700; color: #1C2420; margin-bottom: 8px">Evals</div>Tests on the real models, injection cases included, run in CI when a prompt changes.</div>
+<div style="position: absolute; left: 64px; top: 56px; width: 1792px; font-family: 'Space Grotesk', sans-serif; font-size: 52px; line-height: 60px; font-weight: 700; color: #1C2420">Words we use</div>
+<div style="position: absolute; left: 64px; top: 124px; width: 1600px; font-size: 17px; line-height: 26px; color: #3B443F">The terms the boards assume, in one place.</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1920,"height":1080}}'>
+class Component extends DCLogic {
+renderVals() {
+return {};
+}
+}
+</script>
+</body>
+</html>

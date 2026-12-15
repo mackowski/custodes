@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Custodes logo</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&amp;family=Space+Grotesk:wght@500;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width: 1440px; min-height: 1100px; box-sizing: border-box; padding: 64px; background: #F3F0E8; font-family: Inter, system-ui, sans-serif; color: #1C2420; display: flex; flex-direction: column; gap: 32px">
+
+<div style="background: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 24px; padding: 48px 56px; display: flex; align-items: center; gap: 48px">
+<dc-import name="Mark" size="{{ heroSize }}" hint-size="560px,221px"></dc-import>
+<div style="display: flex; flex-direction: column; gap: 12px">
+<span style="font-family: 'Space Grotesk', sans-serif; font-size: 112px; line-height: 0.95; font-weight: 700; letter-spacing: -0.03em">custodes</span>
+<span style="font-size: 15px; font-weight: 600; letter-spacing: 0.14em; text-transform: uppercase; color: #2E6B47">quis custodiet ipsos custodes</span>
+<span style="font-size: 18px; line-height: 1.45; color: #3B443F; max-width: 460px">Guardian agents for open-source maintainers, watched at every step.</span>
+</div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px">
+
+<div style="background: #1C2420; border-radius: 20px; padding: 32px; display: flex; flex-direction: column; gap: 20px; align-items: flex-start">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #A8C9B2">On dark</span>
+<dc-import name="Mark" size="{{ darkSize }}" hint-size="340px,134px"></dc-import>
+<span style="font-family: 'Space Grotesk', sans-serif; font-size: 56px; line-height: 1; font-weight: 700; letter-spacing: -0.03em; color: #F3F0E8">custodes</span>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 20px; padding: 32px; display: flex; flex-direction: column; gap: 20px; align-items: center">
+<span style="align-self: flex-start; font-size: 12px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #2E6B47">Avatar, GitHub org, favicon</span>
+<div style="width: 240px; height: 240px; border-radius: 50%; background: #CDE9C9; border: 3px solid #1C2420; display: flex; align-items: center; justify-content: center; overflow: hidden">
+<dc-import name="Mark" size="{{ avatarSize }}" hint-size="200px,79px"></dc-import>
+</div>
+<div style="display: flex; align-items: center; gap: 16px">
+<div style="width: 64px; height: 64px; border-radius: 50%; background: #CDE9C9; border: 2px solid #1C2420; display: flex; align-items: center; justify-content: center; overflow: hidden"><dc-import name="Mark" size="{{ s56 }}" hint-size="54px,21px"></dc-import></div>
+<div style="width: 32px; height: 32px; border-radius: 50%; background: #CDE9C9; border: 1.5px solid #1C2420; display: flex; align-items: center; justify-content: center; overflow: hidden"><dc-import name="Mark" size="{{ s28 }}" hint-size="28px,11px"></dc-import></div>
+</div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDD8CC; border-radius: 20px; padding: 32px; display: flex; flex-direction: column; gap: 14px">
+<span style="font-size: 12px; font-weight: 600; letter-spacing: 0.12em; text-transform: uppercase; color: #2E6B47">What the mark says</span>
+<ul style="margin: 0; padding-left: 18px; font-size: 15px; line-height: 1.55; color: #3B443F; display: flex; flex-direction: column; gap: 8px">
+<li><strong style="color: #1C2420">Seven agents, one team.</strong> Each keeps its trait: the mirror, backlog-review's two eyes, the monocle, triage's one eye, the dome, the paddle, and at the end the supervisor's one big eye.</li>
+<li><strong style="color: #1C2420">One wall in front of all of them.</strong> The broker: every action passes through it, and its amber seal signs each one.</li>
+<li><strong style="color: #1C2420">One red wire.</strong> Every kill switch is linked: one command halts them all.</li>
+</ul>
+</div>
+
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() {
+return { heroSize: 560, darkSize: 340, avatarSize: 200, s56: 54, s28: 28 };
+}
+}
+</script>
+</body>
+</html>
