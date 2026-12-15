@@ -5,7 +5,7 @@
 // [...] and timeline?: [...] appended, pulls?: {n: pr} merged, search?: result, files?: [...]
 // replacing a pull request's changed files, reviews?: [...] appended }. Output: JSON { ok, stop?,
 // verdict?, needsHuman?, routes (route act|approval|defer|digest|drop, and `live` act|approval|defer
-// in shadow), tools, usd, incomplete, failedReads (the reads the fixture could not answer) }.
+// in shadow), tools, usd }.
 
 /**
  * @typedef {{ issue: { body?: string | null, comments?: number }, comments?: unknown[], timeline?: unknown[], pulls?: Record<string, unknown>, search?: unknown, files?: unknown[], reviews?: unknown[] }} Fixture
