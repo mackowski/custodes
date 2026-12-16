@@ -496,10 +496,11 @@ describe('readTools', () => {
       JSON.parse((await empty.tool.run({ repo: REPO, number: 12, base })).content),
     ).toMatchObject({ light_review_allowed: false, changed_lines: 0 });
     // A maintainer's empty-body COMMENTED review (a thread reply) is not a base; one with a body is.
-    const refused = 'read failed: base is not the commit of the latest maintainer review';
-    expect((await small.tool.run({ repo: REPO, number: 12, base: 'b'.repeat(40) })).content).toBe(
-      refused,
-    );
+    // A refused base is a plain answer, not a failed read: it names the base the tool accepts and
+    // does not mark the run incomplete (#2901 eval, 2026-12-16).
+    const refused = `base refused: it must be the commit of the latest maintainer review, ${base}`;
+    const wrong = await small.tool.run({ repo: REPO, number: 12, base: 'b'.repeat(40) });
+    expect(wrong).toEqual({ content: refused });
     const sheet = [{ filename: 'cheatsheets/A.md', status: 'modified', additions: 1, patch: '@@' }];
     const commented = compare(sheet, [review('COMMENTED', 'c', 'MEMBER', 'Please fix the links.')]);
     expect(
@@ -528,7 +529,14 @@ describe('readTools', () => {
     // Only the latest maintainer review is a base: an older one would compare across fixes a later
     // review already judged (security review of #180, round 6).
     const later = compare(sheet, [review('CHANGES_REQUESTED', 'a'), review('APPROVED', 'd')]);
-    expect((await later.tool.run({ repo: REPO, number: 12, base })).content).toBe(refused);
+    expect((await later.tool.run({ repo: REPO, number: 12, base })).content).toBe(
+      `base refused: it must be the commit of the latest maintainer review, ${'d'.repeat(40)}`,
+    );
+    // No maintainer review at all: nothing to compare from, still not a failed read.
+    const none = compare(sheet, [review('APPROVED', 'd', 'CONTRIBUTOR', 'LGTM')]);
+    expect(await none.tool.run({ repo: REPO, number: 12, base })).toEqual({
+      content: 'base refused: no maintainer review to compare from, so no light re-review',
+    });
     // A force push or rebase (not `ahead`) hides what the reviewed commit removed: full review.
     const diverged = compare(sheet, reviewsAtA, 'diverged');
     expect(
@@ -754,6 +762,83 @@ describe('brokerEvidence (never ok by default for issue.close)', () => {
     expect(await withTimeline(null)).toEqual({ ok: false, reason: 'evidence unreadable' });
   });
 
+  describe('pr.review.approve (ADR 0033)', () => {
+    const HEAD = 'a'.repeat(40);
+    const approve: BrokerAction = {
+      type: 'pr.review.approve',
+      repo: REPO,
+      pull: 12,
+      commitId: HEAD,
+      body: 'Every point is fixed and CI is green.',
+    };
+    const run = (over: Record<string, unknown> = {}) => ({
+      head_sha: HEAD,
+      status: 'completed',
+      conclusion: 'success',
+      ...over,
+    });
+    const check = (
+      runs: unknown[] | null,
+      reviews: unknown[] | null,
+      opts: { operatorLogin?: string } = { operatorLogin: 'mackowski' },
+    ) =>
+      brokerEvidence((req) => {
+        if (req.resource === 'pull_runs')
+          return Promise.resolve(
+            runs === null
+              ? { ok: false as const, reason: 'x' }
+              : { ok: true as const, data: { workflow_runs: runs } },
+          );
+        if (req.resource === 'pull_reviews')
+          return Promise.resolve(
+            reviews === null
+              ? { ok: false as const, reason: 'x' }
+              : { ok: true as const, data: req.query.page === 1 ? reviews : [] },
+          );
+        return Promise.resolve({ ok: false as const, reason: 'policy_denied' });
+      }, opts)(approve, proposalWith([]));
+
+    it('passes when every run at the head completed, none held, and the operator has not approved', async () => {
+      expect(await check([run(), run({ conclusion: 'failure' })], [])).toEqual({ ok: true });
+      // Another maintainer's approval, or the operator's at an older commit, does not stop it.
+      expect(
+        await check(
+          [run()],
+          [
+            { user: { login: 'jmanico' }, state: 'APPROVED', commit_id: HEAD },
+            { user: { login: 'mackowski' }, state: 'APPROVED', commit_id: 'b'.repeat(40) },
+            { user: { login: 'mackowski' }, state: 'COMMENTED', commit_id: HEAD },
+          ],
+        ),
+      ).toEqual({ ok: true });
+    });
+    it('drops it while CI has not settled at the head: held, running, no runs or another head', async () => {
+      const unsettled = { ok: false, reason: 'CI at the head has not settled' };
+      expect(await check([run(), run({ conclusion: 'action_required' })], [])).toEqual(unsettled);
+      expect(await check([run({ status: 'in_progress', conclusion: null })], [])).toEqual(
+        unsettled,
+      );
+      expect(await check([], [])).toEqual(unsettled);
+      expect(await check([run({ head_sha: 'c'.repeat(40) })], [])).toEqual(unsettled);
+    });
+    it('drops it when the operator already approved this head (any case of the login)', async () => {
+      expect(
+        await check(
+          [run()],
+          [{ user: { login: 'MackowskI' }, state: 'APPROVED', commit_id: HEAD }],
+        ),
+      ).toEqual({ ok: false, reason: 'the operator already approved this head' });
+    });
+    it('fails closed on an unreadable read or no operator login', async () => {
+      expect(await check(null, [])).toEqual({ ok: false, reason: 'evidence unreadable' });
+      expect(await check([run()], null)).toEqual({ ok: false, reason: 'evidence unreadable' });
+      expect(await check([run()], [], {})).toEqual({
+        ok: false,
+        reason: 'no operator login',
+      });
+    });
+  });
+
   it('needs nothing for an action without evidence rules', async () => {
     const { read } = fakeRead();
     const comment: BrokerAction = { type: 'issue.comment', repo: REPO, issue: 7, body: 'hi' };
@@ -821,9 +906,9 @@ function port(
   opts: { actThrows?: boolean; actResults?: BrokerResponse[] } = {},
 ) {
   const store = new RunStore(memorySql());
-  const { read } = fakeRead();
-  const acts: { action: BrokerAction; runId: string; snapshot: unknown }[] = [];
-  const bundles: { runId: string; actions: string[] }[] = [];
+  const { read, calls } = fakeRead();
+  const acts: { action: BrokerAction; runId: string; snapshot: unknown; model?: string }[] = [];
+  const bundles: { runId: string; actions: string[]; model?: string }[] = [];
   const approvalsAsked: { action: BrokerAction; runId: string; snapshot: unknown }[] = [];
   let i = 0;
   const p: HostPort = {
@@ -840,14 +925,18 @@ function port(
       if (!next) throw new Error('script ran out');
       return Promise.resolve(next);
     },
-    act: (action, runId, snapshot) => {
+    act: (action, runId, snapshot, model) => {
       if (opts.actThrows) return Promise.reject(new Error('broker down: secret-ish detail'));
-      acts.push({ action, runId, snapshot });
+      acts.push({ action, runId, snapshot, ...(model !== undefined ? { model } : {}) });
       const scripted = opts.actResults?.[acts.length - 1];
       return Promise.resolve(scripted ?? { ok: true, attestationId: crypto.randomUUID() });
     },
-    requestBundle: (bundle, _r, runId) => {
-      bundles.push({ runId, actions: bundle.actions.map((a) => a.type) });
+    requestBundle: (bundle, _r, runId, model) => {
+      bundles.push({
+        runId,
+        actions: bundle.actions.map((a) => a.type),
+        ...(model !== undefined ? { model } : {}),
+      });
       return Promise.resolve({ ok: true });
     },
     requestApproval: (action, _r, runId, snapshot) => {
@@ -855,7 +944,7 @@ function port(
       return Promise.resolve({ ok: true });
     },
   };
-  return { p, store, acts, bundles, approvalsAsked };
+  return { p, store, acts, bundles, approvalsAsked, calls };
 }
 
 const agent = (def = definition()): BundledAgent => ({ definition: def, prompt: 'Review.' });
@@ -1077,22 +1166,35 @@ describe('runAgentTree', () => {
     expect(slot).toHaveBeenCalledWith(r.rootRunId, MAX_HOTL_WRITES_PER_TREE, undefined);
   });
 
-  it('passes the daily HOTL cap and the digest route through (#132 cutover)', async () => {
+  it('passes the daily HOTL cap through: over it a HOTL class is deferred (ADR 0033)', async () => {
+    const child = agent(definition({ id: 'item-review', outputSchema: 'Proposal' }));
+    const root = agent(definition({ tools: ['issue', 'delegate'], agents: ['item-review'] }));
     const { p, store, acts, bundles } = port('hotl', [
-      toolUse('issue', { repo: REPO, number: 7 }, 0),
-      answer(JSON.stringify({ proposals: [proposalOn7] }), 1),
+      toolUse(
+        'delegate',
+        { role: 'item-review', target: { repo: REPO, kind: 'issue', number: 7 } },
+        0,
+      ),
+      toolUse('issue', { repo: REPO, number: 7 }, 1),
+      answer(JSON.stringify(proposalOn7), 2),
+      answer(JSON.stringify({ proposals: [] }), 3),
     ]);
     const slot = vi.spyOn(store, 'takeHotlSlot').mockReturnValue(false);
-    const r = await runAgentTree(p, agent(), {}, 'Review.', {
+    const results: { ok: boolean; model?: string }[] = [];
+    const r = await runAgentTree(p, root, { 'item-review': child }, 'Review.', {
       shadow: false,
-      approvals: 'digest',
       hotlPerDay: 5,
+      child: { schema: Proposal, hotl: () => 'act', onResult: (x) => void results.push(x) },
     });
-    expect(slot).toHaveBeenCalledWith(r.rootRunId, MAX_HOTL_WRITES_PER_TREE, 5);
-    // Over the cap: the digest, with no write and no approval request.
+    expect(slot).toHaveBeenCalledWith(expect.any(String), MAX_HOTL_WRITES_PER_TREE, 5);
+    // Over the cap: deferred, with no write and no approval request.
     expect(acts).toEqual([]);
     expect(bundles).toEqual([]);
-    expect(r.digest.map((d) => d.route)).toEqual(['digest']);
+    expect(r.outcomes).toEqual([
+      expect.objectContaining({ route: 'defer', detail: 'deferred:daily_cap' }),
+    ]);
+    // The answering model comes with the result, for a later replay's disclosure.
+    expect(results).toEqual([expect.objectContaining({ ok: true, model: 'claude-sonnet-5-5' })]);
   });
 
   it('never acts on a proposal whose reads failed (security review of #178, r4)', async () => {
@@ -1104,12 +1206,9 @@ describe('runAgentTree', () => {
     const read = p.read;
     p.read = (runId, req) =>
       req.number === 404 ? Promise.resolve({ ok: false, reason: 'not_found' }) : read(runId, req);
-    const r = await runAgentTree(p, agent(), {}, 'Review.', {
-      shadow: false,
-      approvals: 'digest',
-    });
+    const r = await runAgentTree(p, agent(), {}, 'Review.', { shadow: false });
     expect(acts).toEqual([]);
-    expect(r.digest).toHaveLength(1);
+    expect(r.outcomes).toEqual([expect.objectContaining({ route: 'approval' })]);
   });
 
   it('a store that already spent the daily budget stops the tree before any model call', async () => {
@@ -1171,6 +1270,26 @@ describe('runAgentTree', () => {
     } finally {
       delete prices['test-fallback'];
     }
+  });
+
+  it('names the model that answered the run on every write and bundle, fallback included (ADR 0033)', async () => {
+    const script = (model?: string) => [
+      toolUse('issue', { repo: REPO, number: 7 }, 0),
+      { ...answer(JSON.stringify({ proposals: [proposalOn7] }), 1), ...(model ? { model } : {}) },
+    ];
+    const primary = port('hotl', script());
+    await runAgentTree(primary.p, agent(), {}, 'Review.', { shadow: false });
+    expect(primary.acts.map((a) => a.model)).toEqual(['claude-sonnet-5-5']);
+
+    const fallback = port('hitl', script('openai/gpt-6.2-sol'));
+    fallback.p.fallbackModel = 'openai/gpt-6.2-sol';
+    await runAgentTree(fallback.p, agent(), {}, 'Review.', { shadow: false });
+    expect(fallback.bundles.map((b) => b.model)).toEqual(['openai/gpt-6.2-sol']);
+
+    // A response naming another model is not believed: the agent's own model is named.
+    const named = port('hotl', script('openai/gpt-6.2-sol'));
+    await runAgentTree(named.p, agent(), {}, 'Review.', { shadow: false });
+    expect(named.acts.map((a) => a.model)).toEqual(['claude-sonnet-5-5']);
   });
 
   it('refuses a tree whose fallback model has no price', async () => {
@@ -1334,16 +1453,81 @@ describe('runAgentTree', () => {
       labels: ['question'],
     };
     const two = { ...proposalOn7, actions: [commentOn7, label] };
-    const { p, acts, approvalsAsked, bundles } = port('hotl', [
+    const { p, acts, approvalsAsked, bundles, calls } = port('hotl', [
       toolUse('issue', { repo: REPO, number: 7 }, 0),
       answer(JSON.stringify({ proposals: [two] }), 1),
     ]);
     p.policy = pol;
+    const issueReads = () => calls.filter((c) => c.resource === 'issue').length;
     const r = await runAgentTree(p, agent(), {}, 'Review.', { shadow: false });
     expect(acts.map((a) => a.action.type)).toEqual(['issue.comment']);
     expect(approvalsAsked).toEqual([]);
+    // Read again after the write: the approval carries the target as the broker reads it now.
+    expect(issueReads()).toBe(2);
+    expect(bundles.map((b) => b.actions)).toEqual([['issue.label.add']]);
+    expect(r.outcomes.find((o) => o.action === 'issue.label.add')?.detail).toBe(
+      'approval requested',
+    );
+
+    // When that read fails, no approval is asked.
+    const failing = port('hotl', [
+      toolUse('issue', { repo: REPO, number: 7 }, 0),
+      answer(JSON.stringify({ proposals: [two] }), 1),
+    ]);
+    failing.p.policy = pol;
+    const read = failing.p.read;
+    let n = 0;
+    failing.p.read = (runId, req) =>
+      req.resource === 'issue' && n++ > 0
+        ? Promise.resolve({ ok: false, reason: 'not_found' })
+        : read(runId, req);
+    const f = await runAgentTree(failing.p, agent(), {}, 'Review.', { shadow: false });
+    expect(failing.bundles).toEqual([]);
+    expect(f.outcomes.find((o) => o.action === 'issue.label.add')?.detail).toBe('not requested');
+  });
+
+  it('records why an approval was not made, and asks a bundle-only agent for no single approval (ADR 0033)', async () => {
+    const refused = port('hitl', [
+      toolUse('issue', { repo: REPO, number: 7 }, 0),
+      answer(JSON.stringify({ proposals: [proposalOn7] }), 1),
+    ]);
+    refused.p.requestBundle = () => Promise.resolve({ ok: false, error: 'pending_cap' });
+    const r = await runAgentTree(refused.p, agent(), {}, 'Review.', { shadow: false });
+    expect(r.outcomes.map((o) => o.detail)).toEqual(['approval refused:pending_cap']);
+
+    const again: BrokerAction = { ...commentOn7, body: 'Second.' };
+    const two = { ...proposalOn7, actions: [commentOn7, again] };
+    const only = port('hitl', [
+      toolUse('issue', { repo: REPO, number: 7 }, 0),
+      answer(JSON.stringify({ proposals: [two] }), 1),
+    ]);
+    const pol = only.p.policy.agents['backlog-review']!;
+    only.p.policy = {
+      ...only.p.policy,
+      agents: { 'backlog-review': { ...pol, bundleOnly: true } },
+    };
+    const b = await runAgentTree(only.p, agent(), {}, 'Review.', { shadow: false });
+    expect(only.approvalsAsked).toEqual([]);
+    expect(b.outcomes.map((o) => o.detail)).toEqual([
+      'approval refused:not_a_bundle',
+      'approval refused:not_a_bundle',
+    ]);
+  });
+
+  it("drops the orchestrator's own proposals when the roles have HOTL classes (ADR 0033)", async () => {
+    const { p, acts, bundles } = port('hotl', [
+      toolUse('issue', { repo: REPO, number: 7 }, 0),
+      answer(JSON.stringify({ proposals: [proposalOn7] }), 1),
+    ]);
+    const r = await runAgentTree(p, agent(), {}, 'Review.', {
+      shadow: false,
+      child: { schema: Proposal, hotl: () => 'act' },
+    });
+    expect(acts).toEqual([]);
     expect(bundles).toEqual([]);
-    expect(r.outcomes.find((o) => o.action === 'issue.label.add')?.detail).toBe('not requested');
+    expect(r.outcomes).toEqual([
+      expect.objectContaining({ route: 'drop', detail: 'orchestrator proposal' }),
+    ]);
   });
 
   it('caps each body in the compact read at 4000 characters and keeps author_association', async () => {

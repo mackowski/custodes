@@ -12,6 +12,7 @@ import {
 } from '@custodes/llm';
 import { VerdictRequest, type ComparisonRow } from '@custodes/schema';
 import type { AgentsEnv } from '../env.js';
+import { sendOperatorMail } from '../operator-mail.js';
 import {
   instanceOf,
   noSuchAction,
@@ -883,13 +884,7 @@ export class PrGateAgent extends CustodesAgent<AgentsEnv, PrGateState> {
     }
     try {
       await this.guard();
-      await this.env.EMAIL.send({
-        from: { name: 'Custodes pr-gate', email: this.env.EMAIL_FROM },
-        to: this.env.OPERATOR_EMAIL,
-        subject: mail.subject,
-        text: mail.text,
-        html: mail.html,
-      });
+      await sendOperatorMail(this.env, 'pr-gate', mail);
     } catch (err) {
       const detail = `summary not sent: ${describeError(err)}`.slice(0, 200);
       console.warn(JSON.stringify({ event: 'pr-gate.summary.failed', detail }));

@@ -1,4 +1,8 @@
-import { SELF_IMPROVEMENT_REPO, type HistoryEntry } from '@custodes/schema';
+import {
+  SELF_IMPROVEMENT_REPO,
+  type HistoryEntry,
+  type WrongVerdictRecord,
+} from '@custodes/schema';
 import { parseCasesLessons } from '../../../../../evals/lib/cases-lessons.js';
 import type { VerdictRow } from './store.js';
 import { SUITE_OF_AGENT } from './suites.js';
@@ -49,6 +53,11 @@ export interface Proposal {
   detail: string;
   /** What the executed action made on GitHub (audit), e.g. its own comment: never an outcome. */
   githubUrl: string | null;
+  /**
+   * The operator rejected this approval as a wrong verdict (ADR 0033, ADR 0029 amendment): the
+   * state they say was right and their note. The note is untrusted for the model.
+   */
+  feedback?: WrongVerdictRecord;
 }
 
 const REPO = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
@@ -101,6 +110,7 @@ export function proposalsFromHistory(entries: readonly HistoryEntry[], w: Window
       thread: threadOf(target.repo, target.number),
       detail: JSON.stringify(e.action),
       githubUrl: e.githubUrl ?? null,
+      ...(e.kind === 'approval' && e.feedback !== undefined ? { feedback: e.feedback } : {}),
     });
   }
   return out;

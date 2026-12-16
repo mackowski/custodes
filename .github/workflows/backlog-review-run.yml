@@ -1,9 +1,10 @@
 name: Backlog review run
 # One on-demand run of backlog-review (#132) on one instance, through the Access-protected gateway
 # with the sandbox-e2e service token. The gateway lets a service token only trigger run, digest or
-# summary on /agents/* (TB1). Both instances are in LIVE_INSTANCES (OWASP since 2026-12-10): the two
-# HOTL classes (status ping, HELP_WANTED removal; at most 5 a day) go through the broker and write to
-# GitHub, everything else goes to the D1 digest. Read the digest with /backlog-digest in Claude Code.
+# summary on /agents/* (TB1). Both instances are in LIVE_INSTANCES (OWASP since 2026-12-10): the HOTL
+# classes (status ping, HELP_WANTED add or removal, full-review label; at most 5 a day; CI approval of
+# Markdown-only pull requests, at most 10 a day) write to GitHub through the broker, everything else
+# waits for a broker approval linked from the summary e-mail (ADR 0033).
 #   gh workflow run backlog-review-run.yml -f instance=custodes-sandbox
 # With -f step=summary it sends the summary e-mail now instead (#132 cutover, sandbox e2e).
 on:

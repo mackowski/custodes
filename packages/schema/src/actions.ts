@@ -106,13 +106,23 @@ export const BrokerAction = z.discriminatedUnion('type', [
     body,
     comments: z.array(InlineReviewComment).max(20),
   }),
+  /**
+   * An APPROVE review with no inline comments, pinned to `commitId` (ADR 0033, backlog-review's
+   * `ready_to_merge`). Always behind an approval (registry risk `critical`); the broker refuses it
+   * when the pull request is closed or its head is no longer `commitId`, and applies the comment
+   * and mention rules to `body`. It may be the first maintainer approval (risk accepted in ADR
+   * 0033). There is no merge action: merging stays with maintainers.
+   */
+  z.object({ type: z.literal('pr.review.approve'), ...pullRef, commitId: CommitSha, body }),
   /** Posts the (signed) reason as a comment, then closes the pull request. Never merges. */
   z.object({ type: z.literal('pr.close'), ...pullRef, body }),
   /**
    * Approves the workflow runs GitHub holds for a fork pull request at `headSha` (#132 v2). The
    * broker runs it only when the pull request's head is still `headSha` and every file it changes is
-   * a cheat sheet in Markdown or the root `Index.md` (2026-12-02, #132): a `pull_request` run uses the workflow files of the PR's own branch,
-   * so a changed workflow or script would run someone else's code in this repository's CI.
+   * Markdown (`*.md` at any path, ADR 0033): a `pull_request` run uses the workflow files of the
+   * PR's own branch, so a changed workflow or script would run someone else's code in this
+   * repository's CI. HOTL for backlog-review since ADR 0033, at most 10 direct approvals a day per
+   * repository (`CI_APPROVALS_PER_DAY`).
    */
   z.object({ type: z.literal('pr.ci.approve'), ...pullRef, headSha: CommitSha }),
   /**

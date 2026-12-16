@@ -1,4 +1,4 @@
 {
-  "$comment": "Set by /backlog-digest: the newest verdict time the operator has reviewed.",
+  "$comment": "Historical: set by the retired /backlog-digest skill (ADR 0032). Operator feedback on backlog-review now comes from \"Wrong verdict\" on the approval page, read by self-improvement.",
   "reviewedThrough": "2026-12-02T23:41:05.049Z"
 }

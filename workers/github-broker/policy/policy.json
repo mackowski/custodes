@@ -69,12 +69,13 @@
       "bundleOnly": true
     },
     "backlog-review": {
-      "$comment": "#132 v1 (ADR 0023, decisions on #132 2026-11-26, threat model backlog-review): the first agent on the runtime. Shadow per instance in code (LIVE_INSTANCES in workers/agents/src/agents/backlog-review.ts): in shadow the dispatcher routes every action to its D1 digest, after the same policy and evidence checks as live. The actions are granted so that shadow shows what live would do (dispatcher rule 2 drops an ungranted action). Modes per action class since the #132 cutover: see $comment_mode. #132 v2 (decisions on #132, 2026-11-30): open pull requests too, untouched for 24 hours so pr-gate has judged them (6 hours since the operator decision of 2026-12-01): comments as issue.comment on the pull request's number (status pings, digest only since #207; pr.comment is retired), WAITING_UPDATE and the custodes_cheatsheet_review handoff (TRIGGER_LABEL_GRANTS, broker cap 3/day), and pr.close for a PR abandoned after a status ping. Merging stays with maintainers. pr.ci.approve (#132 v2, operator decision 2026-11-30): approves the CI runs GitHub holds for a fork PR, only when the broker finds every changed file is a cheat sheet in Markdown at the head the action names (ciApproveProblem); in requiresApproval (digest only); automatic later, after the E4 hardening (ADR 0021).",
+      "$comment": "#132 v1 (ADR 0023, decisions on #132 2026-11-26, threat model backlog-review): the first agent on the runtime. Shadow per instance in code (LIVE_INSTANCES in workers/agents/src/agents/backlog-review.ts): in shadow the dispatcher routes every action to its D1 digest, after the same policy and evidence checks as live. The actions are granted so that shadow shows what live would do (dispatcher rule 2 drops an ungranted action). Modes per action class since the #132 cutover: see $comment_mode. #132 v2 (decisions on #132, 2026-11-30): open pull requests too, untouched for 24 hours so pr-gate has judged them (6 hours since the operator decision of 2026-12-01): comments as issue.comment on the pull request's number (status pings, digest only since #207; pr.comment is retired), WAITING_UPDATE and the custodes_cheatsheet_review handoff (TRIGGER_LABEL_GRANTS, broker cap 3/day), and pr.close for a PR abandoned after a status ping. Merging stays with maintainers. pr.ci.approve (#132 v2, operator decision 2026-11-30): approves the CI runs GitHub holds for a fork PR, only when the broker finds every changed file is a cheat sheet in Markdown at the head the action names (ciApproveProblem); HOTL since ADR 0033 (operator decision 2026-12-14): out of requiresApproval, every changed file Markdown (*.md, any path), 10 direct approvals a day per repository (workers/github-broker/src/hotl.ts), E4 residual accepted.",
       "tokenBinding": "PAT_BACKLOG_REVIEW",
-      "$comment_mode": "#132 cutover (operator decisions 2026-12-03, https://github.com/mackowski/custodes/issues/132#issuecomment-7383325037; ADR 0021: mode per action class): hotl for issue.comment, issue.label.remove and (since the operator decisions on #132 of 2026-12-11, ADR 0030) issue.label.add only, every other action in requiresApproval. The agent narrows each in code to one class (workers/agents/src/agents/backlog-review/hotl.ts): the author status ping, HELP_WANTED removal and the custodes_cheatsheet_review handoff on a needs_full_review pull request, at most 5 a day, one HOTL comment per item per 5 days and one full-review label add per pull request per 7 days. Everything else goes to its D1 digest (the operator acts by hand in /backlog-digest), never to an approval link. Live per instance in code (LIVE_INSTANCES): the sandbox since #188, OWASP since 2026-12-10 (operator decision on #132, 2026-12-10, after the sandbox e2e of HELP_WANTED removal; the operator accepted going live before the sandbox status-ping run (due 2026-12-17) and before the fallback model (Sonnet 5.5) passed the eval suite; the requiresApprovalOn entry for OWASP is removed; fallback gate in code, threat model §7). The broker enforces the same class limits on every direct write, on issues only (#207) except the full-review label on a pull request (ADR 0030), on every repository (workers/github-broker/src/hotl.ts, ADR 0021; operator decision on #188, 2026-12-09, option B): a comment of at most 600 characters mentioning no listed maintainer, on a target quiet for 5 days by the broker's read, one per item per 5 days; a removal of HELP_WANTED alone from an assigned issue carrying it, one per item per 90 days; an add of custodes_cheatsheet_review alone to an open pull request not carrying it, one per pull request per 7 days, inside the trigger label cap of 3 a day; 5 direct writes a rolling day per repository; with this policy's 5 an hour as the outer limit. The broker runs the HOTL writes on PAT_BACKLOG_REVIEW once its secret exists.",
+      "$comment_mode": "#132 cutover (operator decisions 2026-12-03, https://github.com/mackowski/custodes/issues/132#issuecomment-7383325037; ADR 0021: mode per action class): hotl for issue.comment, issue.label.remove and (since the operator decisions on #132 of 2026-12-11, ADR 0030) issue.label.add only, every other action in requiresApproval. The agent narrows each in code to one class (workers/agents/src/agents/backlog-review/hotl.ts): the author status ping, HELP_WANTED removal, the custodes_cheatsheet_review handoff on a needs_full_review pull request and (ADR 0033) HELP_WANTED add on an unclaimed issue, at most 5 a day, plus pr.ci.approve of a Markdown-only pull request (10 a day, outside the 5), one HOTL comment per item per 5 days and one full-review label add per pull request per 7 days. Everything else goes to one bundle approval per verdict, linked from its summary e-mail (ADR 0033, reversing the 2026-12-03 digest-only decision); a bundle may cover an action the agent narrowed out of its HOTL class, and the broker skips the class limits only for an approval it verified. Live per instance in code (LIVE_INSTANCES): the sandbox since #188, OWASP since 2026-12-10 (operator decision on #132, 2026-12-10, after the sandbox e2e of HELP_WANTED removal; the operator accepted going live before the sandbox status-ping run (due 2026-12-17) and before the fallback model (Sonnet 5.5) passed the eval suite; the requiresApprovalOn entry for OWASP is removed; fallback gate in code, threat model §7). The broker enforces the same class limits on every direct write, on issues only (#207) except the full-review label on a pull request (ADR 0030), on every repository (workers/github-broker/src/hotl.ts, ADR 0021; operator decision on #188, 2026-12-09, option B): a comment of at most 600 characters mentioning no listed maintainer, on a target quiet for 5 days by the broker's read, one per item per 5 days; a removal of HELP_WANTED alone from an assigned issue carrying it, one per item per 90 days; an add of custodes_cheatsheet_review alone to an open pull request not carrying it, one per pull request per 7 days, inside the trigger label cap of 3 a day; 5 direct writes a rolling day per repository; with this policy's 20 an hour as the outer limit (ADR 0033: approved bundles count every action). The broker runs the HOTL writes on PAT_BACKLOG_REVIEW once its secret exists.",
       "mode": "hotl",
       "tier": "T1",
       "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
+      "$comment_actions": "pr.review.approve (ADR 0033, #214, operator decision 2026-12-14): an APPROVE review at the head commit for a ready_to_merge verdict, always in requiresApproval (registry risk critical); it may be the first maintainer approval (risk accepted in ADR 0033). No merge action exists.",
       "actions": [
         "issue.comment",
         "issue.label.add",
@@ -83,17 +84,20 @@
         "issue.unassign",
         "issue.close",
         "pr.close",
-        "pr.ci.approve"
+        "pr.ci.approve",
+        "pr.review.approve"
       ],
       "requiresApproval": [
         "issue.assign",
         "issue.unassign",
         "issue.close",
         "pr.close",
-        "pr.ci.approve"
+        "pr.review.approve"
       ],
-      "$comment_rateLimitPerHour": "Security review r2 of PR #188 (M2), a narrowing: the agent asks the broker for no approvals (the operator acts from the digest with gh), so this counts only its HOTL writes, per repository: a broker-side ceiling under the agent's own 5 a day.",
-      "rateLimitPerHour": 5,
+      "$comment_rateLimitPerHour": "ADR 0033 (#214, operator decisions 2026-12-14): approvals from the summary e-mail replace the digest, and decideApproval counts every action of a bundle against this limit, so it rises from 5 (security review r2 of PR #188, M2: HOTL writes only) to 20 an hour per repository, inside the boundary's 30. The HOTL daily caps in workers/github-broker/src/hotl.ts (5 direct writes a rolling day per repository, counting only writes without an approval) still bound the direct writes.",
+      "rateLimitPerHour": 20,
+      "$comment_bundleOnly": "ADR 0033: every approval is a bundle (one per verdict), so the snapshot and thread-people checks always run; a bundle may also cover an action the agent narrowed out of its HOTL class.",
+      "bundleOnly": true,
       "labels": [
         "ACK_OBTAINED",
         "ACK_WAITING",
@@ -115,7 +119,10 @@
         "WEBSITE",
         "custodes_cheatsheet_review"
       ],
-      "approvalTtlHours": 168,
+      "$comment_trailer": "ADR 0033 (#214, operator decision 2026-12-14): every text this agent posts, HOTL or approved, ends with a collapsed block the broker builds from typed fields: drafted with an LLM on behalf of the operator (profile link from OPERATOR_GITHUB_LOGIN, never a mention), the model that answered (request field model, ModelId), the agent version and the attestation link; then the hidden HTML trailer (/verify, own-comment detection). No visible Custodes footer. The broker refuses a body with any HTML tag, a carriage return or a code fence (llmDisclosureProblem).",
+      "trailer": "llm",
+      "$comment_approvalTtlHours": "ADR 0033: a link from the 07:00 summary e-mail is still valid after a weekend; down from 168 (no approvals were asked under the digest).",
+      "approvalTtlHours": 72,
       "maxPendingApprovals": 50
     },
     "self-improvement": {

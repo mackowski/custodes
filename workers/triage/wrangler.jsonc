@@ -29,6 +29,8 @@
     "EMAIL_DOMAIN": "custodes.work",
     // Recipient of digests. Must be a verified Email Routing destination (infra/terraform email module).
     "OPERATOR_EMAIL": "jkb.mackowski@gmail.com",
+    // "Stop agents" link at the end of every e-mail (#211): the gateway's kill switch page.
+    "KILL_SWITCH_URL": "https://custodes.work/admin/kill-switch/page",
     "TRACE_PAYLOADS": "true",
     // The gateway's approval-link page; triage puts triage-apply's tokens after it (ADR 0019).
     "APPROVAL_LINK_BASE": "https://custodes.work/admin/approvals/link",

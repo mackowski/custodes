@@ -504,6 +504,24 @@ describe('approval links (ADR 0017 amendment)', () => {
     expect(PAGE_HEADERS['x-frame-options']).toBe('DENY');
   });
 
+  it('offer "Wrong verdict" only on a pending backlog-review approval, as a POST form of its own', () => {
+    const backlog: ApprovalRequest = {
+      ...approval,
+      agentId: 'backlog-review',
+      action: { type: 'issue.comment', repo: 'mackowski/custodes-sandbox', issue: 3, body: 'Ping' },
+    };
+    const html = approvalPage(backlog);
+    expect(html).toContain('value="wrong_verdict"');
+    expect(html).toContain('<select name="state" required>');
+    expect(html).toContain('<option value="waiting_author">waiting author</option>');
+    expect(html).toContain('maxlength="300"');
+    // Approve and Reject stay in their own form: they never carry a state or a note.
+    expect(html.match(/<form method="post">/g)).toHaveLength(2);
+    expect(html).not.toMatch(/<a\s|<script/);
+    expect(approvalPage(approval)).not.toContain('wrong_verdict');
+    expect(approvalPage({ ...backlog, status: 'rejected' })).not.toContain('wrong_verdict');
+  });
+
   it('show invisible and bidi characters as visible markers', () => {
     const tricky: ApprovalRequest = {
       ...approval,
@@ -617,6 +635,14 @@ describe('public /verify (ADR 0018, R1)', () => {
     expect(await verify(await brokerWith())).toMatchObject({
       valid: true,
       agentSignature: { status: 'none' },
+    });
+  });
+
+  it('shows the model that drafted the action, signed in the record (ADR 0033)', async () => {
+    const broker = await brokerWith((r) => ({ ...r, model: 'openai/gpt-6.2-sol' }));
+    expect(await verify(broker)).toMatchObject({
+      valid: true,
+      attestation: { record: { model: 'openai/gpt-6.2-sol' } },
     });
   });
 
@@ -962,6 +988,31 @@ describe('bundle approval page for a pull request (ADR 0024)', () => {
     expect(html).not.toContain('<img');
     expect(html).not.toContain('<b>x</b>');
   });
+  it('shows an approving review with its commit and full body, escaped (ADR 0033)', () => {
+    const approve = {
+      type: 'pr.review.approve' as const,
+      repo,
+      pull: 7,
+      commitId: sha,
+      body: 'LGTM <img src=x onerror=alert(1)>',
+    };
+    const html = approvalPage({
+      ...approval,
+      action: approve,
+      bundle: { ...approval.bundle!, actions: [approve] },
+    });
+    expect(html).toContain(
+      `1. Approve the pull request (APPROVE review) at commit <code>${sha}</code>`,
+    );
+    expect(html).toContain('This may be its first maintainer approval. Nothing is merged.');
+    expect(html).toContain('LGTM &lt;img src=x onerror=alert(1)&gt;');
+    expect(html).not.toContain('<img');
+  });
+  it('says a click while the agent is halted decided nothing (ADR 0033)', () => {
+    const html = resultPage({ result: 'halted' });
+    expect(html).toContain('the agent is halted');
+    expect(html).toContain('still pending');
+  });
   it('escapes the closing comment', () => {
     const html = approvalPage(approval);
     expect(html).toContain('&lt;script&gt;alert(1)&lt;/script&gt;');
@@ -1225,6 +1276,67 @@ describe("admin writes forward the operator's own Access token to the broker (#1
     );
     expect(seen[0]?.jwt).toBe(jwt);
     expect(JSON.parse(seen[0]?.body ?? '{}')).toEqual({ decision: 'rejected' });
+  });
+
+  it('sends a wrong verdict to the broker as a rejection with the state and note (ADR 0033)', async () => {
+    const { res, seen, jwt } = await send(
+      '/admin/approvals/link/abc.1.def',
+      approver(),
+      { decision: 'wrong_verdict', state: 'waiting_author', note: 'Asked on <b>Friday</b>.' },
+      true,
+    );
+    expect(res.status).toBe(200);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.url).toBe('https://broker.internal/v1/approvals/token/abc.1.def/decide');
+    expect(seen[0]?.jwt).toBe(jwt);
+    expect(JSON.parse(seen[0]?.body ?? '{}')).toEqual({
+      decision: 'rejected',
+      feedback: { operatorState: 'waiting_author', note: 'Asked on <b>Friday</b>.' },
+    });
+    expect(await res.text()).toContain('Rejected as a wrong verdict');
+  });
+
+  it('refuses a wrong verdict with no or a bad state, a long note, or from a non-approver', async () => {
+    for (const body of [
+      { decision: 'wrong_verdict', note: 'x' },
+      { decision: 'wrong_verdict', state: 'merged', note: 'x' },
+      { decision: 'wrong_verdict', state: 'close', note: 'x'.repeat(301) },
+    ]) {
+      const { res, seen } = await send('/admin/approvals/link/abc.1.def', approver(), body, true);
+      expect(res.status, JSON.stringify(body)).toBe(400);
+      expect(seen).toEqual([]);
+    }
+    const { res, seen } = await send(
+      '/admin/approvals/link/abc.1.def',
+      'mallory@example.com',
+      { decision: 'wrong_verdict', state: 'close', note: '' },
+      true,
+    );
+    expect(res.status).toBe(403);
+    expect(seen).toEqual([]);
+  });
+
+  it('never decides on GET: opening a link only reads the approval', async () => {
+    const jwt = await token(approver());
+    const calls: { url: string; method: string }[] = [];
+    const broker = {
+      fetch: (url: string, init?: RequestInit) => {
+        calls.push({ url, method: init?.method ?? 'GET' });
+        return Promise.resolve(Response.json({ error: 'not found' }, { status: 404 }));
+      },
+    } as unknown as GatewayEnv['BROKER'];
+    const res = await worker.fetch(
+      new Request(
+        'https://custodes.work/admin/approvals/link/abc.1.def?decision=wrong_verdict&state=close',
+        { headers: { 'cf-access-jwt-assertion': jwt } },
+      ),
+      { ...testEnv(), BROKER: broker },
+      ctx,
+    );
+    expect(res.status).toBe(404);
+    expect(calls).toEqual([
+      { url: 'https://broker.internal/v1/approvals/token/abc.1.def', method: 'GET' },
+    ]);
   });
 
   it("never passes the operator's Access credentials on to an agent Worker (review of #125, H1)", async () => {

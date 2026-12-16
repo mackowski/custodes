@@ -1,0 +1,169 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 3199,
+  "kind": "pull",
+  "issue": {
+    "number": 3199,
+    "title": "Add Python pickle hardening guidance",
+    "body": "## Summary\r\n- Add legacy pickle hardening guidance to the Python section.\r\n- Cover `find_class()` allow-listing and `pickle.find_class` audit monitoring.\r\n- Clarify that audit hooks are not a security boundary and these measures do not make untrusted pickle safe.\r\n\r\n## Validation\r\n- [x] Official Python documentation linked.\r\n- [ ] Markdown checks and CI validation.\r\n\r\nThis PR fixes issue #3193.\r\n\r\n## AI Tool Usage Disclosure\r\n\r\n- [x] I have used AI tools to generate the contents of this PR. I have verified the contents and technical claims.\r\n\r\n**Tool:** ChatGPT (GPT-6).\r\n\r\n**Assistance provided:** AI assistance was used to draft the initial Python pickle hardening guidance and revise the audit-hook explanation in response to reviewer feedback.\r\n\r\n**Prompt used:** \"Add legacy pickle hardening guidance to the OWASP Deserialization Cheat Sheet. Cover restricted Unpickler.find_class() allow-listing and pickle.find_class audit monitoring. Preserve the warning that untrusted pickle data must never be deserialized.\"",
+    "state": "open",
+    "user": {
+      "login": "nisatsama"
+    },
+    "author_association": "CONTRIBUTOR",
+    "labels": [],
+    "assignees": [],
+    "created_at": "2026-12-11T15:32:32Z",
+    "updated_at": "2026-12-11T15:32:33Z",
+    "comments": 0,
+    "draft": false,
+    "merged_at": null,
+    "head": {
+      "sha": "e77672fddb56331e9a33dfaf8c9199b81531429e"
+    }
+  },
+  "comments": [],
+  "reviews": [],
+  "review_comments": [],
+  "timeline": [
+    {
+      "event": "committed",
+      "sha": "e77672fddb56331e9a33dfaf8c9199b81531429e",
+      "committer": {
+        "date": "2026-12-11T15:23:00Z"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-12-11T15:32:33Z",
+      "actor": {
+        "login": "nisatsama"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-12-11T15:32:33Z",
+      "actor": {
+        "login": "nisatsama"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-12-11T15:32:33Z",
+      "actor": {
+        "login": "nisatsama"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    }
+  ],
+  "files": [
+    {
+      "filename": "cheatsheets/Deserialization_Cheat_Sheet.md",
+      "status": "modified",
+      "additions": 9,
+      "deletions": 0,
+      "patch": "@@ -40,6 +40,15 @@ Review the following APIs for untrusted input:\n \n 3. Uses of [`jsonpickle.decode()`](https://jsonpickle.readthedocs.io/en/latest/api.html#jsonpickle.decode) with untrusted input.\n \n+#### When pickle cannot be removed yet\n+\n+Moving to a data-only format such as JSON remains the preferred fix. Never unpickle untrusted data. If a legacy application must continue using pickle with data from a trusted source, the following measures can reduce risk as defense in depth:\n+\n+- **Restrict global resolution:** Load pickles only through an `Unpickler` subclass that overrides `find_class()` to allow a short, explicit list of expected types and raises `pickle.UnpicklingError` for everything else. See Python's [Restricting Globals](https://docs.python.org/3/library/pickle.html#restricting-globals) guidance. Review the allow-list carefully; this restriction reduces risk but does not make untrusted pickle data safe.\n+- **Audit class and function resolution:** On Python 3.8 and later, register a hook with [`sys.addaudithook()`](https://docs.python.org/3/library/sys.html#sys.addaudithook) to record the `pickle.find_class` audit event, which includes the module and name being resolved. These events can help inventory the application's class and function lookups before introducing a restricted `find_class()` override. However, an override that returns allowed objects directly bypasses the default implementation and does not emit this audit event. If monitoring is required after introducing such an override, explicitly record the resolution and rejection decisions inside it. Audit hooks are intended primarily for monitoring and are not a security boundary or sandbox; do not rely on them to make untrusted pickle data safe.\n+\n+Treat these measures as defense in depth alongside authenticating the data before deserialization (see [Only Deserialize Signed Data](#only-deserialize-signed-data)), not as a reason to accept pickles from untrusted sources.\n+\n ### Java\n \n For historical research on Java deserialization and defensive allowlisting, see [Java Deserialization Attacks \u2014 German OWASP Day 2016](../assets/Deserialization_Cheat_Sheet_GOD16Deserialization.pdf)."
+    }
+  ],
+  "runs": [
+    {
+      "id": 48814727469,
+      "workflow_id": 326249232,
+      "name": "Index Drift Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "e77672fddb56331e9a33dfaf8c9199b81531429e",
+      "created_at": "2026-12-11T15:32:38Z"
+    },
+    {
+      "id": 48814727281,
+      "workflow_id": 409880,
+      "name": "Markdown Link Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "e77672fddb56331e9a33dfaf8c9199b81531429e",
+      "created_at": "2026-12-11T15:32:38Z"
+    },
+    {
+      "id": 48814727690,
+      "workflow_id": 275643370,
+      "name": "Citation Density Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "e77672fddb56331e9a33dfaf8c9199b81531429e",
+      "created_at": "2026-12-11T15:32:38Z"
+    },
+    {
+      "id": 48814728243,
+      "workflow_id": 23190,
+      "name": "Markdown Lint Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "e77672fddb56331e9a33dfaf8c9199b81531429e",
+      "created_at": "2026-12-11T15:32:38Z"
+    },
+    {
+      "id": 48814727565,
+      "workflow_id": 275643371,
+      "name": "PR Scope Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "e77672fddb56331e9a33dfaf8c9199b81531429e",
+      "created_at": "2026-12-11T15:32:38Z"
+    },
+    {
+      "id": 48814727536,
+      "workflow_id": 390191,
+      "name": "Build website",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "action_required",
+      "head_sha": "e77672fddb56331e9a33dfaf8c9199b81531429e",
+      "created_at": "2026-12-11T15:32:38Z"
+    }
+  ],
+  "compares": {},
+  "pulls": {},
+  "now": "2026-12-11T21:00:00Z",
+  "issues": {
+    "3193": {
+      "number": 3193,
+      "title": "Update: Deserialization Cheat Sheet",
+      "body": "<!--- Please complete the sections below -->\n\n## What is missing or needs to be updated?\n<!--- Provide a description of the problem with the current Cheat Sheet -->\n\nThe Python section tells reviewers which APIs to look for (`pickle.load()` and `pickle.loads()`, the unsafe PyYAML loaders, `jsonpickle.decode()`) and says never to unpickle untrusted data. Unlike the Java section, it has no guidance for the common case where pickle cannot be removed right away (caches, task queues, model files, older session stores), and no way to find out which classes the application really unpickles.\n\nPython's standard library documents two mechanisms that fit here, the counterparts of the Java serialization filter guidance the sheet already has:\n\n1. **Restricting globals.** The pickle documentation's [Restricting Globals](https://docs.python.org/3/library/pickle.html#restricting-globals) section shows a `pickle.Unpickler` subclass that overrides `find_class()` to allow a named set of classes and raise `pickle.UnpicklingError` for everything else.\n2. **Auditing.** `Unpickler.find_class()` raises the `pickle.find_class` [audit event](https://docs.python.org/3/library/audit_events.html) with the module and name. A hook registered with [`sys.addaudithook`](https://docs.python.org/3/library/sys.html#sys.addaudithook) (Python 3.8 and later, [PEP 578](https://peps.python.org/pep-0578/)) can log every class or function an unpickle resolves, wherever in the process it happens, or raise an exception to stop it.\n\nI searched the cheat sheets and the issue tracker for `find_class`, `addaudithook` and \"PEP 578\" and found no existing coverage of this and no open proposal.\n\n## How should this be resolved?\n<!--- What changes should be made to the Cheat Sheet to address this? -->\n\nAdd a short subsection to the Python section of `Deserialization_Cheat_Sheet.md` (single file), after Clear-box Review. Proposed text:\n\n> #### When pickle cannot be removed yet\n>\n> Moving to a data-only format such as JSON remains the fix. Until then:\n>\n> - Load pickles only through an `Unpickler` subclass whose `find_class()` allows a short, explicit list of plain data types and rejects everything else, as shown in [Restricting Globals](https://docs.python.org/3/library/pickle.html#restricting-globals).\n> - Find out what is really unpickled. Register an audit hook with [`sys.addaudithook`](https://docs.python.org/3/library/sys.html#sys.addaudithook) and record the `pickle.find_class` [audit event](https://docs.python.org/3/library/audit_events.html), which carries the module and name of each class or function an unpickle resolves. Use the record to build the allow-list above, and alert on names outside it or raise an exception in the hook to stop them.\n> - Treat both as defense in depth next to signing the data (see [Only Deserialize Signed Data](#only-deserialize-signed-data)), not as a reason to accept pickles from untrusted sources.\n\nWould a subsection like this suit the Python section, or would you rather have it as one item in the existing list? I am glad to write the PR once the wording and placement are agreed.\n\nDisclosure: I work at EyalSec, which makes es-python and maintains an open-source audit-hook tool for Python. The proposed text names no tool or vendor and relies only on the Python documentation. This issue was prepared with the help of an AI assistant, and each statement in it was checked against the Python documentation pages linked above.\n\n<!-- Thank you again for your contribution -->\n",
+      "state": "open",
+      "user": {
+        "login": "eyal-gabay"
+      },
+      "author_association": "NONE",
+      "labels": [
+        {
+          "name": "ACK_OBTAINED"
+        },
+        {
+          "name": "UPDATE_CS"
+        }
+      ],
+      "assignees": [
+        {
+          "login": "eyal-gabay"
+        }
+      ],
+      "created_at": "2026-12-10T08:10:04Z",
+      "updated_at": "2026-12-11T15:32:33Z",
+      "comments": 4
+    }
+  }
+}

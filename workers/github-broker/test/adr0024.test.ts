@@ -469,13 +469,17 @@ describe('issue.close through act (ADR 0024)', () => {
     const gh = fakeGithub();
     const r = await act(
       testEnv,
-      request({
-        type: 'issue.close',
-        repo: REPO,
-        issue: 7,
-        body: 'Done in #8.',
-        stateReason: 'completed',
-      }),
+      request(
+        {
+          type: 'issue.close',
+          repo: REPO,
+          issue: 7,
+          body: 'Done in #8.',
+          stateReason: 'completed',
+          // backlog-review's own HOTL limits refuse a direct close (ADR 0033): the copy has none.
+        },
+        CAP_AGENT,
+      ),
       nextNow(),
     );
     expect(r).toMatchObject({ ok: true });
@@ -960,7 +964,9 @@ describe('security-review fixes (ADR 0024)', () => {
     });
     it('reads the issue once on an issue with no mentions, then closes it', async () => {
       const gh = fakeGithub();
-      expect(await act(testEnv, request(close('Done.')), nextNow())).toMatchObject({ ok: true });
+      expect(await act(testEnv, request(close('Done.'), CAP_AGENT), nextNow())).toMatchObject({
+        ok: true,
+      });
       expect(gh.gets.filter((p) => p === '/issues/7')).toHaveLength(1);
       expect(gh.writes.map((w) => `${w.method} ${w.path}`)).toEqual([
         'POST /issues/7/comments',
@@ -1236,11 +1242,39 @@ describe('runtime writes carry the snapshot the agent read (ADR 0023)', () => {
 });
 
 describe('pr.ci.approve through act() (#132 v2)', () => {
+  // Under the copy of the entry: no HOTL limits; backlog-review's own (open, head read, 10 a day,
+  // ADR 0033) are tested below and in hotl.test.ts.
   const ci: BrokerAction = { type: 'pr.ci.approve', repo: REPO, pull: 7, headSha: SHA_A };
+
+  it('approves CI directly for backlog-review on any Markdown, with the snapshot it read (ADR 0033)', async () => {
+    const gh = fakeGithub({ pull: true, files: ['docs/skills/review.md', 'docs/a.md'] });
+    const read = await readPullThread(testEnv, 'backlog-review', runId, REPO, 7);
+    if (!read.ok) throw new Error(read.reason);
+    const direct = { ...request(ci), snapshot: read.snapshot };
+    expect(await act(testEnv, direct, nextNow())).toMatchObject({ ok: true });
+    expect(gh.writes.map((w) => w.method + ' ' + w.path)).toEqual([
+      'POST /actions/runs/41/approve',
+    ]);
+    // Without the snapshot: refused by the HOTL limits before any file is read.
+    expect(await act(testEnv, request(ci), nextNow())).toMatchObject({
+      ok: false,
+      reason: 'hotl: a direct write needs the snapshot the agent read',
+    });
+  });
+
+  it('refuses backlog-review a direct CI approval when a workflow changed', async () => {
+    const gh = fakeGithub({ pull: true, files: ['README.md', '.github/workflows/ci.yml'] });
+    const read = await readPullThread(testEnv, 'backlog-review', runId, REPO, 7);
+    if (!read.ok) throw new Error(read.reason);
+    expect(
+      await act(testEnv, { ...request(ci), snapshot: read.snapshot }, nextNow()),
+    ).toMatchObject({ ok: false, code: 'policy_denied', reason: 'not a Markdown-only change' });
+    expect(gh.writes).toEqual([]);
+  });
 
   it('approves the held runs of a Markdown-only pull request at that head', async () => {
     const gh = fakeGithub({ pull: true, files: ['cheatsheets/A.md', 'cheatsheets_draft/B.md'] });
-    expect(await act(testEnv, request(ci), nextNow())).toMatchObject({ ok: true });
+    expect(await act(testEnv, request(ci, CAP_AGENT), nextNow())).toMatchObject({ ok: true });
     expect(gh.writes.map((w) => w.method + ' ' + w.path)).toEqual([
       'POST /actions/runs/41/approve',
     ]);
@@ -1248,7 +1282,7 @@ describe('pr.ci.approve through act() (#132 v2)', () => {
 
   it('refuses a pull request that changes a workflow, and approves nothing', async () => {
     const gh = fakeGithub({ pull: true, files: ['cheatsheets/A.md', '.github/workflows/ci.yml'] });
-    expect(await act(testEnv, request(ci), nextNow())).toMatchObject({
+    expect(await act(testEnv, request(ci, CAP_AGENT), nextNow())).toMatchObject({
       ok: false,
       code: 'policy_denied',
       reason: 'not a Markdown-only change',

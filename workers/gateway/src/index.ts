@@ -8,6 +8,8 @@ import {
   GitHubWebhookEnvelope,
   DecideOutcome,
   HaltRequest,
+  WRONG_VERDICT_NOTE_MAX,
+  WrongVerdict,
   type AdminActor,
   type InboundEvent,
   type PublicKeyEntry,
@@ -277,10 +279,31 @@ admin.post('/approvals/link/:token', async (c) => {
     return c.json({ error: 'only an approver may decide' }, 403);
   const form = await c.req.parseBody();
   const choice = form['decision'];
-  if (choice !== 'approve' && choice !== 'reject') return c.json({ error: 'bad decision' }, 400);
+  if (choice !== 'approve' && choice !== 'reject' && choice !== 'wrong_verdict')
+    return c.json({ error: 'bad decision' }, 400);
+  // "Wrong verdict" (ADR 0033): a rejection with the state the operator says was right and a
+  // short note; the broker stores both on the approval and checks the agent again.
+  let feedback: WrongVerdict | undefined;
+  if (choice === 'wrong_verdict') {
+    const parsed = WrongVerdict.safeParse({
+      operatorState: form['state'],
+      note: form['note'] ?? '',
+    });
+    if (!parsed.success)
+      return c.json(
+        {
+          error: `a state and a note of at most ${String(WRONG_VERDICT_NOTE_MAX)} characters are needed`,
+        },
+        400,
+      );
+    feedback = parsed.data;
+  }
   const res = await c.env.BROKER.fetch(
     `https://broker.internal/v1/approvals/token/${encodeURIComponent(c.req.param('token'))}/decide`,
-    asOperator(c, { decision: choice === 'approve' ? 'approved' : 'rejected' }),
+    asOperator(c, {
+      decision: choice === 'approve' ? 'approved' : 'rejected',
+      ...(feedback !== undefined ? { feedback } : {}),
+    }),
   );
   if (res.status === 404) return c.body(invalidPage(), 404, PAGE_HEADERS);
   // 200 and 409 carry a decision result. Anything else (a refusal, or an error after the approval
@@ -306,7 +329,7 @@ admin.post('/approvals/link/:token', async (c) => {
   console.log(
     JSON.stringify({ event: 'admin.approval.link', decision: choice, result: out.result }),
   );
-  return c.body(resultPage(out), 200, PAGE_HEADERS);
+  return c.body(resultPage(out, choice === 'wrong_verdict'), 200, PAGE_HEADERS);
 });
 
 admin.post('/approvals/:id/:decision{approve|reject}', async (c) => {

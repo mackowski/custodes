@@ -33,6 +33,7 @@ import { keyring, secretBinding, type BrokerEnv } from './env.js';
 import {
   ciApproveProblem,
   commentBody,
+  llmDisclosureProblem,
   namedBy,
   readIssueThread,
   readPullThread,
@@ -141,7 +142,13 @@ export async function act(
   const halt = await ks.state(req.agentId);
   if (halt.halted) return deny('halted', halt.reason ?? 'halted', 'halted');
 
-  if (decision.needsApproval) {
+  // Set only once the approval below was verified in this call: what lets an approved action skip
+  // the HOTL class limits (ADR 0033). Never derived from `req.approvalId` alone.
+  let approvalVerified = false;
+  // An approval id on an action that needs none is still checked in full: a bundle may cover an
+  // action the agent narrowed out of HOTL (ADR 0033). `/v1/act` refuses an agent request that
+  // carries an approval id, so only `decideApproval` and `runBundle` get here with one.
+  if (decision.needsApproval || req.approvalId !== undefined) {
     if (!req.approvalId) return deny('approval_required', 'this action needs a human approval');
     const approval = await approvals.get(req.approvalId);
     const actionHash = await sha256Hex(canonicalJson(req.action));
@@ -166,6 +173,7 @@ export async function act(
       if (approval.consumedAt !== null) return deny('approval_invalid', 'approval already used');
     } else if (!(await approvals.consume(req.approvalId, now)))
       return deny('approval_invalid', 'approval already used');
+    approvalVerified = true;
   }
 
   const used = await audit.usedThisHour(req.agentId, req.action.repo, now);
@@ -197,12 +205,19 @@ export async function act(
       return deny('policy_denied', `comment refused: ${problem.replace('_', ' ')}`);
   }
 
+  // ADR 0033: a `trailer: llm` agent's text carries a disclosure built from typed fields, which the
+  // body must not hide or fake.
+  const disclosure = llmDisclosureProblem(env, req.agentId, req.model, req.action);
+  if (disclosure !== null) return deny('policy_denied', disclosure);
+
   // ADR 0024: an action names only thread people (or, in text, listed maintainers), hotl included.
   // issue.close always reads the issue: GitHub's issue endpoints accept a pull request number, and
   // closing one is pr.close's grant, not issue.close's. A runtime write carries the snapshot the
   // agent read, and runs only if the target still matches it (ADR 0023). A failed read refuses.
+  // pr.review.approve always reads the pull request: it runs only on the head it names (ADR 0033).
   if (
     req.action.type === 'issue.close' ||
+    req.action.type === 'pr.review.approve' ||
     req.snapshot !== undefined ||
     namedBy(req.action).length > 0
   ) {
@@ -211,8 +226,8 @@ export async function act(
   }
 
   // ADR 0021, #132 cutover (option B, 2026-12-09): backlog-review's HOTL class limits, for its
-  // direct writes only (an approved action was checked by a human).
-  if (req.agentId === HOTL_AGENT && !decision.needsApproval) {
+  // direct writes only (an approval verified above means a human checked it, ADR 0033).
+  if (req.agentId === HOTL_AGENT && !approvalVerified) {
     const problem = await hotlProblem(env, req, now);
     if (problem !== null) return deny('policy_denied', problem);
   }
@@ -266,6 +281,10 @@ export async function act(
           attestationId,
           verifyUrl: env.VERIFY_URL,
           visibility: agentPolicy.trailer,
+          // Checked above (llmDisclosureProblem) for every text of a `trailer: llm` agent.
+          ...(agentPolicy.trailer === 'llm' && req.model !== undefined
+            ? { disclosure: { model: req.model, operatorLogin: env.OPERATOR_GITHUB_LOGIN } }
+            : {}),
         }),
       draft,
     );
@@ -320,15 +339,14 @@ async function threadProblem(env: BrokerEnv, req: BrokerRequest): Promise<string
   // pull request is pr.close's grant, not issue.close's (security review of #166, slice 3). Other
   // actions follow the snapshot's kind (a pull request's has a head SHA).
   const snapPull = req.snapshot !== undefined && 'headSha' in req.snapshot;
+  const pullOnly = req.action.type === 'pr.close' || req.action.type === 'pr.review.approve';
   if (
     req.snapshot !== undefined &&
-    ((req.action.type === 'issue.close' && snapPull) ||
-      (req.action.type === 'pr.close' && !snapPull))
+    ((req.action.type === 'issue.close' && snapPull) || (pullOnly && !snapPull))
   )
     return 'snapshot does not match the action';
   const pull =
-    req.action.type === 'pr.close' ||
-    (req.action.type !== 'issue.close' && req.snapshot !== undefined && snapPull);
+    pullOnly || (req.action.type !== 'issue.close' && req.snapshot !== undefined && snapPull);
   let thread = pull
     ? await readPullThread(env, req.agentId, req.runId, repo, number)
     : await readIssueThread(env, req.agentId, req.runId, repo, number);
@@ -342,6 +360,14 @@ async function threadProblem(env: BrokerEnv, req: BrokerRequest): Promise<string
   if (!thread.ok) return `cannot check the thread: ${thread.reason}`;
   if (req.snapshot !== undefined && canonicalJson(thread.snapshot) !== canonicalJson(req.snapshot))
     return 'stale: the target changed since it was read';
+  // An approving review lands on an open pull request at exactly the commit it names (ADR 0033).
+  if (
+    req.action.type === 'pr.review.approve' &&
+    (!('headSha' in thread.snapshot) ||
+      thread.snapshot.state !== 'open' ||
+      thread.snapshot.headSha !== req.action.commitId)
+  )
+    return 'stale: the pull request is not open at that commit';
   return strangerProblem(req.action, thread.people);
 }
 

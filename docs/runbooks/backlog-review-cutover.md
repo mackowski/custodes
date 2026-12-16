@@ -32,7 +32,7 @@ After the cutover PR is deployed, the sandbox instance (`custodes-sandbox`) is l
      scope (for example issue 184, assigned to `mackowski`, with `HELP_WANTED` added). The expected
      action is `issue.label.remove` of `HELP_WANTED` alone.
    - No other open issue or settled community PR on the sandbox should be due, or its proposals go
-     to the digest as usual (that is fine, only noisier).
+     into approvals in the summary e-mail (that is fine, only noisier; ADR 0033).
 4. The kill switch is not set for `backlog-review` (`custodes agents status backlog-review`).
 
 ## 2. The run
@@ -41,16 +41,20 @@ After the cutover PR is deployed, the sandbox instance (`custodes-sandbox`) is l
    summary shows `ok`, `selected` and the root run id.
 2. Check on GitHub:
    - on the run that covers the ping (7 days after preparing it): the ping item has one new comment
-     from `mackowski`, short, link-free, mentioning only the reporter, with the broker's visible
-     footer (accepted by the operator on #188, 2026-12-09);
+     from `mackowski`, short, link-free, mentioning only the reporter, ending with the collapsed
+     "🤖 LLM-assisted" disclosure (model, version, attestation; ADR 0033, which replaced the visible
+     footer accepted on #188);
    - the HELP_WANTED item lost only that label;
    - nothing else changed on the sandbox.
-3. Check `/backlog-digest`: both actions are listed as done (`route = 'act'`, detail `ok`); any other
-   action is in the digest, none was sent as an approval link.
-4. `gh workflow run backlog-review-run.yml -f instance=custodes-sandbox -f step=summary`: one e-mail
-   arrives with both actions (item links to github.com, the class, `ok`, the model's reason marked
-   as model text), the digest counts by state, and stops and fallbacks if any. Run it again: the
-   answer is `nothing to report` or an e-mail without those two actions (each is reported once).
+3. `gh workflow run backlog-review-run.yml -f instance=custodes-sandbox -f step=summary`: one e-mail
+   arrives with both actions under "Done (HOTL)" (item links to github.com, the class, `ok`, the
+   model's reason marked as model text), any other proposal under "Waiting for your approval" with
+   its approval link, deferred actions by reason, "Needs a look", and stops and fallbacks if any
+   (ADR 0033; `/backlog-digest` is retired). Run it again: the answer is `nothing to report` or an
+   e-mail without those items (each is listed once).
+4. Open one approval link: the page (Access) shows every step and the full text with the
+   disclosure; Approve posts it once, "Reject as a wrong verdict" records the state and note for
+   self-improvement.
 5. Run the review again within the hour: neither item is selected again for its own write
    (`selected` does not include them; the self-trigger fix).
 
@@ -72,6 +76,9 @@ security control C29; operator decision on #188, 2026-12-09).
    backlog-review's `requiresApprovalOn` in `workers/github-broker/policy/policy.json` and
    `boundary.json` (a policy widening: link #132, the e2e result and the ADR 0021 decision), and updates the tests that pin both, the agent page
    and the threat model's status line.
-2. After its deploy, the next hourly run may send up to 5 HOTL writes a day on OWASP; the summary
-   e-mail at 07:00 and 16:00 Warsaw time lists them.
+2. After its deploy, the next hourly run may send up to 5 HOTL writes a day on OWASP (plus, since
+   ADR 0033, up to 10 CI approvals of Markdown-only pull requests); the summary e-mail at 07:00 and
+   16:00 Warsaw time lists them with the approval links for the rest. The first live CI approval
+   shows whether GitHub accepts the classic `public_repo` PAT for it; a refusal is listed under
+   "Done (HOTL)" with the broker's code, and the PAT never gets `repo` scope (ADR 0033).
 3. To stop: `custodes agents halt backlog-review --reason "..."` (no deploy needed).

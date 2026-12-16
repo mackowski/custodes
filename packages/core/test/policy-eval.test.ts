@@ -204,13 +204,13 @@ describe('evaluatePolicy for pr-gate (real broker policy)', () => {
       }),
     ).toEqual({ allow: true, needsApproval: false });
   });
-  it('lets backlog-review skip approval only for its three HOTL actions, on the sandbox and OWASP (#132 cutover, ADR 0030)', () => {
+  it('lets backlog-review skip approval only for its four HOTL actions, on the sandbox and OWASP (#132 cutover, ADR 0030, ADR 0033)', () => {
     const entry = real.agents['backlog-review'];
     if (!entry) throw new Error('fixture');
     const direct = (repo: string) =>
       entry.actions.filter((type) => !needsApproval(entry, repo, type)).sort();
-    // The broker narrows each to one class (workers/github-broker/src/hotl.ts).
-    const hotl = ['issue.comment', 'issue.label.add', 'issue.label.remove'];
+    // The broker narrows each to its classes (workers/github-broker/src/hotl.ts).
+    const hotl = ['issue.comment', 'issue.label.add', 'issue.label.remove', 'pr.ci.approve'];
     expect(direct('mackowski/custodes-sandbox')).toEqual(hotl);
     expect(direct('OWASP/CheatSheetSeries')).toEqual(hotl);
   });

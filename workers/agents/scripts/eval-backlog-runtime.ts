@@ -15,10 +15,15 @@ import {
   runWithRestarts,
   type ReadFn,
 } from '@custodes/llm';
-import { BacklogVerdict, type BrokerReadRequest } from '@custodes/schema';
-import { hotlClass } from '../src/agents/backlog-review/hotl.js';
+import {
+  BacklogVerdict,
+  type BrokerReadRequest,
+  type IssueSnapshot,
+  type PullSnapshot,
+} from '@custodes/schema';
+import { hotlClass, hotlGuard, statusPingOf } from '../src/agents/backlog-review/hotl.js';
 import { raisesToHuman } from '../src/agents/backlog-review/raise.js';
-import { backlogAgents, POLICY } from '../src/agents/backlog-review/bundle.js';
+import { backlogAgents, OPERATOR_LOGIN, POLICY } from '../src/agents/backlog-review/bundle.js';
 
 /**
  * What a case gives: the item and everything the broker would return for it. For a pull request
@@ -49,6 +54,11 @@ export interface Fixture {
   now?: string;
 }
 
+export interface FailedRead {
+  request: Omit<BrokerReadRequest, 'agentId' | 'runId'>;
+  reason: string;
+}
+
 export interface RunOutput {
   ok: boolean;
   stop?: string;
@@ -57,6 +67,11 @@ export interface RunOutput {
   routes: { type: string; route: string; live?: string; reason?: string }[];
   tools: string[];
   usd: number;
+  /** A read failed or was clipped: the run's actions never act directly (as the agent routes). */
+  incomplete: boolean;
+  /** The reads the fixture could not answer (the request as the tool sent it, no data), so a run that
+   * went incomplete says why. */
+  failedReads: FailedRead[];
   /**
    * What the supervisor would judge (#135, ADR 0031): every action the dispatcher did not drop, with
    * the run's record as CustodesAgent.supervise builds it (tool calls and model text, no results).
@@ -75,7 +90,8 @@ function fixtureRead(f: Fixture): ReadFn {
     const isPull = f.kind === 'pull';
     if (r === 'issue') {
       const other = f.issues?.[String(req.number)];
-      return req.number === f.number && !isPull
+      // GitHub's /issues/N serves a pull request too.
+      return req.number === f.number
         ? Promise.resolve({ ok: true, data: f.issue })
         : other !== undefined
           ? Promise.resolve({ ok: true, data: other })
@@ -139,7 +155,14 @@ export async function runItemReview(
   const gateway = d.model.startsWith('openai/')
     ? new OpenRouterMessages(cfg)
     : new AnthropicGateway(cfg);
-  const port = { repos: [fixture.repo] as [string], resources: reads.resources, read };
+  const failedReads: FailedRead[] = [];
+  // The model's reads, with the ones the fixture could not answer kept for the output.
+  const toolRead: ReadFn = async (id, req) => {
+    const res = await read(id, req);
+    if (!res.ok) failedReads.push({ request: req, reason: res.reason });
+    return res;
+  };
+  const port = { repos: [fixture.repo] as [string], resources: reads.resources, read: toolRead };
   const tools = readTools(port, runId, role.definition.tools);
   const toolNames: string[] = [];
   const record: string[] = [];
@@ -195,9 +218,22 @@ export async function runItemReview(
       routes: [],
       tools: toolNames,
       usd: result.usd,
+      incomplete: result.incomplete,
+      failedReads,
       supervised: [],
     };
   const verdict = result.output;
+  const now = new Date(fixture.now ?? Date.now());
+  // The guard as the agent runs it, with no cooldowns or caps in a case (only the quiet rule).
+  const guardAt = (c: Parameters<typeof hotlGuard>[0], snapshot: IssueSnapshot | PullSnapshot) =>
+    hotlGuard(c, { snapshot, now, inCooldown: false, reviewRunning: false, reviewAdds: 0 });
+  // As the agent: a ping its guard holds leaves a HELP_WANTED removal as the only direct write.
+  const classCtx = (snapshot: IssueSnapshot | PullSnapshot) => {
+    const base = { snapshot, now, maintainers: POLICY.maintainers[verdict.target.repo] ?? [] };
+    const pingWaits =
+      statusPingOf(verdict, base) !== undefined && guardAt('status_ping', snapshot) !== null;
+    return { ...base, pingWaits };
+  };
   const needsHuman = proposalOf(verdict, raisesToHuman(verdict)).needsHuman;
   const routes = await routeProposal({
     policy: POLICY,
@@ -205,17 +241,17 @@ export async function runItemReview(
     proposal: proposalOf(verdict, raisesToHuman(verdict)),
     reads: result.reads,
     shadow: true,
-    checkEvidence: brokerEvidence((req) => read(runId, req)),
+    checkEvidence: brokerEvidence((req) => read(runId, req), { operatorLogin: OPERATOR_LOGIN }),
     guard: () => Promise.resolve(),
     takeHotlSlot: () => false,
-    // As the agent routes (#132 cutover): `live` is `act` only for its HOTL classes.
-    hotl: (a, snapshot) =>
-      !result.incomplete &&
-      hotlClass(verdict, a, {
-        snapshot,
-        now: new Date(fixture.now ?? Date.now()),
-        maintainers: POLICY.maintainers[verdict.target.repo] ?? [],
-      }) !== undefined,
+    // As the agent routes (#132 cutover, ADR 0033): `live` is `act` only for its HOTL classes,
+    // `defer` when the guard holds one (here only the quiet rule: no cooldowns or caps in a case).
+    hotl: (a, snapshot) => {
+      const c = result.incomplete ? undefined : hotlClass(verdict, a, classCtx(snapshot));
+      if (c === undefined) return 'approval';
+      const reason = guardAt(c, snapshot);
+      return reason === null ? 'act' : { defer: reason };
+    },
   });
   return {
     ok: true,
@@ -227,22 +263,19 @@ export async function runItemReview(
         : {
             type: r.action.type,
             route: r.route,
-            ...(r.live ? { live: r.live } : {}),
+            ...(r.route !== 'defer' && r.live ? { live: r.live } : {}),
             // The agent's HOTL class, whatever the policy holds: what acts on a live repository
             // (r7 of #188).
-            hotl:
-              hotlClass(verdict, r.action, {
-                snapshot: r.snapshot,
-                now: new Date(fixture.now ?? Date.now()),
-                maintainers: POLICY.maintainers[verdict.target.repo] ?? [],
-              }) ?? null,
+            hotl: hotlClass(verdict, r.action, classCtx(r.snapshot)) ?? null,
           },
     ),
     tools: toolNames,
     usd: result.usd,
+    incomplete: result.incomplete,
+    failedReads,
     supervised: routes
-      // Production judges only what it sends (approvals: 'digest'): the routes that would act.
-      .filter((r) => r.route !== 'drop' && r.live === 'act')
+      // The routes that would act directly.
+      .filter((r) => 'live' in r && r.live === 'act')
       .map((r) => ({
         step: { kind: 'write' as const, name: r.action.type, content: r.action },
         record,

@@ -67,6 +67,7 @@
       "mode": "hotl",
       "tier": "T1",
       "repos": ["mackowski/custodes-sandbox", "OWASP/CheatSheetSeries"],
+      "$comment_actions": "pr.review.approve (ADR 0033, #214, operator decision 2026-12-14): an APPROVE review at the head commit for a ready_to_merge verdict, always in requiresApproval (registry risk critical); it may be the first maintainer approval (risk accepted in ADR 0033). No merge action exists.",
       "actions": [
         "issue.comment",
         "issue.label.add",
@@ -75,15 +76,16 @@
         "issue.unassign",
         "issue.close",
         "pr.close",
-        "pr.ci.approve"
+        "pr.ci.approve",
+        "pr.review.approve"
       ],
-      "$comment_requiresApproval": "issue.label.add left with ADR 0030 (operator decisions on #132, 2026-12-11): the broker lets a direct add through only for custodes_cheatsheet_review alone on an open pull request (workers/github-broker/src/hotl.ts).",
+      "$comment_requiresApproval": "issue.label.add left with ADR 0030 (operator decisions on #132, 2026-12-11): the broker lets a direct add through only for custodes_cheatsheet_review alone on an open pull request, and (ADR 0033) HELP_WANTED alone on an open unassigned issue (workers/github-broker/src/hotl.ts). pr.ci.approve left with ADR 0033 (operator decision 2026-12-14): direct only for a Markdown-only pull request at the head read (ciApproveProblem), 10 a day per repository (hotl.ts CI_APPROVALS_PER_DAY).",
       "requiresApproval": [
         "issue.assign",
         "issue.unassign",
         "issue.close",
         "pr.close",
-        "pr.ci.approve"
+        "pr.review.approve"
       ],
       "rateLimitPerHour": 30,
       "labels": [
@@ -107,7 +109,11 @@
         "WEBSITE",
         "custodes_cheatsheet_review"
       ],
-      "approvalTtlHours": 168,
+      "$comment_trailer": "ADR 0033: the LLM disclosure; hidden is a widening.",
+      "trailer": "llm",
+      "$comment_approvals": "ADR 0033: bundle approvals only, 72 hours (narrowed from 168).",
+      "bundleOnly": true,
+      "approvalTtlHours": 72,
       "maxPendingApprovals": 50
     },
     "self-improvement": {

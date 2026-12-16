@@ -393,6 +393,17 @@ export async function executeAction(
       });
       return { githubUrl: r.html_url };
     }
+    case 'pr.review.approve': {
+      // The same review endpoint, APPROVE with no inline comments, pinned to the commit the broker
+      // checked is still the head (ADR 0033).
+      const r = await api.createInlinePullReview(action.repo, action.pull, {
+        commitId: action.commitId,
+        event: 'APPROVE',
+        body: decorate(action.body),
+        comments: [],
+      });
+      return { githubUrl: r.html_url };
+    }
     case 'pr.close': {
       // Comment first: a pull request is never closed without its signed reason. If the close
       // then fails, the broker reports github_error and the comment explains a close to come.

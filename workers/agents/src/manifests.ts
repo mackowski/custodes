@@ -54,9 +54,9 @@ export const TRIAGE_APPLY_MANIFEST: AgentManifest = {
 
 export const BACKLOG_REVIEW_MANIFEST: AgentManifest = {
   id: 'backlog-review',
-  version: '0.6.0',
+  version: '0.7.0',
   description:
-    'Reviews the open issues past triage and the open community pull requests on the agent runtime (ADR 0023, #132): whose move it is and the move. Status pings, HELP_WANTED removal and the full-review label run directly (HOTL, capped); the rest goes to its D1 digest.',
+    'Reviews the open issues past triage and the open community pull requests on the agent runtime (ADR 0023, #132): whose move it is and the move. Status pings, HELP_WANTED add and removal, the full-review label and CI approval of Markdown-only pull requests run directly (HOTL, capped); the rest goes to one approval per verdict, linked from its summary e-mail (ADR 0033).',
   mode: 'hotl',
   repos: ['mackowski/custodes-sandbox', 'OWASP/CheatSheetSeries'],
 };

@@ -5,6 +5,7 @@
  * holds a credential or calls GitHub: every read and write still goes through the broker.
  */
 import {
+  approvedAtHead,
   issueThreadFrom,
   MAINTAINER_ASSOCIATIONS,
   MAX_HOTL_WRITES_PER_TREE,
@@ -12,8 +13,10 @@ import {
   readAllPages,
   routeProposal,
   runGuard,
+  runsSettledAt,
   storeLedger,
   type EvidenceChecker,
+  type HotlDecision,
   type Route,
   type RunStore,
 } from '@custodes/core';
@@ -63,6 +66,11 @@ export interface HostPort {
   repos: readonly [string, ...string[]];
   resources: readonly ReadResource[];
   store: RunStore;
+  /**
+   * The operator's GitHub login, from code (ADR 0033): an approving review (`pr.review.approve`)
+   * is dropped when this account already approved the head, and always when it is unset.
+   */
+  operatorLogin?: string;
   /** `CustodesAgent.guard()`: the agent and fleet kill switch through the broker. */
   brokerGuard(): Promise<void>;
   read: ReadFn;
@@ -71,19 +79,32 @@ export interface HostPort {
   fallbackModel?: string;
   /**
    * `CustodesAgent.act()`. The first write on a target carries the route's snapshot; later writes
-   * of the same proposal do not, because the first one changed the target (ADR 0023).
+   * of the same proposal do not, because the first one changed the target (ADR 0023). `model` is
+   * the model that answered the run that proposed it (its definition's or the declared fallback),
+   * for the broker's `llm` disclosure (ADR 0033).
    */
   act(
     action: BrokerAction,
     runId: string,
     snapshot?: IssueSnapshot | PullSnapshot,
+    model?: string,
   ): Promise<BrokerResponse>;
   /**
    * `CustodesAgent.supervise()` (#135, ADR 0031) for a tool call that is not a broker read: false
    * stops the run. Writes and approvals are judged inside `act()` and the approval methods.
    */
   supervise(runId: string, step: { tool: string; args: unknown }): Promise<boolean>;
-  requestBundle(bundle: ApprovalBundle, rationale: string, runId: string): Promise<{ ok: boolean }>;
+  /**
+   * `CustodesAgent.requestBundleApproval()`. The agent keeps the link token itself (backlog-review:
+   * in its Durable Object's SQLite, ADR 0033): only the approval id comes back here, so no token
+   * reaches an outcome, a log or a span. `error` is an enum the agent maps the broker's refusal to.
+   */
+  requestBundle(
+    bundle: ApprovalBundle,
+    rationale: string,
+    runId: string,
+    model?: string,
+  ): Promise<{ ok: boolean; approvalId?: string; error?: string }>;
   requestApproval(
     action: BrokerAction,
     rationale: string,
@@ -107,10 +128,10 @@ export interface Outcome {
   /** The routed action itself (ids and, for a comment, its body): for an agent's own digest. */
   brokerAction: BrokerAction;
   route: Route['route'];
-  /** Drop reason, or the broker's answer for act and approval. */
+  /** Drop reason, the broker's answer for act and approval, or `deferred:<reason>`. */
   detail: string;
   /** Digest only: the action's mode (`Route.live`). */
-  live?: 'approval' | 'act';
+  live?: 'approval' | 'act' | 'defer';
 }
 
 export interface TreeResult {
@@ -134,16 +155,21 @@ export interface ChildHook<T extends Proposal> {
   schema: z.ZodType<T>;
   raiseNeedsHuman?(out: T): boolean;
   /**
-   * The agent's HOTL classes (#132 cutover): whether code lets this action of this answer act
-   * directly. Absent: every action the policy lets act may. When set, the orchestrator's own
-   * proposals (which have no such answer) never act directly.
+   * The agent's HOTL classes and guards (#132 cutover, ADR 0033): whether code lets this action of
+   * this answer act directly, sends it for an approval, or defers it. Absent: every action the
+   * policy lets act may. When set, the orchestrator's own proposals are dropped.
    */
-  hotl?(out: T, action: BrokerAction, snapshot: IssueSnapshot | PullSnapshot): boolean;
+  hotl?(
+    out: T,
+    action: BrokerAction,
+    snapshot: IssueSnapshot | PullSnapshot,
+  ): HotlDecision | Promise<HotlDecision>;
   onResult?(
     r: { rootRunId: string; runId: string; target: ProposalTarget } &
       /** `halted`: the tree was halted (kill switch, a port call threw) when this answer was routed. */
+      /** `model`: the model that answered the child last (`act`'s), for deferred actions. */
       (
-        | { ok: true; output: T; outcomes: Outcome[]; halted?: boolean }
+        | { ok: true; output: T; outcomes: Outcome[]; halted?: boolean; model?: string }
         /** `rounds`: model calls in the child's last attempt (restarts reset it; 0 when it threw). */
         | { ok: false; stop: string; rounds: number }
       ),
@@ -170,6 +196,34 @@ export function proposalOf(out: Proposal, raise: boolean): Proposal {
     reason: out.reason,
     needsHuman: out.needsHuman || raise,
   };
+}
+
+/**
+ * The target as the broker reads it now, with the snapshot the broker checks (`@custodes/core`
+ * builds it from the item and its whole thread), or null when a read fails. For an approval asked
+ * after a direct write on the same item (ADR 0033): the snapshot the run read is stale by then.
+ */
+export async function readSnapshot(
+  port: Pick<HostPort, 'read'>,
+  runId: string,
+  target: ProposalTarget,
+): Promise<IssueSnapshot | PullSnapshot | null> {
+  const { repo, number } = target;
+  const read = (req: Omit<BrokerReadRequest, 'agentId' | 'runId'>) => port.read(runId, req);
+  const pages = (resource: 'comments' | 'pull_reviews') =>
+    readAllPages((page) => read({ repo, resource, number, query: { per_page: 100, page } }));
+  const got = await read({ repo, resource: target.kind, number, query: {} });
+  if (!got.ok) return null;
+  const comments = await pages('comments');
+  if (!comments.ok) return null;
+  if (target.kind === 'issue') {
+    const thread = await issueThreadFrom(got.data, comments.items);
+    return thread.ok ? thread.snapshot : null;
+  }
+  const reviews = await pages('pull_reviews');
+  if (!reviews.ok) return null;
+  const thread = await pullThreadFrom(got.data, comments.items, reviews.items);
+  return thread.ok ? thread.snapshot : null;
 }
 
 /**
@@ -492,8 +546,17 @@ export function readTools(
       // The latest one only: GitHub lists reviews oldest first, and an older review's commit
       // would compare across fixes a later review already judged (security review of #180, round 6).
       const latest = qualifying.at(-1) as { commit_id?: unknown } | null | undefined;
-      if (latest?.commit_id !== base)
-        return failed('base is not the commit of the latest maintainer review');
+      // A wrong base is the model's argument, not missing data: a plain answer (no `failed`), so
+      // it does not mark the run incomplete and send its HOTL actions to a human (#2901 eval,
+      // 2026-12-16). The base is still enforced; the answer names the one the tool accepts.
+      if (latest?.commit_id !== base) {
+        const want = typeof latest?.commit_id === 'string' ? latest.commit_id : '';
+        return {
+          content: /^[0-9a-f]{40}$/.test(want)
+            ? `base refused: it must be the commit of the latest maintainer review, ${want}`
+            : 'base refused: no maintainer review to compare from, so no light re-review',
+        };
+      }
       const got = await read({ repo: r, resource: 'pull_compare', number, ref: base, query: {} });
       if (!got.ok) return failed(got.reason);
       // Only the files the pull request itself changes: a merge of the base branch ("Update
@@ -718,8 +781,38 @@ function sameRepo(full: unknown, repo: string): boolean {
  */
 export function brokerEvidence(
   read: (req: Omit<BrokerReadRequest, 'agentId' | 'runId'>) => ReturnType<ReadFn>,
+  opts: { operatorLogin?: string | undefined } = {},
 ): EvidenceChecker {
   return async (action, proposal) => {
+    // ADR 0033: an approving review only when CI at its head has settled (every run completed,
+    // none held for approval) and the operator has not approved that head already. In code, not
+    // only in the prompt: a model that misreads `pull_runs` cannot get an approval asked for.
+    if (action.type === 'pr.review.approve') {
+      const operator = opts.operatorLogin;
+      if (operator === undefined) return { ok: false, reason: 'no operator login' };
+      const runs = await read({
+        repo: action.repo,
+        resource: 'pull_runs',
+        number: action.pull,
+        query: {},
+      });
+      if (!runs.ok) return { ok: false, reason: 'evidence unreadable' };
+      const list = (runs.data as { workflow_runs?: unknown } | null)?.workflow_runs;
+      if (!Array.isArray(list) || !runsSettledAt(list, action.commitId))
+        return { ok: false, reason: 'CI at the head has not settled' };
+      const reviews = await readAllPages((page) =>
+        read({
+          repo: action.repo,
+          resource: 'pull_reviews',
+          number: action.pull,
+          query: { per_page: 100, page },
+        }),
+      );
+      if (!reviews.ok) return { ok: false, reason: 'evidence unreadable' };
+      return approvedAtHead(reviews.items, operator, action.commitId)
+        ? { ok: false, reason: 'the operator already approved this head' }
+        : { ok: true };
+    }
     // ADR 0024 (security review of #180): a trigger label is asked for at most once per head of a
     // pull request; an unreadable timeline drops the add.
     if (action.type === 'issue.label.add' && action.labels.some(isTriggerLabel)) {
@@ -849,10 +942,13 @@ export async function runAgentTree(
      * item of the agent's repositories. A refused target starts no child (security review of #168, L1).
      */
     allowTarget?: (t: ProposalTarget) => boolean;
-    /** Where actions that need a human go (`DispatchInput.approvals`); default the broker. */
-    approvals?: 'broker' | 'digest';
     /** HOTL writes of the agent per rolling day, on top of MAX_HOTL_WRITES_PER_TREE (#132: 5). */
     hotlPerDay?: number;
+    /**
+     * Action types whose direct writes take no HOTL slot (backlog-review: `pr.ci.approve`, which
+     * the agent and the broker cap at 10 a day on their own, ADR 0033).
+     */
+    hotlExempt?: readonly BrokerAction['type'][];
   },
 ): Promise<TreeResult> {
   // A model without a price is refused before the first paid call, not after it.
@@ -866,6 +962,11 @@ export async function runAgentTree(
   const rootRunId = store.start(agentId);
   const outcomes: Outcome[] = [];
   const digest: Route[] = [];
+  /**
+   * The model that answered each run last, as priced (its definition's model or the declared
+   * fallback, never a name a response gives): what the `llm` disclosure names (ADR 0033).
+   */
+  const answeredBy = new Map<string, string>();
 
   const run = async (
     runId: string,
@@ -910,7 +1011,11 @@ export async function runAgentTree(
           // Each run is priced at its own model's rates, not the root's (security review of #166, M1).
           // The agent's own model, or its declared fallback when that answered (withFallback names
           // it); never another model a response names (security review of #166, M1).
-          costOf: (u, m) => costOf(m !== undefined && m === port.fallbackModel ? m : d.model, u),
+          costOf: (u, m) => {
+            const priced = m !== undefined && m === port.fallbackModel ? m : d.model;
+            answeredBy.set(runId, priced);
+            return costOf(priced, u);
+          },
           daily: { ledger: storeLedger(store, agentId, runId, now), usd: d.budget.usdPerDay },
           supervise: (step) => port.supervise(runId, step),
           record: (e) => {
@@ -939,7 +1044,10 @@ export async function runAgentTree(
     runId: string,
     proposal: Proposal,
     reads: readonly TargetRead[],
-    hotl: (a: BrokerAction, s: IssueSnapshot | PullSnapshot) => boolean,
+    hotl: (
+      a: BrokerAction,
+      s: IssueSnapshot | PullSnapshot,
+    ) => HotlDecision | Promise<HotlDecision>,
   ) => {
     const guard = runGuard(store, runId, () => port.brokerGuard());
     const record = (r: Route, detail: string) =>
@@ -950,7 +1058,9 @@ export async function runAgentTree(
         brokerAction: r.action,
         route: r.route,
         detail,
-        ...(r.route !== 'drop' && r.live !== undefined ? { live: r.live } : {}),
+        ...(r.route !== 'drop' && r.route !== 'defer' && r.live !== undefined
+          ? { live: r.live }
+          : {}),
       });
     /** The run guard, right before a write or a request: a kill since routing stops it. */
     const stillAllowed = async () => {
@@ -972,10 +1082,15 @@ export async function runAgentTree(
         proposal,
         reads,
         shadow: opts.shadow,
-        checkEvidence: brokerEvidence((req) => port.read(runId, req)),
+        checkEvidence: brokerEvidence((req) => port.read(runId, req), {
+          operatorLogin: port.operatorLogin,
+        }),
         guard,
-        takeHotlSlot: () => store.takeHotlSlot(runId, MAX_HOTL_WRITES_PER_TREE, opts.hotlPerDay),
-        ...(opts.approvals !== undefined ? { approvals: opts.approvals } : {}),
+        // An exempt type is capped by the agent itself and by the broker (ADR 0033), outside the
+        // tree's slots and the daily count.
+        takeHotlSlot: (a) =>
+          opts.hotlExempt?.includes(a.type) === true ||
+          store.takeHotlSlot(runId, MAX_HOTL_WRITES_PER_TREE, opts.hotlPerDay),
         hotl,
       });
     } catch {
@@ -1002,6 +1117,7 @@ export async function runAgentTree(
       .sort((a, b) => order(a.action.type) - order(b.action.type));
     for (const r of routes) {
       if (r.route === 'drop') record(r, r.reason);
+      else if (r.route === 'defer') record(r, `deferred:${r.reason}`);
       else if (r.route === 'digest') {
         digest.push(r);
         record(r, 'digest');
@@ -1024,32 +1140,54 @@ export async function runAgentTree(
         continue;
       }
       const res = await attempt(() =>
-        i === 0 ? port.act(r.action, runId, r.snapshot) : port.act(r.action, runId),
+        i === 0
+          ? port.act(r.action, runId, r.snapshot, answeredBy.get(runId))
+          : port.act(r.action, runId, undefined, answeredBy.get(runId)),
       );
       record(r, res === undefined ? 'error' : res.ok ? 'ok' : res.code);
       if (!res?.ok) stopped = true;
     }
     if (approvals.length === 0) return;
-    // Approvals on a target this proposal already wrote to would carry a stale snapshot.
-    if (acts.length > 0) {
-      for (const r of approvals) record(r, 'not requested');
-      return;
-    }
     if (!(await stillAllowed())) {
       for (const r of approvals) record(r, 'halted');
       return;
+    }
+    // A direct write on this target made the snapshot the run read stale: the approval carries the
+    // target as the broker reads it now (ADR 0033), or is not asked when that read fails.
+    let snapshot = approvals[0]?.snapshot;
+    if (acts.length > 0) {
+      const fresh = await attempt(() => readSnapshot(port, runId, proposal.target));
+      if (fresh === undefined || fresh === null) {
+        for (const r of approvals) record(r, 'not requested');
+        return;
+      }
+      snapshot = fresh;
     }
     // One approval for the actions on this target when they form a bundle (ADR 0019, 0024).
     const bundle = ApprovalBundle.safeParse({
       actions: [...approvals]
         .sort((a, b) => order(a.action.type) - order(b.action.type))
         .map((r) => r.action),
-      snapshot: approvals[0]?.snapshot,
+      snapshot,
     });
     if (bundle.success) {
-      const res = await attempt(() => port.requestBundle(bundle.data, proposal.reason, runId));
-      for (const r of approvals)
-        record(r, res === undefined ? 'error' : res.ok ? 'approval requested' : 'approval refused');
+      const res = await attempt(() =>
+        port.requestBundle(bundle.data, proposal.reason, runId, answeredBy.get(runId)),
+      );
+      const detail =
+        res === undefined
+          ? 'error'
+          : res.ok
+            ? 'approval requested'
+            : res.error !== undefined
+              ? `approval refused:${res.error}`
+              : 'approval refused';
+      for (const r of approvals) record(r, detail);
+      return;
+    }
+    // A bundle-only agent (ADR 0033) asks for no single approvals: the broker would refuse them.
+    if (port.policy.agents[agentId]?.bundleOnly === true) {
+      for (const r of approvals) record(r, 'approval refused:not_a_bundle');
       return;
     }
     for (const r of approvals) {
@@ -1107,12 +1245,10 @@ export async function runAgentTree(
             // A child that did not see the whole item (a failed or clipped read) never acts
             // directly; otherwise the agent's HOTL classes decide (#132 cutover).
             const childHotl = hook?.hotl?.bind(hook);
-            await dispatch(
-              childId,
-              proposal,
-              r.reads,
-              (a, s) => !r.incomplete && (childHotl?.(output, a, s) ?? true),
+            await dispatch(childId, proposal, r.reads, (a, s) =>
+              r.incomplete ? 'approval' : (childHotl?.(output, a, s) ?? 'act'),
             );
+            const model = answeredBy.get(childId);
             // The hook sees needsHuman as routed (raised by code), so no caller applies it again.
             await hook?.onResult?.({
               ...ids,
@@ -1120,6 +1256,7 @@ export async function runAgentTree(
               output: { ...output, needsHuman: proposal.needsHuman },
               outcomes: outcomes.slice(before),
               ...(tree.halted ? { halted: true } : {}),
+              ...(model !== undefined ? { model } : {}),
             });
             return { ok: true, proposal };
           },
@@ -1130,12 +1267,20 @@ export async function runAgentTree(
   const result = await run(rootRunId, root, task, tools, ProposalList);
   if (result.ok)
     for (const p of (result.output as z.infer<typeof ProposalList>).proposals)
-      await dispatch(
-        rootRunId,
-        p,
-        result.reads,
-        () => !result.incomplete && opts.child?.hotl === undefined,
-      );
+      if (opts.child?.hotl !== undefined)
+        // An agent with HOTL classes routes its roles' answers only: the orchestrator read no
+        // item in full, so its own proposals neither act nor ask for an approval (ADR 0033).
+        for (const action of p.actions)
+          outcomes.push({
+            runId: rootRunId,
+            target: p.target,
+            action: action.type,
+            brokerAction: action,
+            route: 'drop',
+            detail: 'orchestrator proposal',
+          });
+      else
+        await dispatch(rootRunId, p, result.reads, () => (result.incomplete ? 'approval' : 'act'));
   return {
     rootRunId,
     status: tree.halted

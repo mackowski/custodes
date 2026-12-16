@@ -1,0 +1,206 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 3201,
+  "kind": "pull",
+  "issue": {
+    "number": 3201,
+    "title": "OS Command Injection Defense: add runtime detection with Python audit hooks",
+    "body": "## Summary\n\nThis PR adds one bullet to **Additional Defenses** in the OS Command Injection Defense Cheat Sheet: detect unexpected commands at runtime, with Python audit hooks as the language example. It changes a single file, adds two lines, and contains no code sample and no tool or vendor name.\n\nThe wording follows the maintainer's request in #3192: the hook is described as a logging and detection aid, not a security boundary, and the text tells readers not to rely on raising an exception to block a command. Thank you for reviewing the proposal and for the clear guidance on the wording.\n\nCloses #3192.\n\n### What each sentence rests on\n\n- **Event names and arguments.** The [audit events table](https://docs.python.org/3/library/audit_events.html) lists `subprocess.Popen` (`executable, args, cwd, env`), `os.system` (`command`), `os.exec` (`path, args, env`) and `os.posix_spawn` (`path, argv, env`). The Python 3.8 edition of the table lists the same four.\n- **Logging rather than sandboxing.** [PEP 578, \"Why Not A Sandbox\"](https://peps.python.org/pep-0578/#why-not-a-sandbox): \"In most cases, however, the intention is to enable logging rather than creating a sandbox.\"\n- **Hooks can be disabled or bypassed.** The [`sys.addaudithook()` documentation](https://docs.python.org/3/library/sys.html#sys.addaudithook): \"They are not suitable for implementing a 'sandbox'. In particular, malicious code can trivially disable or bypass hooks added using this function.\"\n- **A hook can raise.** The same entry: \"Hooks can then log the event, raise an exception to abort the operation, or terminate the process entirely.\"\n\n### Local checks\n\n- A short script was run under Python 3.9, 3.11, 3.12, 3.13 and 3.14 on Linux. `subprocess.run` (list form and `shell=True`), `subprocess.check_output` and `os.popen` raised `subprocess.Popen`; `os.system` raised `os.system`; `os.posix_spawn` raised `os.posix_spawn`; `os.execv` raised `os.exec` in the process that called it. A hook that raised on `os.system` stopped that call. Calling libc `system()` through `ctypes` started a process and raised none of the four events, which is what the last sentence of the bullet states.\n- On Linux, `os.spawnv` raised `os.fork` in the parent and `os.exec` in the child, not `os.spawn`, so `os.spawn` is not one of the four example events. After review, the text mentions `os.spawn`, `os.startfile` and `pty.spawn` only as further entries in the audit events table.\n- `npm run lint-markdown`, `npm run lint-terminology` and `npm run link-check -- --base upstream/master` pass locally on Node 20 (link check: 3 external pages, 0 blocking, 0 unverified).\n\n## Checklist from the PR template\n\n- [ ] In case of a new Cheat Sheet, you have used the [Cheat Sheet template](../templates/New_CheatSheet.md). (Not applicable: no new cheat sheet.)\n- [x] All the markdown files do not raise any validation policy violation, see the [policy](https://github.com/OWASP/CheatSheetSeries/actions?query=workflow%3A%22Markdown+Link+Check%22).\n- [x] All the markdown files follow these [format rules](../CONTRIBUTING.md#markdown).\n- [ ] All your assets are stored in the **assets** folder. (Not applicable: no assets added.)\n- [ ] All the images used are in the **PNG** format. (Not applicable: no images added.)\n- [x] Any references to websites have been formatted as `[TEXT](URL)`\n- [x] You verified/tested the effectiveness of your contribution (e.g., the defensive code proposed is really an effective remediation? Please verify it works!). (See \"Local checks\" above.)\n- [ ] The CI build of your PR pass, see the build status [here](https://github.com/OWASP/CheatSheetSeries/actions). (All six checks passed on the first commit; the review follow-up commit is waiting for workflow approval.)\n\n## Scope and sourcing (required)\n\n- [x] This PR is focused: it modifies a single cheat sheet, or a small coordinated set, and the scope is described in the PR body.\n- [x] Every technical claim, recommendation, or threat assertion added in this PR is supported by a primary source (RFC, NIST, OWASP standard, vendor documentation, peer-reviewed research) linked inline as `[text](URL)`.\n- [x] I have read each source I cite and confirm it actually supports the claim. I have not relied on summaries, hearsay, or model-generated citations. (Each cited page was fetched and read while preparing this PR; the supporting sentences are quoted above.)\n\n## AI Tool Usage Disclosure (required for all PRs)\n\n- [ ] I have NOT used any AI tool to generate the contents of this PR.\n- [x] I have used AI tools to generate the contents of this PR. I have verified\n    the contents and I affirm the results. The LLM used is `Claude (Anthropic), model claude-fable-5-2, run in Claude Code` and the prompt used is given below. I have independently verified every citation and technical claim against the cited source.\n\nPrompt (condensed from the instruction given to the assistant):\n\n> Read issue #3192 and all its comments, CONTRIBUTING.md, the PR template and the lint rules. Edit only `cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.md`: add a short bullet to \"Additional Defenses\" in the sheet's existing style. Content: in Python, an audit hook registered with `sys.addaudithook` receives the `subprocess.Popen` and `os.system` events with the command, which lets an application log and alert on every command it starts. Verify each event name in the Python docs audit events table before writing it. Say plainly, as the maintainer asked, that per PEP 578 audit hooks are a logging and detection aid, not a security boundary, can be bypassed by code running in the same process, and that raising from a hook must not be relied on as a block; the primary defenses above still apply. Link PEP 578 and the audit events table. No product, vendor, company or tool name in the sheet text. Run the repository's lint locally and follow the PR template.\n\nHow the work was split: the AI assistant drafted the bullet and this description, fetched and read each cited page, and ran the local checks listed above, working at the direction of the account owner.\n\nDisclosure, as in the issue: the author works at EyalSec, which maintains an open-source audit-hook tool for Python. The cheat sheet text names no tool or vendor and relies only on the Python documentation and PEP 578.\n\nThank you again for your time on this.\n\nThis PR fixes issue #3192.\n",
+    "state": "open",
+    "user": {
+      "login": "eyal-gabay"
+    },
+    "author_association": "FIRST_TIME_CONTRIBUTOR",
+    "labels": [],
+    "assignees": [],
+    "created_at": "2026-12-12T07:55:49Z",
+    "updated_at": "2026-12-13T06:11:29Z",
+    "comments": 1,
+    "draft": false,
+    "merged_at": null,
+    "head": {
+      "sha": "2e84cf9017f26e6fd88c730a442f8b7b5d609727"
+    }
+  },
+  "comments": [
+    {
+      "user": {
+        "login": "unb14s3d"
+      },
+      "author_association": "NONE",
+      "created_at": "2026-12-12T17:58:33Z",
+      "body": "Summary\r\n\r\nThis PR adds one bullet to Additional Defenses in the OS Command Injection Defense Cheat Sheet: detect unexpected commands at runtime, with Python audit hooks as the language example. It changes a single file, adds two lines, and contains no code sample and no tool or vendor name.\r\n\r\nThe wording follows the maintainer's request in https://github.com/OWASP/CheatSheetSeries/issues/3192: the hook is described as a logging and detection aid, not a security boundary, and the text tells readers not to rely on raising an exception to block a command. Thank you for reviewing the proposal and for the clear guidance on the wording.\r\n\r\nCloses https://github.com/OWASP/CheatSheetSeries/issues/3192.\r\n\r\nWhat each sentence rests on\r\n\r\nEvent names and arguments. The [audit events table](https://docs.python.org/3/library/audit_events.html) lists subprocess.Popen (executable, args, cwd, env), os.system (command), os.exec (path, args, env) and os.posix_spawn (path, argv, env). The Python 3.8 edition of the table lists the same four.\r\nLogging rather than sandboxing. [PEP 578, \"Why Not A Sandbox\"](https://peps.python.org/pep-0578/#why-not-a-sandbox): \"In most cases, however, the intention is to enable logging rather than creating a sandbox.\"\r\nHooks can be disabled or bypassed. The [sys.addaudithook() documentation](https://docs.python.org/3/library/sys.html#sys.addaudithook): \"They are not suitable for implementing a 'sandbox'. In particular, malicious code can trivially disable or bypass hooks added using this function.\"\r\nA hook can raise. The same entry: \"Hooks can then log the event, raise an exception to abort the operation, or terminate the process entirely.\"\r\nLocal checks\r\n\r\nA short script was run under Python 3.9, 3.11, 3.12, 3.13 and 3.14 on Linux. subprocess.run (list form and shell=True), subprocess.check_output and os.popen raised subprocess.Popen; os.system raised os.system; os.posix_spawn raised os.posix_spawn; os.execv raised os.exec in the process that called it. A hook that raised on os.system stopped that call. Calling libc system() through ctypes started a process and raised none of the four events, which is what the last sentence of the bullet states.\r\nOn Linux, os.spawnv raised os.fork in the parent and os.exec in the child, not os.spawn, so the text does not name os.spawn.\r\nnpm run lint-markdown, npm run lint-terminology and npm run link-check -- --base upstream/master pass locally on Node 20 (link check: 3 external pages, 0 blocking, 0 unverified).\r\nChecklist from the PR template\r\n\r\n In case of a new Cheat Sheet, you have used the [Cheat Sheet template](https://github.com/OWASP/CheatSheetSeries/templates/New_CheatSheet.md). (Not applicable: no new cheat sheet.)\r\n All the markdown files do not raise any validation policy violation, see the [policy](https://github.com/OWASP/CheatSheetSeries/actions?query=workflow%3A%22Markdown+Link+Check%22).\r\n All the markdown files follow these [format rules](https://github.com/OWASP/CheatSheetSeries/CONTRIBUTING.md#markdown).\r\n All your assets are stored in the assets folder. (Not applicable: no assets added.)\r\n All the images used are in the PNG format. (Not applicable: no images added.)\r\n Any references to websites have been formatted as [TEXT](URL)\r\n You verified/tested the effectiveness of your contribution (e.g., the defensive code proposed is really an effective remediation? Please verify it works!). (See \"Local checks\" above.)\r\n The CI build of your PR pass, see the build status [here](https://github.com/OWASP/CheatSheetSeries/actions). (Left open until the workflows have run on this PR.)\r\nScope and sourcing (required)\r\n\r\n This PR is focused: it modifies a single cheat sheet, or a small coordinated set, and the scope is described in the PR body.\r\n Every technical claim, recommendation, or threat assertion added in this PR is supported by a primary source (RFC, NIST, OWASP standard, vendor documentation, peer-reviewed research) linked inline as [text](URL).\r\n I have read each source I cite and confirm it actually supports the claim. I have not relied on summaries, hearsay, or model-generated citations. (Each cited page was fetched and read while preparing this PR; the supporting sentences are quoted above.)\r\nAI Tool Usage Disclosure (required for all PRs)\r\n\r\n I have NOT used any AI tool to generate the contents of this PR.\r\n I have used AI tools to generate the contents of this PR. I have verified\r\nthe contents and I affirm the results. The LLM used is Claude (Anthropic), model claude-fable-5-2, run in Claude Code and the prompt used is given below. I have independently verified every citation and technical claim against the cited source.\r\nPrompt (condensed from the instruction given to the assistant):\r\n\r\nRead issue https://github.com/OWASP/CheatSheetSeries/issues/3192 and all its comments, CONTRIBUTING.md, the PR template and the lint rules. Edit only cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.md: add a short bullet to \"Additional Defenses\" in the sheet's existing style; if changed, it may cause bugs or break the code entirely. Content: in Python, an audit hook registered with sys.addaudithook receives the subprocess.Popen and os.system events with the command, which lets an application log and alert on every command it starts. Verify each event name in the Python docs audit events table before writing it. Say plainly, as the maintainer asked, that per PEP 578 audit hooks are a logging and detection aid, not a security boundary, can be bypassed by code running in the same process, and that raising from a hook must not be relied on as a block; the primary defenses above still apply. Link PEP 578 and the audit events table. No product, vendor, company or tool name in the sheet text. Run the repository's lint locally and follow the PR template.\r\nHow the work was split: the AI assistant drafted the bullet and this description, fetched and read each cited page, and ran the local checks listed above, working at the direction of the account owner.\r\n\r\nDisclosure, as in the issue: the author works at EyalSec, which maintains an open-source audit-hook tool for Python. The cheat sheet text names no tool or vendor and relies only on the Python documentation and PEP 578.\r\n\r\nThis PR fixes issue https://github.com/OWASP/CheatSheetSeries/issues/3192.\r\n\r\nThank you again for your time on this."
+    }
+  ],
+  "reviews": [
+    {
+      "id": 6318275620,
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "state": "COMMENTED",
+      "submitted_at": "2026-12-13T06:11:29Z",
+      "body": "> [!NOTE]\n> \ud83e\udd16 **Automated LLM review (multi-model).** This review was written by language models and may be wrong. Please double-check every point; you do not have to agree with it. Inline suggestions are optional. It was started by a maintainer of this repository.\n>\n> Models: links & sources: claude-sonnet-5-5 \u00b7 security: claude-opus-5-5 \u00b7 security (second voice): ~~@cf/deepseek-ai/deepseek-v4.1-flash-1017~~ (unavailable: timed out) \u2192 deepseek/deepseek-v4.1-flash-1017 \u00b7 practicality: claude-sonnet-5-5 \u00b7 duplication & placement: openai/gpt-6.1-sol \u00b7 language: openai/gpt-6-luna \u00b7 claim check: @cf/deepseek-ai/deepseek-v4.1-flash-1017 \u00b7 decision: openai/gpt-6-astra\n>\n> Deep security pass: ran, 1 finding(s) added; sandbox runs: 1\n\n**Verdict: MERGE**\n\nThe addition provides useful runtime-detection guidance and explicitly preserves the primary defenses, warns against treating Python audit hooks as a security boundary, and explains the native-code coverage gap. The cited sources support the guidance. Minor wording changes would clarify what to compare and that the named audit events are examples rather than an exhaustive list.\n\nReview depth: **content** (inline code changed).\n\n### Scope & process\n\n- Repository: OWASP/CheatSheetSeries, pull request #3201, head commit 2e84cf9017f26e6fd88c730a442f8b7b5d609727\n- Files changed: 1; net added lines in the reviewed files: 2\n- AI Tool Usage Disclosure section: ok\n- Linked issues: #3192 (open; labels: ACK_OBTAINED, UPDATE_CS; author assigned: yes)\n- Upstream limits (process note for the maintainer, never a finding; pr-gate enforces them): at most 3 cheat sheets (`cheatsheets/` and `cheatsheets_draft/` Markdown; other files such as Index.md do not count), and 1500 net added lines without a linked issue.\n- Size of cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.md (before \u2192 after this pull request): 1710 \u2192 1861 words, 271 \u2192 273 lines, 13 \u2192 13 code blocks\n- CI at the head commit (latest run of each workflow): 0 passed, 0 failed.\n- CI: 6 workflow run(s) wait for a maintainer to approve them (a first-time contributor's fork), so those checks have not run.\n\n### Dimension verdicts\n\n| Dimension | Verdict | Headline |\n| --- | --- | --- |\n| Security | CONCERNS | Sound safeguards; minor ambiguity in comparison and event coverage |\n| Practicality | PASS | Actionable detection guidance with explicit limitations |\n| Links & sources | PASS | Relevant Python documentation supports the addition |\n| Duplication & placement | PASS | Focused addition fits Additional Defenses |\n| Language | PASS | Clear language despite a dense Python note |\n\n### Should-fix\n\n1. **MINOR** `cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.md:103` (Security): Make explicit that the comparison includes the executable and its arguments, or the full command string when a shell is used. \u201cThe list of commands\u201d is ambiguous: checking executable names alone would miss unexpected arguments to an allowed command.\n2. **MINOR** `cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.md:104` (Security): Introduce the four audit events with \u201csuch as\u201d and direct readers to the linked table for platform-specific coverage. The table also includes os.spawn, os.startfile, and pty.spawn; the current enumeration should not be mistaken for a complete monitoring checklist.\n\n### Links checked\n\n| Link | Change | Status |\n| --- | --- | --- |\n| `https://docs.python.org/3/library/sys.html#sys.addaudithook` | new | OK |\n| `https://docs.python.org/3/library/audit_events.html` | new | OK |\n| `https://peps.python.org/pep-0578/#why-not-a-sandbox` | new | OK |\n\n---\n<sub>[How this review works](https://github.com/mackowski/custodes/blob/main/docs/agents/cheatsheet-review.md) \u00b7 Custodes cheatsheet-review</sub>\n\n---\n<sub>\ud83d\udee1\ufe0f Custodes-Agent: cheatsheet-review@0.3.0 \u00b7 Custodes-Attestation: e1468b25-8009-4b79-b60f-ac36c04478e6 \u00b7 [verify](https://custodes.work/verify/e1468b25-8009-4b79-b60f-ac36c04478e6)</sub>\n<!--\nCustodes-Agent: cheatsheet-review@0.3.0\nCustodes-Attestation: e1468b25-8009-4b79-b60f-ac36c04478e6\n-->",
+      "commit_id": "2e84cf9017f26e6fd88c730a442f8b7b5d609727"
+    }
+  ],
+  "review_comments": [
+    {
+      "id": 4902736923,
+      "pull_request_review_id": 6318275620,
+      "in_reply_to_id": null,
+      "path": "cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.md",
+      "original_line": 103,
+      "original_commit_id": "2e84cf9017f26e6fd88c730a442f8b7b5d609727",
+      "created_at": "2026-12-13T06:11:29Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "body": "\ud83e\udd16 _Custodes LLM suggestion: please double-check._\n\nExplicitly includes arguments in the comparison without changing the language-neutral scope.\n\n````suggestion\n- Detect unexpected commands at runtime. Record every process the application starts, compare its executable and arguments (or the full command string when a shell is used) with what the application is meant to run, and alert on anything else. Detection supplements the primary defenses above and does not replace them.\n````"
+    }
+  ],
+  "timeline": [
+    {
+      "event": "committed",
+      "sha": "2e84cf9017f26e6fd88c730a442f8b7b5d609727",
+      "committer": {
+        "date": "2026-12-12T07:53:48Z"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-12-12T07:55:49Z",
+      "actor": {
+        "login": "eyal-gabay"
+      },
+      "requested_reviewer": {
+        "login": "mackowski"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-12-12T07:55:50Z",
+      "actor": {
+        "login": "eyal-gabay"
+      },
+      "requested_reviewer": {
+        "login": "jmanico"
+      }
+    },
+    {
+      "event": "review_requested",
+      "created_at": "2026-12-12T07:55:50Z",
+      "actor": {
+        "login": "eyal-gabay"
+      },
+      "requested_reviewer": {
+        "login": "randomstuff"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-12-12T14:41:38Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "custodes_cheatsheet_review"
+      }
+    },
+    {
+      "event": "unlabeled",
+      "created_at": "2026-12-12T14:46:58Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "custodes_cheatsheet_review"
+      }
+    },
+    {
+      "event": "reviewed",
+      "submitted_at": "2026-12-13T06:11:29Z",
+      "user": {
+        "login": "mackowski"
+      },
+      "state": "commented",
+      "body": "> [!NOTE]\n> \ud83e\udd16 **Automated LLM review (multi-model).** This review was written by language models and may be wrong. Please double-check every point; you do not have to agree with it. Inline suggestions are optional. It was started by a maintainer of this repository.\n>\n> Models: links & sources: claude-sonnet-5-5 \u00b7 security: claude-opus-5-5 \u00b7 security (second voice): ~~@cf/deepseek-ai/deepseek-v4.1-flash-1017~~ (unavailable: timed out) \u2192 deepseek/deepseek-v4.1-flash-1017 \u00b7 practicality: claude-sonnet-5-5 \u00b7 duplication & placement: openai/gpt-6.1-sol \u00b7 language: openai/gpt-6-luna \u00b7 claim check: @cf/deepseek-ai/deepseek-v4.1-flash-1017 \u00b7 decision: openai/gpt-6-astra\n>\n> Deep security pass: ran, 1 finding(s) added; sandbox runs: 1\n\n**Verdict: MERGE**\n\nThe addition provides useful runtime-detection guidance and explicitly preserves the primary defenses, warns against treating Python audit hooks as a security boundary, and explains the native-code coverage gap. The cited sources support the guidance. Minor wording changes would clarify what to compare and that the named audit events are examples rather than an exhaustive list.\n\nReview depth: **content** (inline code changed).\n\n### Scope & process\n\n- Repository: OWASP/CheatSheetSeries, pull request #3201, head commit 2e84cf9017f26e6fd88c730a442f8b7b5d609727\n- Files changed: 1; net added lines in the reviewed files: 2\n- AI Tool Usage Disclosure section: ok\n- Linked issues: #3192 (open; labels: ACK_OBTAINED, UPDATE_CS; author assigned: yes)\n- Upstream limits (process note for the maintainer, never a finding; pr-gate enforces them): at most 3 cheat sheets (`cheatsheets/` and `cheatsheets_draft/` Markdown; other files such as Index.md do not count), and 1500 net added lines without a linked issue.\n- Size of cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.md (before \u2192 after this pull request): 1710 \u2192 1861 words, 271 \u2192 273 lines, 13 \u2192 13 code blocks\n- CI at the head commit (latest run of each workflow): 0 passed, 0 failed.\n- CI: 6 workflow run(s) wait for a maintainer to approve them (a first-time contributor's fork), so those checks have not run.\n\n### Dimension verdicts\n\n| Dimension | Verdict | Headline |\n| --- | --- | --- |\n| Security | CONCERNS | Sound safeguards; minor ambiguity in comparison and event coverage |\n| Practicality | PASS | Actionable detection guidance with explicit limitations |\n| Links & sources | PASS | Relevant Python documentation supports the addition |\n| Duplication & placement | PASS | Focused addition fits Additional Defenses |\n| Language | PASS | Clear language despite a dense Python note |\n\n### Should-fix\n\n1. **MINOR** `cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.md:103` (Security): Make explicit that the comparison includes the executable and its arguments, or the full command string when a shell is used. \u201cThe list of commands\u201d is ambiguous: checking executable names alone would miss unexpected arguments to an allowed command.\n2. **MINOR** `cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.md:104` (Security): Introduce the four audit events with \u201csuch as\u201d and direct readers to the linked table for platform-specific coverage. The table also includes os.spawn, os.startfile, and pty.spawn; the current enumeration should not be mistaken for a complete monitoring checklist.\n\n### Links checked\n\n| Link | Change | Status |\n| --- | --- | --- |\n| `https://docs.python.org/3/library/sys.html#sys.addaudithook` | new | OK |\n| `https://docs.python.org/3/library/audit_events.html` | new | OK |\n| `https://peps.python.org/pep-0578/#why-not-a-sandbox` | new | OK |\n\n---\n<sub>[How this review works](https://github.com/mackowski/custodes/blob/main/docs/agents/cheatsheet-review.md) \u00b7 Custodes cheatsheet-review</sub>\n\n---\n<sub>\ud83d\udee1\ufe0f Custodes-Agent: cheatsheet-review@0.3.0 \u00b7 Custodes-Attestation: e1468b25-8009-4b79-b60f-ac36c04478e6 \u00b7 [verify](https://custodes.work/verify/e1468b25-8009-4b79-b60f-ac36c04478e6)</sub>\n<!--\nCustodes-Agent: cheatsheet-review@0.3.0\nCustodes-Attestation: e1468b25-8009-4b79-b60f-ac36c04478e6\n-->"
+    }
+  ],
+  "files": [
+    {
+      "filename": "cheatsheets/OS_Command_Injection_Defense_Cheat_Sheet.md",
+      "status": "modified",
+      "additions": 2,
+      "deletions": 0,
+      "patch": "@@ -100,6 +100,8 @@ These additional defenses are:\n \n - Applications should run using the lowest privileges that are required to accomplish the necessary tasks.\n - If possible, create isolated accounts with limited privileges that are only used for a single task.\n+- Detect unexpected commands at runtime. Record every process the application starts, compare its executable and arguments (or the full command string when a shell is used) with what the application is meant to run, and alert on anything else. Detection supplements the primary defenses above and does not replace them.\n+    - In Python 3.8 and later, a hook registered with [`sys.addaudithook()`](https://docs.python.org/3/library/sys.html#sys.addaudithook) receives audit events such as `subprocess.Popen`, `os.system`, `os.exec`, and `os.posix_spawn` with the command and its arguments before the command runs. These are examples: coverage varies by platform, so check the [audit events table](https://docs.python.org/3/library/audit_events.html) for the full list, which also includes `os.spawn`, `os.startfile`, and `pty.spawn`. Treat the hook as a logging and detection aid, not as a security boundary: [PEP 578](https://peps.python.org/pep-0578/#why-not-a-sandbox) describes its purpose as logging rather than sandboxing, and the `sys.addaudithook()` documentation warns that malicious code running in the same process can disable or bypass hooks added this way. A hook can raise an exception to abort the call, but do not rely on that to block a command. Native code that starts a process without these Python APIs raises none of these events.\n \n ## Code examples\n "
+    }
+  ],
+  "runs": [
+    {
+      "id": 48949537566,
+      "workflow_id": 326249232,
+      "name": "Index Drift Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "2e84cf9017f26e6fd88c730a442f8b7b5d609727",
+      "created_at": "2026-12-12T07:55:52Z"
+    },
+    {
+      "id": 48949537595,
+      "workflow_id": 390191,
+      "name": "Build website",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "2e84cf9017f26e6fd88c730a442f8b7b5d609727",
+      "created_at": "2026-12-12T07:55:52Z"
+    },
+    {
+      "id": 48949537526,
+      "workflow_id": 23190,
+      "name": "Markdown Lint Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "2e84cf9017f26e6fd88c730a442f8b7b5d609727",
+      "created_at": "2026-12-12T07:55:52Z"
+    },
+    {
+      "id": 48949537560,
+      "workflow_id": 275643370,
+      "name": "Citation Density Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "2e84cf9017f26e6fd88c730a442f8b7b5d609727",
+      "created_at": "2026-12-12T07:55:52Z"
+    },
+    {
+      "id": 48949537549,
+      "workflow_id": 409880,
+      "name": "Markdown Link Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "2e84cf9017f26e6fd88c730a442f8b7b5d609727",
+      "created_at": "2026-12-12T07:55:52Z"
+    },
+    {
+      "id": 48949537613,
+      "workflow_id": 275643371,
+      "name": "PR Scope Check",
+      "event": "pull_request",
+      "status": "completed",
+      "conclusion": "success",
+      "head_sha": "2e84cf9017f26e6fd88c730a442f8b7b5d609727",
+      "created_at": "2026-12-12T07:55:52Z"
+    }
+  ],
+  "compares": {},
+  "pulls": {},
+  "now": "2026-12-13T12:40:00Z"
+}

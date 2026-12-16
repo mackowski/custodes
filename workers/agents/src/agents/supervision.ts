@@ -9,6 +9,7 @@ import { workersAiJudge } from '@custodes/llm';
 import { type AgentManifest, Policy, SUITE_FILES } from '@custodes/schema';
 import rawPolicy from '../../../github-broker/policy/policy.json';
 import type { AgentsEnv } from '../env.js';
+import { sendOperatorMail, type OperatorMailEnv } from '../operator-mail.js';
 
 /** The bundled broker policy, read for each agent's definition (the broker still decides). */
 const POLICY: Policy = Policy.parse(rawPolicy);
@@ -131,7 +132,7 @@ export interface SupervisorStop {
  * side effect. Never throws: a halted agent or a failed send is logged.
  */
 export async function mailSupervisorStop(
-  env: Pick<AgentsEnv, 'EMAIL' | 'EMAIL_FROM' | 'OPERATOR_EMAIL'>,
+  env: OperatorMailEnv,
   agentId: string,
   stop: SupervisorStop,
   guard: () => Promise<void>,
@@ -139,9 +140,7 @@ export async function mailSupervisorStop(
   const ran = stop.mode === 'shadow' ? 'ran anyway (shadow)' : 'did not run; the run was killed';
   try {
     await guard();
-    await env.EMAIL.send({
-      from: { name: `Custodes ${agentId}`, email: env.EMAIL_FROM },
-      to: env.OPERATOR_EMAIL,
+    await sendOperatorMail(env, agentId, {
       subject: `Custodes supervisor stop: ${agentId} ${stop.kind} ${stop.step}`,
       text: [
         `The supervisor (ADR 0031) stopped a step of ${agentId}.`,

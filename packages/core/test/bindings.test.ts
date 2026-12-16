@@ -388,6 +388,21 @@ describe('bindings that carry approval authority', () => {
     expect(bound).toBeGreaterThan(0);
   });
 
+  it('give every Worker that e-mails the gateway kill switch page as its stop link (#211)', () => {
+    const route = readWrangler('gateway').routes?.[0] as { pattern?: string } | undefined;
+    expect(route?.pattern).toMatch(/^[a-z0-9.-]+$/);
+    let bound = 0;
+    for (const w of workers) {
+      const b = readWrangler(w);
+      if (!b.send_email?.length) continue;
+      bound += 1;
+      expect(b.vars?.['KILL_SWITCH_URL'], w).toBe(
+        `https://${route?.pattern}/admin/kill-switch/page`,
+      );
+    }
+    expect(bound).toBeGreaterThan(0);
+  });
+
   it('keep custodes-agents empty: no binding, var, queue, cron or agent class (ADR 0018)', () => {
     // It runs no agent and must not get one back quietly (review of #122, L1).
     const shared = readWrangler('agents') as Bindings & Record<string, unknown>;

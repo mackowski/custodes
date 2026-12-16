@@ -5,8 +5,11 @@
  * linked or rendered as Markdown, and the page has no script. It cannot be framed (clickjacking).
  */
 import {
+  BacklogState,
   isReviewFirstBundle,
   numberOf,
+  WRONG_VERDICT_AGENTS,
+  WRONG_VERDICT_NOTE_MAX,
   type ApprovalRequest,
   type BundleStep,
   type DecideOutcome,
@@ -110,7 +113,15 @@ function bundleStep(a: ApprovalRequest['action'], i: number): string {
         '</dd>',
       ].join('');
     case 'pr.ci.approve':
-      return `<dt>${n} Approve the held CI runs</dt><dd>at commit <code>${escapeHtml(a.headSha)}</code> (the broker checks that only cheat sheets in Markdown and the root Index.md changed)</dd>`;
+      return `<dt>${n} Approve the held CI runs</dt><dd>at commit <code>${escapeHtml(a.headSha)}</code> (the broker checks that only Markdown files changed)</dd>`;
+    case 'pr.review.approve':
+      // ADR 0033: an approving review, possibly the pull request's first maintainer approval.
+      return [
+        `<dt>${n} Approve the pull request (APPROVE review) at commit <code>${escapeHtml(a.commitId)}</code></dt><dd>`,
+        '<p class="note">This may be its first maintainer approval. Nothing is merged.</p>',
+        preformatted(a.body),
+        '</dd>',
+      ].join('');
     case 'pr.review.inline':
       // #161 item 3: cheatsheet-review's review, then WAITING_UPDATE.
       return `<dt>${n} Post the review (${escapeHtml(a.event)}) at commit <code>${escapeHtml(a.commitId)}</code></dt><dd>${reviewDetails(a)}</dd>`;
@@ -147,12 +158,26 @@ function bundleDetails(approval: ApprovalRequest): string {
 ${checked}`;
 }
 
-/** The confirmation page: exactly what will be posted, and the two buttons while it is pending. */
+/**
+ * "Wrong verdict" (ADR 0033): rejects and tells self-improvement which state was right. A form of
+ * its own, so Approve and Reject never send a state or a note. Options and limits come from code.
+ */
+function wrongVerdictForm(): string {
+  const options = BacklogState.options
+    .map((s) => `<option value="${escapeHtml(s)}">${escapeHtml(s.replaceAll('_', ' '))}</option>`)
+    .join('');
+  return `<h2>Wrong verdict?</h2><form method="post"><p><label>The right state <select name="state" required>${options}</select></label></p>
+<p><label>Note (at most ${String(WRONG_VERDICT_NOTE_MAX)} characters)<br><textarea name="note" maxlength="${String(WRONG_VERDICT_NOTE_MAX)}" rows="3" cols="60"></textarea></label></p>
+<button name="decision" value="wrong_verdict">Reject as a wrong verdict</button></form>
+<p class="note">Rejects this request (nothing is posted) and records the state and note for the agent's weekly lessons.</p>`;
+}
+
+/** The confirmation page: exactly what will be posted, and the buttons while it is pending. */
 export function approvalPage(approval: ApprovalRequest): string {
   const pending = approval.status === 'pending';
   const buttons = pending
     ? `<form method="post"><button class="approve" name="decision" value="approve">Approve and post</button><button name="decision" value="reject">Reject</button></form>
-<p class="note">Approving posts exactly what is shown above, once. Expires ${escapeHtml(approval.expiresAt)}.</p>`
+<p class="note">Approving posts exactly what is shown above, once. Expires ${escapeHtml(approval.expiresAt)}.</p>${WRONG_VERDICT_AGENTS.has(approval.agentId) ? wrongVerdictForm() : ''}`
     : `<p><strong>This request is ${escapeHtml(approval.status)}${approval.decidedBy === 'superseded' ? ': a newer request for the same pull request or issue replaced it' : ''}.</strong> Nothing more to do here.</p>`;
   return layout(
     `Approve ${approval.agentId}`,
@@ -177,13 +202,19 @@ function stepsList(steps: readonly BundleStep[]): string {
 }
 
 /** What happened after the click. Only a GitHub URL the broker returned becomes a link. */
-export function resultPage(out: DecideOutcome): string {
+export function resultPage(out: DecideOutcome, wrongVerdict = false): string {
   let msg: string;
   if (out.result === 'rate_limited')
     msg =
       "Nothing was done: these steps would pass the agent's hourly limit on this repository and stop half-way. The request is still pending: open the link again later.";
+  else if (out.result === 'halted')
+    msg =
+      'Nothing was done: the agent is halted (kill switch). The request is still pending: open the link again after Resume.';
   else if (out.result !== 'ok') msg = `Nothing was done: the request is ${escapeHtml(out.result)}.`;
-  else if (out.decision === 'rejected') msg = 'Rejected. Nothing was posted.';
+  else if (out.decision === 'rejected')
+    msg = wrongVerdict
+      ? 'Rejected as a wrong verdict. Nothing was posted; the state and note are recorded for the lessons.'
+      : 'Rejected. Nothing was posted.';
   else if (out.steps !== undefined) {
     const ran = out.steps.filter((s) => s.outcome === 'done').length;
     const why =

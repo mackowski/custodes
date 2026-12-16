@@ -2,6 +2,7 @@ import { KillSwitch } from '@custodes/core';
 import {
   HISTORY_PAGE,
   HistoryResponse,
+  WrongVerdictRecord,
   type HistoryEntry,
   type HistoryRequest,
 } from '@custodes/schema';
@@ -40,7 +41,8 @@ export function historyReaders(
 /**
  * The broker's records of what `req.agentId` proposed and did (#133, ADR 0029): audit rows and
  * approval requests in `[since, until)`, oldest first, `HISTORY_PAGE` at a time. Ids, types,
- * statuses and the action JSON only: no rationale, reasons, snapshots, signatures or who decided.
+ * statuses and the action JSON only, plus a rejected approval's "Wrong verdict" (ADR 0033): no
+ * rationale, reasons, snapshots, signatures or who decided.
  * The readers' kill switch applies, as for `/v1/read`.
  */
 export async function history(
@@ -96,7 +98,13 @@ export async function history(
       action: { type: string; repo: string };
       bundle?: { actions: unknown[] };
       githubUrl?: string;
+      feedback?: unknown;
     };
+    // A "Wrong verdict" on a rejected approval (ADR 0033): only in the stored shape.
+    const feedback =
+      row.kind === 'approval' && row.status === 'rejected'
+        ? WrongVerdictRecord.safeParse(parsed.feedback)
+        : undefined;
     return {
       kind: row.kind,
       id: row.id,
@@ -110,6 +118,7 @@ export async function history(
       ...(row.kind === 'audit' && parsed.githubUrl !== undefined
         ? { githubUrl: parsed.githubUrl }
         : {}),
+      ...(feedback?.success === true ? { feedback: feedback.data } : {}),
     };
   });
   const last = results.length > HISTORY_PAGE ? page.at(-1) : undefined;

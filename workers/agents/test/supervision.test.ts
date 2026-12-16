@@ -97,7 +97,8 @@ describe('mailSupervisorStop (#135, operator 2026-12-14: at once, no cap)', () =
       EMAIL: { send },
       EMAIL_FROM: 'custodes@example.test',
       OPERATOR_EMAIL: 'operator@example.test',
-    }) as unknown as Pick<AgentsEnv, 'EMAIL' | 'EMAIL_FROM' | 'OPERATOR_EMAIL'>;
+      KILL_SWITCH_URL: 'https://custodes.work/admin/kill-switch/page',
+    }) as unknown as Pick<AgentsEnv, 'EMAIL' | 'EMAIL_FROM' | 'OPERATOR_EMAIL' | 'KILL_SWITCH_URL'>;
   const ok = () => Promise.resolve();
 
   it('mails the operator every stop with ids and enums only', async () => {
@@ -111,6 +112,10 @@ describe('mailSupervisorStop (#135, operator 2026-12-14: at once, no cap)', () =
     expect(m.text).toContain('Run: run-1');
     expect(m.text).toContain('Reasons: outside_definition, not_from_task');
     expect(m.text).toContain('ran anyway (shadow)');
+    // The stop link from config ends it (#211).
+    expect(
+      m.text.trimEnd().endsWith('Stop agents: https://custodes.work/admin/kill-switch/page'),
+    ).toBe(true);
   });
 
   it('says the step did not run in enforce', async () => {

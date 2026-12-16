@@ -31,6 +31,7 @@ import {
   MAX_THREADS,
   outcomeEvents,
   priorEvents,
+  wrongVerdictEvents,
   type ThreadInput,
 } from './lessons.js';
 import type { RunOutcome } from './mail.js';
@@ -138,9 +139,13 @@ async function threadsOf(d: RunDeps, proposals: readonly Proposal[]): Promise<Th
         const id = p.githubUrl.split(OWN_ANCHOR)[1];
         if (id !== undefined && /^\d{1,20}$/.test(id)) own.add(id);
       }
-    const events = (await d.timeline(first.repo, first.number)).filter(
-      (e) => !own.has(e.id) && (e.url === null || !own.has(e.url)) && !isControlLabelEvent(e),
-    );
+    const events = [
+      ...(await d.timeline(first.repo, first.number)).filter(
+        (e) => !own.has(e.id) && (e.url === null || !own.has(e.url)) && !isControlLabelEvent(e),
+      ),
+      // The operator's "Wrong verdict" rejections are outcomes too (ADR 0029 amendment).
+      ...wrongVerdictEvents(ps),
+    ];
     out.push({
       thread,
       issue: await d.issue(first.repo, first.number),
@@ -158,6 +163,7 @@ async function threadsOf(d: RunDeps, proposals: readonly Proposal[]): Promise<Th
  * candidates are each verdict's day and the day after (the digest is reviewed the next morning),
  * newest first. shortcut: notes written later than that are missed; list the directory in the
  * broker if that loses lessons.
+ * shortcut: remove after 2027-02-12 (no new feedback JSONL since ADR 0033), with FEEDBACK_DIR.
  */
 async function feedbackOf(
   d: RunDeps,

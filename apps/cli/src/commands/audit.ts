@@ -63,7 +63,7 @@ export function auditCommand(): Command {
       };
       print(cfg.json, result, () =>
         result.valid
-          ? `VALID  ${att.record.agentId}@${att.record.agentVersion} ${att.record.decision} ${att.record.action.type} ${att.record.action.repo}  (agent signature: ${result.agentSignature ?? 'none'})`
+          ? `VALID  ${att.record.agentId}@${att.record.agentVersion} ${att.record.decision} ${att.record.action.type} ${att.record.action.repo}${att.record.model !== undefined ? `  model ${att.record.model}` : ''}  (agent signature: ${result.agentSignature ?? 'none'})`
           : `INVALID  ${result.reason ?? ''}${
               // The agent keys are built into this binary: after a rotation an older build does
               // not know the new key. The record still reads as invalid here; /verify decides.

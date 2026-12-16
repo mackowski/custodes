@@ -57,6 +57,20 @@ describe('agent signature in the audit record (ADR 0018, R1)', () => {
     });
   });
 
+  it('covers the model the agent named: kept in the record, and a changed one is caught (ADR 0033)', async () => {
+    const { priv, pinned } = await keyPair('pr-gate-20261109-a1b2c3d4');
+    const withModel: BrokerRequest = { ...request, model: 'openai/gpt-6.2-sol' };
+    const record = await signedRecord(priv, pinned.kid, withModel);
+    expect(record.model).toBe('openai/gpt-6.2-sol');
+    expect(canonicalJson(signedRequestOf(record))).toBe(canonicalJson(withModel));
+    expect((await verifyCallerIntent(record, () => [pinned])).status).toBe('valid');
+    const forged: AuditRecord = { ...record, model: 'claude-sonnet-5-5' };
+    expect(await verifyCallerIntent(forged, () => [pinned])).toEqual({
+      status: 'invalid',
+      reason: 'body_mismatch',
+    });
+  });
+
   it('covers the snapshot of a runtime write: kept in the record, and a changed one is caught (ADR 0023)', async () => {
     const { priv, pinned } = await keyPair('pr-gate-20261109-a1b2c3d4');
     const withSnapshot: BrokerRequest = {

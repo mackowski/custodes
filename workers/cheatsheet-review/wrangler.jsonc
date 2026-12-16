@@ -26,6 +26,8 @@
     "EMAIL_FROM": "custodes@custodes.work",
     "EMAIL_DOMAIN": "custodes.work",
     "OPERATOR_EMAIL": "jkb.mackowski@gmail.com",
+    // "Stop agents" link at the end of every e-mail (#211): the gateway's kill switch page.
+    "KILL_SWITCH_URL": "https://custodes.work/admin/kill-switch/page",
     "TRACE_PAYLOADS": "true",
     // Approval links in e-mails (ADR 0017 amendment): the gateway page behind Cloudflare Access.
     "APPROVAL_LINK_BASE": "https://custodes.work/admin/approvals/link",

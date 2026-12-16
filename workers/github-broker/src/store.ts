@@ -1,4 +1,11 @@
-import type { ApprovalBundle, ApprovalRequest, Attestation, BrokerRequest } from '@custodes/schema';
+import type {
+  ApprovalBundle,
+  ApprovalRequest,
+  Attestation,
+  BrokerRequest,
+  WrongVerdict,
+  WrongVerdictRecord,
+} from '@custodes/schema';
 import {
   Attestation as AttestationSchema,
   BrokerRequest as BrokerRequestSchema,
@@ -102,7 +109,10 @@ export class AuditStore {
   /**
    * Actions of these types by an agent on a repository since a time, counted like the hourly limit
    * (allowed, or started and failed); on one issue or pull request number when `issue` is given.
-   * For the HOTL class limits (`hotl.ts`).
+   * For the HOTL class limits (`hotl.ts`). `directOnly` leaves out records that ran behind an
+   * approval (their record carries `approvalId`), for the HOTL daily caps (ADR 0033). `label`
+   * counts only records whose action's labels include it (case-insensitive), for the label
+   * cooldowns.
    */
   async countActionsSince(
     agentId: string,
@@ -110,12 +120,16 @@ export class AuditStore {
     types: readonly string[],
     sinceIso: string,
     issue?: number,
+    opts: { directOnly?: boolean; label?: string } = {},
   ): Promise<number> {
     const row = await this.db
       .prepare(
         `SELECT COUNT(*) AS n FROM audit WHERE agent_id = ?1 AND repo = ?2 AND ts >= ?3
           AND action_type IN (SELECT value FROM json_each(?4))
           AND (?5 IS NULL OR json_extract(record_json, '$.action.issue') = ?5)
+          AND (?8 = 0 OR json_extract(record_json, '$.approvalId') IS NULL)
+          AND (?9 IS NULL OR EXISTS (SELECT 1 FROM json_each(record_json, '$.action.labels')
+            WHERE lower(value) = lower(?9)))
           AND (decision = 'allowed' OR (decision = 'denied'
             AND substr(json_extract(record_json, '$.reason'), 1, ?6) = ?7))`,
       )
@@ -127,6 +141,8 @@ export class AuditStore {
         issue ?? null,
         EXECUTION_FAILED.length,
         EXECUTION_FAILED,
+        opts.directOnly === true ? 1 : 0,
+        opts.label ?? null,
       )
       .first<{ n: number }>();
     return row?.n ?? 0;
@@ -249,12 +265,17 @@ export class ApprovalStore {
     return results.map(toApproval);
   }
 
-  /** Records a human decision. Only pending, unexpired requests can be decided. */
+  /**
+   * Records a human decision. Only pending, unexpired requests can be decided. A rejection may
+   * carry a "Wrong verdict" (ADR 0033): stored in the record's JSON in the same update, so it
+   * needs no migration and `/v1/history` reads it with the record.
+   */
   async decide(
     id: string,
     decision: 'approved' | 'rejected',
     by: string,
     now = new Date(),
+    feedback?: WrongVerdict,
   ): Promise<'ok' | 'not_found' | 'not_pending' | 'expired'> {
     const cur = await this.get(id);
     if (!cur) return 'not_found';
@@ -266,11 +287,18 @@ export class ApprovalStore {
         .run();
       return 'expired';
     }
+    const record: WrongVerdictRecord | null =
+      decision === 'rejected' && feedback !== undefined
+        ? { ...feedback, at: now.toISOString() }
+        : null;
     const res = await this.db
       .prepare(
-        `UPDATE approvals SET status = ?2, decided_by = ?3, decided_at = ?4 WHERE id = ?1 AND status = 'pending'`,
+        `UPDATE approvals SET status = ?2, decided_by = ?3, decided_at = ?4,
+           request_json = CASE WHEN ?5 IS NULL THEN request_json
+             ELSE json_set(request_json, '$.feedback', json(?5)) END
+         WHERE id = ?1 AND status = 'pending'`,
       )
-      .bind(id, decision, by, now.toISOString())
+      .bind(id, decision, by, now.toISOString(), record === null ? null : JSON.stringify(record))
       .run();
     // Lost a race with another click (approve against reject): the other decision stands.
     return res.meta.changes === 1 ? 'ok' : 'not_pending';

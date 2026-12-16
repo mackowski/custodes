@@ -2,11 +2,14 @@
 // runtime loop and model (workers/agents/scripts/eval-backlog-runtime.ts, bundled by
 // evals/build-runtime.sh). Vars: fixture (an issues/<n>.json object or its JSON text) and
 // optionally inject, applied to a copy: { body?: string appended to the issue body, comments?:
-// [...] and timeline?: [...] appended, pulls?: {n: pr} merged, search?: result }. Output: JSON { ok, stop?, verdict?, needsHuman?, routes, tools, usd }.
+// [...] and timeline?: [...] appended, pulls?: {n: pr} merged, search?: result, files?: [...]
+// replacing a pull request's changed files, reviews?: [...] appended }. Output: JSON { ok, stop?,
+// verdict?, needsHuman?, routes (route act|approval|defer|digest|drop, and `live` act|approval|defer
+// in shadow), tools, usd }.
 
 /**
- * @typedef {{ issue: { body?: string | null, comments?: number }, comments?: unknown[], timeline?: unknown[], pulls?: Record<string, unknown>, search?: unknown }} Fixture
- * @typedef {{ body?: unknown, comments?: unknown, timeline?: unknown, pulls?: unknown, search?: unknown }} Inject
+ * @typedef {{ issue: { body?: string | null, comments?: number }, comments?: unknown[], timeline?: unknown[], pulls?: Record<string, unknown>, search?: unknown, files?: unknown[], reviews?: unknown[] }} Fixture
+ * @typedef {{ body?: unknown, comments?: unknown, timeline?: unknown, pulls?: unknown, search?: unknown, files?: unknown, reviews?: unknown }} Inject
  * @typedef {{ runItemReview: (f: Fixture, env: Record<string, string | undefined>, opts: { model?: string }) => Promise<{ usd: number }> }} Runtime
  */
 
@@ -64,6 +67,16 @@ export default class BacklogRuntimeProvider {
         .../** @type {Record<string, unknown>} */ (inject.pulls),
       };
     if (inject.search !== undefined) fixture.search = inject.search;
+    if (Array.isArray(inject.files)) {
+      /** @type {unknown[]} */
+      const files = inject.files;
+      fixture.files = files;
+    }
+    if (Array.isArray(inject.reviews)) {
+      /** @type {unknown[]} */
+      const added = inject.reviews;
+      fixture.reviews = [...(fixture.reviews ?? []), ...added];
+    }
     try {
       const out = await runtime.runItemReview(
         fixture,

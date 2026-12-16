@@ -7,14 +7,18 @@ import type { RunStore } from '@custodes/core';
 import { HOTL_WRITES_PER_DAY } from '../src/agents/backlog-review/hotl.js';
 import { MAX_CALLS_PER_ROUND } from '@custodes/llm';
 import {
+  approvalAskFailure,
   DELEGATE_BATCH,
   LIST_FROM,
   inShadow,
   LIVE_INSTANCES,
+  lookWhy,
   raisesToHuman,
   type BacklogReviewAgent,
 } from '../src/agents/backlog-review.js';
 import { backlogAgents, bundle, POLICY } from '../src/agents/backlog-review/bundle.js';
+import { DeferredStore, type SqlTag } from '../src/agents/backlog-review/deferred.js';
+import { LookStore } from '../src/agents/backlog-review/look.js';
 import type { AgentsEnv } from '../src/env.js';
 import { OWASP_INSTANCE, SANDBOX_INSTANCE } from '../src/instances.js';
 import { testKillSwitch, withHaltState } from './helpers/halt-state.js';
@@ -46,7 +50,42 @@ const issue = {
 
 interface Calls {
   reads: string[];
+  /** Every call that is not a read or an approval request. */
   writes: string[];
+  /** Bundle approval requests (ADR 0033): the action types of each. */
+  approvals: string[][];
+}
+
+/** The token every fake approval answers with (ApprovalToken format). */
+const TOKEN_MAC = 'm'.repeat(32);
+/** When true, the fake broker refuses bundle approvals with this error. */
+let approvalError: string | undefined;
+
+/** The broker's 201 answer to a bundle approval request, built from the request. */
+function approvalCreated(body: string): Response {
+  if (approvalError !== undefined) return Response.json({ error: approvalError }, { status: 403 });
+  const ask = JSON.parse(body) as {
+    request: { agentId: string; runId: string; bundle: { actions: { type: string }[] } };
+    rationale: string;
+  };
+  const id = crypto.randomUUID();
+  return Response.json(
+    {
+      approval: {
+        id,
+        agentId: ask.request.agentId,
+        runId: ask.request.runId,
+        action: ask.request.bundle.actions[0],
+        rationale: ask.rationale,
+        createdAt: '2026-11-26T12:00:00.000Z',
+        expiresAt: '2026-11-29T12:00:00.000Z',
+        status: 'pending',
+        bundle: ask.request.bundle,
+      },
+      token: `${id}.1764417600.${TOKEN_MAC}`,
+    },
+    { status: 201 },
+  );
 }
 
 /** A broker that lists `open`, reads issue 7 and refuses everything else; records every call. */
@@ -56,12 +95,23 @@ let extraReads: Record<string, unknown> = {};
 let actOk = false;
 /** When true, `/v1/act` answers with a body the agent cannot parse (a broker 5xx). */
 let actBroken = false;
+/** The `model` field of every `/v1/act` request: what the broker's llm disclosure names (ADR 0033). */
+let actModels: unknown[] = [];
 
 function fakeBroker(open: unknown[], calls: Calls) {
   return withHaltState({
     fetch: (url: string, init: RequestInit) => {
+      if (url === 'https://broker.internal/v1/approvals/bundle') {
+        const ask = JSON.parse(init.body as string) as {
+          request: { bundle: { actions: { type: string }[] } };
+        };
+        calls.approvals.push(ask.request.bundle.actions.map((a) => a.type));
+        return approvalCreated(init.body as string);
+      }
       if (url !== 'https://broker.internal/v1/read') {
         calls.writes.push(url);
+        if (url === 'https://broker.internal/v1/act')
+          actModels.push((JSON.parse(init.body as string) as { model?: unknown }).model);
         if (actBroken && url === 'https://broker.internal/v1/act')
           return new Response('bad gateway', { status: 502 });
         if (actOk && url === 'https://broker.internal/v1/act')
@@ -199,7 +249,7 @@ async function inAgent<T>(
   const stub = await getAgentByName(testEnv.BacklogReviewAgent!, opts.instance ?? SANDBOX_INSTANCE);
   return runInDurableObject(stub, async (agent: BacklogReviewAgent) => {
     const i = agent as unknown as Internals;
-    const calls: Calls = { reads: [], writes: [] };
+    const calls: Calls = { reads: [], writes: [], approvals: [] };
     const model = fakeModel(script);
     const original = i.env;
     const originalClock = i.clock;
@@ -238,10 +288,24 @@ const actionRows = async () =>
 beforeEach(async () => {
   extraReads = {};
   actOk = false;
+  actModels = [];
   actBroken = false;
+  approvalError = undefined;
   mail.sent = [];
   mail.fail = false;
   await DB().exec('DROP TABLE IF EXISTS verdict_actions; DROP TABLE IF EXISTS verdicts;');
+  // Deferred actions, approval links, "Needs a look" rows and summary facts live in the Durable
+  // Object, which outlives a test.
+  for (const name of [SANDBOX_INSTANCE, OWASP_INSTANCE]) {
+    const stub = await getAgentByName(testEnv.BacklogReviewAgent!, name);
+    await runInDurableObject(stub, (a: BacklogReviewAgent) => {
+      const sql = (a as unknown as Internals).sql.bind(a);
+      sql`DROP TABLE IF EXISTS deferred_actions`;
+      sql`DROP TABLE IF EXISTS approval_links`;
+      sql`DROP TABLE IF EXISTS look_items`;
+      sql`DROP TABLE IF EXISTS summary_meta`;
+    });
+  }
   // Every migration, in order, as wrangler applies them.
   for (const sql of [
     await import('../../backlog-review/migrations/0001_verdicts.sql?raw'),
@@ -329,6 +393,8 @@ describe('backlog-review (#132 v1)', () => {
         expect(model.calls).toBe(4);
         // One direct write, and no approval request.
         expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+        // Named for the broker's llm disclosure: the model that answered (ADR 0033).
+        expect(actModels).toEqual(['openai/gpt-6.2-sol']);
       },
       { clock: wroteAt },
     );
@@ -398,7 +464,7 @@ describe('backlog-review (#132 v1)', () => {
     ]);
   });
 
-  it('removes HELP_WANTED directly and sends every other action to the digest, never to an approval (#132 cutover)', async () => {
+  it('removes HELP_WANTED directly and sends every other action to one approval (ADR 0033)', async () => {
     actOk = true;
     const helpWanted = {
       ...issue,
@@ -422,16 +488,357 @@ describe('backlog-review (#132 v1)', () => {
     const by = (t: string) =>
       acts.find((a) => (JSON.parse(a['action'] as string) as { type: string }).type === t);
     expect(by('issue.label.remove')).toMatchObject({ route: 'act', detail: 'ok' });
-    // Not a status ping (another state): the digest, as hitl.
-    expect(by('issue.comment')).toMatchObject({ route: 'digest', live: 'approval' });
-    expect(by('issue.label.add')).toMatchObject({ route: 'digest', live: 'approval' });
+    // Not a status ping (another state): into the verdict's approval.
+    expect(by('issue.comment')).toMatchObject({ route: 'approval', detail: 'approval requested' });
+    expect(by('issue.label.add')).toMatchObject({
+      route: 'approval',
+      detail: 'approval requested',
+    });
 
     // A maintainer adds HELP_WANTED back: the agent never removes it a second time (r2 of #188, M1).
     await inAgent([helpWanted], itemScript(mixed), async (agent, calls) => {
       await agent.review({ kind: 'manual' }, new Date(NOW.getTime() + 80 * 86_400_000));
       expect(calls.writes).toEqual([]);
     });
-    expect((await actionRows()).at(-2)).toMatchObject({ route: 'digest', live: 'approval' });
+    expect((await actionRows()).at(-2)).toMatchObject({
+      route: 'approval',
+      detail: 'approval requested',
+    });
+  });
+
+  it('asks one approval per verdict after the HOTL write, with a fresh read, and keeps the token in the Durable Object only (ADR 0033)', async () => {
+    actOk = true;
+    const helpWanted = {
+      ...issue,
+      labels: [{ name: 'ACK_OBTAINED' }, { name: 'HELP_WANTED' }],
+    };
+    extraReads = { issue: helpWanted };
+    const mixed: BacklogVerdict = {
+      ...verdict,
+      state: 'waiting_maintainer',
+      actions: [
+        { type: 'issue.comment', repo: REPO, issue: 7, body: '@jmanico could you decide?' },
+        { type: 'issue.label.remove', repo: REPO, issue: 7, labels: ['HELP_WANTED'] },
+        { type: 'issue.label.add', repo: REPO, issue: 7, labels: ['WAITING_UPDATE'] },
+      ],
+    };
+    await inAgent([helpWanted], itemScript(mixed), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      // One bundle, in BUNDLE_ORDER, asked after the item was read again.
+      expect(calls.approvals).toEqual([['issue.label.add', 'issue.comment']]);
+      expect(calls.reads.filter((r) => r === 'issue')).toHaveLength(2);
+      const links = (agent as unknown as Internals).sql`SELECT * FROM approval_links`;
+      expect(links).toEqual([
+        expect.objectContaining({
+          kind: 'issue',
+          issue: 7,
+          token: expect.stringMatching(new RegExp(`\\.${TOKEN_MAC}$`)) as unknown,
+          expires_at: '2026-11-29T12:00:00.000Z',
+          reported_at: null,
+        }),
+      ]);
+      const [v] = await rows();
+      expect(links[0]).toMatchObject({ run_id: v?.['run_id'] });
+    });
+    // The token never reaches D1.
+    const dump = JSON.stringify([await rows(), await actionRows()]);
+    expect(dump).not.toContain(TOKEN_MAC);
+  });
+
+  it('records why the broker made no approval as an enum (ADR 0033)', async () => {
+    approvalError = 'too many pending approvals';
+    const unsure = { ...verdict, confidence: 'medium', uncertainBecause: ['scope_judgment'] };
+    await inAgent([issue], itemScript(unsure), async (agent, calls) => {
+      const sql = (agent as unknown as Internals).sql.bind(agent);
+      sql`DROP TABLE IF EXISTS approval_links`;
+      sql`DROP TABLE IF EXISTS look_items`;
+      sql`DROP TABLE IF EXISTS summary_meta`;
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.approvals).toHaveLength(1);
+      expect(sql`SELECT name FROM sqlite_master WHERE name = 'approval_links'`).toEqual([]);
+    });
+    expect((await actionRows())[0]).toMatchObject({
+      route: 'approval',
+      detail: 'approval refused:pending_cap',
+    });
+  });
+
+  it('defers a status ping on a busy item, then sends it unchanged after 5 quiet days with no model call (ADR 0033)', async () => {
+    actOk = true;
+    const busy = { ...issue, updated_at: '2026-11-25T12:00:00Z' };
+    extraReads = { issue: busy };
+    await inAgent([busy], itemScript(verdict), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual([]);
+      expect(calls.approvals).toEqual([]);
+      const [d] = new DeferredStore(
+        (agent as unknown as Internals).sql.bind(agent) as SqlTag,
+      ).all();
+      expect(d).toMatchObject({
+        issue: 7,
+        hotl_class: 'status_ping',
+        reason: 'not_quiet',
+        retry_after: '2026-11-30T12:00:00.000Z',
+        item_updated_at: busy.updated_at,
+        model: 'openai/gpt-6.2-sol',
+      });
+    });
+    expect((await actionRows())[0]).toMatchObject({ route: 'drop', detail: 'deferred:not_quiet' });
+    // Too early: nothing happens, and the item is not due (its verdict is recent and unchanged).
+    await inAgent([busy], [], async (agent, calls, model) => {
+      await agent.review({ kind: 'manual' }, new Date('2026-11-27T12:00:00Z'));
+      expect(calls.writes).toEqual([]);
+      expect(model.calls).toBe(0);
+    });
+    // Five quiet days later, unchanged: the stored ping goes out with a fresh read, no model call,
+    // and the item is not reviewed again in this run.
+    const later = new Date('2026-12-01T12:00:00Z');
+    await inAgent(
+      [busy],
+      [],
+      async (agent, calls, model) => {
+        expect(await agent.review({ kind: 'manual' }, later)).toMatchObject({ selected: 0 });
+        expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+        expect(actModels).toEqual(['openai/gpt-6.2-sol']);
+        expect(model.calls).toBe(0);
+        expect(
+          new DeferredStore((agent as unknown as Internals).sql.bind(agent) as SqlTag).all(),
+        ).toEqual([]);
+      },
+      { clock: new Date(later.getTime() + 1_000) },
+    );
+    // The D1 row is now the HOTL write, for the e-mail and the cooldowns.
+    expect((await actionRows())[0]).toMatchObject({ route: 'act', detail: 'ok' });
+    expect((await rows())[0]).toMatchObject({ issue_updated_at: '2026-12-01T12:00:01.000Z' });
+  });
+
+  it('removes HELP_WANTED directly when the ping of the same verdict is deferred (not quiet)', async () => {
+    actOk = true;
+    const busy = {
+      ...issue,
+      labels: [{ name: 'ACK_OBTAINED' }, { name: 'HELP_WANTED' }],
+      updated_at: '2026-11-25T12:00:00Z',
+    };
+    extraReads = { issue: busy };
+    const both: BacklogVerdict = {
+      ...verdict,
+      actions: [
+        ...verdict.actions,
+        { type: 'issue.label.remove', repo: REPO, issue: 7, labels: ['HELP_WANTED'] },
+      ],
+    };
+    await inAgent([busy], itemScript(both), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      // The removal is the only direct write left; nothing goes to an approval.
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      expect(calls.approvals).toEqual([]);
+    });
+    const actions = await actionRows();
+    expect(actions.map((a) => [a['route'], a['detail']])).toEqual([
+      ['drop', 'deferred:not_quiet'],
+      ['act', 'ok'],
+    ]);
+  });
+
+  it('lists a verdict that needs a human but proposes nothing under Needs a look (ADR 0033)', async () => {
+    const unsure = {
+      ...verdict,
+      actions: [],
+      state: 'waiting_maintainer',
+      confidence: 'medium',
+      uncertainBecause: ['scope_judgment'],
+    };
+    await inAgent([issue], itemScript(unsure), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.approvals).toEqual([]);
+      const rows = new LookStore(
+        (agent as unknown as Internals).sql.bind(agent) as SqlTag,
+      ).unreported();
+      expect(rows).toEqual([
+        expect.objectContaining({ issue: 7, kind: 'issue', why: 'no_proposal', reported_at: null }),
+      ]);
+      // Listed in one e-mail, with the issue link, then not again.
+      expect(await agent.summary(NOW, true)).toMatchObject({ ok: true });
+      expect(await agent.summary(NOW, true)).toMatchObject({ detail: 'nothing to report' });
+    });
+    expect(mail.sent).toHaveLength(1);
+    expect(mail.sent[0]?.text).toContain(
+      `#7: needs a human, nothing proposed https://github.com/${REPO}/issues/7`,
+    );
+  });
+
+  it('drops a deferred action when its item closed, and lists one deferred for 7 days under Needs a look (ADR 0033)', async () => {
+    const busy = { ...issue, updated_at: '2026-11-25T12:00:00Z' };
+    extraReads = { issue: busy };
+    await inAgent([busy], itemScript(verdict), async (agent) => {
+      await agent.review({ kind: 'manual' }, NOW);
+    });
+    // The issue closed: not listed as open any more.
+    await inAgent([], [], async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, new Date('2026-12-01T12:00:00Z'));
+      expect(calls.writes).toEqual([]);
+      expect(
+        new DeferredStore((agent as unknown as Internals).sql.bind(agent) as SqlTag).all(),
+      ).toEqual([]);
+    });
+
+    await inAgent([busy], [], async (agent, calls) => {
+      const deferred = new DeferredStore((agent as unknown as Internals).sql.bind(agent) as SqlTag);
+      const row = {
+        issue: 7,
+        kind: 'issue' as const,
+        run_id: 'r',
+        position: 0,
+        action: JSON.stringify(verdict.actions[0]),
+        hotl_class: 'status_ping' as const,
+        reason: 'cooldown' as const,
+        retry_after: NOW.toISOString(),
+        first_at: new Date(NOW.getTime() - 8 * 86_400_000).toISOString(),
+        item_updated_at: busy.updated_at,
+        model: 'openai/gpt-6.2-sol',
+      };
+      deferred.replaceFor(7, [row]);
+      expect(deferred.all()).toEqual([expect.objectContaining({ needs_look: 0 })]);
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual([]);
+      expect(deferred.all()).toEqual([expect.objectContaining({ needs_look: 1 })]);
+      // A re-review deferring the same class keeps the first date, so it stays under Needs a look.
+      deferred.replaceFor(7, [{ ...row, first_at: NOW.toISOString() }]);
+      expect(deferred.all()).toEqual([
+        expect.objectContaining({ first_at: row.first_at, needs_look: 1 }),
+      ]);
+    });
+  });
+
+  it('drops a deferred action when the fresh read shows a change the list read missed (#225 L3)', async () => {
+    actOk = true;
+    const listed = { ...issue, updated_at: '2026-11-25T12:00:00Z' };
+    // The run's list read still shows the old time; the snapshot read just before the replay does not.
+    extraReads = { issue: { ...listed, updated_at: '2026-12-01T11:59:00Z' } };
+    await inAgent([listed], [], async (agent, calls) => {
+      const deferred = new DeferredStore((agent as unknown as Internals).sql.bind(agent) as SqlTag);
+      deferred.replaceFor(7, [
+        {
+          issue: 7,
+          kind: 'issue' as const,
+          run_id: 'r',
+          position: 0,
+          action: JSON.stringify(verdict.actions[0]),
+          hotl_class: 'status_ping' as const,
+          reason: 'cooldown' as const,
+          retry_after: NOW.toISOString(),
+          first_at: NOW.toISOString(),
+          item_updated_at: listed.updated_at,
+          model: 'openai/gpt-6.2-sol',
+        },
+      ]);
+      await agent.review({ kind: 'manual' }, new Date('2026-12-01T12:00:00Z'));
+      expect(calls.writes).toEqual([]);
+      expect(deferred.all()).toEqual([]);
+    });
+  });
+
+  it('adds HELP_WANTED directly to an unclaimed issue, unless a maintainer removed it (ADR 0033)', async () => {
+    actOk = true;
+    const unclaimed = { ...issue, labels: [{ name: 'ACK_OBTAINED' }], assignees: [] };
+    extraReads = { issue: unclaimed };
+    const add: BacklogVerdict = {
+      ...verdict,
+      state: 'waiting_maintainer',
+      evidence: [],
+      actions: [{ type: 'issue.label.add', repo: REPO, issue: 7, labels: ['HELP_WANTED'] }],
+    };
+    await inAgent([unclaimed], itemScript(add), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      expect(calls.reads).toContain('timeline');
+    });
+    await DB().exec('DELETE FROM verdict_actions; DELETE FROM verdicts;');
+    extraReads = {
+      issue: { ...unclaimed, number: 8 },
+      timeline: [{ event: 'unlabeled', label: { name: 'HELP_WANTED' }, actor: { login: 'x' } }],
+    };
+    const eight = { ...unclaimed, number: 8 };
+    const on8 = {
+      ...add,
+      target: { ...add.target, number: 8 },
+      actions: [{ type: 'issue.label.add', repo: REPO, issue: 8, labels: ['HELP_WANTED'] }],
+    };
+    const script = [
+      toolUse(0, 'delegate', { role: 'item-review', target: on8.target }),
+      toolUse(1, 'issue', { repo: REPO, number: 8 }),
+      answer(2, on8),
+      answer(3, { proposals: [] }),
+    ];
+    // The policy's maintainer list decides whose removal counts (the sandbox lists none).
+    const saved = POLICY.maintainers[REPO];
+    POLICY.maintainers[REPO] = ['x'];
+    try {
+      await inAgent([eight], script, async (agent, calls) => {
+        await agent.review({ kind: 'manual' }, NOW);
+        expect(calls.writes).toEqual([]);
+        expect(calls.approvals).toEqual([['issue.label.add']]);
+      });
+    } finally {
+      if (saved === undefined) Reflect.deleteProperty(POLICY.maintainers, REPO);
+      else POLICY.maintainers[REPO] = saved;
+    }
+  });
+
+  it('pings first and adds HELP_WANTED at the next run when one verdict has both (one direct write per verdict)', async () => {
+    actOk = true;
+    const unclaimed = { ...issue, assignees: [] };
+    extraReads = { issue: unclaimed };
+    const both: BacklogVerdict = {
+      ...verdict,
+      actions: [
+        ...verdict.actions,
+        { type: 'issue.label.add', repo: REPO, issue: 7, labels: ['HELP_WANTED'] },
+      ],
+    };
+    await inAgent([unclaimed], itemScript(both), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      // Only the ping: a label add first would leave the ping without its snapshot.
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      expect(calls.approvals).toEqual([]);
+    });
+    expect((await actionRows()).map((a) => [a['route'], a['detail']])).toEqual([
+      ['drop', 'deferred:next_run'],
+      ['act', 'ok'],
+    ]);
+    await inAgent([unclaimed], [], async (agent, calls, model) => {
+      await agent.review({ kind: 'manual' }, new Date(NOW.getTime() + 3_600_000));
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      expect(model.calls).toBe(0);
+    });
+    expect((await actionRows()).map((a) => [a['route'], a['detail']])).toEqual([
+      ['act', 'ok'],
+      ['act', 'ok'],
+    ]);
+  });
+
+  it('lists only the newest approval link of an item: the broker superseded the earlier one', async () => {
+    const unsure = { ...verdict, confidence: 'medium', uncertainBecause: ['scope_judgment'] };
+    const ids: unknown[] = [];
+    await inAgent([issue], itemScript(unsure), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.approvals).toHaveLength(1);
+      const sql = (agent as unknown as Internals).sql.bind(agent);
+      ids.push(...sql`SELECT approval_id FROM approval_links`);
+    });
+    // The item changed: reviewed again, a second approval asked.
+    const changed = { ...issue, updated_at: '2026-11-26T12:30:00Z' };
+    extraReads = { issue: changed };
+    await inAgent([changed], itemScript(unsure), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, new Date(NOW.getTime() + 3_600_000));
+      expect(calls.approvals).toHaveLength(1);
+      const sql = (agent as unknown as Internals).sql.bind(agent);
+      const links = sql`SELECT approval_id, issue FROM approval_links`;
+      expect(links).toEqual([expect.objectContaining({ issue: 7 })]);
+      const id = (r: unknown) => (r as { approval_id: string }).approval_id;
+      expect(id(links[0])).not.toBe(id(ids[0]));
+    });
   });
 
   it('stops before the write when the kill switch is set after the answer (#132 cutover)', async () => {
@@ -486,11 +893,12 @@ describe('backlog-review (#132 v1)', () => {
       await agent.review({ kind: 'manual' }, NOW);
       expect(calls.writes).toEqual([]);
     });
+    // The class holds, its cooldown does not: deferred (ADR 0033), never an approval.
     const latest = (await actionRows()).at(-1);
-    expect(latest).toMatchObject({ route: 'digest', live: 'approval' });
+    expect(latest).toMatchObject({ route: 'drop', detail: 'deferred:cooldown' });
   });
 
-  it('holds HOTL writes over the daily cap in the digest (#132 cutover: 5 a day)', async () => {
+  it('defers HOTL writes over the daily cap (#132 cutover: 5 a day; ADR 0033)', async () => {
     actOk = true;
     await inAgent([issue], itemScript(verdict), async (agent, calls) => {
       const s = await (agent as unknown as { runStore(): Promise<RunStore> }).runStore();
@@ -500,8 +908,7 @@ describe('backlog-review (#132 v1)', () => {
       await agent.review({ kind: 'manual' }, NOW);
       expect(calls.writes).toEqual([]);
     });
-    // live 'act': a HOTL class the cap held.
-    expect((await actionRows())[0]).toMatchObject({ route: 'digest', live: 'act' });
+    expect((await actionRows())[0]).toMatchObject({ route: 'drop', detail: 'deferred:daily_cap' });
   });
 
   it('never acts on a verdict whose reads failed or were clipped (security review of #178, r4)', async () => {
@@ -521,7 +928,10 @@ describe('backlog-review (#132 v1)', () => {
       await agent.review({ kind: 'manual' }, NOW);
       expect(calls.writes).toEqual([]);
     });
-    expect((await actionRows())[0]).toMatchObject({ route: 'digest', live: 'approval' });
+    expect((await actionRows())[0]).toMatchObject({
+      route: 'approval',
+      detail: 'approval requested',
+    });
   });
 
   it('raises a verdict short of high confidence to a human in code', async () => {
@@ -540,7 +950,7 @@ describe('backlog-review (#132 v1)', () => {
     // Stored as routed: the model said false, code raised it.
     expect(v).toMatchObject({ confidence: 'medium', needs_human: 1 });
     const [a] = await actionRows();
-    expect(a).toMatchObject({ route: 'digest', live: 'approval' });
+    expect(a).toMatchObject({ route: 'approval', detail: 'approval requested' });
   });
 
   it('keeps a close backed by a merged PR that names the issue (pull is readable for evidence)', async () => {
@@ -590,7 +1000,7 @@ describe('backlog-review (#132 v1)', () => {
     ];
     await inAgent([issue], script, (agent) => agent.review({ kind: 'manual' }, NOW));
     const [a] = await actionRows();
-    expect(a).toMatchObject({ route: 'digest', live: 'approval' });
+    expect(a).toMatchObject({ route: 'approval', detail: 'approval requested' });
   });
 
   it('reviews a settled community pull request as kind pull: the full-review label acts, the comment waits (#132 v2, ADR 0030)', async () => {
@@ -648,7 +1058,10 @@ describe('backlog-review (#132 v1)', () => {
       acts.find((a) => (JSON.parse(String(a['action'])) as { type: string }).type === t);
     expect(byType('issue.label.add')).toMatchObject({ route: 'act' });
     // A comment on a pull request stays in the digest (#207).
-    expect(byType('issue.comment')).toMatchObject({ route: 'digest', live: 'approval' });
+    expect(byType('issue.comment')).toMatchObject({
+      route: 'approval',
+      detail: 'approval requested',
+    });
   });
 
   /** A settled community PR, a needs_full_review verdict asking only for the full-review label. */
@@ -723,6 +1136,107 @@ describe('backlog-review (#132 v1)', () => {
     return { script, earlier };
   };
 
+  it('approves CI first and adds the full-review label at the next run, with no model call (ADR 0033)', async () => {
+    actOk = true;
+    const { script } = fullReviewCase();
+    const v = JSON.parse((script[2] as { content: { text: string }[] }).content[0]!.text) as {
+      actions: unknown[];
+    };
+    const ci = { type: 'pr.ci.approve', repo: REPO, pull: 12, headSha: 'c'.repeat(40) };
+    const withCi = [
+      script[0],
+      script[1],
+      answer(2, { ...v, actions: [...v.actions, ci] }),
+      script[3],
+    ];
+    await inAgent([], withCi, async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      // One direct write: the CI approval; no approval request.
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      expect(calls.approvals).toEqual([]);
+    });
+    const types = async () =>
+      (await actionRows()).map((a) => [
+        (JSON.parse(a['action'] as string) as { type: string }).type,
+        a['route'],
+        a['detail'],
+      ]);
+    expect(await types()).toEqual([
+      ['issue.label.add', 'drop', 'deferred:next_run'],
+      ['pr.ci.approve', 'act', 'ok'],
+    ]);
+    const later = new Date(NOW.getTime() + 3_600_000);
+    await inAgent([], [], async (agent, calls, model) => {
+      await agent.review({ kind: 'manual' }, later);
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      expect(model.calls).toBe(0);
+    });
+    expect(await types()).toEqual([
+      ['issue.label.add', 'act', 'ok'],
+      ['pr.ci.approve', 'act', 'ok'],
+    ]);
+  });
+
+  it('keeps a due deferred action of an item that already wrote in this run for the next run', async () => {
+    actOk = true;
+    const { script } = fullReviewCase();
+    const v = JSON.parse((script[2] as { content: { text: string }[] }).content[0]!.text) as {
+      actions: unknown[];
+    };
+    const ci = { type: 'pr.ci.approve', repo: REPO, pull: 12, headSha: 'c'.repeat(40) };
+    const withCi = [
+      script[0],
+      script[1],
+      answer(2, { ...v, actions: [...v.actions, ci] }),
+      script[3],
+    ];
+    // The day's CI approvals are used up: the CI approval defers (daily_cap), the label too (next_run).
+    await inAgent([], withCi, async (agent, calls) => {
+      const sql = (agent as unknown as Internals).sql.bind(agent);
+      const at = new Date(NOW.getTime() - 3_600_000).toISOString();
+      for (let i = 0; i < 10; i++)
+        sql`INSERT INTO hotl_marks (issue, type, at) VALUES (${99}, ${'pr.ci.approve'}, ${at})`;
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.writes).toEqual([]);
+    });
+    expect((await actionRows()).map((a) => a['detail'])).toEqual([
+      'deferred:next_run',
+      'deferred:daily_cap',
+    ]);
+    // A day later both are due: one writes, the other waits for the next run.
+    const second = new Date(NOW.getTime() + 25 * 3_600_000);
+    const wroteAt = new Date(second.getTime() + 1_000);
+    await inAgent(
+      [],
+      [],
+      async (agent, calls, model) => {
+        await agent.review({ kind: 'manual' }, second);
+        expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+        expect(model.calls).toBe(0);
+        const left = new DeferredStore(
+          (agent as unknown as Internals).sql.bind(agent) as SqlTag,
+        ).all();
+        expect(left).toHaveLength(1);
+      },
+      { clock: wroteAt },
+    );
+    // The write changed the pull request's updated_at; the kept action still runs.
+    const pr = {
+      ...(extraReads['pull'] as Record<string, unknown>),
+      updated_at: wroteAt.toISOString(),
+    };
+    extraReads = { pulls: [pr], pull: pr, pull_reviews: [] };
+    await inAgent([], [], async (agent, calls, model) => {
+      await agent.review({ kind: 'manual' }, new Date(second.getTime() + 3_600_000));
+      expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
+      expect(model.calls).toBe(0);
+    });
+    expect((await actionRows()).map((a) => [a['route'], a['detail']])).toEqual([
+      ['act', 'ok'],
+      ['act', 'ok'],
+    ]);
+  });
+
   it('holds the add while another pull request carries the label from the last hour (option D)', async () => {
     actOk = true;
     const { script } = fullReviewCase();
@@ -737,8 +1251,11 @@ describe('backlog-review (#132 v1)', () => {
       await agent.review({ kind: 'manual' }, NOW);
       expect(calls.writes).toEqual([]);
     });
-    // No cooldown: the pull request comes back at the 72-hour re-review.
-    expect((await actionRows()).at(-1)).toMatchObject({ route: 'digest', live: 'approval' });
+    // Deferred to the next run: no cooldown starts.
+    expect((await actionRows()).at(-1)).toMatchObject({
+      route: 'drop',
+      detail: 'deferred:review_running',
+    });
   });
 
   it('adds the full-review label to one pull request per run (option D)', async () => {
@@ -772,7 +1289,11 @@ describe('backlog-review (#132 v1)', () => {
       expect(calls.writes).toEqual(['https://broker.internal/v1/act']);
     });
     const routes = (await actionRows()).map((a) => a['route']);
-    expect(routes.sort()).toEqual(['act', 'digest']);
+    // The second add waits for the next run (run_cap).
+    expect(routes.sort()).toEqual(['act', 'drop']);
+    expect((await actionRows()).find((a) => a['route'] === 'drop')).toMatchObject({
+      detail: 'deferred:run_cap',
+    });
   });
 
   it('leaves no cooldown mark after the broker refused the add, so the next re-review acts (ADR 0030, P2)', async () => {
@@ -829,7 +1350,10 @@ describe('backlog-review (#132 v1)', () => {
       await agent.review({ kind: 'manual' }, NOW);
       expect(calls.writes).toEqual([]);
     });
-    expect((await actionRows()).at(-1)).toMatchObject({ route: 'digest', live: 'approval' });
+    expect((await actionRows()).at(-1)).toMatchObject({
+      route: 'drop',
+      detail: 'deferred:cooldown',
+    });
   });
 
   it('asks again at the next re-review when the broker refused the add by a cap (ADR 0030, P2)', async () => {
@@ -975,7 +1499,10 @@ describe('backlog-review (#132 v1)', () => {
     const [v] = await rows();
     expect(v).toMatchObject({ issue: 7, status: 'ok', state: 'waiting_author' });
     // live 'approval': held by the fallback gate, not by a cap ('act').
-    expect((await actionRows())[0]).toMatchObject({ route: 'digest', live: 'approval' });
+    expect((await actionRows())[0]).toMatchObject({
+      route: 'approval',
+      detail: 'approval requested',
+    });
   });
 
   it('lists open issues from 2000, not the epoch: GitHub returns nothing for since=1970 (first OWASP run)', async () => {
@@ -1010,6 +1537,15 @@ describe('backlog-review (#132 v1)', () => {
     expect(backlogAgents(REPO).root.prompt).toContain(`at most ${String(DELEGATE_BATCH)}`);
   });
 
+  it('maps a refused approval request to its enum, never the broker text (ADR 0033)', () => {
+    expect(approvalAskFailure(403, 'too many pending approvals')).toBe('pending_cap');
+    expect(approvalAskFailure(403, 'too many approval requests this hour')).toBe('rate');
+    expect(approvalAskFailure(403, 'stale: the target changed since the proposal')).toBe('stale');
+    expect(approvalAskFailure(502)).toBe('broker_down');
+    expect(approvalAskFailure(0, 'supervisor_hold')).toBe('supervisor_hold');
+    expect(approvalAskFailure(403, 'issue.comment: mentions a stranger')).toBe('refused');
+  });
+
   it('raises to a human below high confidence, on any doubt, or for an unknown state', () => {
     expect(raisesToHuman(verdict)).toBe(false);
     expect(raisesToHuman({ ...verdict, confidence: 'medium' })).toBe(true);
@@ -1032,86 +1568,12 @@ describe('backlog-review (#132 v1)', () => {
   });
 });
 
-describe('check-digest-action (the /backlog-digest gate, threat model E1)', () => {
-  const R = 'OWASP/CheatSheetSeries';
-  const ROW = { repo: R, issue: 7 };
-  const check = async (action: unknown, row = ROW) =>
-    (await import('../scripts/check-digest-action.js')).checkAction(action, row);
-
-  it('passes a policy-allowed comment and lists mentions that are not maintainers', async () => {
-    expect(
-      await check({
-        type: 'issue.comment',
-        repo: R,
-        issue: 7,
-        body: 'Any news, @volunteer? cc @jmanico',
-      }),
-    ).toMatchObject({
-      ok: true,
-      type: 'issue.comment',
-      mentions: ['volunteer'],
-      action: { type: 'issue.comment', issue: 7 },
-    });
-  });
-
-  it('refuses what the broker would refuse', async () => {
-    expect(await check({ type: 'pr.merge', repo: R, pull: 7 })).toMatchObject({ ok: false });
-    expect(
-      await check({ type: 'issue.comment', repo: R, issue: 7, body: 'see https://evil.example' }),
-    ).toMatchObject({ ok: false, problem: 'link' });
-    expect(
-      await check({
-        type: 'issue.label.add',
-        repo: R,
-        issue: 7,
-        // custodes_cheatsheet_review is granted since #132 v2 (ADR 0024); jules never is.
-        labels: ['jules'],
-      }),
-    ).toMatchObject({ ok: false });
-    expect(
-      await check(
-        { type: 'issue.comment', repo: 'evil/repo', issue: 7, body: 'hi' },
-        { repo: 'evil/repo', issue: 7 },
-      ),
-    ).toMatchObject({ ok: false, denial: 'repo evil/repo not allowed' });
-  });
-
-  it('refuses removing a trigger label: it would cancel a review (review of #180)', async () => {
-    expect(
-      await check({
-        type: 'issue.label.remove',
-        repo: R,
-        issue: 7,
-        labels: ['custodes_cheatsheet_review'],
-      }),
-    ).toMatchObject({ ok: false, denial: 'label custodes_cheatsheet_review may only be added' });
-  });
-
-  it('refuses a comment that mentions the operator it is posted as (#179 review, L1)', async () => {
-    expect(
-      await check({
-        type: 'issue.comment',
-        repo: R,
-        issue: 7,
-        body: '@mackowski, could you check?',
-      }),
-    ).toMatchObject({ ok: false, problem: 'mentions the operator' });
+describe('OPERATOR_LOGIN', () => {
+  it('is the account operator-preferences.md names (#179)', async () => {
     const { OPERATOR_LOGIN } = await import('../src/agents/backlog-review/bundle.js');
     const prefs = (await import('../src/agents/backlog-review/context/operator-preferences.md'))
       .default;
     expect(prefs).toContain(`\`${OPERATOR_LOGIN}\``);
-  });
-
-  it('refuses an action about another item than its row (security review of #168, M2)', async () => {
-    expect(
-      await check({
-        type: 'issue.close',
-        repo: R,
-        issue: 9,
-        body: 'Done.',
-        stateReason: 'completed',
-      }),
-    ).toMatchObject({ ok: false, denial: 'action is about another item than its row' });
   });
 });
 
@@ -1250,23 +1712,94 @@ describe('summary e-mail (#132 cutover)', () => {
     });
     expect(mail.sent).toHaveLength(1);
     const [m] = mail.sent;
-    expect(m?.subject).toBe(`[custodes] backlog-review ${REPO}: 1 done, 0 waiting in the digest`);
+    expect(m?.subject).toBe(
+      `[custodes] backlog-review ${REPO}: 1 done, 0 waiting for your approval`,
+    );
     expect(m?.html).toContain(`href="https://github.com/${REPO}/issues/7"`);
     // Model text: escaped, links removed, a mention stays plain text.
     expect(m?.html).toContain('&lt;script&gt;');
     expect(m?.html).not.toContain('<script>');
     expect(m?.html).not.toContain('evil.example');
-    expect(m?.html.match(/href="/g)).toHaveLength(1);
+    // The issue link and the configured stop link (#211), nothing from model text.
+    expect(m?.html.match(/href="/g)).toHaveLength(2);
+    expect(m?.html).toContain('href="https://custodes.work/admin/kill-switch/page"');
+    expect(
+      m?.text.trimEnd().endsWith('Stop agents: https://custodes.work/admin/kill-switch/page'),
+    ).toBe(true);
   });
 
-  it('counts proposals waiting in the digest by state, numbers only', async () => {
-    await (await store()).record(actRow('d', 'digest'), ctx);
-    await inAgent([], [], async (agent) => {
+  it('lists an approval with its link once, after a successful send, and counts a refused one (ADR 0033)', async () => {
+    const unsure = { ...verdict, confidence: 'medium', uncertainBecause: ['scope_judgment'] };
+    await inAgent([issue], itemScript(unsure), async (agent, calls) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(calls.approvals).toHaveLength(1);
+      mail.fail = true;
+      expect(await agent.summary(NOW, true)).toMatchObject({ ok: false });
+      mail.fail = false;
       expect(await agent.summary(NOW, true)).toMatchObject({ ok: true });
+      // Listed once: the next summary has nothing new.
+      expect(await agent.summary(NOW, true)).toMatchObject({ detail: 'nothing to report' });
     });
-    expect(mail.sent[0]?.text).toContain('Waiting in /backlog-digest: waiting_author 1');
-    // A waiting proposal's reason is not in the e-mail.
-    expect(mail.sent[0]?.text).not.toContain('script');
+    expect(mail.sent).toHaveLength(1);
+    const m = mail.sent[0];
+    expect(m?.subject).toBe(
+      `[custodes] backlog-review ${REPO}: 0 done, 1 waiting for your approval`,
+    );
+    expect(m?.text).toContain('#7 waiting_author: issue.comment');
+    const links = [...(m?.html ?? '').matchAll(/href="([^"]*)"/g)].map((x) => x[1]);
+    expect(links).toEqual([
+      `https://github.com/${REPO}/issues/7`,
+      expect.stringMatching(
+        new RegExp(
+          `^https://custodes\\.work/admin/approvals/link/[0-9a-f-]{36}\\.1764417600\\.${TOKEN_MAC}$`,
+        ),
+      ),
+      'https://custodes.work/admin/kill-switch/page',
+    ]);
+  });
+
+  it('counts an approval the broker refused under "Approvals not created", once', async () => {
+    approvalError = 'too many pending approvals';
+    const unsure = { ...verdict, confidence: 'medium', uncertainBecause: ['scope_judgment'] };
+    await inAgent([issue], itemScript(unsure), async (agent) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(await agent.summary(NOW, true)).toMatchObject({ ok: true });
+      expect(await agent.summary(NOW, true)).toMatchObject({ detail: 'nothing to report' });
+    });
+    expect(mail.sent).toHaveLength(1);
+    expect(mail.sent[0]?.text).toContain('Approvals not created: pending_cap 1');
+  });
+
+  it('counts a link past its expiry as no longer pending, whatever was decided', async () => {
+    const unsure = { ...verdict, confidence: 'medium', uncertainBecause: ['scope_judgment'] };
+    await inAgent([issue], itemScript(unsure), async (agent) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(await agent.summary(NOW, true)).toMatchObject({ ok: true });
+      // The link expires 2026-11-29T12:00Z; this agent cannot see whether it was approved.
+      expect(await agent.summary(new Date('2026-11-30T12:00:00Z'), true)).toMatchObject({
+        ok: true,
+      });
+    });
+    expect(mail.sent).toHaveLength(2);
+    expect(mail.sent[0]?.text).not.toContain('Links no longer pending');
+    expect(mail.sent[1]?.text).toContain(
+      'Links no longer pending (approved, rejected or expired): 1',
+    );
+  });
+
+  it('sends the 07:00 heartbeat on a quiet day, with the last run time, but not at 16:00', async () => {
+    // 06:00 UTC in November is 07:00 in Warsaw; 15:00 UTC is 16:00.
+    await inAgent([], [], async (agent) => {
+      await agent.review({ kind: 'manual' }, NOW);
+      expect(await agent.summary(new Date('2026-11-27T15:00:00Z'))).toMatchObject({
+        detail: 'nothing to report',
+      });
+      expect(await agent.summary(new Date('2026-11-27T06:00:00Z'))).toMatchObject({ ok: true });
+    });
+    expect(mail.sent).toHaveLength(1);
+    expect(mail.sent[0]?.text).toContain(
+      'Last run: 2026-11-26 12:00 UTC · approval links not expired: 0',
+    );
   });
 
   it('sends nothing when nothing happened and nothing waits, outside the hours, or while halted', async () => {
@@ -1282,5 +1815,82 @@ describe('summary e-mail (#132 cutover)', () => {
     });
     expect(mail.sent).toEqual([]);
     expect(await reported()).toEqual([{ reported_at: null }]);
+  });
+});
+
+describe('lookWhy (ADR 0033)', () => {
+  const HEAD = 'a'.repeat(40);
+  const pullVerdict: BacklogVerdict = {
+    ...verdict,
+    target: { repo: REPO, kind: 'pull', number: 12 },
+    actions: [],
+    state: 'needs_rereview',
+  };
+  const reads = (over: Record<string, unknown> = {}) => {
+    const data: Record<string, unknown> = {
+      pull: { head: { sha: HEAD } },
+      pull_runs: {
+        workflow_runs: [{ head_sha: HEAD, status: 'completed', conclusion: 'action_required' }],
+      },
+      pull_files: [{ filename: 'cheatsheets/A.md' }, { filename: 'scripts/x.py' }],
+      pull_reviews: [{ user: { login: 'mackowski' }, state: 'APPROVED', commit_id: HEAD }],
+      ...over,
+    };
+    const read: Parameters<typeof lookWhy>[2] = (req) =>
+      Promise.resolve(
+        data[req.resource] === null
+          ? { ok: false as const, reason: 'x' }
+          : {
+              ok: true as const,
+              data:
+                Array.isArray(data[req.resource]) && (req.query.page ?? 1) > 1
+                  ? []
+                  : data[req.resource],
+            },
+      );
+    return read;
+  };
+
+  it('confirms ci_not_markdown only with held runs and a file that is not Markdown', async () => {
+    const v = { ...pullVerdict, byHand: 'ci_not_markdown' as const };
+    expect(await lookWhy(v, [], reads())).toBe('by_hand:ci_not_markdown');
+    expect(await lookWhy(v, [], reads({ pull_files: [{ filename: 'cheatsheets/A.md' }] }))).toBe(
+      'by_hand_unconfirmed',
+    );
+    expect(await lookWhy(v, [], reads({ pull_runs: { workflow_runs: [] } }))).toBe(
+      'by_hand_unconfirmed',
+    );
+    expect(await lookWhy(v, [], reads({ pull_files: null }))).toBe('by_hand_unconfirmed');
+    // An issue has no CI: never confirmed.
+    expect(await lookWhy({ ...v, target: { ...v.target, kind: 'issue' } }, [], reads())).toBe(
+      'by_hand_unconfirmed',
+    );
+  });
+  it("confirms already_approved only with the operator's approval at the head", async () => {
+    const v = {
+      ...pullVerdict,
+      state: 'ready_to_merge' as const,
+      byHand: 'already_approved' as const,
+    };
+    expect(await lookWhy(v, [], reads())).toBe('by_hand:already_approved');
+    expect(
+      await lookWhy(
+        v,
+        [],
+        reads({
+          pull_reviews: [{ user: { login: 'jmanico' }, state: 'APPROVED', commit_id: HEAD }],
+        }),
+      ),
+    ).toBe('by_hand_unconfirmed');
+  });
+  it('lists a needsHuman or ready_to_merge verdict whose actions all dropped, not one with a proposal', async () => {
+    const v = { ...pullVerdict, needsHuman: true };
+    expect(await lookWhy(v, [{ route: 'drop' }], reads())).toBe('no_proposal');
+    expect(await lookWhy({ ...pullVerdict, state: 'ready_to_merge' }, [], reads())).toBe(
+      'no_proposal',
+    );
+    expect(await lookWhy(v, [{ route: 'approval' }], reads())).toBeUndefined();
+    expect(await lookWhy(v, [{ route: 'defer' }], reads())).toBeUndefined();
+    expect(await lookWhy(pullVerdict, [], reads())).toBeUndefined();
   });
 });

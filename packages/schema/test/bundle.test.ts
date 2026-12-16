@@ -8,6 +8,7 @@ import {
   IssueSnapshot,
   PullSnapshot,
   isPullBundle,
+  ModelId,
 } from '../src/index.js';
 
 const repo = 'o/r';
@@ -144,6 +145,18 @@ describe('policy: a hidden trailer only behind a bundle approval (Claude review 
     ).toBe(false);
     expect(AgentPolicy.safeParse(agent).success).toBe(true);
   });
+  it('accepts trailer llm on a hotl agent without bundleOnly: it discloses the model (ADR 0033)', () => {
+    expect(AgentPolicy.safeParse({ ...agent, mode: 'hotl', trailer: 'llm' }).success).toBe(true);
+  });
+});
+
+describe('ModelId for the llm disclosure (ADR 0033)', () => {
+  it('takes the runtime model ids and nothing that could break out of a code span', () => {
+    for (const m of ['claude-sonnet-5-5', 'openai/gpt-6.2-sol', 'claude-opus-5-5'])
+      expect(ModelId.safeParse(m).success, m).toBe(true);
+    for (const m of ['', 'Claude', 'a b', 'x`y', '[x](y)', '-x', 'a'.repeat(81), 'x\ny'])
+      expect(ModelId.safeParse(m).success, m).toBe(false);
+  });
 });
 
 describe('ApprovalBundle for pull requests and closing actions (ADR 0024)', () => {
@@ -181,6 +194,21 @@ describe('ApprovalBundle for pull requests and closing actions (ADR 0024)', () =
     expect(pullBundle([{ ...review, commitId: 'f'.repeat(40) }, waiting]).success).toBe(false);
     // A review belongs to a pull request: never in an issue bundle.
     expect(bundle([review, waiting]).success).toBe(false);
+  });
+
+  it('takes an approving review on a pull request at the snapshot head, before labels (ADR 0033)', () => {
+    const approve = {
+      type: 'pr.review.approve' as const,
+      repo,
+      pull: 5,
+      commitId: sha,
+      body: 'Looks good.',
+    };
+    const waiting = { ...remove, labels: ['WAITING_UPDATE'] };
+    expect(pullBundle([approve, waiting]).success).toBe(true);
+    expect(pullBundle([waiting, approve]).success).toBe(false);
+    expect(pullBundle([{ ...approve, commitId: 'f'.repeat(40) }]).success).toBe(false);
+    expect(bundle([{ ...approve, pull: 5 }]).success).toBe(false);
   });
 
   it('accepts a pull bundle with labels and a comment before the closing pr.close', () => {
@@ -224,21 +252,22 @@ describe('ApprovalBundle for pull requests and closing actions (ADR 0024)', () =
     expect(pullBundle([issueClose, prClose]).success).toBe(false);
     expect(bundle([issueClose, prClose]).success).toBe(false);
   });
-  it('holds every action in the registry order, at most once, up to nine', () => {
-    expect(BUNDLE_ORDER).toHaveLength(9);
+  it('holds every action in the registry order, at most once, up to ten', () => {
+    expect(BUNDLE_ORDER).toHaveLength(10);
     expect(BUNDLE_ORDER[0]).toBe('pr.review.inline');
     expect(bundle([assign, unassign, add, remove, comment, issueClose, issueClose]).success).toBe(
       false,
     );
   });
-  it('takes CI approval on a pull request only, before the comment (#132 v2)', () => {
+  it('takes CI approval on a pull request only, before label changes and the comment (#132 v2, ADR 0033)', () => {
     const ci = {
       type: 'pr.ci.approve' as const,
       repo: prClose.repo,
       pull: prClose.pull,
       headSha: sha,
     };
-    expect(pullBundle([add, ci, prClose]).success).toBe(true);
+    expect(pullBundle([ci, add, prClose]).success).toBe(true);
+    expect(pullBundle([add, ci, prClose]).success).toBe(false);
     expect(pullBundle([prClose, ci]).success).toBe(false);
     expect(bundle([{ ...ci, pull: 7 }]).success).toBe(false);
   });

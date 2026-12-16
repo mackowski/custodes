@@ -385,6 +385,8 @@ export abstract class CustodesAgent<
     opts: {
       turn?: Turn;
       snapshot?: IssueSnapshot | PullSnapshot;
+      /** The model whose answer proposed the action, for the `llm` disclosure (ADR 0033). */
+      model?: string;
       /**
        * A draft's files as they are on the default branch (null: new), so the judge sees the
        * lines the draft changes (`draftView`); for `pr.draft.create` only.
@@ -396,6 +398,7 @@ export abstract class CustodesAgent<
       ...(await this.sideEffect(runId, triggeredBy)),
       action,
       ...(opts.snapshot !== undefined ? { snapshot: opts.snapshot } : {}),
+      ...(opts.model !== undefined ? { model: opts.model } : {}),
     };
     const before = opts.before;
     const view =
@@ -474,10 +477,16 @@ export abstract class CustodesAgent<
     rationale: string,
     runId: string,
     triggeredBy: Trigger,
+    /** The model whose answer proposed the bundle, for the `llm` disclosure (ADR 0033). */
+    model?: string,
   ): Promise<
     { ok: true; created: ApprovalCreated } | { ok: false; status: number; error?: string }
   > {
-    const request = { ...(await this.sideEffect(runId, triggeredBy)), bundle };
+    const request = {
+      ...(await this.sideEffect(runId, triggeredBy)),
+      ...(model !== undefined ? { model } : {}),
+      bundle,
+    };
     if (
       !(await this.supervise(runId, { kind: 'approval', name: 'approval.bundle', content: bundle }))
     )

@@ -25,5 +25,9 @@ export function casesLessonsPath(suite: string): string {
   return `evals/agents/${suite}/cases-lessons.yaml`;
 }
 
-/** Operator feedback on backlog-review's digest (`/backlog-digest`), one jsonl file per day. */
+/**
+ * Operator feedback on backlog-review, one jsonl file per day: historical, written by the retired
+ * `/backlog-digest` (ADR 0033). New feedback comes from "Wrong verdict" through `/v1/history`.
+ * shortcut: remove after 2027-02-12 (no new feedback JSONL since ADR 0033), with `feedbackOf`.
+ */
 export const FEEDBACK_DIR = 'evals/fixtures/backlog-review/feedback';

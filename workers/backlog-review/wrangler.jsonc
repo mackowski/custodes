@@ -1,6 +1,7 @@
 // custodes-backlog-review (#132 v1, ADR 0023): backlog-review alone, in its own Worker from the
 // start (ADR 0018). Shadow per instance (LIVE_INSTANCES in the agent code): in shadow its proposals
-// go to the D1 digest only; live, its HOTL classes go through the broker and the rest to the digest.
+// go to the D1 digest only; live, its HOTL classes go through the broker and the rest to broker
+// approvals linked from the summary e-mail (ADR 0033).
 // Deployed by deploy-workers.yml; the broker refuses it until its key is pinned (agent-key-pin.yml).
 {
   "$schema": "../agents/node_modules/wrangler/config-schema.json",
@@ -27,6 +28,10 @@
     "EMAIL_FROM": "custodes@custodes.work",
     // Recipient of the summary. Must be a verified Email Routing destination (infra/terraform email module).
     "OPERATOR_EMAIL": "jkb.mackowski@gmail.com",
+    // Approval links in the summary e-mail (ADR 0033): the gateway's Access-protected approval page.
+    "APPROVAL_LINK_BASE": "https://custodes.work/admin/approvals/link",
+    // "Stop agents" link at the end of every e-mail (#211): the gateway's kill switch page.
+    "KILL_SWITCH_URL": "https://custodes.work/admin/kill-switch/page",
   },
   // Secrets (set by deploy-workers with `wrangler secret put -c`): AI_GATEWAY_TOKEN
   "durable_objects": {

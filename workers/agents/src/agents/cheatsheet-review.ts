@@ -23,6 +23,7 @@ import {
 } from '@custodes/llm';
 import type { BrokerAction, BrokerResponse, Trigger } from '@custodes/schema';
 import type { AgentsEnv } from '../env.js';
+import { sendOperatorMail } from '../operator-mail.js';
 import { instanceOf, noSuchAction, UnknownInstanceError, unknownInstance } from '../instances.js';
 import {
   approvalMail,
@@ -910,13 +911,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
   private async mail(m: Mail): Promise<boolean> {
     try {
       await this.guard();
-      await this.env.EMAIL.send({
-        from: { name: 'Custodes cheatsheet-review', email: this.env.EMAIL_FROM },
-        to: this.env.OPERATOR_EMAIL,
-        subject: m.subject,
-        text: m.text,
-        html: m.html,
-      });
+      await sendOperatorMail(this.env, 'cheatsheet-review', m);
       return true;
     } catch (err) {
       console.warn(

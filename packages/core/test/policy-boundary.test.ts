@@ -45,6 +45,25 @@ describe('boundaryViolations (ADR 0022)', () => {
     expect(boundaryViolations(boundary, live)).toEqual([]);
   });
 
+  it("holds backlog-review's approvals to bundles, 72 hours and 20 an hour (ADR 0033)", () => {
+    const b = boundary.agents['backlog-review']!;
+    const p = live.agents['backlog-review']!;
+    expect(p).toMatchObject({ bundleOnly: true, approvalTtlHours: 72, rateLimitPerHour: 20 });
+    expect(b).toMatchObject({ bundleOnly: true, approvalTtlHours: 72, rateLimitPerHour: 30 });
+    const widened: Policy = {
+      ...live,
+      agents: {
+        ...live.agents,
+        'backlog-review': { ...p, bundleOnly: false, approvalTtlHours: 168, rateLimitPerHour: 31 },
+      },
+    };
+    expect(boundaryViolations(boundary, widened)).toEqual([
+      'agents.backlog-review: rateLimitPerHour 31 above 30',
+      'agents.backlog-review: approvalTtlHours 168 above 72',
+      'agents.backlog-review: bundleOnly off, boundary says on',
+    ]);
+  });
+
   it('accepts the boundary itself and any narrowing', () => {
     expect(boundaryViolations(ceiling, ceiling)).toEqual([]);
     const narrower = withAgent({
@@ -122,6 +141,21 @@ describe('boundaryViolations (ADR 0022)', () => {
       'agents.x: executesCode on, boundary says off (ADR 0027)',
     );
     expect(boundaryViolations(t3, ceiling)).toEqual([]);
+  });
+
+  it('ranks the llm disclosure between hidden and visible (ADR 0033)', () => {
+    const withTrailer = (trailer: AgentPolicy['trailer']): Policy => ({
+      ...ceiling,
+      agents: { x: { ...agent, mode: 'hitl', trailer, bundleOnly: true } },
+    });
+    expect(boundaryViolations(withTrailer('visible'), withTrailer('llm'))).toEqual([
+      'agents.x: trailer llm, boundary says visible',
+    ]);
+    expect(boundaryViolations(withTrailer('llm'), withTrailer('hidden'))).toEqual([
+      'agents.x: trailer hidden, boundary says llm',
+    ]);
+    expect(boundaryViolations(withTrailer('llm'), withTrailer('visible'))).toEqual([]);
+    expect(live.agents['backlog-review']?.trailer).toBe('llm');
   });
 
   it('treats a hidden trailer under a visible boundary as a widening', () => {

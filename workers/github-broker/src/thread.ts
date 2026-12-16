@@ -1,4 +1,5 @@
 import {
+  changesNonMarkdown,
   commentProblem as sharedCommentProblem,
   issueThreadFrom,
   mentionsIn,
@@ -8,7 +9,7 @@ import {
   type IssueThread,
   type PullThread,
 } from '@custodes/core';
-import type { BrokerAction } from '@custodes/schema';
+import { GitHubLogin, ModelId, type BrokerAction } from '@custodes/schema';
 import type { BrokerEnv } from './env.js';
 import { policy } from './policy.js';
 import { read } from './read.js';
@@ -29,7 +30,7 @@ interface Base {
 function pages(
   env: BrokerEnv,
   base: Base,
-  resource: 'comments' | 'pull_reviews' | 'pull_files',
+  resource: 'comments' | 'pull_reviews' | 'pull_files' | 'timeline',
   fetchImpl?: typeof fetch,
 ) {
   return readAllPages(async (page) => {
@@ -38,6 +39,18 @@ function pages(
       ? { ok: true as const, data: c.data }
       : { ok: false as const, reason: `${resource} read failed: ${c.code}` };
   });
+}
+
+/** Every timeline event of an issue through the agent's read policy (backlog-review's HELP_WANTED add). */
+export function readTimeline(
+  env: BrokerEnv,
+  agentId: string,
+  runId: string,
+  repo: string,
+  issue: number,
+  fetchImpl?: typeof fetch,
+) {
+  return pages(env, { agentId, runId, repo, number: issue }, 'timeline', fetchImpl);
 }
 
 /** Reads the issue and its comments through the agent's read policy (read-only token). */
@@ -116,6 +129,7 @@ export function namedBy(a: BrokerAction): string[] {
     case 'issue.comment':
     case 'issue.close':
     case 'pr.close':
+    case 'pr.review.approve':
       return mentionsIn(a.body);
     // Assignee removal names nobody new; labels name nobody; approving held CI runs posts no text. pr.review.inline is cheatsheet-review's
     // review, gated by its own approval on OWASP (ADR 0017); retired actions never run.
@@ -138,7 +152,10 @@ export function commentBody(a: BrokerAction): string | null {
   // A draft's title and body are posted too, and a link or `owner/repo#N` in them would put a
   // cross-reference in another repository's timeline under the operator's name (#133).
   if (a.type === 'pr.draft.create') return `${a.title}\n${a.body}`;
-  return a.type === 'issue.comment' || a.type === 'issue.close' || a.type === 'pr.close'
+  return a.type === 'issue.comment' ||
+    a.type === 'issue.close' ||
+    a.type === 'pr.close' ||
+    a.type === 'pr.review.approve'
     ? a.body
     : null;
 }
@@ -157,18 +174,52 @@ export function commentProblem(body: string, repo: string): string | null {
 }
 
 /**
- * A cheat sheet or draft in Markdown, or the generated root `Index.md`: the only files a CI
- * approval may run on (#132 v2; `Index.md` operator decision 2026-12-02, #132: data, never run).
+ * Why an action of a `trailer: llm` agent may not be posted with its disclosure (ADR 0033), or
+ * null. The disclosure is built from typed fields only, so they must be there and well formed;
+ * and the body must not be able to hide or fake the block that follows it: no `<details>` or
+ * `<summary>` tag of its own, and no unclosed code fence that would swallow the block. Other
+ * agents and actions without text pass.
  */
-const SHEET = /^(cheatsheets(_draft)?\/[A-Za-z0-9_-][A-Za-z0-9_.-]{0,119}\.md|Index\.md)$/;
-/** More files than this is not a Markdown edit to approve CI for. */
+export function llmDisclosureProblem(
+  env: BrokerEnv,
+  agentId: string,
+  model: string | undefined,
+  action: BrokerAction,
+): string | null {
+  if (policy.agents[agentId]?.trailer !== 'llm') return null;
+  const body = commentBody(action);
+  if (body === null) return null;
+  if (!ModelId.safeParse(model).success) return 'llm disclosure: the model id is missing';
+  if (!GitHubLogin.safeParse(env.OPERATOR_GITHUB_LOGIN).success)
+    return 'llm disclosure: the operator login is not configured';
+  // Any HTML tag could fake the block or hide it: `<details>`/`<summary>`, or a raw-text element
+  // (`<script>`, `<plaintext>`, `<xmp>`, `<textarea>`, `<style>`) that swallows what follows. No
+  // designed llm comment needs HTML (second security pass on #225, L2).
+  if (/<[A-Za-z/!?]/.test(body)) return 'llm disclosure: comment contains an HTML tag';
+  // A lone carriage return is a CommonMark line ending; none is needed (second pass, L1).
+  if (body.includes('\r')) return 'llm disclosure: comment contains a carriage return';
+  // A fence can swallow the trailer appended after the body; no designed llm comment needs one.
+  if (body.split('\n').some((l) => /^ {0,3}(`{3}|~{3})/.test(l)))
+    return 'llm disclosure: comment contains a code fence';
+  return null;
+}
+
+/**
+ * More files than this is not a Markdown edit to approve CI for. Markdown means a `*.md` file
+ * (`changesNonMarkdown`; widened from the cheat sheets and the root `Index.md` by ADR 0033,
+ * operator decision 2026-12-14), never under a dot folder and never an agent instruction file
+ * (`CLAUDE.md`, `AGENTS.md` and the like; security review of #225, L1). Accepted residual (threat
+ * model E4): a workflow may still read other Markdown (a symlink named `.md`); a fork's workflow
+ * run gets no secrets.
+ */
 const MAX_CI_FILES = 100;
 
 /**
- * Why `pr.ci.approve` may not run, or null (#132 v2): the pull request must be open, its head must
- * still be the commit the action names (read before and after its files, so a push in between
- * refuses), and every file it changes, renamed-from paths included, must be a cheat sheet in
- * Markdown or the root `Index.md`. A workflow run of a fork pull request uses the workflow files of its branch.
+ * Why `pr.ci.approve` may not run, or null (#132 v2): the pull request must be open against the
+ * default branch, its head must still be the commit the action names (read before and after its
+ * files, so a push in between refuses), and every file it changes, renamed-from paths included,
+ * must be Markdown (`*.md`, ADR 0033), at most MAX_CI_FILES. A workflow run of a fork pull
+ * request uses the workflow files of its branch, so a changed workflow is never approved.
  */
 export async function ciApproveProblem(
   env: BrokerEnv,
@@ -197,14 +248,12 @@ export async function ciApproveProblem(
     return 'pull request is not open at that head on the default branch';
   const files = await pages(env, base, 'pull_files', fetchImpl);
   if (!files.ok) return `cannot check the files: ${files.reason}`;
-  if (files.items.length === 0 || files.items.length > MAX_CI_FILES)
+  if (
+    files.items.length === 0 ||
+    files.items.length > MAX_CI_FILES ||
+    changesNonMarkdown(files.items)
+  )
     return 'not a Markdown-only change';
-  for (const f of files.items) {
-    const x = f as { filename?: unknown; previous_filename?: unknown };
-    const names = [x.filename, ...(x.previous_filename !== undefined ? [x.previous_filename] : [])];
-    if (!names.every((n) => typeof n === 'string' && SHEET.test(n)))
-      return 'not a Markdown-only change';
-  }
   if ((await head()) !== headSha) return 'pull request changed while it was checked';
   return null;
 }

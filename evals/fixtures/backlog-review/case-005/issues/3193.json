@@ -1,0 +1,147 @@
+{
+  "repo": "OWASP/CheatSheetSeries",
+  "number": 3193,
+  "issue": {
+    "number": 3193,
+    "title": "Update: Deserialization Cheat Sheet",
+    "body": "<!--- Please complete the sections below -->\n\n## What is missing or needs to be updated?\n<!--- Provide a description of the problem with the current Cheat Sheet -->\n\nThe Python section tells reviewers which APIs to look for (`pickle.load()` and `pickle.loads()`, the unsafe PyYAML loaders, `jsonpickle.decode()`) and says never to unpickle untrusted data. Unlike the Java section, it has no guidance for the common case where pickle cannot be removed right away (caches, task queues, model files, older session stores), and no way to find out which classes the application really unpickles.\n\nPython's standard library documents two mechanisms that fit here, the counterparts of the Java serialization filter guidance the sheet already has:\n\n1. **Restricting globals.** The pickle documentation's [Restricting Globals](https://docs.python.org/3/library/pickle.html#restricting-globals) section shows a `pickle.Unpickler` subclass that overrides `find_class()` to allow a named set of classes and raise `pickle.UnpicklingError` for everything else.\n2. **Auditing.** `Unpickler.find_class()` raises the `pickle.find_class` [audit event](https://docs.python.org/3/library/audit_events.html) with the module and name. A hook registered with [`sys.addaudithook`](https://docs.python.org/3/library/sys.html#sys.addaudithook) (Python 3.8 and later, [PEP 578](https://peps.python.org/pep-0578/)) can log every class or function an unpickle resolves, wherever in the process it happens, or raise an exception to stop it.\n\nI searched the cheat sheets and the issue tracker for `find_class`, `addaudithook` and \"PEP 578\" and found no existing coverage of this and no open proposal.\n\n## How should this be resolved?\n<!--- What changes should be made to the Cheat Sheet to address this? -->\n\nAdd a short subsection to the Python section of `Deserialization_Cheat_Sheet.md` (single file), after Clear-box Review. Proposed text:\n\n> #### When pickle cannot be removed yet\n>\n> Moving to a data-only format such as JSON remains the fix. Until then:\n>\n> - Load pickles only through an `Unpickler` subclass whose `find_class()` allows a short, explicit list of plain data types and rejects everything else, as shown in [Restricting Globals](https://docs.python.org/3/library/pickle.html#restricting-globals).\n> - Find out what is really unpickled. Register an audit hook with [`sys.addaudithook`](https://docs.python.org/3/library/sys.html#sys.addaudithook) and record the `pickle.find_class` [audit event](https://docs.python.org/3/library/audit_events.html), which carries the module and name of each class or function an unpickle resolves. Use the record to build the allow-list above, and alert on names outside it or raise an exception in the hook to stop them.\n> - Treat both as defense in depth next to signing the data (see [Only Deserialize Signed Data](#only-deserialize-signed-data)), not as a reason to accept pickles from untrusted sources.\n\nWould a subsection like this suit the Python section, or would you rather have it as one item in the existing list? I am glad to write the PR once the wording and placement are agreed.\n\nDisclosure: I work at EyalSec, which makes es-python and maintains an open-source audit-hook tool for Python. The proposed text names no tool or vendor and relies only on the Python documentation. This issue was prepared with the help of an AI assistant, and each statement in it was checked against the Python documentation pages linked above.\n\n<!-- Thank you again for your contribution -->\n",
+    "state": "open",
+    "user": {
+      "login": "eyal-gabay"
+    },
+    "author_association": "NONE",
+    "labels": [
+      {
+        "name": "ACK_OBTAINED"
+      },
+      {
+        "name": "UPDATE_CS"
+      }
+    ],
+    "assignees": [
+      {
+        "login": "nisatsama"
+      }
+    ],
+    "created_at": "2026-12-10T08:10:04Z",
+    "updated_at": "2026-12-12T05:15:26Z",
+    "comments": 5
+  },
+  "comments": [
+    {
+      "user": {
+        "login": "nisatsama"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-12-10T15:11:16Z",
+      "body": "I would be interested in implementing this update.\n\nThe proposed subsection and its placement after Clear-box Review make sense to me. I also agree that restricting `find_class()` and auditing `pickle.find_class` are useful defense-in-depth measures for legacy applications.\n\nOne clarification worth preserving in the wording is that Python-level audit hooks are intended primarily for monitoring and are not a security boundary or sandbox. We should also avoid implying that they make untrusted pickle data safe.\n\nWould the maintainers be comfortable with this subsection, with that clarification included? I would be happy to prepare the single-file PR once the approach is agreed upon."
+    },
+    {
+      "user": {
+        "login": "eyal-gabay"
+      },
+      "author_association": "NONE",
+      "created_at": "2026-12-10T20:30:35Z",
+      "body": "Thank you, @nisatsama. Agreed on both points: the scope note from the Python documentation for `sys.addaudithook` belongs in the wording, and the subsection should keep \"never unpickle untrusted data\" as the rule, with these two measures as extra layers for code that cannot move off pickle yet.\n\nI am glad for either of us to write the single-file PR once a maintainer confirms the approach, and happy to review yours if you take it."
+    },
+    {
+      "user": {
+        "login": "mackowski"
+      },
+      "author_association": "COLLABORATOR",
+      "created_at": "2026-12-11T08:08:13Z",
+      "body": "Thanks @eyal-gabay and @nisatsama, this looks like a useful addition to the Python section. A short subsection after Clear-box Review fits the structure the Java section already uses. Please keep the two caveats you both raised in the wording: audit hooks are for monitoring and are not a security boundary, and a `find_class()` allowlist reduces risk but does not make untrusted pickle data safe."
+    },
+    {
+      "user": {
+        "login": "nisatsama"
+      },
+      "author_association": "CONTRIBUTOR",
+      "created_at": "2026-12-11T15:14:49Z",
+      "body": "Thanks for the confirmation. I'll prepare the single-file PR with both caveats preserved:\n\n- Audit hooks are intended for monitoring and are not a security boundary.\n- A `find_class()` allowlist is defense in depth and does not make untrusted pickle data safe.\n\nI noticed the issue is currently assigned to @eyal-gabay. Please let me know if you'd prefer me to proceed with the implementation or if the author is planning to submit the PR."
+    },
+    {
+      "user": {
+        "login": "jmanico"
+      },
+      "author_association": "MEMBER",
+      "created_at": "2026-12-12T05:15:26Z",
+      "body": "Thanks to both of you for working this out. @nisatsama, I\u2019ve assigned this to you since you have #3199 open. Please continue there and address the [review comments](https://github.com/OWASP/CheatSheetSeries/pull/3199#pullrequestreview-6310919873).\n\n@eyal-gabay, thanks for proposing this and offering to review. I\u2019d appreciate your take on the monitoring guidance, especially how to account for a custom `find_class()` that resolves names directly.\n\n_Assisted by Codex at Jim Manico\u2019s direction._"
+    }
+  ],
+  "timeline": [
+    {
+      "event": "assigned",
+      "created_at": "2026-12-11T08:08:18Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "assignee": {
+        "login": "eyal-gabay"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-12-11T08:08:20Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "ACK_OBTAINED"
+      }
+    },
+    {
+      "event": "labeled",
+      "created_at": "2026-12-11T08:08:25Z",
+      "actor": {
+        "login": "mackowski"
+      },
+      "label": {
+        "name": "UPDATE_CS"
+      }
+    },
+    {
+      "event": "cross-referenced",
+      "created_at": "2026-12-11T15:32:33Z",
+      "actor": {
+        "login": "nisatsama"
+      },
+      "source": {
+        "type": "issue",
+        "issue": {
+          "number": 3199,
+          "repository": {
+            "full_name": "OWASP/CheatSheetSeries"
+          },
+          "title": "Add Python pickle hardening guidance",
+          "state": "open",
+          "pull_request": {
+            "merged_at": null
+          }
+        }
+      }
+    },
+    {
+      "event": "assigned",
+      "created_at": "2026-12-12T05:15:20Z",
+      "actor": {
+        "login": "jmanico"
+      },
+      "assignee": {
+        "login": "nisatsama"
+      }
+    },
+    {
+      "event": "unassigned",
+      "created_at": "2026-12-12T05:15:20Z",
+      "actor": {
+        "login": "jmanico"
+      },
+      "assignee": {
+        "login": "eyal-gabay"
+      }
+    }
+  ],
+  "pulls": {},
+  "now": "2026-12-12T05:40:00Z"
+}
