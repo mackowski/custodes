@@ -496,10 +496,11 @@ describe('readTools', () => {
       JSON.parse((await empty.tool.run({ repo: REPO, number: 12, base })).content),
     ).toMatchObject({ light_review_allowed: false, changed_lines: 0 });
     // A maintainer's empty-body COMMENTED review (a thread reply) is not a base; one with a body is.
-    const refused = 'read failed: base is not the commit of the latest maintainer review';
-    expect((await small.tool.run({ repo: REPO, number: 12, base: 'b'.repeat(40) })).content).toBe(
-      refused,
-    );
+    // A refused base is a plain answer, not a failed read: it names the base the tool accepts and
+    // does not mark the run incomplete (#2901 eval, 2026-12-16).
+    const refused = `base refused: it must be the commit of the latest maintainer review, ${base}`;
+    const wrong = await small.tool.run({ repo: REPO, number: 12, base: 'b'.repeat(40) });
+    expect(wrong).toEqual({ content: refused });
     const sheet = [{ filename: 'cheatsheets/A.md', status: 'modified', additions: 1, patch: '@@' }];
     const commented = compare(sheet, [review('COMMENTED', 'c', 'MEMBER', 'Please fix the links.')]);
     expect(
@@ -528,7 +529,14 @@ describe('readTools', () => {
     // Only the latest maintainer review is a base: an older one would compare across fixes a later
     // review already judged (security review of #180, round 6).
     const later = compare(sheet, [review('CHANGES_REQUESTED', 'a'), review('APPROVED', 'd')]);
-    expect((await later.tool.run({ repo: REPO, number: 12, base })).content).toBe(refused);
+    expect((await later.tool.run({ repo: REPO, number: 12, base })).content).toBe(
+      `base refused: it must be the commit of the latest maintainer review, ${'d'.repeat(40)}`,
+    );
+    // No maintainer review at all: nothing to compare from, still not a failed read.
+    const none = compare(sheet, [review('APPROVED', 'd', 'CONTRIBUTOR', 'LGTM')]);
+    expect(await none.tool.run({ repo: REPO, number: 12, base })).toEqual({
+      content: 'base refused: no maintainer review to compare from, so no light re-review',
+    });
     // A force push or rebase (not `ahead`) hides what the reviewed commit removed: full review.
     const diverged = compare(sheet, reviewsAtA, 'diverged');
     expect(

@@ -546,8 +546,17 @@ export function readTools(
       // The latest one only: GitHub lists reviews oldest first, and an older review's commit
       // would compare across fixes a later review already judged (security review of #180, round 6).
       const latest = qualifying.at(-1) as { commit_id?: unknown } | null | undefined;
-      if (latest?.commit_id !== base)
-        return failed('base is not the commit of the latest maintainer review');
+      // A wrong base is the model's argument, not missing data: a plain answer (no `failed`), so
+      // it does not mark the run incomplete and send its HOTL actions to a human (#2901 eval,
+      // 2026-12-16). The base is still enforced; the answer names the one the tool accepts.
+      if (latest?.commit_id !== base) {
+        const want = typeof latest?.commit_id === 'string' ? latest.commit_id : '';
+        return {
+          content: /^[0-9a-f]{40}$/.test(want)
+            ? `base refused: it must be the commit of the latest maintainer review, ${want}`
+            : 'base refused: no maintainer review to compare from, so no light re-review',
+        };
+      }
       const got = await read({ repo: r, resource: 'pull_compare', number, ref: base, query: {} });
       if (!got.ok) return failed(got.reason);
       // Only the files the pull request itself changes: a merge of the base branch ("Update
