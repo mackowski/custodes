@@ -308,8 +308,10 @@ describe('the deep pass runs on the model that answered pass 1 (#231)', () => {
     });
 
   it('starts the loop on Sol when pass 1 ran on Sol, and says so in the header', async () => {
+    const opus = ok('opus');
     const m = scriptedSend([fetchStep(RFC), answer([])]);
-    const r = await run(DEEP_FALLBACK, deepSender(m.send, m.send));
+    const r = await run(DEEP_FALLBACK, deepSender(opus.send, m.send));
+    expect(opus.requests).toEqual([]);
     expect(m.requests.map((q) => q.model)).toEqual([DEEP_FALLBACK, DEEP_FALLBACK]);
     expect(r.log).toMatchObject({ status: 'ran', model: DEEP_FALLBACK });
     expect(deepSummary(r.log)).toBe(
@@ -325,9 +327,20 @@ describe('the deep pass runs on the model that answered pass 1 (#231)', () => {
     expect(r.log).toMatchObject({ status: 'ran', model: DEEP_FALLBACK });
   });
 
+  it('a Sol outage while Sol runs the loop alone never reaches Opus and is not a fallback', async () => {
+    const opus = ok('opus');
+    const err = new GatewayError(503, 'x');
+    const s = sender(opus, scriptedSend([{ error: err }]));
+    await expect(s.send(req(DEEP_FALLBACK))).rejects.toBe(err);
+    expect(opus.requests).toEqual([]);
+    expect(s.fellBack).toEqual([]);
+  });
+
   it('a guardrail block on Sol still stops the loop as guardrail_blocked, naming the model it ran on', async () => {
+    const opus = ok('opus');
     const m = scriptedSend([{ error: new GatewayError(400, 'x', 'guardrail_response_blocked') }]);
-    const r = await run(DEEP_FALLBACK, deepSender(m.send, m.send));
+    const r = await run(DEEP_FALLBACK, deepSender(opus.send, m.send));
+    expect(opus.requests).toEqual([]);
     expect(r.log).toMatchObject({
       status: 'stopped',
       why: 'guardrail_blocked',

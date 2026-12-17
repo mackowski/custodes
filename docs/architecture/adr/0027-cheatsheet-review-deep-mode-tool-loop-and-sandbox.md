@@ -244,7 +244,12 @@ Anthropic balance answers HTTP 400): the whole loop runs on Sol from its first r
 text: `isProviderOutage` and its rules are unchanged (#168 M1, the security review of #178, the ADR
 0028 guardrail block, which still never reaches the other model). Sol is already the role's
 declared fallback and passed the `cheatsheet-review-deep` suite on #198, so no new model is
-chosen and text does not pick one. Answers are still counted at Opus's price. The review header
-and the `cheatsheet-review.deep` log line name the model of the loop's last answer.
+chosen. Accepted risk: pass 1 moves to Sol on any Opus failure (ADR 0017), including ones a PR's
+size or content can cause (refusal, an answer that does not parse, out of tokens, prompt too long,
+timeout), so such content now moves the deep loop to Sol as well. The choice stays between the
+role's two evaluated models, with the same tools, caps and supervisor. A Sol failure while it runs
+the loop alone stops it as `error` with no Opus retry. Answers are still counted at Opus's price.
+The review header and the `cheatsheet-review.deep` log line name the model of the loop's last
+answer, or the model it started on when none answered.
 
 Links: #161, #155, #231, ADR 0016, ADR 0020, ADR 0021, ADR 0022, ADR 0023, ADR 0025, ADR 0026.

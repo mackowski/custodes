@@ -54,7 +54,8 @@ type Send = (req: MessagesRequest) => Promise<MessagesResponse>;
 /**
  * The deep pass's model call (#231): a request for Sol goes to Sol alone, because pass 1's security
  * reviewer already failed on Opus; any other request goes to Opus with Sol as `withFallback`'s
- * fallback on a provider outage, as before. Code picks the model from pass 1, never from text.
+ * fallback on a provider outage, as before. Code picks the model from pass 1's outcome, never from
+ * model output; content that makes Opus fail pass 1 moves the loop to Sol too (accepted, ADR 0027).
  */
 export function deepSender(opus: Send, sol: Send, onFallback?: (err: unknown) => void): Send {
   const opusFirst = withFallback(opus, sol, DEEP_FALLBACK, onFallback);
