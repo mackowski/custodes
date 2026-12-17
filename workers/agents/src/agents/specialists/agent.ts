@@ -44,13 +44,17 @@ export interface SpecialistState {
   workingSince?: string | null;
 }
 
-/** Jobs (each one fast and one reasoning call) per UTC day: bounds model spend. */
+/**
+ * Jobs (each one fast and one reasoning call, plus a Sol copy of each during an Anthropic outage)
+ * per UTC day: bounds model spend.
+ */
 export const MAX_JOBS_PER_DAY = 10;
 /**
  * The sandbox instance's daily jobs: higher, so several end-to-end runs in one day still reach the
  * specialists (operator, 2026-11-16). The sandbox repo is public, so anyone may file an issue there
  * (read as untrusted like any other), but its runs start only on demand (`/run` by an operator or
- * the CI service token); the cap bounds spend at 40 fast + 40 reasoning calls per specialist a day.
+ * the CI service token); the cap bounds spend at 40 fast + 40 reasoning calls per specialist a day (doubled by the Sol
+ * fallback during an Anthropic outage).
  */
 export const MAX_JOBS_PER_DAY_SANDBOX = 40;
 /**

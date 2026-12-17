@@ -177,6 +177,18 @@ describe('anthropicWithOutageFallback (#231)', () => {
     expect(calls.map((c) => c.provider)).toEqual(['anthropic', 'openrouter']);
   });
 
+  it('propagates a cut-off Sol answer as itself, not as the Anthropic 503', async () => {
+    quietWarn();
+    const { fetchImpl } = modelFetch(OUTAGE_503, () =>
+      Response.json({
+        choices: [{ finish_reason: 'length', message: { content: '' } }],
+        usage: {},
+      }),
+    );
+    const err = await sendWith(fetchImpl)(REQ).catch((e: unknown) => e);
+    expect(err).toMatchObject({ name: 'ModelOutputError', model: OUTAGE_FALLBACK_MODEL });
+  });
+
   it('propagates a Sol guardrail block after an Anthropic 503', async () => {
     quietWarn();
     const { fetchImpl } = modelFetch(OUTAGE_503, GUARDRAIL_BLOCK);

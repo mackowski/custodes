@@ -79,7 +79,7 @@ fails the deploy; Anthropic being unavailable (5xx, 429, low credit) only warns.
 error) the same request goes to GPT-6.2 Sol (`openai/gpt-6.2-sol`) through OpenRouter on the same
 `custodes` gateway and `AI_GATEWAY_TOKEN` (`outage-fallback.ts`), with low reasoning effort and at least
 4,000 output tokens (Sol's reasoning counts against `max_tokens`). The kill switch is checked again before
-it, and each switch logs `triage.model_fallback` (error type and model only). A 4xx never falls back
+it, and each switch logs `triage.model_fallback` (error type and model only); the Sol call itself has no trace span (accepted, operator 2026-12-17). A 4xx never falls back
 (#168 M1): an empty Anthropic credit balance (HTTP 400) or a guardrail block still fails the call, so an
 empty balance stops triage until it is topped up (accepted). Evals report Sol as `shadow:gpt-6.2-sol`.
 When Sol fails too, the call fails with Anthropic's outage error, so an outage never counts against
