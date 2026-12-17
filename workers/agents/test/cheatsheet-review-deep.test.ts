@@ -4,13 +4,15 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AgentHaltedError } from '@custodes/core';
-import { GatewayError } from '@custodes/llm';
+import { GatewayError, type MessagesRequest } from '@custodes/llm';
 import {
   DEEP_FALLBACK,
   DEEP_MS,
+  DEEP_PRIMARY,
   DEEP_ROUNDS,
   deepFocus,
   deepPass,
+  deepSender,
   deepSummary,
   deepTools,
   rawSourceUrl,
@@ -227,6 +229,110 @@ describe('deep loop stops (ADR 0026, 0027)', () => {
     expect(r.report.findings).toEqual(pass1.findings);
     expect(r.log).toMatchObject({ status: 'skipped', why: 'another review was running' });
     expect(deepSummary(r.log)).toBe('Deep security pass: skipped (another review was running)');
+  });
+});
+
+describe('the deep pass runs on the model that answered pass 1 (#231)', () => {
+  const ok = (model: string) => scriptedSend([answer([])], { model: `${model}-as-sent` });
+  const sender = (opus: ReturnType<typeof scriptedSend>, sol: ReturnType<typeof scriptedSend>) => {
+    const fellBack: unknown[] = [];
+    const send = deepSender(opus.send, sol.send, (err) => fellBack.push(err));
+    return { send, fellBack };
+  };
+  const req = (model: string): MessagesRequest => ({
+    model,
+    system: 's',
+    messages: [],
+    max_tokens: 10,
+    metadata: { agentId: 'a', runId: 'r' },
+  });
+
+  it('a request for Sol goes to Sol alone, named as Sol', async () => {
+    const opus = ok('opus');
+    const sol = ok('sol');
+    const s = sender(opus, sol);
+    const res = await s.send(req(DEEP_FALLBACK));
+    expect(res.model).toBe(DEEP_FALLBACK);
+    expect(opus.requests).toEqual([]);
+    expect(sol.requests.map((q) => q.model)).toEqual([DEEP_FALLBACK]);
+  });
+
+  it('a request for Opus goes to Opus, and to Sol on an outage (429, 5xx, timeout) as before', async () => {
+    const opus = ok('opus');
+    const sol = ok('sol');
+    expect((await sender(opus, sol).send(req(DEEP_PRIMARY))).model).toBe(DEEP_PRIMARY);
+    expect(sol.requests).toEqual([]);
+    for (const err of [
+      new GatewayError(429, 'x'),
+      new GatewayError(529, 'x'),
+      new Error('timeout'),
+    ]) {
+      const down = scriptedSend([{ error: err }]);
+      const sol2 = ok('sol');
+      const s = sender(down, sol2);
+      expect((await s.send(req(DEEP_PRIMARY))).model).toBe(DEEP_FALLBACK);
+      expect(sol2.requests.map((q) => q.model)).toEqual([DEEP_FALLBACK]);
+      expect(s.fellBack).toEqual([err]);
+    }
+  });
+
+  it('an Opus 400 or a guardrail block is not an outage: it never reaches Sol (#168 M1, ADR 0028)', async () => {
+    for (const err of [
+      new GatewayError(400, 'Your credit balance is too low'),
+      new GatewayError(400, 'x', 'guardrail_response_blocked'),
+    ]) {
+      const sol = ok('sol');
+      const s = sender(scriptedSend([{ error: err }]), sol);
+      await expect(s.send(req(DEEP_PRIMARY))).rejects.toBe(err);
+      expect(sol.requests).toEqual([]);
+    }
+  });
+
+  const run = (model: string | undefined, send: DeepDeps['send']) =>
+    deepPass({ verdict: 'PASS', findings: [] }, 'INPUT', [], {
+      guard: () => Promise.resolve(),
+      limit: (work) => work(),
+      fetchSource: () => Promise.resolve(page('x')),
+      deep: {
+        send,
+        sandbox: undefined,
+        now: () => 0,
+        shouldStop: () => false,
+        supervise: () => Promise.resolve(true),
+        acquire: () => () => undefined,
+      },
+      agentId: 'cheatsheet-review',
+      runId: 'run-1',
+      turn: undefined,
+      ...(model ? { model } : {}),
+    });
+
+  it('starts the loop on Sol when pass 1 ran on Sol, and says so in the header', async () => {
+    const m = scriptedSend([fetchStep(RFC), answer([])]);
+    const r = await run(DEEP_FALLBACK, deepSender(m.send, m.send));
+    expect(m.requests.map((q) => q.model)).toEqual([DEEP_FALLBACK, DEEP_FALLBACK]);
+    expect(r.log).toMatchObject({ status: 'ran', model: DEEP_FALLBACK });
+    expect(deepSummary(r.log)).toBe(
+      `Deep security pass: ran, 0 finding(s) added; sandbox runs: 0; model: ${DEEP_FALLBACK}`,
+    );
+  });
+
+  it('starts the loop on Opus by default, and names the model of the last answer after a fallback', async () => {
+    const opus = scriptedSend([fetchStep(RFC), { error: new GatewayError(503, 'x') }]);
+    const sol = scriptedSend([answer([])]);
+    const r = await run(undefined, deepSender(opus.send, sol.send));
+    expect(opus.requests.map((q) => q.model)).toEqual([DEEP_PRIMARY, DEEP_PRIMARY]);
+    expect(r.log).toMatchObject({ status: 'ran', model: DEEP_FALLBACK });
+  });
+
+  it('a guardrail block on Sol still stops the loop as guardrail_blocked, naming the model it ran on', async () => {
+    const m = scriptedSend([{ error: new GatewayError(400, 'x', 'guardrail_response_blocked') }]);
+    const r = await run(DEEP_FALLBACK, deepSender(m.send, m.send));
+    expect(r.log).toMatchObject({
+      status: 'stopped',
+      why: 'guardrail_blocked',
+      model: DEEP_FALLBACK,
+    });
   });
 });
 

@@ -43,7 +43,7 @@ import {
   reportsForJudge,
   type ClaimResult,
 } from './claims.js';
-import { invariantBreach, type RoleOutcome } from './lineup.js';
+import { invariantBreach, model as lineupModel, type RoleOutcome } from './lineup.js';
 import { JUDGE_PROMPT, LINK_PROMPT, reviewerPrompt, SCOPE_PROMPT } from './prompts.js';
 import { runRole, type RunnerDeps } from './runner.js';
 import { deepPass, type DeepDeps, type DeepLog, type DeepPass } from './deep.js';
@@ -528,8 +528,13 @@ export async function reviewPipeline(snap: Snapshot, deps: PipelineDeps): Promis
         // sourceRequests is the security reviewer's only; any other role's is dropped here.
         if (role !== 'security-reviewer' || !r.answer)
           return { role, r: r.answer ? { ...r, answer: mergePasses(r.answer, undefined) } : r };
-        // ADR 0027: the deep pass replaces ADR 0020's source fetch and second pass.
-        deep = await deepPass(r.answer, input, snap.files, deps);
+        // ADR 0027: the deep pass replaces ADR 0020's source fetch and second pass. #231: it runs
+        // on the model that answered pass 1, so Sol when Opus failed.
+        const answered = r.outcome.status === 'unavailable' ? undefined : r.outcome.model;
+        deep = await deepPass(r.answer, input, snap.files, {
+          ...deps,
+          ...(answered ? { model: lineupModel(answered).id } : {}),
+        });
         return { role, r: { ...r, answer: deep.report } };
       }),
   ]);

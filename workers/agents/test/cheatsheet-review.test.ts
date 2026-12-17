@@ -1,7 +1,12 @@
 import { testKillSwitch, withHaltState } from './helpers/halt-state.js';
 import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it, vi } from 'vitest';
-import type { ChatRequest, MessagesRequest, MessagesResponse } from '@custodes/llm';
+import {
+  GatewayError,
+  type ChatRequest,
+  type MessagesRequest,
+  type MessagesResponse,
+} from '@custodes/llm';
 import type { CheatsheetReviewAgent } from '../src/agents/cheatsheet-review.js';
 import type { ToMarkdown } from '../src/agents/cheatsheet-review/links.js';
 import type { AgentsEnv } from '../src/env.js';
@@ -1823,7 +1828,8 @@ describe('cheatsheet-review: the security reviewer goes deeper in a tool loop (A
       deepSend: scriptedSend([readRfc, answer([], 'PASS')]).send,
     });
     expect(r.out).toMatchObject({ ok: true, status: 'awaiting_approval' });
-    const line = 'Deep security pass: ran, 0 finding(s) added; sandbox runs: 0';
+    const line =
+      'Deep security pass: ran, 0 finding(s) added; sandbox runs: 0; model: claude-opus-5-5';
     expect(r.broker.approvals[0]?.rationale).toContain(
       `${line}; hosts (host:status): \`httpwg.org\`:read`,
     );
@@ -1832,6 +1838,50 @@ describe('cheatsheet-review: the security reviewer goes deeper in a tool loop (A
     // Model-chosen hosts never reach the public review.
     expect(action?.body).toContain(`> ${line}\n`);
     expect(action?.body).not.toContain('httpwg.org');
+  });
+
+  // #231: the deep pass runs on the model that answered pass 1. The send names the model it was
+  // asked for, as `deepSender` does.
+  const echoModel = (m: ReturnType<typeof scriptedSend>) => async (req: MessagesRequest) => ({
+    ...(await m.send(req)),
+    model: req.model,
+  });
+
+  it('runs the deep pass on Sol from the start when Opus failed pass 1, and names Sol in the header and the log (#231)', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const m = scriptedSend([readRfc, answer([], 'PASS')]);
+    const r = await drive({
+      fetchImpl: serve([]),
+      // Opus answers HTTP 400 (an empty balance): pass 1 moves to Sol.
+      script: (role, req) =>
+        role === 'security-reviewer' && req.model === 'claude-opus-5-5'
+          ? new GatewayError(400, 'Your credit balance is too low')
+          : script(pass1())(role, req),
+      deepSend: echoModel(m),
+    });
+    expect(r.out).toMatchObject({ ok: true });
+    expect(m.requests.map((q) => q.model)).toEqual(['openai/gpt-6.1-sol', 'openai/gpt-6.1-sol']);
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toContain(
+      'Deep security pass: ran, 0 finding(s) added; sandbox runs: 0; model: openai/gpt-6.1-sol',
+    );
+    const lines = log.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(lines).toMatch(/"event":"cheatsheet-review.deep"[^\n]*"model":"openai\/gpt-6.1-sol"/);
+  });
+
+  it('runs the deep pass on Opus when Opus answered pass 1, and names Opus in the header and the log (#231)', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    const m = scriptedSend([answer([], 'PASS')]);
+    const r = await drive({
+      fetchImpl: serve([]),
+      script: script(pass1()),
+      deepSend: echoModel(m),
+    });
+    expect(r.out).toMatchObject({ ok: true });
+    expect(m.requests.map((q) => q.model)).toEqual(['claude-opus-5-5']);
+    expect(reviewActs(r)[0]?.body ?? '').toContain('; model: claude-opus-5-5');
+    const lines = log.mock.calls.map((c) => String(c[0])).join('\n');
+    expect(lines).toMatch(/"event":"cheatsheet-review.deep"[^\n]*"model":"claude-opus-5-5"/);
   });
 
   it('a loop that stops keeps pass 1, says why, and fails nothing', async () => {

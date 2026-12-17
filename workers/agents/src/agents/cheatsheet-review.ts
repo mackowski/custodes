@@ -15,7 +15,6 @@ import {
   OpenRouterGateway,
   OpenRouterMessages,
   WorkersAiChat,
-  withFallback,
   type ChatModel,
   type MessagesRequest,
   type MessagesResponse,
@@ -33,7 +32,7 @@ import {
 } from './cheatsheet-review/email.js';
 import { fetchLink, fetchSource, type ToMarkdown } from './cheatsheet-review/links.js';
 import { claimLog, mixedClaimsNote, refutedNote } from './cheatsheet-review/claims.js';
-import { DEEP_FALLBACK, deepSummary, type DeepDeps } from './cheatsheet-review/deep.js';
+import { DEEP_FALLBACK, deepSender, deepSummary, type DeepDeps } from './cheatsheet-review/deep.js';
 import { sandboxRunner, type SandboxRunner } from './cheatsheet-review/sandbox.js';
 import { linksNote, reviewPipeline } from './cheatsheet-review/pipeline.js';
 import { limiter } from './cheatsheet-review/runner.js';
@@ -323,7 +322,8 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
 
   /**
    * The deep pass's model call (ADR 0027): Opus through AI Gateway, GPT Sol through OpenRouter on a
-   * provider outage (`withFallback`, per round). Injected in tests.
+   * provider outage (`withFallback`, per round), or Sol alone when pass 1 ran on it (#231,
+   * `deepSender`). Injected in tests.
    */
   protected deepSend(): (
     req: MessagesRequest,
@@ -337,14 +337,13 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
     const opus = new AnthropicGateway(cfg);
     const sol = new OpenRouterMessages(cfg);
     return (req, turn) =>
-      withFallback(
+      deepSender(
         (r) => opus.messages(r, turn),
         // The kill switch again: the primary may have hung until its timeout.
         async (r) => {
           await this.guard();
           return sol.messages(r);
         },
-        DEEP_FALLBACK,
         (err) => {
           // The error class, HTTP status and provider error type only, never its text.
           console.warn(
@@ -594,6 +593,7 @@ export class CheatsheetReviewAgent extends CustodesAgent<AgentsEnv, CheatsheetRe
           pull,
           status: d.status,
           why: d.why,
+          model: d.model,
           fetched: d.fetched,
           sandboxRuns: d.sandboxRuns,
           rounds: d.rounds,
