@@ -6,7 +6,10 @@ of this diagram it touches, before and after, and updates this file when the flo
 (`docs/sdlc.md`, `.github/workflows/pr-architecture.yml`). Derived from the Workers' `wrangler.jsonc` files, the broker policy and the
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
-Last checked against the code: 2026-12-14 (#214, ADR 0033: `custodes-backlog-review` asks the
+Last checked against the code: 2026-12-17 (#231: cheatsheet-review's deep loop runs on the model
+that answered the security reviewer in pass 1, so when Opus failed pass 1 the whole loop goes to GPT-6.1
+Sol through the same `custodes` gateway and token; no new Worker, binding, secret, grant or edge). Before
+that, 2026-12-14 (#214, ADR 0033: `custodes-backlog-review` asks the
 broker for one bundle approval per verdict (`requestBundleApproval` on `BacklogReviewBroker`) and
 keeps the link token in its Durable Object; the summary e-mail carries the approval links, so TB8
 becomes D1-free: e-mail → approval page (Access) → `BrokerAdmin` decide; the operator's Claude Code
@@ -210,7 +213,7 @@ flowchart LR
   LOGS -- "CI log text (fork-controlled)" --> BR
   TRI -- "untrusted text inside untrusted()" --> AIG
   PRG -- "untrusted text inside untrusted()" --> AIG
-  CSR -- "untrusted text inside untrusted(); PDF bytes for toMarkdown;<br/>deep loop: Opus 5.5 (BYOK), GPT-6.1 Sol fallback" --> AIG
+  CSR -- "untrusted text inside untrusted(); PDF bytes for toMarkdown;<br/>deep loop: model that answered pass 1 (Opus 5.5 BYOK,<br/>Sol on outage; or GPT-6.1 Sol alone, #231)" --> AIG
   CSR -- "RPC: model-written script only (≤16 KB),<br/>≤8 runs per review" --> SBX
   SBX -- "stdout, stderr (≤16 KB each), exit code:<br/>untrusted, into untrusted()" --> CSR
   PRG -- "Jev direct, ADR 0011" --> ORT
