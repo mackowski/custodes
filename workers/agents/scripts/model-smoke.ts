@@ -12,8 +12,8 @@
  *
  * Exit code (operator decision on #132, 2026-12-01; `smokeOutcome` in smoke-outcome.ts):
  * - a rejected parameter, a bad BYOK key or gateway token, a loop that stops or an answer that
- *   does not parse fails the deploy (exit 1), on either provider: triage and the specialists have
- *   no model fallback, so a broken Anthropic request breaks them.
+ *   does not parse fails the deploy (exit 1), on either provider: triage and the specialists fall
+ *   back only on an outage, so a rejected (4xx) Anthropic request still breaks them.
  * - provider unavailability only warns (`::warning::`), so an outage never blocks a fix: 5xx,
  *   timeout or network failure on both; also 402 (balance) on OpenRouter, and 429 or the
  *   low-credit 400 (SKIPPED, 2026-10-20) on Anthropic. Production calls fail the same way until

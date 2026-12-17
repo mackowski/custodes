@@ -335,9 +335,24 @@
           "use": "primary"
         },
         {
+          "agent": "proposal-review",
+          "role": "assess",
+          "use": "fallback"
+        },
+        {
+          "agent": "proposal-review",
+          "role": "select-cheatsheets",
+          "use": "fallback"
+        },
+        {
           "agent": "self-improvement",
           "role": "lessons-and-draft",
           "use": "primary"
+        },
+        {
+          "agent": "triage",
+          "role": "classify",
+          "use": "fallback"
         }
       ],
       "priceUsdPerMTok": {

@@ -182,8 +182,8 @@ the first user of **ADR 0025**. On acceptance their status lines say so.
   decision, 2026-12-08): a real container is checked locally before ready, and the first production
   review confirms it.
 - When Anthropic credit runs out, `withFallback` does not fall back (a 400 is the request's, by
-  design since #178), so the deep loop stops with `error` and pass 1 stands until the balance is
-  topped up. The review says so.
+  design since #178). Since #231 the deep pass then runs on Sol, because pass 1's security reviewer
+  already moved to it (amendment below).
 - The beta scheduling policy can change or break. Deep mode then fails closed: the sandbox tool
   answers an error, or the loop stops, and pass 1 stands.
 - The agent page, `docs/agents/README.md`, `data-flow.md` and the security controls show T3, the
@@ -234,4 +234,22 @@ the first user of **ADR 0025**. On acceptance their status lines say so.
 - The threat model is in `docs/agents/cheatsheet-review.md` ("Deep mode (ADR 0027)"); its
   "missing" controls are B2's build list.
 
-Links: #161, #155, ADR 0016, ADR 0020, ADR 0021, ADR 0022, ADR 0023, ADR 0025, ADR 0026.
+## Amendment 2026-12-17: the deep pass runs on the model that answered pass 1 (#231)
+
+The deep pass starts on the model that answered the security reviewer in pass 1 (operator,
+2026-12-16). Opus answered: the loop runs on Opus, with Sol as `withFallback`'s fallback on a
+provider outage (429, 5xx, timeout), as in decision 6. Sol answered, because Opus failed (an empty
+Anthropic balance answers HTTP 400): the whole loop runs on Sol from its first round
+(`deep.ts` `deepSender`; the pipeline passes pass 1's model to `deepPass`). Nothing matches error
+text: `isProviderOutage` and its rules are unchanged (#168 M1, the security review of #178, the ADR
+0028 guardrail block, which still never reaches the other model). Sol is already the role's
+declared fallback and passed the `cheatsheet-review-deep` suite on #198, so no new model is
+chosen. Accepted risk: pass 1 moves to Sol on any Opus failure (ADR 0017), including ones a PR's
+size or content can cause (refusal, an answer that does not parse, out of tokens, prompt too long,
+timeout), so such content now moves the deep loop to Sol as well. The choice stays between the
+role's two evaluated models, with the same tools, caps and supervisor. A Sol failure while it runs
+the loop alone stops it with no Opus retry. Answers are still counted at Opus's price.
+The review header and the `cheatsheet-review.deep` log line name the model of the loop's last
+answer, or the model it started on when none answered.
+
+Links: #161, #155, #231, ADR 0016, ADR 0020, ADR 0021, ADR 0022, ADR 0023, ADR 0025, ADR 0026.

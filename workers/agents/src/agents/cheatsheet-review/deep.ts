@@ -14,6 +14,7 @@ import {
   isGuardrailBlock,
   runLoop,
   untrusted,
+  withFallback,
   MAX_TOOL_RESULT_CHARS,
   type MessagesRequest,
   type MessagesResponse,
@@ -48,6 +49,20 @@ const DEEP_MAX_TOKENS = LINEUP['security-reviewer'].max_tokens;
 export const DEEP_PRIMARY = model(LINEUP['security-reviewer'].primary).id;
 export const DEEP_FALLBACK = model(LINEUP['security-reviewer'].fallback).id;
 
+type Send = (req: MessagesRequest) => Promise<MessagesResponse>;
+
+/**
+ * The deep pass's model call (#231): a request for Sol goes to Sol alone, because pass 1's security
+ * reviewer already failed on Opus; any other request goes to Opus with Sol as `withFallback`'s
+ * fallback on a provider outage, as before. Code picks the model from pass 1's outcome, never from
+ * model output; content that makes Opus fail pass 1 moves the loop to Sol too (accepted, ADR 0027).
+ */
+export function deepSender(opus: Send, sol: Send, onFallback?: (err: unknown) => void): Send {
+  const opusFirst = withFallback(opus, sol, DEEP_FALLBACK, onFallback);
+  return async (req) =>
+    req.model === DEEP_FALLBACK ? { ...(await sol(req)), model: DEEP_FALLBACK } : opusFirst(req);
+}
+
 /**
  * The runtime requires a daily ledger (ADR 0023). Deep mode has no daily budget (operator,
  * 2026-12-07, ADR 0027): each run gets a fresh in-memory ledger whose cap is the run's own, so it
@@ -67,8 +82,9 @@ function runLedger(): SpendLedger {
 /** What the host (the review Durable Object) gives the deep pass. */
 export interface DeepDeps {
   /**
-   * One model call: Opus with Sol as `withFallback`'s fallback. The host takes a model-call slot
-   * and checks the kill switch inside it (ADR 0026).
+   * One model call (`deepSender`): Sol alone when the request names it, otherwise Opus with Sol as
+   * `withFallback`'s fallback. The host takes a model-call slot and checks the kill switch inside
+   * it (ADR 0026).
    */
   send(req: MessagesRequest, turn: Turn | undefined): Promise<MessagesResponse>;
   /** Undefined where no sandbox is bound: `run_in_sandbox` then answers that it is unavailable. */
@@ -317,6 +333,8 @@ export interface DeepRun {
   stop?: StopReason;
   /** The loop's own answer, before any merge with pass 1. */
   report?: ReviewerReport;
+  /** The model of the last answer, or the one the loop started on when none came. */
+  model: string;
   rounds: number;
   usd: number;
   calls: DeepCall[];
@@ -331,6 +349,8 @@ export interface DeepRunDeps extends LoopToolDeps {
   supervise(step: { tool: string; args: unknown }, record: readonly string[]): Promise<boolean>;
   /** What the loop checks, first in the judge's record (`deepFocus`); untrusted data. */
   focus?: readonly string[];
+  /** The model the loop starts on (#231): the one that answered pass 1. Default: Opus. */
+  model?: string;
   agentId: string;
   runId: string;
 }
@@ -343,12 +363,14 @@ export async function runDeepLoop(task: string, deps: DeepRunDeps): Promise<Deep
   const log: ToolLog = { docs: new Map(), fetched: [], runs: [], sandboxCalls: 0 };
   const calls: DeepCall[] = [];
   const trail: string[] = [...(deps.focus ?? [])];
+  const start = deps.model ?? DEEP_PRIMARY;
+  let answered = start;
   let rounds = 0;
   let usd = 0;
   try {
     const r = await runLoop(
       {
-        model: DEEP_PRIMARY,
+        model: start,
         system: DEEP_PROMPT,
         task,
         tools: deepTools(deps, log),
@@ -358,7 +380,11 @@ export async function runDeepLoop(task: string, deps: DeepRunDeps): Promise<Deep
         metadata: { agentId: deps.agentId, runId: deps.runId },
       },
       {
-        send: (req) => deps.send(req),
+        send: async (req) => {
+          const res = await deps.send(req);
+          answered = res.model;
+          return res;
+        },
         guard: () => deps.guard(),
         now: () => deps.now(),
         shouldStop: async () => deps.shouldStop(),
@@ -383,14 +409,13 @@ export async function runDeepLoop(task: string, deps: DeepRunDeps): Promise<Deep
         },
       },
     );
-    return r.ok
-      ? { ok: true, report: r.output, rounds: r.rounds, usd: r.usd, calls, log }
-      : { ok: false, stop: r.stop, rounds: r.rounds, usd: r.usd, calls, log };
+    const done = { model: answered, rounds: r.rounds, usd: r.usd, calls, log };
+    return r.ok ? { ok: true, report: r.output, ...done } : { ok: false, stop: r.stop, ...done };
   } catch (err) {
     if (err instanceof AgentHaltedError) throw err;
     // A guardrail block is named, so the review header and the operator can tell it from a crash.
     const stop = isGuardrailBlock(err) ? 'guardrail_blocked' : 'error';
-    return { ok: false, stop, rounds, usd, calls, log };
+    return { ok: false, stop, model: answered, rounds, usd, calls, log };
   }
 }
 
@@ -425,6 +450,8 @@ export interface DeepLog {
   status: 'ran' | 'stopped' | 'skipped';
   /** The stop reason, or why it was skipped. Code words only. */
   why?: StopReason | 'another review was running';
+  /** The model the loop ran on (`DeepRun.model`); none when it was skipped. */
+  model?: string;
   fetched: { host: string; status: FetchStatus }[];
   sandboxRuns: number;
   rounds: number;
@@ -457,6 +484,8 @@ export async function deepPass(
     agentId: string;
     runId: string;
     turn: Turn | undefined;
+    /** The model that answered pass 1 (#231): the loop starts on it. Default: Opus. */
+    model?: string;
   },
 ): Promise<DeepPass> {
   const base = {
@@ -522,6 +551,7 @@ export async function deepPass(
     log: {
       status: run.ok ? 'ran' : 'stopped',
       ...(run.stop !== undefined ? { why: run.stop } : {}),
+      model: run.model,
       fetched: dedupe(run.log.fetched),
       sandboxRuns: run.log.sandboxCalls,
       rounds: run.rounds,
@@ -557,6 +587,7 @@ export function deepSummary(log: DeepLog | undefined, { hosts: withHosts = false
         : `ran, ${String(log.added)} finding(s) added`;
   const parts = [`Deep security pass: ${head}`];
   if (log.status !== 'skipped') parts.push(`sandbox runs: ${String(log.sandboxRuns)}`);
+  if (log.model !== undefined) parts.push(`model: ${log.model}`);
   let line = parts.join('; ');
   if (withHosts && log.fetched.length > 0) {
     const hosts: string[] = [];

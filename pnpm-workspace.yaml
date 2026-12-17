@@ -24,7 +24,7 @@ overrides:
   shell-quote: 1.11.0 # GHSA-pqg4-j6r4-53mv, via @changesets/cli > launch-editor; dev only
   esbuild: 0.28.2 # GHSA-g7r4-m6w7-qqqr (fixed in 0.28.1), via tsup and vite; build/dev only
   undici: 7.30.1 # GHSA-3wwx-pv8p-q78v, GHSA-2m5v-pch6-74hx, GHSA-4qv8-2p9j-2685, GHSA-4w7w-5xrc-9h26, GHSA-55wc-3pg8-jfw6, GHSA-9fm3-97px-rjf6, GHSA-f72v-6w45-q472, GHSA-qrxm-fqhp-jwvm, GHSA-xjj6-f33q-929c (fixed in 7.30.1), via miniflare (wrangler, vitest-pool-workers); dev/test only
-  vite: 8.3.3 # Dependabot vite alerts (fixed in 8.3.3), via vitest; dev/test only
+  vite: 8.3.7 # Dependabot vite alerts (fixed in 8.3.3), #41 GHSA-p4f5-76q4-ffq7 (fixed in 8.3.7); via vitest, dev/test only
   launch-editor: 2.14.2 # Dependabot launch-editor alerts (fixed in 2.14.2), via @changesets/cli and vite; dev only
   minimatch: 11.0.10 # GHSA-g3hv-75wg-m249 (fixed in 11.0.1, no 10.x fix), Dependabot #35 + #36 (fixed in 11.0.8), #38 GHSA-3924-r96c-gp9w (fixed in 11.0.10); via eslint and @typescript-eslint/typescript-estree, dev only
   cross-spawn: 7.1.1 # Dependabot #34 GHSA-ghv9-86vm-4v8m, #39 GHSA-m6qr-m48x-3xhh, #40 GHSA-w3gc-668g-rf8f (fixed in 7.1.1); via eslint and agents > @modelcontextprotocol/client, dev/test only (in no Worker bundle, docs/security/worker-bundles.json)

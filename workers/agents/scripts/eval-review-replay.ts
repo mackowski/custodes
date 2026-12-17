@@ -9,9 +9,9 @@
 // evals/output/review-replay.mjs, which evals/providers/cheatsheet-review-replay.mjs loads.
 import { readdir, readFile } from 'node:fs/promises';
 import type { SupervisedStep } from '@custodes/core';
-import { AnthropicGateway, OpenRouterMessages, withFallback } from '@custodes/llm';
+import { AnthropicGateway, OpenRouterMessages } from '@custodes/llm';
 import { composeReview } from '../src/agents/cheatsheet-review/compose.js';
-import { DEEP_FALLBACK } from '../src/agents/cheatsheet-review/deep.js';
+import { deepSender } from '../src/agents/cheatsheet-review/deep.js';
 import { fetchLink, fetchSource } from '../src/agents/cheatsheet-review/links.js';
 import { reviewPipeline } from '../src/agents/cheatsheet-review/pipeline.js';
 import { limiter } from '../src/agents/cheatsheet-review/runner.js';
@@ -101,13 +101,12 @@ export async function runReplay(
     turn: undefined,
     fetchLink: (url) => fetchLink(url, fetchImpl),
     fetchSource: (url) => fetchSource(url, fetchImpl, fixtureToMarkdown(f)),
-    // ADR 0027: Opus with Sol as its fallback, as the agent sends (`deepSend`).
+    // ADR 0027, #231: as the agent sends (`deepSend`).
     deep: {
       send: (req, turn) =>
-        withFallback(
+        deepSender(
           (r) => opus.messages(r, turn),
           (r) => sol.messages(r),
-          DEEP_FALLBACK,
         )(req),
       sandbox,
       now: () => Date.now(),

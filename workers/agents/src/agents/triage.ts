@@ -36,6 +36,7 @@ import {
   withoutTaken,
 } from './triage/route.js';
 import { triageRequest } from './triage/model.js';
+import { anthropicWithOutageFallback } from './outage-fallback.js';
 import { BrokerGitHubReader, type PublicIssue } from './triage/github.js';
 import { runTriage, type TriageStore } from './triage/run.js';
 
@@ -66,6 +67,26 @@ interface AssessmentRow {
 }
 
 const FIRST_RUN_LOOKBACK_MS = 7 * 86_400_000;
+
+/** Sonnet through BYOK, GPT-6.2 Sol when Anthropic has an outage (not on a 4xx, #168 M1). */
+export function triageModel(
+  env: AgentsEnv,
+  agentId: string,
+  guard: () => Promise<void>,
+  fetchImpl?: typeof fetch,
+): ReturnType<typeof anthropicWithOutageFallback> {
+  return anthropicWithOutageFallback({
+    cfg: {
+      accountId: env.AI_GATEWAY_ACCOUNT_ID,
+      gatewayId: env.AI_GATEWAY_ID,
+      gatewayToken: env.AI_GATEWAY_TOKEN,
+      ...(fetchImpl ? { fetchImpl } : {}),
+    },
+    guard,
+    agentId,
+    reasoningEffort: 'low',
+  });
+}
 
 export class TriageAgent extends CustodesAgent<AgentsEnv, TriageState> {
   readonly manifest = TRIAGE_MANIFEST;
@@ -259,11 +280,9 @@ export class TriageAgent extends CustodesAgent<AgentsEnv, TriageState> {
     const runId = crypto.randomUUID();
     const now = new Date();
     const since = this.state.since ?? new Date(now.getTime() - FIRST_RUN_LOOKBACK_MS).toISOString();
-    const gateway = new AnthropicGateway({
-      accountId: this.env.AI_GATEWAY_ACCOUNT_ID,
-      gatewayId: this.env.AI_GATEWAY_ID,
-      gatewayToken: this.env.AI_GATEWAY_TOKEN,
-    });
+    // Built here, not in a method: a public or TS-private method of the Durable Object is
+    // reachable over RPC (security review of #233).
+    const send = triageModel(this.env, this.manifest.id, () => this.guard());
     const reader = new BrokerGitHubReader(this.broker, this.manifest.id, runId);
     try {
       const result = await runTriage(this.repo, since, {
@@ -272,7 +291,7 @@ export class TriageAgent extends CustodesAgent<AgentsEnv, TriageState> {
         now: () => new Date(),
         complete: async (system, user, issue, turn) => {
           await this.guard(); // re-check between model calls so a halt takes effect mid-run
-          const res = await gateway.messages(
+          const res = await send(
             triageRequest(system, user, {
               agentId: this.manifest.id,
               runId,

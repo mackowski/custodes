@@ -11,6 +11,18 @@ providers:
       model: claude-opus-5-5
       max_tokens: 16000
       runId: promptfoo-proposal-review
+  # The agent's fallback when Anthropic has an outage (workers/agents/src/agents/outage-fallback.ts:
+  # Sol with OpenRouterMessages' default reasoning effort, medium, and the same budget). Report only
+  # (ADR 0015: summarize.ts never fails the run on a `shadow:` label; a pull request runs only
+  # PR_PROVIDERS).
+  - id: file://../../providers/chat-gateway.mjs
+    label: 'shadow:gpt-6.2-sol'
+    config:
+      transport: openrouter
+      model: 'openai/gpt-6.2-sol'
+      max_tokens: 16000
+      reasoning_effort: medium
+      runId: promptfoo-proposal-review
 
 prompts:
   - '{{user}}'

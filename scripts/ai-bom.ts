@@ -30,6 +30,7 @@ import {
   FALLBACK_MODEL as SELF_IMPROVEMENT_FALLBACK,
   selfImprovementRequest,
 } from '../workers/agents/src/agents/self-improvement/model.js';
+import { OUTAGE_FALLBACK_MODEL } from '../workers/agents/src/agents/outage-fallback.js';
 import { assessRequest, selectRequest } from '../workers/agents/src/agents/specialists/model.js';
 import { triageRequest } from '../workers/agents/src/agents/triage/model.js';
 
@@ -139,7 +140,8 @@ function modelsAttributes(): Record<keyof typeof MODELS, Omit<Attributes, 'defin
  */
 export const OUTSIDE_MODELS_TS: Readonly<Record<string, Attributes>> = {
   // backlog-review (both agent.md files) and self-improvement: GPT-6.2 Sol through OpenRouter
-  // (OpenRouterMessages: AI Gateway, BYOK, cf-aig-no-wholesale).
+  // (OpenRouterMessages: AI Gateway, BYOK, cf-aig-no-wholesale). Also triage's and
+  // proposal-review's outage fallback (outage-fallback.ts#OUTAGE_FALLBACK_MODEL, set to this one).
   'openai/gpt-6.2-sol': {
     vendor: 'openai',
     provider: 'openrouter',
@@ -198,6 +200,10 @@ export function uses(): (AiBomUse & { id: string })[] {
   add(triageRequest('', '', META).model, 'triage', 'classify', 'primary');
   add(selectRequest('', '', META).model, 'proposal-review', 'select-cheatsheets', 'primary');
   add(assessRequest('', '', META).model, 'proposal-review', 'assess', 'primary');
+  // On an Anthropic outage only (429, 5xx, timeout), not on a 4xx (#168 M1).
+  add(OUTAGE_FALLBACK_MODEL, 'triage', 'classify', 'fallback');
+  add(OUTAGE_FALLBACK_MODEL, 'proposal-review', 'select-cheatsheets', 'fallback');
+  add(OUTAGE_FALLBACK_MODEL, 'proposal-review', 'assess', 'fallback');
 
   // pr-gate.ts (an agent class, not importable outside the Workers runtime) decides with
   // MODELS.decision and asks MODELS.decisionShadow the same questions without deciding (ADR 0015).

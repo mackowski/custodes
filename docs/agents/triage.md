@@ -72,9 +72,18 @@ At most 15 issues are assessed per run; a capped run resumes from the last issue
 `max_tokens` 700, thinking disabled (a short classification must not spend its budget thinking), and
 **no sampling parameters**: `temperature`, `top_p` and `top_k` are rejected with HTTP 400 by current
 models. The request is built in one place (`triage/model.ts`) and a smoke test sends exactly that
-request before every deploy. Triage has no model fallback, so a rejected request, a bad BYOK key or an
-answer that does not parse fails the deploy; Anthropic being unavailable (5xx, 429, low credit) only
-warns.
+request before every deploy, so a rejected request, a bad BYOK key or an answer that does not parse
+fails the deploy; Anthropic being unavailable (5xx, 429, low credit) only warns.
+
+**Fallback (#231, operator decision 2026-12-17):** on an Anthropic outage (429, 5xx, timeout or network
+error) the same request goes to GPT-6.2 Sol (`openai/gpt-6.2-sol`) through OpenRouter on the same
+`custodes` gateway and `AI_GATEWAY_TOKEN` (`outage-fallback.ts`), with low reasoning effort and at least
+4,000 output tokens (Sol's reasoning counts against `max_tokens`). The kill switch is checked again before
+it, and each switch logs `triage.model_fallback` (error type and model only); the Sol call itself has no trace span (accepted, operator 2026-12-17). Sol is graded only as a `shadow:` provider (report-only, ADR 0015; 23/23 on 2026-12-17), so a later Sol regression fails no check: accepted (operator, 2026-12-17), because code drops proposals with `injectionDetected` and every write needs the operator's approval through triage-apply. A 4xx never falls back
+(#168 M1): an empty Anthropic credit balance (HTTP 400) or a guardrail block still fails the call, so an
+empty balance stops triage until it is topped up (accepted). Evals report Sol as `shadow:gpt-6.2-sol`.
+When Sol fails too, the call fails with Anthropic's outage error, so an outage never counts against
+the issue. A long Anthropic hang makes a poll slower: each issue waits for the timeout before Sol.
 
 ## Failure modes
 

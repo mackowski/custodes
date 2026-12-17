@@ -56,8 +56,8 @@ jobs:
       - name: Model smoke test (the real agent requests through AI Gateway)
         # The two Sols (backlog-review's primary, the deep pass's fallback) and the Anthropic requests
         # (triage, select, assess, Sonnet and Opus runtime; ADR 0027). Fails the deploy if a model rejects a request parameter, the BYOK key or gateway
-        # token is bad, a loop stops or an answer no longer parses: triage and the specialists have
-        # no model fallback. Provider unavailability only warns (5xx, timeout, network; 402 on
+        # token is bad, a loop stops or an answer no longer parses: triage and the specialists fall
+        # back only on an outage, so a rejected (4xx) Anthropic request still breaks them. Provider unavailability only warns (5xx, timeout, network; 402 on
         # OpenRouter; 429 or low credit on Anthropic), so an outage never blocks a fix (#132,
         # 2026-12-01; scripts/smoke-outcome.ts). Costs a fraction of a cent.
         env:
