@@ -51,8 +51,8 @@ issue at most once a day.
    pull requests skipped. The prompt and the digest say who referenced each one. Only their
    maintainers' comments are read, enveloped as `github:issue#N:maintainer-comments` (2,000
    characters each). An unreadable reference is skipped.
-3. Fast model picks up to three related cheat sheets; they are loaded and enveloped as untrusted.
-4. Reasoning model answers in JSON. When maintainers already decided the scope or destination
+3. Fast model (`claude-sonnet-5`) picks up to three related cheat sheets; they are loaded and enveloped as untrusted.
+4. Reasoning model (`claude-opus-5-5`) answers in JSON. When maintainers already decided the scope or destination
    in a referenced issue, it reports `priorDecision` and follows it.
 5. `validateProposalReview`: labels must exist (removals must be on the issue), the assignee comes
    from the rule above and only when nobody is assigned yet, `reviewPr` must be an open
@@ -79,12 +79,14 @@ injection is always shown in full.
 
 Results are collected by the triage digest. Evals: `evals/agents/proposal-review` (its `system.txt` is written before each run, never committed; self-improvement's lesson cases go to `cases-lessons.yaml`).
 
-| Limit or failure                       | Effect                                                                                                                                                                |
-| -------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 10 jobs per UTC day (sandbox: 40)      | the rest wait; the first poll after midnight resumes                                                                                                                  |
-| Model output invalid, refused, cut off | job is tried again at the next daily preparation; after 4 such answers it is parked for 30 days (a changed issue runs at once), error in digest.                      |
-| Broker, GitHub or gateway failure      | job kept, chain stops, retried at the next daily preparation after the jobs that have not failed; parked for 30 days only after 12 failures of the same issue version |
-| Kill switch `halt:proposal-review`     | alarms return at once; checked again before every model call                                                                                                          |
+| Limit or failure                                      | Effect                                                                                                                                                                                                                                                                                                                                                            |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 10 jobs per UTC day (sandbox: 40)                     | the rest wait; the first poll after midnight resumes                                                                                                                                                                                                                                                                                                              |
+| Model output invalid, refused, cut off                | job is tried again at the next daily preparation; after 4 such answers it is parked for 30 days (a changed issue runs at once), error in digest.                                                                                                                                                                                                                  |
+| Broker, GitHub or gateway failure                     | job kept, chain stops, retried at the next daily preparation after the jobs that have not failed; parked for 30 days only after 12 failures of the same issue version                                                                                                                                                                                             |
+| Anthropic outage (429, 5xx, timeout)                  | the same request goes to GPT-6.2 Sol through OpenRouter, same gateway and token (`outage-fallback.ts`, #231): low reasoning effort and at least 4,000 tokens for choosing files, medium and the same 16,000 for the assessment; kill switch checked again first; logs `proposal-review.model_fallback`. Evals report it as `shadow:gpt-6.2-sol` (assessment only) |
+| Anthropic 4xx (empty credit balance, guardrail block) | no fallback (#168 M1): handled as a gateway failure above, so an empty balance stops the agent until it is topped up (accepted)                                                                                                                                                                                                                                   |
+| Kill switch `halt:proposal-review`                    | alarms return at once; checked again before every model call                                                                                                                                                                                                                                                                                                      |
 
 ## Threat model
 

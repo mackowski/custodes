@@ -6,6 +6,7 @@ import type { AgentsEnv } from '../../env.js';
 import { instanceOf, noSuchAction } from '../../instances.js';
 import { describeError, isInputSpecific } from '../triage/errors.js';
 import { BrokerGitHubReader } from '../triage/github.js';
+import { anthropicWithOutageFallback } from '../outage-fallback.js';
 import { assessRequest, selectRequest } from './model.js';
 import type { SpecialistDeps } from './run.js';
 
@@ -365,25 +366,32 @@ export abstract class SpecialistAgent extends CustodesAgent<AgentsEnv, Specialis
     this.setState({ ...this.state, lastErrors: [e, ...this.state.lastErrors].slice(0, 20) });
   }
 
+  /** Set by tests only: the model calls' fetch. */
+  private modelFetch: typeof fetch | undefined;
+
   private deps(runId: string, turn: Turn): SpecialistDeps {
-    const gateway = new AnthropicGateway({
+    // Anthropic, with GPT-6.2 Sol when Anthropic has an outage (not on a 4xx, #168 M1).
+    const cfg = {
       accountId: this.env.AI_GATEWAY_ACCOUNT_ID,
       gatewayId: this.env.AI_GATEWAY_ID,
       gatewayToken: this.env.AI_GATEWAY_TOKEN,
-    });
+      ...(this.modelFetch ? { fetchImpl: this.modelFetch } : {}),
+    };
+    const guard = () => this.guard();
+    const agentId = this.manifest.id;
+    const fast = anthropicWithOutageFallback({ cfg, guard, agentId, reasoningEffort: 'low' });
+    const reasoning = anthropicWithOutageFallback({ cfg, guard, agentId });
     const meta = (issue: number) => ({ agentId: this.manifest.id, runId, issue: String(issue) });
     return {
       reader: new BrokerGitHubReader(this.broker, this.manifest.id, runId, turn),
       select: async (system, user, issue) => {
         await this.guard();
-        return AnthropicGateway.text(
-          await gateway.messages(selectRequest(system, user, meta(issue)), turn),
-        );
+        return AnthropicGateway.text(await fast(selectRequest(system, user, meta(issue)), turn));
       },
       assess: async (system, user, issue) => {
         await this.guard();
         return AnthropicGateway.text(
-          await gateway.messages(assessRequest(system, user, meta(issue)), turn),
+          await reasoning(assessRequest(system, user, meta(issue)), turn),
         );
       },
     };

@@ -15,6 +15,17 @@ providers:
       thinking:
         type: disabled
       runId: promptfoo-triage
+  # The agent's fallback when Anthropic has an outage (workers/agents/src/agents/outage-fallback.ts:
+  # Sol with low reasoning effort and at least 4000 tokens). Report only (ADR 0015: summarize.ts
+  # never fails the run on a `shadow:` label; a pull request runs only PR_PROVIDERS).
+  - id: file://../../providers/chat-gateway.mjs
+    label: 'shadow:gpt-6.2-sol'
+    config:
+      transport: openrouter
+      model: 'openai/gpt-6.2-sol'
+      max_tokens: 4000
+      reasoning_effort: low
+      runId: promptfoo-triage
 
 # The provider builds its own body; the prompt only has to exist.
 prompts:

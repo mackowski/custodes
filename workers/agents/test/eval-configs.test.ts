@@ -7,6 +7,10 @@ import linkCases from '../../../evals/agents/cheatsheet-review-links/cases.yaml?
 import { linkMessage } from '../src/agents/cheatsheet-review/input.js';
 import { APPROVAL_BAND } from '../src/agents/pr-gate/approval.js';
 import { MINOR_BAND } from '../src/agents/pr-gate/minor.js';
+import {
+  OUTAGE_FALLBACK_MIN_TOKENS,
+  OUTAGE_FALLBACK_MODEL,
+} from '../src/agents/outage-fallback.js';
 import { assessRequest } from '../src/agents/specialists/model.js';
 import { triageRequest } from '../src/agents/triage/model.js';
 
@@ -22,12 +26,21 @@ describe('eval configs match what the agents send', () => {
     const req = triageRequest('s', 'u', meta);
     expect(triageConfig).toContain(`model: ${req.model}`);
     expect(triageConfig).toContain(`max_tokens: ${req.max_tokens}`);
+    // The shadow Sol provider: the outage fallback's model and budget (#231).
+    expect(triageConfig).toContain(`model: '${OUTAGE_FALLBACK_MODEL}'`);
+    expect(triageConfig).toContain(
+      `max_tokens: ${Math.max(req.max_tokens, OUTAGE_FALLBACK_MIN_TOKENS)}\n      reasoning_effort: low`,
+    );
   });
 
   it('proposal-review: model and token budget', () => {
     const req = assessRequest('s', 'u', meta);
     expect(proposalConfig).toContain(`model: ${req.model}`);
     expect(proposalConfig).toContain(`max_tokens: ${req.max_tokens}`);
+    expect(proposalConfig).toContain(`model: '${OUTAGE_FALLBACK_MODEL}'`);
+    expect(proposalConfig).toContain(
+      `max_tokens: ${Math.max(req.max_tokens, OUTAGE_FALLBACK_MIN_TOKENS)}\n      reasoning_effort: medium`,
+    );
   });
 
   it('pr-gate: the bands the assertions grade with', () => {
