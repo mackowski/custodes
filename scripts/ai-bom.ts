@@ -141,7 +141,7 @@ function modelsAttributes(): Record<keyof typeof MODELS, Omit<Attributes, 'defin
 export const OUTSIDE_MODELS_TS: Readonly<Record<string, Attributes>> = {
   // backlog-review (both agent.md files) and self-improvement: GPT-6.2 Sol through OpenRouter
   // (OpenRouterMessages: AI Gateway, BYOK, cf-aig-no-wholesale). Also triage's and
-  // proposal-review's outage fallback (outage-fallback.ts#OUTAGE_FALLBACK_MODEL).
+  // proposal-review's outage fallback (outage-fallback.ts#OUTAGE_FALLBACK_MODEL, set to this one).
   'openai/gpt-6.2-sol': {
     vendor: 'openai',
     provider: 'openrouter',

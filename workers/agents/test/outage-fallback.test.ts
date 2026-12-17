@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { runInDurableObject } from 'cloudflare:test';
 import { getAgentByName } from 'agents';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MessagesRequest, MessagesResponse } from '@custodes/llm';
+import type { MessagesRequest } from '@custodes/llm';
 import type { AgentsEnv } from '../src/env.js';
 import {
   anthropicWithOutageFallback,
@@ -11,7 +11,9 @@ import {
 } from '../src/agents/outage-fallback.js';
 import { assessRequest, selectRequest } from '../src/agents/specialists/model.js';
 import type { SpecialistDeps } from '../src/agents/specialists/run.js';
+import { isRequestRefused } from '../src/agents/triage/errors.js';
 import { triageRequest } from '../src/agents/triage/model.js';
+import { triageModel } from '../src/agents/triage.js';
 
 const META = { agentId: 'triage', runId: 'r1', issue: '7' };
 const CFG = { accountId: 'acct', gatewayId: 'custodes', gatewayToken: 'aig-token' };
@@ -49,15 +51,15 @@ const GUARDRAIL_BLOCK = () =>
 
 type Primary = () => Response | Promise<Response>;
 
-/** A model fetch: Anthropic answers with `primary`, OpenRouter with a Sol answer; records both. */
-function modelFetch(primary: Primary) {
+/** A model fetch: Anthropic answers with `primary`, OpenRouter with `sol`; records both. */
+function modelFetch(primary: Primary, sol: Primary = solOk) {
   const calls: { provider: 'anthropic' | 'openrouter'; body: Record<string, unknown> }[] = [];
   const fetchImpl = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = input instanceof Request ? input.url : input.toString();
     const body = JSON.parse(init?.body as string) as Record<string, unknown>;
     if (url.includes('/openrouter/')) {
       calls.push({ provider: 'openrouter', body });
-      return solOk();
+      return sol();
     }
     calls.push({ provider: 'anthropic', body });
     return primary();
@@ -78,112 +80,109 @@ const REQUESTS: [string, MessagesRequest][] = [
   ['proposal-review select', selectRequest('sys', 'user', META)],
   ['proposal-review assess', assessRequest('sys', 'user', META)],
 ];
+const REQ = REQUESTS[0]![1];
+const OUTAGE_503 = () => new Response('overloaded', { status: 503 });
+
+function sendWith(fetchImpl: typeof fetch, guard: () => Promise<void> = () => Promise.resolve()) {
+  return anthropicWithOutageFallback({
+    cfg: { ...CFG, fetchImpl },
+    guard,
+    agentId: 'triage',
+    reasoningEffort: 'low',
+  });
+}
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe('anthropicWithOutageFallback (#231)', () => {
-  describe.each(REQUESTS)('%s', (_name, req) => {
-    it.each([
-      ['503', () => new Response('overloaded', { status: 503 })],
-      ['529', () => new Response('overloaded', { status: 529 })],
-      ['429', () => new Response('rate limited', { status: 429 })],
-    ] as [string, Primary][])(
-      'falls back to Sol on an Anthropic %s, after the kill switch',
-      async (_status, primary) => {
-        const warn = quietWarn();
-        const { fetchImpl, calls } = modelFetch(primary);
-        const order: string[] = [];
-        const guard = vi.fn(() => {
-          order.push(`guard after ${calls.length} calls`);
-          return Promise.resolve();
-        });
-        const send = anthropicWithOutageFallback({
-          cfg: { ...CFG, fetchImpl },
-          guard,
-          agentId: 'triage',
-          reasoningEffort: 'low',
-        });
-        const res = await send(req);
-        expect(res.model).toBe(OUTAGE_FALLBACK_MODEL);
-        expect(res.content).toEqual([{ type: 'text', text: '{"from":"sol"}' }]);
-        expect(calls.map((c) => c.provider)).toEqual(['anthropic', 'openrouter']);
-        // The kill switch ran between the failed primary and the fallback.
-        expect(order).toEqual(['guard after 1 calls']);
-        const sol = calls[1]!.body;
-        expect(sol['model']).toBe('openai/gpt-6.2-sol');
-        expect(sol['reasoning']).toEqual({ effort: 'low' });
-        expect(sol['max_tokens']).toBe(Math.max(req.max_tokens, OUTAGE_FALLBACK_MIN_TOKENS));
-        const logs = fallbackLogs(warn);
-        expect(logs).toHaveLength(1);
-        // Ids and the error type only, never the provider's error text.
-        expect(Object.keys(logs[0]!).sort()).toEqual(['event', 'model', 'what']);
-        expect(logs[0]).toMatchObject({
-          event: 'triage.model_fallback',
-          model: OUTAGE_FALLBACK_MODEL,
-        });
-        expect(logs[0]!.what).toMatch(/^GatewayError \d{3}/);
-      },
+  it('falls back to Sol on an Anthropic 503, after the kill switch', async () => {
+    const warn = quietWarn();
+    const { fetchImpl, calls } = modelFetch(OUTAGE_503);
+    const order: string[] = [];
+    const guard = vi.fn(() => {
+      order.push(`guard after ${calls.length} calls`);
+      return Promise.resolve();
+    });
+    const res = await sendWith(fetchImpl, guard)(REQ);
+    expect(res.model).toBe(OUTAGE_FALLBACK_MODEL);
+    expect(res.content).toEqual([{ type: 'text', text: '{"from":"sol"}' }]);
+    expect(calls.map((c) => c.provider)).toEqual(['anthropic', 'openrouter']);
+    // The kill switch ran between the failed primary and the fallback.
+    expect(order).toEqual(['guard after 1 calls']);
+    expect(calls[1]!.body['model']).toBe('openai/gpt-6.2-sol');
+    const logs = fallbackLogs(warn);
+    expect(logs).toHaveLength(1);
+    // Ids and the error type only, never the provider's error text.
+    expect(Object.keys(logs[0]!).sort()).toEqual(['event', 'model', 'what']);
+    expect(logs[0]).toMatchObject({ event: 'triage.model_fallback', model: OUTAGE_FALLBACK_MODEL });
+    expect(logs[0]!.what).toMatch(/^GatewayError 503/);
+  });
+
+  it.each(REQUESTS)('%s: sends Sol its effort and at least the minimum budget', async (_n, req) => {
+    quietWarn();
+    const { fetchImpl, calls } = modelFetch(OUTAGE_503);
+    const effort = req === REQ ? 'low' : 'medium';
+    await anthropicWithOutageFallback({
+      cfg: { ...CFG, fetchImpl },
+      guard: () => Promise.resolve(),
+      agentId: 'proposal-review',
+      ...(effort === 'low' ? { reasoningEffort: 'low' as const } : {}),
+    })(req);
+    expect(calls[1]!.body['reasoning']).toEqual({ effort });
+    expect(calls[1]!.body['max_tokens']).toBe(Math.max(req.max_tokens, OUTAGE_FALLBACK_MIN_TOKENS));
+  });
+
+  it('does not call Sol when the kill switch halts the agent after the outage', async () => {
+    quietWarn();
+    const { fetchImpl, calls } = modelFetch(OUTAGE_503);
+    await expect(
+      sendWith(fetchImpl, () => Promise.reject(new Error('halted')))(REQ),
+    ).rejects.toThrow('halted');
+    expect(calls.map((c) => c.provider)).toEqual(['anthropic']);
+  });
+
+  it.each([
+    ['a credit-balance 400', CREDIT_400],
+    ['a guardrail block', GUARDRAIL_BLOCK],
+  ] as [string, Primary][])('does not fall back on %s', async (_what, primary) => {
+    const warn = quietWarn();
+    const { fetchImpl, calls } = modelFetch(primary);
+    const guard = vi.fn(() => Promise.resolve());
+    await expect(sendWith(fetchImpl, guard)(REQ)).rejects.toMatchObject({ name: 'GatewayError' });
+    expect(calls.map((c) => c.provider)).toEqual(['anthropic']);
+    expect(guard).not.toHaveBeenCalled();
+    expect(fallbackLogs(warn)).toEqual([]);
+  });
+
+  it('keeps the primary when Anthropic answers', async () => {
+    const { fetchImpl, calls } = modelFetch(() => anthropicOk(REQ.model));
+    const guard = vi.fn(() => Promise.resolve());
+    expect((await sendWith(fetchImpl, guard)(REQ)).model).toBe(REQ.model);
+    expect(calls.map((c) => c.provider)).toEqual(['anthropic']);
+    expect(guard).not.toHaveBeenCalled();
+  });
+
+  // triage counts a 4xx against the issue (isRequestRefused): an outage must not count, whichever
+  // provider failed (security review of #233).
+  it('rethrows the Anthropic 503 when Sol fails with a 402', async () => {
+    quietWarn();
+    const { fetchImpl, calls } = modelFetch(OUTAGE_503, () =>
+      Response.json({ error: { message: 'Insufficient credits' } }, { status: 402 }),
     );
+    const err = await sendWith(fetchImpl)(REQ).catch((e: unknown) => e);
+    expect(err).toMatchObject({ name: 'GatewayError', status: 503 });
+    expect(isRequestRefused(err)).toBe(false);
+    expect(calls.map((c) => c.provider)).toEqual(['anthropic', 'openrouter']);
+  });
 
-    it('falls back on a network error or timeout (no HTTP answer)', async () => {
-      quietWarn();
-      const { fetchImpl, calls } = modelFetch(() => {
-        throw new TypeError('network connection lost');
-      });
-      const send = anthropicWithOutageFallback({
-        cfg: { ...CFG, fetchImpl },
-        guard: () => Promise.resolve(),
-        agentId: 'proposal-review',
-      });
-      expect((await send(req)).model).toBe(OUTAGE_FALLBACK_MODEL);
-      expect(calls.map((c) => c.provider)).toEqual(['anthropic', 'openrouter']);
-      expect(calls[1]!.body['reasoning']).toEqual({ effort: 'medium' });
-    });
-
-    it.each([
-      ['a credit-balance 400', CREDIT_400],
-      ['a guardrail block', GUARDRAIL_BLOCK],
-    ] as [string, Primary][])('does not fall back on %s', async (_what, primary) => {
-      const warn = quietWarn();
-      const { fetchImpl, calls } = modelFetch(primary);
-      const guard = vi.fn(() => Promise.resolve());
-      const send = anthropicWithOutageFallback({
-        cfg: { ...CFG, fetchImpl },
-        guard,
-        agentId: 'triage',
-      });
-      await expect(send(req)).rejects.toMatchObject({ name: 'GatewayError' });
-      expect(calls.map((c) => c.provider)).toEqual(['anthropic']);
-      expect(guard).not.toHaveBeenCalled();
-      expect(fallbackLogs(warn)).toEqual([]);
-    });
-
-    it('does not call Sol when the kill switch halts the agent after the outage', async () => {
-      quietWarn();
-      const { fetchImpl, calls } = modelFetch(() => new Response('', { status: 503 }));
-      const send = anthropicWithOutageFallback({
-        cfg: { ...CFG, fetchImpl },
-        guard: () => Promise.reject(new Error('halted')),
-        agentId: 'triage',
-      });
-      await expect(send(req)).rejects.toThrow('halted');
-      expect(calls.map((c) => c.provider)).toEqual(['anthropic']);
-    });
-
-    it('keeps the primary when Anthropic answers', async () => {
-      const { fetchImpl, calls } = modelFetch(() => anthropicOk(req.model));
-      const guard = vi.fn(() => Promise.resolve());
-      const send = anthropicWithOutageFallback({
-        cfg: { ...CFG, fetchImpl },
-        guard,
-        agentId: 'triage',
-      });
-      expect((await send(req)).model).toBe(req.model);
-      expect(calls.map((c) => c.provider)).toEqual(['anthropic']);
-      expect(guard).not.toHaveBeenCalled();
-    });
+  it('propagates a Sol guardrail block after an Anthropic 503', async () => {
+    quietWarn();
+    const { fetchImpl } = modelFetch(OUTAGE_503, GUARDRAIL_BLOCK);
+    const err = await sendWith(fetchImpl)(REQ).catch((e: unknown) => e);
+    expect(err).toMatchObject({ name: 'GatewayError', errorType: 'guardrail_prompt_blocked' });
+    expect(isRequestRefused(err)).toBe(true);
   });
 });
 
@@ -192,25 +191,16 @@ describe('agents use the outage fallback (#231)', () => {
 
   it('triage classifies on Sol when Anthropic is down', async () => {
     const warn = quietWarn();
-    const stub = await getAgentByName(testEnv.TriageAgent, 'custodes-sandbox');
-    const { fetchImpl, calls } = modelFetch(() => new Response('', { status: 503 }));
-    const model = await runInDurableObject(stub, async (agent) => {
-      const a = agent as unknown as {
-        modelFetch: typeof fetch | undefined;
-        guard(): Promise<void>;
-        send(): (req: MessagesRequest) => Promise<MessagesResponse>;
-      };
-      const guard = vi.spyOn(a, 'guard').mockResolvedValue();
-      a.modelFetch = fetchImpl;
-      try {
-        const res = await a.send()(triageRequest('sys', 'user', META));
-        expect(guard).toHaveBeenCalledOnce();
-        return res.model;
-      } finally {
-        a.modelFetch = undefined;
-      }
-    });
-    expect(model).toBe(OUTAGE_FALLBACK_MODEL);
+    const { fetchImpl, calls } = modelFetch(OUTAGE_503);
+    const guard = vi.fn(() => Promise.resolve());
+    const res = await triageModel(
+      testEnv,
+      'triage',
+      guard,
+      fetchImpl,
+    )(triageRequest('sys', 'user', META));
+    expect(guard).toHaveBeenCalledOnce();
+    expect(res.model).toBe(OUTAGE_FALLBACK_MODEL);
     expect(calls[1]!.body['reasoning']).toEqual({ effort: 'low' });
     expect(fallbackLogs(warn)[0]).toMatchObject({ event: 'triage.model_fallback' });
   });

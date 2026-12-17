@@ -23,6 +23,10 @@ import inputSource from '../src/agents/cheatsheet-review/input.ts?raw';
 import requestsSource from '../src/agents/cheatsheet-review/requests.ts?raw';
 import snapshotSource from '../src/agents/cheatsheet-review/snapshot.ts?raw';
 import proposalSource from '../src/agents/specialists/proposal.ts?raw';
+import {
+  OUTAGE_FALLBACK_MIN_TOKENS,
+  OUTAGE_FALLBACK_MODEL,
+} from '../src/agents/outage-fallback.js';
 import { MAX_EVALUATIONS_PER_RUN } from '../src/agents/pr-gate.js';
 import { APPROVAL_QUESTIONS } from '../src/agents/pr-gate/approval.js';
 import { MINOR_QUESTIONS } from '../src/agents/pr-gate/minor.js';
@@ -107,6 +111,19 @@ const usd = (c: Call) => {
 };
 const total = (calls: readonly Call[]) => calls.reduce((n, c) => n + usd(c), 0);
 
+/**
+ * A call with its outage fallback (outage-fallback.ts, #231): the Anthropic call, counted as billed
+ * (a timeout may have run to the end), then the same input on Sol with its larger budget.
+ */
+const withOutageFallback = (c: Call): Call[] => [
+  c,
+  {
+    model: OUTAGE_FALLBACK_MODEL,
+    inputChars: c.inputChars,
+    maxTokens: Math.max(c.maxTokens, OUTAGE_FALLBACK_MIN_TOKENS),
+  },
+];
+
 /** A name of the longest length the prompts keep (`safeName` cuts at 100). */
 const NAME = 'N'.repeat(100);
 /** GitHub's contents API lists at most 1,000 entries of a directory (the cheat sheet list). */
@@ -118,10 +135,16 @@ const MAX_LABELS = 100;
 // Caps: a little above the computed worst case. Raising one is a decision; say why in the PR.
 // ---------------------------------------------------------------------------------------------
 
-/** One triage poll: MAX_PER_RUN issues and the connectivity probe on Sonnet 5 (computed 1.61). */
-const TRIAGE_CAP_USD = 1.8;
-/** One proposal-review job: file choice (Sonnet 5) and assessment (Opus 5.5) (computed ~0.62). */
-const PROPOSAL_REVIEW_CAP_USD = 0.75;
+/**
+ * One triage poll: MAX_PER_RUN issues and the connectivity probe on Sonnet 5, each also on Sol
+ * (computed 3.74). Raised from 1.8 for the Sol outage fallback (#231): every call can be paid twice.
+ */
+const TRIAGE_CAP_USD = 4;
+/**
+ * One proposal-review job: file choice (Sonnet 5) and assessment (Opus 5.5), each also on Sol
+ * (computed 1.01). Raised from 0.75 for the Sol outage fallback (#231).
+ */
+const PROPOSAL_REVIEW_CAP_USD = 1.1;
 /** One pr-gate poll: two Jev calls per evaluated pull request, each shadowed by Clef (0.18). */
 const PR_GATE_CAP_USD = 0.2;
 /**
@@ -162,9 +185,11 @@ describe('worst-case spend per run (AISVS 9.1.2)', () => {
       inputChars: SYSTEM_PROMPT.length + user.length,
       maxTokens,
     };
-    // MAX_PER_RUN issues, then at most one probe (run.ts). No fallback model, no retry in the run:
-    // a failed issue is retried by a later poll, which is its own run.
-    const cost = total(Array.from({ length: MAX_PER_RUN + 1 }, () => call));
+    // MAX_PER_RUN issues, then at most one probe (run.ts), each with its Sol outage fallback. No
+    // retry in the run: a failed issue is retried by a later poll, which is its own run.
+    const cost = total(
+      Array.from({ length: MAX_PER_RUN + 1 }, () => withOutageFallback(call)).flat(),
+    );
     expect(cost).toBeLessThan(TRIAGE_CAP_USD);
   });
 
@@ -201,8 +226,8 @@ describe('worst-case spend per run (AISVS 9.1.2)', () => {
       inputChars: assessInput,
       maxTokens: assessRequest('', '', META).max_tokens,
     };
-    // One call each, no fallback model; a failed job is retried by a later run (agent.ts).
-    const cost = total([select, assess]);
+    // One call each with its Sol outage fallback; a failed job is retried by a later run (agent.ts).
+    const cost = total([...withOutageFallback(select), ...withOutageFallback(assess)]);
     expect(cost).toBeLessThan(PROPOSAL_REVIEW_CAP_USD);
   });
 

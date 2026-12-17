@@ -82,6 +82,8 @@ error) the same request goes to GPT-6.2 Sol (`openai/gpt-6.2-sol`) through OpenR
 it, and each switch logs `triage.model_fallback` (error type and model only). A 4xx never falls back
 (#168 M1): an empty Anthropic credit balance (HTTP 400) or a guardrail block still fails the call, so an
 empty balance stops triage until it is topped up (accepted). Evals report Sol as `shadow:gpt-6.2-sol`.
+When Sol fails too, the call fails with Anthropic's outage error, so an outage never counts against
+the issue. A long Anthropic hang makes a poll slower: each issue waits for the timeout before Sol.
 
 ## Failure modes
 
