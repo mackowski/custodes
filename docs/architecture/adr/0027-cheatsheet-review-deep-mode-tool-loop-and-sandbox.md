@@ -248,7 +248,7 @@ chosen. Accepted risk: pass 1 moves to Sol on any Opus failure (ADR 0017), inclu
 size or content can cause (refusal, an answer that does not parse, out of tokens, prompt too long,
 timeout), so such content now moves the deep loop to Sol as well. The choice stays between the
 role's two evaluated models, with the same tools, caps and supervisor. A Sol failure while it runs
-the loop alone stops it as `error` with no Opus retry. Answers are still counted at Opus's price.
+the loop alone stops it with no Opus retry. Answers are still counted at Opus's price.
 The review header and the `cheatsheet-review.deep` log line name the model of the loop's last
 answer, or the model it started on when none answered.
 
