@@ -1,12 +1,11 @@
 name: Backlog review logs
-# Daily read-only review of what backlog-review did (why so few reviews?): the digest in D1 and the
+# Temporary, on demand: read-only review of what backlog-review did (why so few reviews?): the digest in D1 and the
 # Worker's own run log lines, from the Cloudflare API. Prints ids, counts and enums only, never
 # model text or issue text (ADR 0016); the result is read by the operator, not by an agent.
-# Needs CLOUDFLARE_API_TOKEN_READ (account: D1 Read and Workers Observability Read; nothing else).
+# Temporarily uses CLOUDFLARE_API_TOKEN_DEPLOY from the prod environment (operator decision 2026-12-21:
+# no new token); it only reads here. Needs the prod reviewer's approval. Remove once the review is done.
 #   gh workflow run backlog-review-logs.yml -f days=7
 on:
-  schedule:
-    - cron: '23 6 * * *'
   workflow_dispatch:
     inputs:
       days:
@@ -21,17 +20,17 @@ jobs:
   logs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: ci
+    environment: prod
     permissions: {}
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_READ }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_DEPLOY }}
       CLOUDFLARE_ACCOUNT_ID: 5f62912564df344533c9563904c77662
       D1_ID: ca54ce4b-a3bf-4f83-9247-c204bb815e35
       DAYS: ${{ inputs.days || '3' }}
     steps:
       - name: Check inputs
         run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::error::CLOUDFLARE_API_TOKEN_READ is not set in the ci environment"; exit 1; fi
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::error::CLOUDFLARE_API_TOKEN_DEPLOY is not set in the prod environment"; exit 1; fi
           case "$DAYS" in ''|*[!0-9]*) echo "::error::days must be a number"; exit 1 ;; esac
           if [ "$DAYS" -lt 1 ] || [ "$DAYS" -gt 30 ]; then echo "::error::days must be 1 to 30"; exit 1; fi
       - name: Digest (D1) - verdicts and actions per day
