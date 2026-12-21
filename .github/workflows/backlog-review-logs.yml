@@ -1,0 +1,83 @@
+name: Backlog review logs
+# Daily read-only review of what backlog-review did (why so few reviews?): the digest in D1 and the
+# Worker's own run log lines, from the Cloudflare API. Prints ids, counts and enums only, never
+# model text or issue text (ADR 0016); the result is read by the operator, not by an agent.
+# Needs CLOUDFLARE_API_TOKEN_READ (account: D1 Read and Workers Observability Read; nothing else).
+#   gh workflow run backlog-review-logs.yml -f days=7
+on:
+  schedule:
+    - cron: '23 6 * * *'
+  workflow_dispatch:
+    inputs:
+      days:
+        description: 'Days to look back'
+        type: string
+        default: '3'
+permissions: {}
+concurrency:
+  group: backlog-review-logs
+  cancel-in-progress: false
+jobs:
+  logs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ci
+    permissions: {}
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN_READ }}
+      CLOUDFLARE_ACCOUNT_ID: 5f62912564df344533c9563904c77662
+      D1_ID: ca54ce4b-a3bf-4f83-9247-c204bb815e35
+      DAYS: ${{ inputs.days || '3' }}
+    steps:
+      - name: Check inputs
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then echo "::error::CLOUDFLARE_API_TOKEN_READ is not set in the ci environment"; exit 1; fi
+          case "$DAYS" in ''|*[!0-9]*) echo "::error::days must be a number"; exit 1 ;; esac
+          if [ "$DAYS" -lt 1 ] || [ "$DAYS" -gt 30 ]; then echo "::error::days must be 1 to 30"; exit 1; fi
+      - name: Digest (D1) - verdicts and actions per day
+        run: |
+          set -o pipefail
+          d1() {
+            jq -n --arg sql "$1" --arg d "-$DAYS days" '{sql: $sql, params: [$d]}' \
+              | curl -sS --fail-with-body -X POST \
+                  -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'content-type: application/json' \
+                  "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/d1/database/$D1_ID/query" --data @- \
+              | jq -r '.result[0].results[] | [.[]] | map(tostring | .[0:60]) | @tsv'
+          }
+          {
+            echo '### Verdicts per day (day, repo, status, stop, state, count)'
+            d1 "SELECT substr(at,1,10), repo, status, coalesce(stop,'-'), coalesce(state,'-'), count(*) FROM verdicts WHERE at >= datetime('now', ?) GROUP BY 1,2,3,4,5 ORDER BY 1 DESC, 6 DESC LIMIT 100"
+            echo
+            echo '### Actions per day (day, route, live, detail, count)'
+            d1 "SELECT substr(v.at,1,10), a.route, coalesce(a.live,'-'), a.detail, count(*) FROM verdict_actions a JOIN verdicts v ON v.id = a.verdict_id WHERE v.at >= datetime('now', ?) GROUP BY 1,2,3,4 ORDER BY 1 DESC, 5 DESC LIMIT 100"
+            echo
+            echo '### Items never reviewed again for 72h or more (repo, open verdict items, oldest verdict)'
+            d1 "SELECT repo, count(DISTINCT issue), min(at) FROM (SELECT repo, issue, max(at) AS at FROM verdicts GROUP BY repo, issue) WHERE at < datetime('now', '-3 days') AND ? IS NOT NULL GROUP BY repo"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Worker log lines (Workers Logs) - runs, failures, fallbacks
+        # Best effort: the telemetry query schema is Cloudflare's and may change; the digest above stands alone.
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          to=$(( $(date +%s) * 1000 )); from=$(( to - DAYS * 86400000 ))
+          jq -n --argjson from "$from" --argjson to "$to" '{
+              queryId: "backlog-review-logs", view: "events", limit: 500,
+              timeframe: {from: $from, to: $to},
+              parameters: {datasets: ["cloudflare-workers"], filters: [
+                {key: "$metadata.service", operation: "eq", type: "string", value: "custodes-backlog-review"},
+                {key: "$metadata.message", operation: "includes", type: "string", value: "backlog-review."}]}}' \
+            | curl -sS --fail-with-body -X POST \
+                -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'content-type: application/json' \
+                "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/observability/telemetry/query" --data @- \
+            > "$RUNNER_TEMP/logs.json"
+          # Only the structured fields the agent logs: event, status, stop, selected and the counters.
+          {
+            echo '### backlog-review log events (event, status, stop, count)'
+            jq -r '[.result.events.events[]? | .["$metadata"].message | fromjson? | select(.event != null)
+                    | [.event, (.status // "-"), (.stop // "-"), (.what // "-")] | map(tostring | .[0:60]) | @tsv]
+                   | group_by(.) | map("\(.[0])\t\(length)") | .[]' "$RUNNER_TEMP/logs.json"
+            echo
+            echo '### Runs with something selected (selected, runs)'
+            jq -r '[.result.events.events[]? | .["$metadata"].message | fromjson? | select(.event == "backlog-review.run") | .selected]
+                   | group_by(.) | map("\(.[0] | tostring | .[0:40])\t\(length)") | .[]' "$RUNNER_TEMP/logs.json"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
