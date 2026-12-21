@@ -69,6 +69,13 @@ jobs:
                 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'content-type: application/json' \
                 "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/observability/telemetry/query" --data @- \
             > "$RUNNER_TEMP/logs.json"
+          # Shape only (key names and counts, no values), to fix the query if it returns nothing.
+          {
+            echo '### Workers Logs response shape'
+            jq -c '{success, errors: [.errors[]?.message | .[0:80]], keys: (.result | keys? // []), eventKeys: ((.result.events // {}) | keys? // []), count: (.result.events.count // .result.run.stats // null)}' "$RUNNER_TEMP/logs.json"
+            jq -r '[.result.events.events[]? | .["$metadata"] | keys[]] | unique | join(",")' "$RUNNER_TEMP/logs.json"
+            echo
+          } | tee -a "$GITHUB_STEP_SUMMARY"
           # Only the structured fields the agent logs: event, status, stop, selected and the counters.
           {
             echo '### backlog-review log events (event, status, stop, count)'
