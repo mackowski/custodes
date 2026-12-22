@@ -37,10 +37,11 @@ void test('probe suppresses transport errors', async () => {
 
 void test('main rejects missing credentials without issuing requests', async () => {
   let called = false;
-  const result = await main(() => {
+  const fetchImpl = () => {
     called = true;
     return Promise.resolve(new Response());
-  }, '');
+  };
+  const result = await main(fetchImpl, '');
   assert.equal(result, 1);
   assert.equal(called, false);
 });
