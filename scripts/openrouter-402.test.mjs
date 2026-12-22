@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { main, probe } from './openrouter-402.mjs';
+import { errorDetails, main, probe } from './openrouter-402.mjs';
 
 void test('probe sends a synthetic request and returns only safe fields', async () => {
   const result = await probe(
@@ -23,7 +23,109 @@ void test('probe sends a synthetic request and returns only safe fields', async 
     'test-token',
     { name: 'sol-smoke', model: 'openai/gpt-6.2-sol', maxTokens: 2000 },
   );
-  assert.deepEqual(result, { name: 'sol-smoke', maxTokens: 2000, status: 402 });
+  assert.deepEqual(result, {
+    name: 'sol-smoke',
+    maxTokens: 2000,
+    status: 402,
+    category: 'unrecognized',
+  });
+});
+
+void test('classifies known 402 wording without returning the provider message', async () => {
+  const cases = [
+    ['You requested too many tokens; you can only afford 64.', 'request_affordability_reported'],
+    ['Insufficient credits', 'insufficient_credits_reported'],
+    ['The API key spending limit was reached', 'spend_limit_reported'],
+    ['private provider detail', 'unrecognized'],
+  ];
+  for (const [message, expected] of cases) {
+    const response = Response.json({ error: { message } }, { status: 402 });
+    assert.deepEqual(await errorDetails(response), { category: expected });
+  }
+});
+
+void test('rejects oversized errors without exposing their contents', async () => {
+  const response = new Response('private'.repeat(3000), { status: 402 });
+  assert.deepEqual(await errorDetails(response), { category: 'response_too_large' });
+});
+
+void test('reports only allowlisted AI Gateway codes for non-402 errors', async () => {
+  for (const [code, expected] of [
+    [2016, 'aig_2016_reported'],
+    [2017, 'aig_2017_reported'],
+    [2040, 'aig_2040_reported'],
+    [2044, 'aig_2044_reported'],
+    [9999, 'aig_other_reported'],
+  ]) {
+    const result = await probe(
+      () =>
+        Promise.resolve(Response.json({ internalCode: code, message: 'private' }, { status: 403 })),
+      'test-token',
+      { name: 'sol-small', model: 'openai/gpt-6.2-sol', maxTokens: 64 },
+    );
+    assert.deepEqual(result, {
+      name: 'sol-small',
+      maxTokens: 64,
+      status: 403,
+      category: 'unrecognized',
+      gatewayCode: expected,
+    });
+  }
+  const invalid = Response.json({ internalCode: 'private' }, { status: 403 });
+  assert.deepEqual(await errorDetails(invalid), { category: 'unrecognized' });
+});
+
+void test('recognizes guardrail codes in gateway error wrappers', async () => {
+  for (const body of [{ code: 2017 }, { error: { code: 2017 } }, { errors: [{ code: 2017 }] }]) {
+    assert.deepEqual(await errorDetails(Response.json(body, { status: 403 })), {
+      category: 'unrecognized',
+      gatewayCode: 'aig_2017_reported',
+    });
+  }
+});
+
+void test('preserves the HTTP status when reading an error body fails', async () => {
+  const body = new ReadableStream({
+    pull() {
+      throw new Error('private read error');
+    },
+  });
+  const result = await probe(
+    () => Promise.resolve(new Response(body, { status: 402 })),
+    'test-token',
+    { name: 'sol-small', model: 'openai/gpt-6.2-sol', maxTokens: 64 },
+  );
+  assert.deepEqual(result, {
+    name: 'sol-small',
+    maxTokens: 64,
+    status: 402,
+    category: 'unrecognized',
+  });
+});
+
+void test('preserves the HTTP status when cancelling an oversized body fails', async () => {
+  let cancelled = false;
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(16_385));
+    },
+    cancel() {
+      cancelled = true;
+      throw new Error('private cancellation error');
+    },
+  });
+  const result = await probe(
+    () => Promise.resolve(new Response(body, { status: 402 })),
+    'test-token',
+    { name: 'sol-small', model: 'openai/gpt-6.2-sol', maxTokens: 64 },
+  );
+  assert.equal(cancelled, true);
+  assert.deepEqual(result, {
+    name: 'sol-small',
+    maxTokens: 64,
+    status: 402,
+    category: 'unrecognized',
+  });
 });
 
 void test('probe suppresses transport errors', async () => {
