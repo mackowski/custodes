@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { main, probe } from './openrouter-402.mjs';
 
-void test('probe sends a synthetic request through the gateway and returns only safe fields', async () => {
+void test('probe sends a synthetic request and returns only safe fields', async () => {
   const result = await probe(
     (url, init) => {
       assert.match(url, /\/custodes\/openrouter\/v1\/chat\/completions$/);
