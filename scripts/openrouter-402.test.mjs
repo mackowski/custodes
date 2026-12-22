@@ -4,14 +4,21 @@ import { main, probe } from './openrouter-402.mjs';
 
 void test('probe sends a synthetic request through the gateway and returns only safe fields', async () => {
   const result = await probe(
-    async (url, init) => {
+    (url, init) => {
       assert.match(url, /\/custodes\/openrouter\/v1\/chat\/completions$/);
       assert.equal(init.headers['cf-aig-authorization'], 'Bearer test-token');
       assert.equal(init.redirect, 'error');
-      const request = JSON.parse(init.body);
-      assert.equal(request.max_tokens, 2000);
-      assert.deepEqual(request.provider, { data_collection: 'deny', require_parameters: true });
-      return new Response('sensitive error body', { status: 402 });
+      assert.equal(
+        init.body,
+        JSON.stringify({
+          model: 'openai/gpt-6.2-sol',
+          messages: [{ role: 'user', content: 'Reply OK.' }],
+          max_tokens: 2000,
+          reasoning: { effort: 'medium' },
+          provider: { data_collection: 'deny', require_parameters: true },
+        }),
+      );
+      return Promise.resolve(new Response('sensitive error body', { status: 402 }));
     },
     'test-token',
     { name: 'sol-smoke', model: 'openai/gpt-6.2-sol', maxTokens: 2000 },
@@ -21,9 +28,7 @@ void test('probe sends a synthetic request through the gateway and returns only 
 
 void test('probe suppresses transport errors', async () => {
   const result = await probe(
-    async () => {
-      throw new Error('sensitive error');
-    },
+    () => Promise.reject(new Error('sensitive error')),
     'test-token',
     { name: 'sol-small', model: 'openai/gpt-6.2-sol', maxTokens: 64 },
   );
@@ -32,8 +37,9 @@ void test('probe suppresses transport errors', async () => {
 
 void test('main rejects missing credentials without issuing requests', async () => {
   let called = false;
-  const result = await main(async () => {
+  const result = await main(() => {
     called = true;
+    return Promise.resolve(new Response());
   }, '');
   assert.equal(result, 1);
   assert.equal(called, false);
@@ -41,12 +47,17 @@ void test('main rejects missing credentials without issuing requests', async () 
 
 void test('main runs every case and returns failure without printing response bodies', async () => {
   const statuses = [402, 200, 402, 200];
+  /** @type {string[]} */
   const output = [];
   const log = console.log;
-  console.log = (line) => output.push(line);
+  /** @param {unknown} line */
+  console.log = (line) => {
+    assert.equal(typeof line, 'string');
+    output.push(line);
+  };
   try {
     const result = await main(
-      async () => new Response('sensitive body', { status: statuses.shift() }),
+      () => Promise.resolve(new Response('sensitive body', { status: statuses.shift() })),
       'test-token',
     );
     assert.equal(result, 1);
