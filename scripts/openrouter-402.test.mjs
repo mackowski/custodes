@@ -28,7 +28,9 @@ void test('probe sends a synthetic request and returns only safe fields', async 
 
 void test('probe suppresses transport errors', async () => {
   const result = await probe(
-    () => Promise.reject(new Error('sensitive error')),
+    () => {
+      throw new Error('sensitive error');
+    },
     'test-token',
     { name: 'sol-small', model: 'openai/gpt-6.2-sol', maxTokens: 64 },
   );
