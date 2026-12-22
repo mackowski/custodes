@@ -50,40 +50,64 @@ jobs:
             echo '### Actions per day (day, route, live, detail, count)'
             d1 "SELECT substr(v.at,1,10), a.route, coalesce(a.live,'-'), a.detail, count(*) FROM verdict_actions a JOIN verdicts v ON v.id = a.verdict_id WHERE v.at >= datetime('now', ?) GROUP BY 1,2,3,4 ORDER BY 1 DESC, 5 DESC LIMIT 100"
             echo
-            echo '### Items never reviewed again for 72h or more (repo, open verdict items, oldest verdict)'
+            echo '### Historical items with latest recorded verdict older than 72h (includes closed items)'
             d1 "SELECT repo, count(DISTINCT issue), min(at) FROM (SELECT repo, issue, max(at) AS at FROM verdicts GROUP BY repo, issue) WHERE at < datetime('now', '-3 days') AND ? IS NOT NULL GROUP BY repo"
           } | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Worker log lines (Workers Logs) - runs, failures, fallbacks
-        # Best effort: the telemetry query schema is Cloudflare's and may change; the digest above stands alone.
+        # Best effort: report failures without preventing the D1 digest from being available.
         continue-on-error: true
         run: |
           set -o pipefail
           to=$(( $(date +%s) * 1000 )); from=$(( to - DAYS * 86400000 ))
           jq -n --argjson from "$from" --argjson to "$to" '{
-              queryId: "backlog-review-logs", view: "events", limit: 500,
+              queryId: "backlog-review-service-logs", view: "events", limit: 500,
               timeframe: {from: $from, to: $to},
               parameters: {datasets: ["cloudflare-workers"], filters: [
-                {key: "$metadata.service", operation: "eq", type: "string", value: "custodes-backlog-review"},
-                {key: "$metadata.message", operation: "includes", type: "string", value: "backlog-review."}]}}' \
+                {key: "$metadata.service", operation: "eq", type: "string", value: "custodes-backlog-review"}]}}' \
             | curl -sS --fail-with-body -X POST \
                 -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" -H 'content-type: application/json' \
                 "https://api.cloudflare.com/client/v4/accounts/$CLOUDFLARE_ACCOUNT_ID/workers/observability/telemetry/query" --data @- \
             > "$RUNNER_TEMP/logs.json"
-          # Shape only (key names and counts, no values), to fix the query if it returns nothing.
+          # The message filter previously returned no matches: inspect service events without
+          # printing their contents, which can include untrusted text and trace payloads.
+          jq -e '.success == true and (.result.events.count | type == "number") and
+            (.result.events.events | type == "array")' "$RUNNER_TEMP/logs.json" >/dev/null
           {
             echo '### Workers Logs response shape'
-            jq -c '{success, errors: [.errors[]?.message | .[0:80]], keys: (.result | keys? // []), eventKeys: ((.result.events // {}) | keys? // []), count: (.result.events.count // .result.run.stats // null)}' "$RUNNER_TEMP/logs.json"
-            jq -r '[.result.events.events[]? | .["$metadata"] | keys[]] | unique | join(",")' "$RUNNER_TEMP/logs.json"
+            jq -c '{count: .result.events.count, returned: (.result.events.events | length),
+              sourceTypes: ([.result.events.events[].source | type] | unique)}' "$RUNNER_TEMP/logs.json"
             echo
           } | tee -a "$GITHUB_STEP_SUMMARY"
-          # Only the structured fields the agent logs: event, status, stop, selected and the counters.
+          # Fixed event names and allowlisted values only, never raw messages or model content.
           {
-            echo '### backlog-review log events (event, status, stop, count)'
-            jq -r '[.result.events.events[]? | .["$metadata"].message | fromjson? | select(.event != null)
-                    | [.event, (.status // "-"), (.stop // "-"), (.what // "-")] | map(tostring | .[0:60]) | @tsv]
-                   | group_by(.) | map("\(.[0])\t\(length)") | .[]' "$RUNNER_TEMP/logs.json"
-            echo
-            echo '### Runs with something selected (selected, runs)'
-            jq -r '[.result.events.events[]? | .["$metadata"].message | fromjson? | select(.event == "backlog-review.run") | .selected]
-                   | group_by(.) | map("\(.[0] | tostring | .[0:40])\t\(length)") | .[]' "$RUNNER_TEMP/logs.json"
+            echo '### Recognized backlog-review events in returned page (event, status, stop, what, selected, count)'
+            jq -r '
+              def payload:
+                if type == "object" then .
+                elif type == "string" then (fromjson? // {})
+                else {} end;
+              def allowed($values):
+                . as $value | if $values | index($value) then $value else "-" end;
+              [.result.events.events[] |
+                [(.source | payload), (.source.message? | payload), (."$metadata".message | payload)] |
+                unique[] |
+                select(.event == "backlog-review.run" or .event == "backlog-review.failed" or
+                  .event == "backlog-review.record_failed" or .event == "backlog-review.model_fallback" or
+                  .event == "backlog-review.summary.failed" or .event == "backlog-review.summary.sent") |
+                [.event,
+                  (.status | allowed(["done", "stopped", "escalated"])),
+                  (.stop | allowed(["rounds", "budget", "repeat", "undeclared_tool", "invalid_args",
+                    "halted", "invalid_output", "time", "superseded", "supervisor", "error", "guardrail_blocked"])),
+                  (.what | allowed(["Error", "TypeError", "RangeError", "SyntaxError", "ReferenceError",
+                    "GatewayError", "AgentHaltedError", "AbortError", "TimeoutError", "error"])),
+                  (if (.selected | type) == "number" and .selected >= 0 and .selected <= 30
+                   then (.selected | tostring) else "-" end)] | @tsv]
+              | group_by(.) | .[] | "\(.[0])\t\(length)"' "$RUNNER_TEMP/logs.json"
           } | tee -a "$GITHUB_STEP_SUMMARY"
+          count=$(jq -r '.result.events.count' "$RUNNER_TEMP/logs.json")
+          returned=$(jq -r '.result.events.events | length' "$RUNNER_TEMP/logs.json")
+          if [ "$count" -eq 0 ]; then
+            echo "::warning::No events matched the service filter; check the Worker name, observability and retention."
+          elif [ "$count" -gt "$returned" ]; then
+            echo "::warning::Only the first $returned of $count matching events were inspected; shorten the lookback."
+          fi
