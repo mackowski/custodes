@@ -3,9 +3,15 @@ name: Diagnose
 # token counts and error classes only; never secrets, prompts or model output.
 on:
   workflow_dispatch:
+    inputs:
+      openrouter_probe:
+        description: 'Run only the synthetic OpenRouter 402 probe (up to four paid requests)'
+        type: boolean
+        default: false
 permissions: read-all
 jobs:
   diagnose:
+    if: ${{ !inputs.openrouter_probe }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: ci
@@ -49,6 +55,7 @@ jobs:
   # A separate job so that no checkout, dependency or install script can reach the OIDC request
   # token: only curl and jq run while id-token is granted (ADR 0014).
   anthropic:
+    if: ${{ !inputs.openrouter_probe }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -84,3 +91,21 @@ jobs:
             -d '{"model":"claude-haiku-4-5-20251001","max_tokens":1,"messages":[{"role":"user","content":"ok"}]}')
           status "POST /v1/messages" "$code"
           rm -f "$out"
+  openrouter-probe:
+    if: ${{ inputs.openrouter_probe }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: ci
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .node-version
+      - name: Test probe
+        run: node --test scripts/openrouter-402.test.mjs
+      - name: Probe OpenRouter through AI Gateway
+        env:
+          AI_GATEWAY_TOKEN: ${{ secrets.AI_GATEWAY_TOKEN }}
+        run: node scripts/openrouter-402.mjs
