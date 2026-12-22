@@ -76,11 +76,7 @@ void test('reports only allowlisted AI Gateway codes for non-402 errors', async 
 });
 
 void test('recognizes guardrail codes in gateway error wrappers', async () => {
-  for (const body of [
-    { code: 2017 },
-    { error: { code: 2017 } },
-    { errors: [{ code: 2017 }] },
-  ]) {
+  for (const body of [{ code: 2017 }, { error: { code: 2017 } }, { errors: [{ code: 2017 }] }]) {
     assert.deepEqual(await errorDetails(Response.json(body, { status: 403 })), {
       category: 'unrecognized',
       gatewayCode: 'aig_2017_reported',
