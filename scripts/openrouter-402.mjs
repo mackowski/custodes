@@ -19,12 +19,39 @@ function messageOf(value) {
   return typeof error.message === 'string' ? error.message : '';
 }
 
+/** @param {unknown} value */
+function gatewayCodeOf(value) {
+  if (typeof value !== 'object' || value === null) return undefined;
+  const code = 'internalCode' in value ? value.internalCode : undefined;
+  /** @type {unknown[]} */
+  const codes = [code, 'code' in value ? value.code : undefined];
+  for (const candidate of [
+    'error' in value ? value.error : undefined,
+    'errors' in value ? value.errors : undefined,
+  ]) {
+    /** @type {unknown[]} */
+    const items = Array.isArray(candidate) ? candidate : [candidate];
+    for (const item of items) {
+      if (typeof item === 'object' && item !== null && 'code' in item) codes.push(item.code);
+    }
+  }
+  for (const item of codes) {
+    if (item === 2016) return 'aig_2016_reported';
+    if (item === 2017) return 'aig_2017_reported';
+  }
+  if (code === 2040) return 'aig_2040_reported';
+  if (code === 2044) return 'aig_2044_reported';
+  return typeof code === 'number' && Number.isInteger(code) && code > 0 && code < 1_000_000
+    ? 'aig_other_reported'
+    : undefined;
+}
+
 /**
  * The provider's message is untrusted. Only fixed labels leave this function.
  * @param {Response} response
  */
-export async function errorCategory(response) {
-  if (!response.body) return 'unrecognized';
+export async function errorDetails(response) {
+  if (!response.body) return { category: 'unrecognized' };
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let text = '';
@@ -34,25 +61,25 @@ export async function errorCategory(response) {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > MAX_ERROR_BYTES) return 'response_too_large';
+      if (bytes > MAX_ERROR_BYTES) return { category: 'response_too_large' };
       text += decoder.decode(value, { stream: true });
     }
     text += decoder.decode();
     /** @type {unknown} */
     const body = JSON.parse(text);
     const message = messageOf(body).toLowerCase();
+    const gatewayCode = gatewayCodeOf(body);
+    let category = 'unrecognized';
     if (/can only afford|fewer max_tokens|fewer max tokens/.test(message)) {
-      return 'request_affordability_reported';
+      category = 'request_affordability_reported';
+    } else if (/insufficient credits|not enough credits|insufficient credit/.test(message)) {
+      category = 'insufficient_credits_reported';
+    } else if (/credit limit|spending limit|spend limit/.test(message)) {
+      category = 'spend_limit_reported';
     }
-    if (/insufficient credits|not enough credits|insufficient credit/.test(message)) {
-      return 'insufficient_credits_reported';
-    }
-    if (/credit limit|spending limit|spend limit/.test(message)) {
-      return 'spend_limit_reported';
-    }
-    return 'unrecognized';
+    return gatewayCode ? { category, gatewayCode } : { category };
   } catch {
-    return 'unrecognized';
+    return { category: 'unrecognized' };
   } finally {
     await reader.cancel();
   }
@@ -84,14 +111,14 @@ export async function probe(fetchImpl, token, test) {
       redirect: 'error',
       signal: AbortSignal.timeout(35000),
     });
-    if (response.status === 402) {
-      let category;
+    if (!response.ok) {
+      let details;
       try {
-        category = await errorCategory(response);
+        details = await errorDetails(response);
       } catch {
-        category = 'unrecognized';
+        details = { category: 'unrecognized' };
       }
-      return { name: test.name, maxTokens: test.maxTokens, status: response.status, category };
+      return { name: test.name, maxTokens: test.maxTokens, status: response.status, ...details };
     }
     await response.body?.cancel();
     return { name: test.name, maxTokens: test.maxTokens, status: response.status };

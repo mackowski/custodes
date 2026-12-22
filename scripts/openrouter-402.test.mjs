@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { errorCategory, main, probe } from './openrouter-402.mjs';
+import { errorDetails, main, probe } from './openrouter-402.mjs';
 
 void test('probe sends a synthetic request and returns only safe fields', async () => {
   const result = await probe(
@@ -40,13 +40,52 @@ void test('classifies known 402 wording without returning the provider message',
   ];
   for (const [message, expected] of cases) {
     const response = Response.json({ error: { message } }, { status: 402 });
-    assert.equal(await errorCategory(response), expected);
+    assert.deepEqual(await errorDetails(response), { category: expected });
   }
 });
 
 void test('rejects oversized errors without exposing their contents', async () => {
   const response = new Response('private'.repeat(3000), { status: 402 });
-  assert.equal(await errorCategory(response), 'response_too_large');
+  assert.deepEqual(await errorDetails(response), { category: 'response_too_large' });
+});
+
+void test('reports only allowlisted AI Gateway codes for non-402 errors', async () => {
+  for (const [code, expected] of [
+    [2016, 'aig_2016_reported'],
+    [2017, 'aig_2017_reported'],
+    [2040, 'aig_2040_reported'],
+    [2044, 'aig_2044_reported'],
+    [9999, 'aig_other_reported'],
+  ]) {
+    const result = await probe(
+      () =>
+        Promise.resolve(Response.json({ internalCode: code, message: 'private' }, { status: 403 })),
+      'test-token',
+      { name: 'sol-small', model: 'openai/gpt-6.2-sol', maxTokens: 64 },
+    );
+    assert.deepEqual(result, {
+      name: 'sol-small',
+      maxTokens: 64,
+      status: 403,
+      category: 'unrecognized',
+      gatewayCode: expected,
+    });
+  }
+  const invalid = Response.json({ internalCode: 'private' }, { status: 403 });
+  assert.deepEqual(await errorDetails(invalid), { category: 'unrecognized' });
+});
+
+void test('recognizes guardrail codes in gateway error wrappers', async () => {
+  for (const body of [
+    { code: 2017 },
+    { error: { code: 2017 } },
+    { errors: [{ code: 2017 }] },
+  ]) {
+    assert.deepEqual(await errorDetails(Response.json(body, { status: 403 })), {
+      category: 'unrecognized',
+      gatewayCode: 'aig_2017_reported',
+    });
+  }
 });
 
 void test('preserves the HTTP status when reading an error body fails', async () => {
