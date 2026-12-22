@@ -8,6 +8,7 @@
   "include": [
     "eslint.config.js",
     "scripts/**/*.ts",
+    "scripts/**/*.mjs",
     "evals/**/*.ts",
     "evals/**/*.mjs",
     ".claude/hooks/**/*.mjs",

@@ -9,6 +9,11 @@ const CASES = [
   { name: 'luna-control', model: 'openai/gpt-6-luna', maxTokens: 64 },
 ];
 
+/**
+ * @param {typeof fetch} fetchImpl
+ * @param {string} token
+ * @param {{ name: string, model: string, maxTokens: number }} test
+ */
 export async function probe(fetchImpl, token, test) {
   const url = `https://gateway.ai.cloudflare.com/v1/${ACCOUNT_ID}/${GATEWAY_ID}/openrouter/v1/chat/completions`;
   try {
@@ -37,6 +42,7 @@ export async function probe(fetchImpl, token, test) {
   }
 }
 
+/** @param {typeof fetch} fetchImpl @param {string | undefined} token */
 export async function main(fetchImpl, token) {
   if (!token) {
     console.error('AI_GATEWAY_TOKEN is required');

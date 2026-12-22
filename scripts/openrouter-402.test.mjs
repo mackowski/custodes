@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { main, probe } from './openrouter-402.mjs';
 
-test('probe sends a synthetic request through the gateway and returns only safe fields', async () => {
+void test('probe sends a synthetic request through the gateway and returns only safe fields', async () => {
   const result = await probe(
     async (url, init) => {
       assert.match(url, /\/custodes\/openrouter\/v1\/chat\/completions$/);
@@ -19,7 +19,7 @@ test('probe sends a synthetic request through the gateway and returns only safe 
   assert.deepEqual(result, { name: 'sol-smoke', maxTokens: 2000, status: 402 });
 });
 
-test('probe suppresses transport errors', async () => {
+void test('probe suppresses transport errors', async () => {
   const result = await probe(
     async () => {
       throw new Error('sensitive error');
@@ -30,7 +30,7 @@ test('probe suppresses transport errors', async () => {
   assert.equal(result.status, 'transport_error');
 });
 
-test('main rejects missing credentials without issuing requests', async () => {
+void test('main rejects missing credentials without issuing requests', async () => {
   let called = false;
   const result = await main(async () => {
     called = true;
@@ -39,7 +39,7 @@ test('main rejects missing credentials without issuing requests', async () => {
   assert.equal(called, false);
 });
 
-test('main runs every case and returns failure without printing response bodies', async () => {
+void test('main runs every case and returns failure without printing response bodies', async () => {
   const statuses = [402, 200, 402, 200];
   const output = [];
   const log = console.log;
