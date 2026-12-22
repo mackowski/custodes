@@ -9,6 +9,55 @@ const CASES = [
   { name: 'luna-control', model: 'openai/gpt-6-luna', maxTokens: 64 },
 ];
 
+const MAX_ERROR_BYTES = 16_384;
+
+/** @param {unknown} value */
+function messageOf(value) {
+  if (typeof value !== 'object' || value === null || !('error' in value)) return '';
+  const error = value.error;
+  if (typeof error !== 'object' || error === null || !('message' in error)) return '';
+  return typeof error.message === 'string' ? error.message : '';
+}
+
+/**
+ * The provider's message is untrusted. Only fixed labels leave this function.
+ * @param {Response} response
+ */
+export async function errorCategory(response) {
+  if (!response.body) return 'unrecognized';
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let bytes = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      bytes += value.byteLength;
+      if (bytes > MAX_ERROR_BYTES) return 'response_too_large';
+      text += decoder.decode(value, { stream: true });
+    }
+    text += decoder.decode();
+    /** @type {unknown} */
+    const body = JSON.parse(text);
+    const message = messageOf(body).toLowerCase();
+    if (/can only afford|fewer max_tokens|fewer max tokens/.test(message)) {
+      return 'request_affordability_reported';
+    }
+    if (/insufficient credits|not enough credits|insufficient credit/.test(message)) {
+      return 'insufficient_credits_reported';
+    }
+    if (/credit limit|spending limit|spend limit/.test(message)) {
+      return 'spend_limit_reported';
+    }
+    return 'unrecognized';
+  } catch {
+    return 'unrecognized';
+  } finally {
+    await reader.cancel();
+  }
+}
+
 /**
  * @param {typeof fetch} fetchImpl
  * @param {string} token
@@ -35,6 +84,15 @@ export async function probe(fetchImpl, token, test) {
       redirect: 'error',
       signal: AbortSignal.timeout(35000),
     });
+    if (response.status === 402) {
+      let category;
+      try {
+        category = await errorCategory(response);
+      } catch {
+        category = 'unrecognized';
+      }
+      return { name: test.name, maxTokens: test.maxTokens, status: response.status, category };
+    }
     await response.body?.cancel();
     return { name: test.name, maxTokens: test.maxTokens, status: response.status };
   } catch {
@@ -48,7 +106,7 @@ export async function main(fetchImpl, token) {
     console.error('AI_GATEWAY_TOKEN is required');
     return 1;
   }
-  console.log('Synthetic OpenRouter gateway probes: HTTP status only, not response content.');
+  console.log('Synthetic OpenRouter gateway probes: HTTP status and fixed error categories only.');
   let failed = false;
   for (const test of CASES) {
     const result = await probe(fetchImpl, token, test);

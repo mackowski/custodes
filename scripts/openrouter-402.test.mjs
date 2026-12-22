@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { main, probe } from './openrouter-402.mjs';
+import { errorCategory, main, probe } from './openrouter-402.mjs';
 
 void test('probe sends a synthetic request and returns only safe fields', async () => {
   const result = await probe(
@@ -23,7 +23,74 @@ void test('probe sends a synthetic request and returns only safe fields', async 
     'test-token',
     { name: 'sol-smoke', model: 'openai/gpt-6.2-sol', maxTokens: 2000 },
   );
-  assert.deepEqual(result, { name: 'sol-smoke', maxTokens: 2000, status: 402 });
+  assert.deepEqual(result, {
+    name: 'sol-smoke',
+    maxTokens: 2000,
+    status: 402,
+    category: 'unrecognized',
+  });
+});
+
+void test('classifies known 402 wording without returning the provider message', async () => {
+  const cases = [
+    ['You requested too many tokens; you can only afford 64.', 'request_affordability_reported'],
+    ['Insufficient credits', 'insufficient_credits_reported'],
+    ['The API key spending limit was reached', 'spend_limit_reported'],
+    ['private provider detail', 'unrecognized'],
+  ];
+  for (const [message, expected] of cases) {
+    const response = Response.json({ error: { message } }, { status: 402 });
+    assert.equal(await errorCategory(response), expected);
+  }
+});
+
+void test('rejects oversized errors without exposing their contents', async () => {
+  const response = new Response('private'.repeat(3000), { status: 402 });
+  assert.equal(await errorCategory(response), 'response_too_large');
+});
+
+void test('preserves the HTTP status when reading an error body fails', async () => {
+  const body = new ReadableStream({
+    pull() {
+      throw new Error('private read error');
+    },
+  });
+  const result = await probe(
+    () => Promise.resolve(new Response(body, { status: 402 })),
+    'test-token',
+    { name: 'sol-small', model: 'openai/gpt-6.2-sol', maxTokens: 64 },
+  );
+  assert.deepEqual(result, {
+    name: 'sol-small',
+    maxTokens: 64,
+    status: 402,
+    category: 'unrecognized',
+  });
+});
+
+void test('preserves the HTTP status when cancelling an oversized body fails', async () => {
+  let cancelled = false;
+  const body = new ReadableStream({
+    start(controller) {
+      controller.enqueue(new Uint8Array(16_385));
+    },
+    cancel() {
+      cancelled = true;
+      throw new Error('private cancellation error');
+    },
+  });
+  const result = await probe(
+    () => Promise.resolve(new Response(body, { status: 402 })),
+    'test-token',
+    { name: 'sol-small', model: 'openai/gpt-6.2-sol', maxTokens: 64 },
+  );
+  assert.equal(cancelled, true);
+  assert.deepEqual(result, {
+    name: 'sol-small',
+    maxTokens: 64,
+    status: 402,
+    category: 'unrecognized',
+  });
 });
 
 void test('probe suppresses transport errors', async () => {

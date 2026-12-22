@@ -91,6 +91,7 @@ jobs:
             -d '{"model":"claude-haiku-4-5-20251001","max_tokens":1,"messages":[{"role":"user","content":"ok"}]}')
           status "POST /v1/messages" "$code"
           rm -f "$out"
+  # Reports fixed 402 error categories, never provider messages.
   openrouter-probe:
     if: ${{ inputs.openrouter_probe }}
     runs-on: ubuntu-latest

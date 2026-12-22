@@ -8,8 +8,13 @@ gateway routes, not from memory; when they disagree, the code is right and this 
 
 The on-demand Diagnose workflow also offers an isolated OpenRouter 402 probe: a GitHub Actions
 runner uses the `ci` environment's `AI_GATEWAY_TOKEN` to send up to four fixed synthetic requests
-through AI Gateway's stored OpenRouter key. It reports the HTTP status only, discards response
-bodies and refuses redirects. It does not use issue or PR text, and it does not change agent traffic.
+through AI Gateway's stored OpenRouter key. It reports HTTP status and fixed categories derived
+from bounded 402 error responses, never raw response bodies, and refuses redirects. It does not
+use issue or PR text, and it does not change agent traffic.
+Run **Actions → Diagnose → Run workflow** on the default branch with `openrouter_probe` enabled.
+The probe makes up to four paid requests. Categories describe wording reported by the provider,
+not a verified root cause; `unrecognized` may indicate a different response format. The gateway's
+stored OpenRouter key may differ from any direct OpenRouter key.
 
 Last checked against the code: 2026-12-17 (#231: cheatsheet-review's deep loop runs on the model
 that answered the security reviewer in pass 1, so when Opus failed pass 1 the whole loop goes to GPT-6.1
