@@ -6,6 +6,11 @@ of this diagram it touches, before and after, and updates this file when the flo
 (`docs/sdlc.md`, `.github/workflows/pr-architecture.yml`). Derived from the Workers' `wrangler.jsonc` files, the broker policy and the
 gateway routes, not from memory; when they disagree, the code is right and this file is stale.
 
+The on-demand Diagnose workflow also offers an isolated OpenRouter 402 probe: a GitHub Actions
+runner uses the `ci` environment's `AI_GATEWAY_TOKEN` to send up to four fixed synthetic requests
+through AI Gateway's stored OpenRouter key. It reports the HTTP status only, discards response
+bodies and refuses redirects. It does not use issue or PR text, and it does not change agent traffic.
+
 Last checked against the code: 2026-12-17 (#231: cheatsheet-review's deep loop runs on the model
 that answered the security reviewer in pass 1, so when Opus failed pass 1 the whole loop goes to GPT-6.1
 Sol through the same `custodes` gateway and token; triage and proposal-review fall back to GPT-6.2 Sol

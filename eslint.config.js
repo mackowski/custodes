@@ -67,6 +67,7 @@ export default defineConfig(
       'eslint.config.js',
       '**/*.config.{js,mjs,ts}',
       'scripts/**/*.ts',
+      'scripts/**/*.mjs',
       'apps/cli/**/*.ts',
       'evals/**/*.mjs',
       '.claude/hooks/**/*.mjs',
