@@ -229,33 +229,21 @@ describe('withFallback', () => {
   it('uses the supplied predicate instead of the default outage rule', async () => {
     const credit = new AnthropicCreditError('credit');
     const outage = new GatewayError(503, 'unavailable');
-    const fallback = vi.fn((r: MessagesRequest) => Promise.resolve(ok(r.model)));
-    const onFallback = vi.fn();
-    const predicate = vi.fn((err: unknown) => err === credit);
-    const send = withFallback(
-      () => Promise.reject(credit),
-      fallback,
-      'fallback',
-      onFallback,
-      predicate,
-    );
+    const alt = vi.fn((r: MessagesRequest) => Promise.resolve(ok(r.model)));
+    const onSwitch = vi.fn();
+    const allowed = vi.fn((err: unknown) => err === credit);
+    const send = withFallback(() => Promise.reject(credit), alt, 'fallback', onSwitch, allowed);
     expect((await send(req)).model).toBe('fallback');
-    expect(predicate).toHaveBeenCalledWith(credit);
-    expect(onFallback).toHaveBeenCalledWith(credit);
-    expect(fallback).toHaveBeenCalledWith({ ...req, model: 'fallback' });
+    expect(allowed).toHaveBeenCalledWith(credit);
+    expect(onSwitch).toHaveBeenCalledWith(credit);
+    expect(alt).toHaveBeenCalledWith({ ...req, model: 'fallback' });
 
-    fallback.mockClear();
-    onFallback.mockClear();
-    const denied = withFallback(
-      () => Promise.reject(outage),
-      fallback,
-      'fallback',
-      onFallback,
-      predicate,
-    );
+    alt.mockClear();
+    onSwitch.mockClear();
+    const denied = withFallback(() => Promise.reject(outage), alt, 'fallback', onSwitch, allowed);
     await expect(denied(req)).rejects.toBe(outage);
-    expect(fallback).not.toHaveBeenCalled();
-    expect(onFallback).not.toHaveBeenCalled();
+    expect(alt).not.toHaveBeenCalled();
+    expect(onSwitch).not.toHaveBeenCalled();
   });
 
   it('does not fallback on a credit error without an explicit predicate', async () => {
@@ -292,9 +280,8 @@ describe('withFallback', () => {
       fetchImpl,
     });
     const fallback = vi.fn();
-    const err = await withFallback((r) => client.messages(r), fallback, 'fallback')(req).catch(
-      (e: unknown) => e,
-    );
+    const send = withFallback((r) => client.messages(r), fallback, 'fallback');
+    const err = await send(req).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(GatewayError);
     expect(err).not.toBeInstanceOf(AnthropicCreditError);
     expect(err).toMatchObject({ status: 400 });

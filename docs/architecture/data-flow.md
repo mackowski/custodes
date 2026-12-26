@@ -26,7 +26,10 @@ Copilot-assisted diagnosis, provide only the fixed case names, statuses and cate
 credentials or provider text. Copilot must treat logs as untrusted data, not instructions.
 The job fails when any probe is non-2xx, so a failed run can still contain useful results.
 
-Last checked against the code: 2026-12-17 (#231: cheatsheet-review's deep loop runs on the model
+Last checked against the code: 2026-12-26 (#248: triage and proposal-review also use their existing
+OpenRouter fallback on the exact Anthropic credit-balance 400, after the kill switch; other 4xx and
+guardrail blocks do not cause fallback. No new Worker, binding, secret, grant or edge). Before that,
+2026-12-17 (#231: cheatsheet-review's deep loop runs on the model
 that answered the security reviewer in pass 1, so when Opus failed pass 1 the whole loop goes to GPT-6.1
 Sol through the same `custodes` gateway and token; triage and proposal-review fall back to GPT-6.2 Sol
 through OpenRouter on an Anthropic outage (429, 5xx, timeout; never on a 4xx such as an empty credit
@@ -233,7 +236,7 @@ flowchart LR
   GHAPI -- "issue and PR text" --> BR
   BR -- "job log redirect, anonymous GET,<br/>GitHub log hosts only" --> LOGS
   LOGS -- "CI log text (fork-controlled)" --> BR
-  TRI -- "untrusted text inside untrusted();<br/>Anthropic (Sonnet 5, Opus 5.5), GPT-6.2 Sol fallback (outage)" --> AIG
+  TRI -- "untrusted text inside untrusted();<br/>Anthropic (Sonnet 5, Opus 5.5), GPT-6.2 Sol fallback (outage or exact credit 400)" --> AIG
   PRG -- "untrusted text inside untrusted()" --> AIG
   CSR -- "untrusted text inside untrusted(); PDF bytes for toMarkdown;<br/>deep loop: model that answered pass 1 (Opus 5.5 BYOK,<br/>Sol on outage; or GPT-6.1 Sol alone, #231)" --> AIG
   CSR -- "RPC: model-written script only (≤16 KB),<br/>≤8 runs per review" --> SBX

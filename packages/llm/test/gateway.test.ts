@@ -164,7 +164,7 @@ describe('AnthropicGateway request and error handling', () => {
     expect(malformed).not.toBeInstanceOf(AnthropicCreditError);
   });
 
-  it.each([2016, 2017])('keeps guardrail code %i ahead of a matching credit message', async (code) => {
+  it.each([2016, 2017])('keeps guardrail %i before credit errors', async (code) => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     try {
       const err = await gw(() =>
