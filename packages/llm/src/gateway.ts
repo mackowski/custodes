@@ -103,6 +103,31 @@ export class GatewayError extends Error {
   }
 }
 
+/** Anthropic's account-wide credit error, identified only on its own gateway endpoint. */
+export class AnthropicCreditError extends GatewayError {
+  constructor(detail: string) {
+    super(400, detail, 'anthropic_credit_balance');
+    this.name = 'AnthropicCreditError';
+  }
+}
+
+function isAnthropicCreditError(status: number, body: string): boolean {
+  if (status !== 400 || guardrailBlockOf(body)) return false;
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (typeof parsed !== 'object' || parsed === null) return false;
+    const response = parsed as { type?: unknown; error?: { type?: unknown; message?: unknown } };
+    return (
+      response.type === 'error' &&
+      response.error?.type === 'invalid_request_error' &&
+      response.error.message ===
+        'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.'
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** The model answered but the answer is unusable for this input (refused or cut off). */
 export class ModelOutputError extends Error {
   constructor(
@@ -354,6 +379,8 @@ export class AnthropicGateway {
           if (!res.ok) text = await res.text();
         }
       }
+      if (!res.ok && isAnthropicCreditError(res.status, text))
+        throw new AnthropicCreditError(text.slice(0, 500));
       if (!res.ok)
         throw gatewayFailure(
           res.status,

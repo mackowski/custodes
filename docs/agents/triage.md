@@ -75,13 +75,11 @@ models. The request is built in one place (`triage/model.ts`) and a smoke test s
 request before every deploy, so a rejected request, a bad BYOK key or an answer that does not parse
 fails the deploy; Anthropic being unavailable (5xx, 429, low credit) only warns.
 
-**Fallback (#231, operator decision 2026-12-17):** on an Anthropic outage (429, 5xx, timeout or network
+**Fallback (#231):** on an Anthropic outage (429, 5xx, timeout or network
 error) the same request goes to GPT-6.2 Sol (`openai/gpt-6.2-sol`) through OpenRouter on the same
 `custodes` gateway and `AI_GATEWAY_TOKEN` (`outage-fallback.ts`), with low reasoning effort and at least
 4,000 output tokens (Sol's reasoning counts against `max_tokens`). The kill switch is checked again before
-it, and each switch logs `triage.model_fallback` (error type and model only); the Sol call itself has no trace span (accepted, operator 2026-12-17). Sol is graded only as a `shadow:` provider (report-only, ADR 0015; 23/23 on 2026-12-17), so a later Sol regression fails no check: accepted (operator, 2026-12-17), because code drops proposals with `injectionDetected` and every write needs the operator's approval through triage-apply. A 4xx never falls back
-(#168 M1): an empty Anthropic credit balance (HTTP 400) or a guardrail block still fails the call, so an
-empty balance stops triage until it is topped up (accepted). Evals report Sol as `shadow:gpt-6.2-sol`.
+it, and each switch logs `triage.model_fallback` (error type and model only); the Sol call itself has no trace span (accepted, operator 2026-12-17). Sol is graded only as a `shadow:` provider (report-only, ADR 0015; 23/23 on 2026-12-17), so a later Sol regression fails no check: accepted (operator, 2026-12-17), because code drops proposals with `injectionDetected` and every write needs the operator's approval through triage-apply. Since the operator's 2026-12-26 decision, the exact Anthropic credit-balance HTTP 400 response also triggers fallback immediately, without a separate probe. This accepts the risk that an attacker who can influence the provider's error body can select the fallback model; the precise response shape and message are required. Other 4xx and guardrail blocks do not trigger it. A changed provider message fails closed until the classifier is updated. Evals report Sol as `shadow:gpt-6.2-sol`.
 When Sol fails too, the call fails with Anthropic's outage error, so an outage never counts against
 the issue. A long Anthropic hang makes a poll slower: each issue waits for the timeout before Sol.
 

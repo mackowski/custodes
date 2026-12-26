@@ -27,6 +27,7 @@ export function isRequestRefused(err: unknown): boolean {
   // A guardrail block refuses this text whatever HTTP status it comes with (ADR 0028, #136).
   // Matched by name, not by importing @custodes/llm, so triage-apply's bundle stays without it.
   const e = err as { name?: unknown; status?: unknown; errorType?: unknown } | null;
+  if (e?.name === 'AnthropicCreditError') return false;
   if (
     e?.name === 'GatewayError' &&
     (e.errorType === 'guardrail_prompt_blocked' || e.errorType === 'guardrail_response_blocked')

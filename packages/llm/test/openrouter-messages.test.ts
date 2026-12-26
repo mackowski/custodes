@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GatewayError, ModelOutputError, type MessagesRequest } from '../src/gateway.js';
+import {
+  AnthropicCreditError,
+  GatewayError,
+  ModelOutputError,
+  type MessagesRequest,
+} from '../src/gateway.js';
 import {
   fromChatCompletion,
   isProviderOutage,
@@ -219,6 +224,82 @@ describe('withFallback', () => {
     expect((await send(req)).model).toBe('openai/gpt-6.2-sol');
     expect(seen).toEqual(['openai/gpt-6.2-sol']);
     expect(onFallback).toHaveBeenCalledOnce();
+  });
+
+  it('uses the supplied predicate instead of the default outage rule', async () => {
+    const credit = new AnthropicCreditError('credit');
+    const outage = new GatewayError(503, 'unavailable');
+    const fallback = vi.fn((r: MessagesRequest) => Promise.resolve(ok(r.model)));
+    const onFallback = vi.fn();
+    const predicate = vi.fn((err: unknown) => err === credit);
+    const send = withFallback(
+      () => Promise.reject(credit),
+      fallback,
+      'fallback',
+      onFallback,
+      predicate,
+    );
+    expect((await send(req)).model).toBe('fallback');
+    expect(predicate).toHaveBeenCalledWith(credit);
+    expect(onFallback).toHaveBeenCalledWith(credit);
+    expect(fallback).toHaveBeenCalledWith({ ...req, model: 'fallback' });
+
+    fallback.mockClear();
+    onFallback.mockClear();
+    const denied = withFallback(
+      () => Promise.reject(outage),
+      fallback,
+      'fallback',
+      onFallback,
+      predicate,
+    );
+    await expect(denied(req)).rejects.toBe(outage);
+    expect(fallback).not.toHaveBeenCalled();
+    expect(onFallback).not.toHaveBeenCalled();
+  });
+
+  it('does not fallback on a credit error without an explicit predicate', async () => {
+    const credit = new AnthropicCreditError('credit');
+    const fallback = vi.fn();
+    const onFallback = vi.fn();
+    await expect(
+      withFallback(() => Promise.reject(credit), fallback, 'fallback', onFallback)(req),
+    ).rejects.toBe(credit);
+    expect(fallback).not.toHaveBeenCalled();
+    expect(onFallback).not.toHaveBeenCalled();
+  });
+
+  it('does not fallback on an OpenRouter 400 even with the Anthropic credit body', async () => {
+    const fetchImpl = vi.fn(() =>
+      Promise.resolve(
+        Response.json(
+          {
+            type: 'error',
+            error: {
+              type: 'invalid_request_error',
+              message:
+                'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.',
+            },
+          },
+          { status: 400 },
+        ),
+      ),
+    );
+    const client = new OpenRouterMessages({
+      accountId: 'a',
+      gatewayId: 'g',
+      gatewayToken: 't',
+      fetchImpl,
+    });
+    const fallback = vi.fn();
+    const err = await withFallback((r) => client.messages(r), fallback, 'fallback')(req).catch(
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(GatewayError);
+    expect(err).not.toBeInstanceOf(AnthropicCreditError);
+    expect(err).toMatchObject({ status: 400 });
+    expect(fallback).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledOnce();
   });
 
   it('falls back only on a provider outage, never on a request the provider refuses', () => {

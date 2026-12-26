@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { runInDurableObject } from 'cloudflare:test';
 import { getAgentByName } from 'agents';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { MessagesRequest } from '@custodes/llm';
+import { AnthropicCreditError, type MessagesRequest } from '@custodes/llm';
 import type { AgentsEnv } from '../src/env.js';
 import {
   anthropicWithOutageFallback,
@@ -40,7 +40,8 @@ const CREDIT_400 = () =>
       type: 'error',
       error: {
         type: 'invalid_request_error',
-        message: 'Your credit balance is too low to access the Anthropic API.',
+        message:
+          'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.',
       },
     },
     { status: 400 },
@@ -143,9 +144,46 @@ describe('anthropicWithOutageFallback (#231)', () => {
     expect(calls.map((c) => c.provider)).toEqual(['anthropic']);
   });
 
+  it.each(REQUESTS)('%s: falls back on the exact Anthropic credit response', async (_n, req) => {
+    quietWarn();
+    const { fetchImpl, calls } = modelFetch(CREDIT_400);
+    const guard = vi.fn(() => Promise.resolve());
+    const res = await sendWith(fetchImpl, guard)(req);
+    expect(res.model).toBe(OUTAGE_FALLBACK_MODEL);
+    expect(calls.map((c) => c.provider)).toEqual(['anthropic', 'openrouter']);
+    expect(guard).toHaveBeenCalledOnce();
+  });
+
   it.each([
-    ['a credit-balance 400', CREDIT_400],
+    [
+      'an ordinary 400',
+      () =>
+        Response.json(
+          { error: { type: 'invalid_request_error', message: 'prompt too long' } },
+          { status: 400 },
+        ),
+    ],
+    [
+      'a forged credit code',
+      () => Response.json({ error: { type: 'anthropic_credit_balance' } }, { status: 400 }),
+    ],
     ['a guardrail block', GUARDRAIL_BLOCK],
+    [
+      'a credit-shaped guardrail block',
+      () =>
+        Response.json(
+          {
+            type: 'error',
+            internalCode: 2017,
+            error: {
+              type: 'invalid_request_error',
+              message:
+                'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.',
+            },
+          },
+          { status: 400 },
+        ),
+    ],
   ] as [string, Primary][])('does not fall back on %s', async (_what, primary) => {
     const warn = quietWarn();
     const { fetchImpl, calls } = modelFetch(primary);
@@ -154,6 +192,14 @@ describe('anthropicWithOutageFallback (#231)', () => {
     expect(calls.map((c) => c.provider)).toEqual(['anthropic']);
     expect(guard).not.toHaveBeenCalled();
     expect(fallbackLogs(warn)).toEqual([]);
+  });
+
+  it('does not call Sol when the kill switch halts after a credit error', async () => {
+    quietWarn();
+    const { fetchImpl, calls } = modelFetch(CREDIT_400);
+    const halted = new Error('halted');
+    await expect(sendWith(fetchImpl, () => Promise.reject(halted))(REQ)).rejects.toBe(halted);
+    expect(calls.map((c) => c.provider)).toEqual(['anthropic']);
   });
 
   it('keeps the primary when Anthropic answers', async () => {
@@ -175,6 +221,29 @@ describe('anthropicWithOutageFallback (#231)', () => {
     expect(err).toMatchObject({ name: 'GatewayError', status: 503 });
     expect(isRequestRefused(err)).toBe(false);
     expect(calls.map((c) => c.provider)).toEqual(['anthropic', 'openrouter']);
+  });
+
+  it.each([400, 402, 503])(
+    'preserves the Anthropic credit error when Sol fails with HTTP %i',
+    async (status) => {
+      quietWarn();
+      const { fetchImpl, calls } = modelFetch(CREDIT_400, () =>
+        Response.json({ error: { message: 'Sol failed' } }, { status }),
+      );
+      const err = await sendWith(fetchImpl)(REQ).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(AnthropicCreditError);
+      expect(err).toMatchObject({ status: 400, errorType: 'anthropic_credit_balance' });
+      expect(isRequestRefused(err)).toBe(false);
+      expect(calls.map((c) => c.provider)).toEqual(['anthropic', 'openrouter']);
+    },
+  );
+
+  it('propagates a Sol guardrail block after an Anthropic credit error', async () => {
+    quietWarn();
+    const { fetchImpl } = modelFetch(CREDIT_400, GUARDRAIL_BLOCK);
+    const err = await sendWith(fetchImpl)(REQ).catch((e: unknown) => e);
+    expect(err).toMatchObject({ name: 'GatewayError', errorType: 'guardrail_prompt_blocked' });
+    expect(isRequestRefused(err)).toBe(true);
   });
 
   it('propagates a cut-off Sol answer as itself, not as the Anthropic 503', async () => {
@@ -201,9 +270,9 @@ describe('anthropicWithOutageFallback (#231)', () => {
 describe('agents use the outage fallback (#231)', () => {
   const testEnv = env as unknown as AgentsEnv;
 
-  it('triage classifies on Sol when Anthropic is down', async () => {
+  it('triage classifies on Sol when Anthropic has no credits', async () => {
     const warn = quietWarn();
-    const { fetchImpl, calls } = modelFetch(OUTAGE_503);
+    const { fetchImpl, calls } = modelFetch(CREDIT_400);
     const guard = vi.fn(() => Promise.resolve());
     const res = await triageModel(
       testEnv,
@@ -217,10 +286,10 @@ describe('agents use the outage fallback (#231)', () => {
     expect(fallbackLogs(warn)[0]).toMatchObject({ event: 'triage.model_fallback' });
   });
 
-  it('proposal-review selects and assesses on Sol when Anthropic is down', async () => {
+  it('proposal-review selects and assesses on Sol when Anthropic has no credits', async () => {
     const warn = quietWarn();
     const stub = await getAgentByName(testEnv.ProposalReviewAgent, 'test-fallback');
-    const { fetchImpl, calls } = modelFetch(() => new Response('', { status: 503 }));
+    const { fetchImpl, calls } = modelFetch(CREDIT_400);
     const out = await runInDurableObject(stub, async (agent) => {
       const a = agent as unknown as {
         modelFetch: typeof fetch | undefined;

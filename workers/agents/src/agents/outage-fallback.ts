@@ -1,8 +1,10 @@
 import { errorType, type Turn } from '@custodes/core';
 import {
   AnthropicGateway,
+  AnthropicCreditError,
   GatewayError,
   isGuardrailBlock,
+  isProviderOutage,
   OpenRouterMessages,
   withFallback,
   type GatewayConfig,
@@ -12,8 +14,8 @@ import {
 import { SELF_IMPROVEMENT_MODEL } from './self-improvement/model.js';
 
 /**
- * triage's and proposal-review's fallback when Anthropic has an outage (429, 5xx, timeout; not a
- * 4xx such as an empty credit balance, #168 M1): GPT-6.2 Sol through OpenRouter, the model
+ * triage's and proposal-review's fallback when Anthropic has an outage (429, 5xx, timeout or the
+ * specific credit-balance 400): GPT-6.2 Sol through OpenRouter, the model
  * backlog-review and self-improvement run on (operator decision 2026-12-17, #231).
  */
 export const OUTAGE_FALLBACK_MODEL = SELF_IMPROVEMENT_MODEL;
@@ -32,9 +34,8 @@ export const OUTAGE_FALLBACK_MIN_TOKENS = 4_000;
  * assessment Opus thinks through.
  *
  * When Sol fails with an HTTP error too (an OpenRouter 402 or 404, say), the caller gets the
- * primary's outage error, not Sol's: triage counts a 4xx against the issue (isRequestRefused), and
- * an outage must never count, whichever provider failed. A guardrail block on Sol is about this
- * text and propagates as itself (ADR 0028).
+ * primary's outage error, not Sol's: an outage must never count against an issue, whichever
+ * provider failed. A guardrail block on Sol is about this text and propagates as itself (ADR 0028).
  */
 export function anthropicWithOutageFallback(opts: {
   cfg: GatewayConfig;
@@ -74,6 +75,7 @@ export function anthropicWithOutageFallback(opts: {
           }),
         );
       },
+      (err) => err instanceof AnthropicCreditError || isProviderOutage(err),
     )(req);
   };
 }
