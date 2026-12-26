@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ChatTimeoutError } from '../src/timeout.js';
 import {
   AnthropicGateway,
+  AnthropicCreditError,
   byokAliasesOf,
   errorTypeOf,
   GatewayError,
@@ -124,6 +125,73 @@ describe('AnthropicGateway request and error handling', () => {
       .catch((e: unknown) => e);
     expect(err).toBeInstanceOf(GatewayError);
     expect(err).toMatchObject({ status: 400, errorType: 'invalid_request_error' });
+  });
+
+  it('recognises only the exact Anthropic credit response as an account failure', async () => {
+    const message =
+      'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.';
+    const body = { type: 'error', error: { type: 'invalid_request_error', message } };
+    const fail = async (value: unknown, status = 400) =>
+      gw(() => Promise.resolve(Response.json(value, { status })))
+        .messages(req)
+        .catch((e: unknown) => e);
+
+    const credit = await fail(body);
+    expect(credit).toBeInstanceOf(AnthropicCreditError);
+    expect(credit).toMatchObject({ status: 400, errorType: 'anthropic_credit_balance' });
+
+    for (const [value, status] of [
+      [{ ...body, type: 'message' }, 400],
+      [{ error: body.error }, 400],
+      [{ ...body, error: { ...body.error, type: 'authentication_error' } }, 400],
+      [{ ...body, error: { ...body.error, message: `${message} ` } }, 400],
+      [{ ...body, error: { ...body.error, message: message.split(' Please')[0] } }, 400],
+      [{ type: 'error', error: { type: 'anthropic_credit_balance', message } }, 400],
+      [body, 401],
+      [body, 429],
+      [body, 500],
+      [null, 400],
+    ] as const) {
+      const err = await fail(value, status);
+      expect(err).toBeInstanceOf(GatewayError);
+      expect(err).not.toBeInstanceOf(AnthropicCreditError);
+    }
+
+    const malformed = await gw(() => Promise.resolve(new Response(message, { status: 400 })))
+      .messages(req)
+      .catch((e: unknown) => e);
+    expect(malformed).toBeInstanceOf(GatewayError);
+    expect(malformed).not.toBeInstanceOf(AnthropicCreditError);
+  });
+
+  it.each([2016, 2017])('keeps guardrail %i before credit errors', async (code) => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    try {
+      const err = await gw(() =>
+        Promise.resolve(
+          Response.json(
+            {
+              type: 'error',
+              internalCode: code,
+              error: {
+                type: 'invalid_request_error',
+                message:
+                  'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.',
+              },
+            },
+            { status: 400 },
+          ),
+        ),
+      )
+        .messages(req)
+        .catch((e: unknown) => e);
+      expect(err).not.toBeInstanceOf(AnthropicCreditError);
+      expect(err).toMatchObject({
+        errorType: code === 2016 ? 'guardrail_prompt_blocked' : 'guardrail_response_blocked',
+      });
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   it('surfaces refusals and truncation as ModelOutputError', async () => {

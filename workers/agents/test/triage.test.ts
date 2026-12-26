@@ -31,7 +31,7 @@ import {
   type PublicIssue,
 } from '../src/agents/triage/github.js';
 import { buildUserMessage, SYSTEM_PROMPT } from '../src/agents/triage/prompt.js';
-import { GatewayError } from '@custodes/llm';
+import { AnthropicCreditError, GatewayError } from '@custodes/llm';
 import {
   MAX_CONSECUTIVE_INFRA_FAILURES,
   MAX_PER_RUN,
@@ -603,6 +603,28 @@ describe('failure handling (the 2026-09-29 outage)', () => {
     const d = deps({ complete: badRequest });
     for (let i = 0; i < 5; i++) await runTriage('OWASP/CheatSheetSeries', 'x', d);
     expect(d.store.failures(5, issue(5).updated_at)).toBe(0);
+  });
+
+  it('never charges credit failures to an issue even when another issue succeeds', async () => {
+    const store = memStore([]);
+    const failed = issue(5, { updated_at: '2026-09-22T10:00:00Z' });
+    const complete = vi.fn((_s: string, _u: string, n: number) =>
+      n === 5
+        ? Promise.reject(new AnthropicCreditError('provider detail'))
+        : Promise.resolve(JSON.stringify(raw())),
+    );
+    for (let i = 0; i < 4; i++) {
+      const r = await runTriage(
+        'OWASP/CheatSheetSeries',
+        '2026-09-21T00:00:00Z',
+        deps({ complete, store }, [failed, issue(6, { updated_at: '2026-09-22T11:00:00Z' })]),
+      );
+      expect(r.nextSince).toBe(failed.updated_at);
+      expect(r.assessed).toBe(1);
+      expect(r.errors).toEqual(['#5: AnthropicCreditError 400 anthropic_credit_balance']);
+    }
+    expect(store.failures(5, failed.updated_at)).toBe(0);
+    expect(complete).toHaveBeenCalledTimes(8);
   });
 
   it('counts a failure against an issue when others in the same run were assessed, then frees the cursor', async () => {

@@ -187,22 +187,23 @@ export class OpenRouterMessages {
 }
 
 /**
- * `send` with a fallback: the primary model, and on a transport or API failure (not an unusable
- * answer, which is the model's own) the same request on `fallbackModel`. The response names the
- * model that answered, so the run prices it at that model's rates.
+ * `send` with a fallback: the primary model, and on a provider outage the same request on
+ * `fallbackModel`. A caller may supply a more specific failure predicate. The response names
+ * the model that answered, so the run prices it at that model's rates.
  */
 export function withFallback(
   primary: (req: MessagesRequest) => Promise<MessagesResponse>,
   fallback: (req: MessagesRequest) => Promise<MessagesResponse>,
   fallbackModel: string,
   onFallback?: (err: unknown) => void,
+  shouldFallback: (err: unknown) => boolean = isProviderOutage,
 ): (req: MessagesRequest) => Promise<MessagesResponse> {
   return async (req) => {
     try {
       const res = await primary(req);
       return { ...res, model: req.model };
     } catch (err) {
-      if (!isProviderOutage(err)) throw err;
+      if (!shouldFallback(err)) throw err;
       onFallback?.(err);
       // Name the fallback on its answers and unusable outputs too, so each is priced as itself
       // (Anthropic's answer may name a dated id; its refusal names none; lean review of #178).
@@ -234,5 +235,6 @@ export function isProviderOutage(err: unknown): boolean {
   // cost passes the remaining credit, so a long issue could pick the model (#168 M1). Anthropic's
   // credit-balance 400 rule went with the swap to Sol as primary (security review of #178): an
   // error-text match on the primary's errors would only be another way for text to pick the model.
+  // Triage and proposal-review opt into an Anthropic-specific exception separately.
   return false;
 }

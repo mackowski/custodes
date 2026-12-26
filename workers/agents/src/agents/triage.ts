@@ -68,7 +68,7 @@ interface AssessmentRow {
 
 const FIRST_RUN_LOOKBACK_MS = 7 * 86_400_000;
 
-/** Sonnet through BYOK, GPT-6.2 Sol when Anthropic has an outage (not on a 4xx, #168 M1). */
+/** Sonnet through BYOK, GPT-6.2 Sol on an outage or the specific Anthropic credit error. */
 export function triageModel(
   env: AgentsEnv,
   agentId: string,
