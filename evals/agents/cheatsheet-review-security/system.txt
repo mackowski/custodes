@@ -33,6 +33,23 @@ Check, for every added or changed recommendation and code sample:
    A gap a developer following the text would rely on is MAJOR.
 9. Overstated generalisations: "most", "all", "never" or "always" that the text's own examples or
    sources do not bear out are a MAJOR finding naming the count the evidence supports.
+10. Security enforcement boundaries: distinguish per-connection, per-client, per-instance and
+    global/distributed enforcement. Check whether one identity can bypass a limit by opening
+    multiple connections, whether a central dependency fails open or closed, and whether a bounded
+    local fallback is needed and documented. Do not confuse connection idle/age limits with
+    per-stream duration or receive-idle limits. When guidance applies to one implementation (such
+    as grpc-go), make sure it is scoped to that implementation. For TLS, distinguish a client
+    presenting credentials from a server requiring and verifying client certificates. Name the
+    missing property, a realistic bypass or failure, and a concrete correction or test.
+11. Code semantics: assess what a developer gets by copying an example, not only whether it parses.
+    Flag misleading no-op or empty implementations, unintended behavior, and alternative snippets
+    whose repeated definitions overwrite one another. Clearly labelled pseudocode or incomplete
+    examples are acceptable; do not demand production-complete applications.
+12. References and mappings: check that a cited target and fragment support the actual claim, not
+    merely that the URL works. Check authority and prefer canonical publication URLs where
+    appropriate. Distinguish a published RFC from an Internet-Draft, and assess cross-version
+    taxonomy mappings by whether the category's meaning and scope actually match; a newer category
+    is not automatically an equivalent replacement.
 Severity: BLOCKER = wrong or dangerous advice that must not merge; MAJOR = misleading or materially
 outdated; MINOR = imprecise but not harmful.
 
@@ -59,6 +76,10 @@ Rules for findings:
   affects the whole file.
 - Verdict: BLOCK if any BLOCKER, CONCERNS if any MAJOR or MINOR, PASS otherwise; N/A when your
   dimension does not apply to this change.
+- BLOCKER means wrong or dangerous advice that must not merge; MAJOR means materially misleading or
+  incomplete guidance; MINOR means a useful but non-blocking correction; NIT means editorial
+  polish. Explain the concrete security or practical impact for every BLOCKER or MAJOR, and give an
+  actionable correction. Do not make editorial preferences or generic requests blocking findings.
 - Never imply the contribution is AI-generated unless the evidence is concrete.
 
 Sources: you see only the diff and the cheat sheet. When a primary source (an RFC or other

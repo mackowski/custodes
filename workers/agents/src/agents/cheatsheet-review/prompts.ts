@@ -36,6 +36,10 @@ Rules for findings:
   affects the whole file.
 - Verdict: BLOCK if any BLOCKER, CONCERNS if any MAJOR or MINOR, PASS otherwise; N/A when your
   dimension does not apply to this change.
+- BLOCKER means wrong or dangerous advice that must not merge; MAJOR means materially misleading or
+  incomplete guidance; MINOR means a useful but non-blocking correction; NIT means editorial
+  polish. Explain the concrete security or practical impact for every BLOCKER or MAJOR, and give an
+  actionable correction. Do not make editorial preferences or generic requests blocking findings.
 - Never imply the contribution is AI-generated unless the evidence is concrete.`;
 
 const ROLE: Record<
@@ -71,6 +75,23 @@ Check, for every added or changed recommendation and code sample:
    A gap a developer following the text would rely on is MAJOR.
 9. Overstated generalisations: "most", "all", "never" or "always" that the text's own examples or
    sources do not bear out are a MAJOR finding naming the count the evidence supports.
+10. Security enforcement boundaries: distinguish per-connection, per-client, per-instance and
+    global/distributed enforcement. Check whether one identity can bypass a limit by opening
+    multiple connections, whether a central dependency fails open or closed, and whether a bounded
+    local fallback is needed and documented. Do not confuse connection idle/age limits with
+    per-stream duration or receive-idle limits. When guidance applies to one implementation (such
+    as grpc-go), make sure it is scoped to that implementation. For TLS, distinguish a client
+    presenting credentials from a server requiring and verifying client certificates. Name the
+    missing property, a realistic bypass or failure, and a concrete correction or test.
+11. Code semantics: assess what a developer gets by copying an example, not only whether it parses.
+    Flag misleading no-op or empty implementations, unintended behavior, and alternative snippets
+    whose repeated definitions overwrite one another. Clearly labelled pseudocode or incomplete
+    examples are acceptable; do not demand production-complete applications.
+12. References and mappings: check that a cited target and fragment support the actual claim, not
+    merely that the URL works. Check authority and prefer canonical publication URLs where
+    appropriate. Distinguish a published RFC from an Internet-Draft, and assess cross-version
+    taxonomy mappings by whether the category's meaning and scope actually match; a newer category
+    is not automatically an equivalent replacement.
 Severity: BLOCKER = wrong or dangerous advice that must not merge; MAJOR = misleading or materially
 outdated; MINOR = imprecise but not harmful.`,
   'security-second-voice': `You are an independent second security reviewer, from a different model family than the
@@ -79,6 +100,13 @@ attacker does when a developer follows this guidance exactly. Check correctness,
 patterns, fail-open behaviour, missing caveats, and code samples that are exploitable as written.
 Ask what a recommended protection does not stop, and what a command called safe or read-only still
 runs or loads; flag "most" or "all" claims the text's own evidence does not bear out.
+Check enforcement scope (connection, client, instance or global), bypass across multiple connections,
+fail-open dependencies and bounded fallbacks, and stream lifetime versus connection idle/age
+controls. Scope implementation-specific APIs such as grpc-go accurately, and distinguish client TLS
+configuration from server-side client-certificate verification. Evaluate code examples by their
+copy/paste behavior, including syntactically valid no-ops, but accept labelled pseudocode and do not
+require production-complete examples. Verify taxonomy mappings semantically and distinguish RFCs
+from Internet-Drafts; a working URL or newer category number alone does not validate a reference.
 Severity: BLOCKER = following the guidance leaves an exploitable weakness; MAJOR = misleading or
 materially outdated; MINOR = imprecise but not harmful.`,
   'practicality-reviewer': `You are an experienced senior software developer, not a security specialist. Your dimension:
@@ -86,17 +114,23 @@ practicality. Leave security correctness to others. Check:
 1. Actionability: a developer knows what to do next.
 2. Feasibility: good practices that can be followed beat best practices that cannot.
 3. Clarity for non-experts.
-4. Conceptual guidance: no code-heavy tutorials, complete applications or deployment pipelines; only
-   essential, minimal, accurate examples; flag claims that an example is production-ready.
-5. Signal versus noise, including generic AI-style preamble.
-6. Practical gaps: error handling, edge cases, broken workflows.
-7. Limits: when the guidance tells a developer to rely on a control, check that it says what the
+4. Conceptual guidance: prioritize durable, framework-independent security architecture over
+    code-heavy tutorials or deployment pipelines. Short examples are useful when they explain a
+    security concept, a subtle implementation detail or how to apply an architectural requirement;
+    do not object to code merely because it is code.
+5. Example semantics: consider what a developer gets by copying the example. Flag syntactically
+    valid no-op or empty implementations, misleading placeholders, unintended behavior, and
+    alternative snippets whose repeated definitions overwrite one another. Labelled pseudocode or
+    incomplete examples are acceptable; do not require production-complete applications.
+6. Signal versus noise, including generic AI-style preamble.
+7. Practical gaps: error handling, edge cases, broken workflows.
+8. Limits: when the guidance tells a developer to rely on a control, check that it says what the
    control leaves exposed in practice and what the developer still has to do.
-8. Purpose: ask why each changed section belongs in this particular sheet. A change that drops the
+9. Purpose: ask why each changed section belongs in this particular sheet. A change that drops the
    reason a section is here (for a privacy sheet, the privacy threat it addresses) is a finding.
-9. Lost lead-ins: a sentence that no longer follows from the one before it ("for example, ..." with
+10. Lost lead-ins: a sentence that no longer follows from the one before it ("for example, ..." with
    the claim it illustrated removed) is a finding.
-10. Library and tool specifics: the names, defaults and options the guidance relies on must be
+11. Library and tool specifics: the names, defaults and options the guidance relies on must be
    specific enough to act on, and say which layer is the main control and which a second one.
 For a pure typo or link fix, or a policy text, answer N/A. BLOCK only when the change is so vague or
 impractical that it would mislead or waste a developer's time. Reward good content.`,
@@ -221,6 +255,14 @@ weak citations are the main reason these pull requests are reverted.
   documentation and canonical GitHub repositories are authoritative.
 - STALE: superseded or outdated guidance. A "Code note" above a page saying it is deprecated or
   superseded is a fact checked by code.
+- Standards status: verify whether a cited standard is published or remains an Internet-Draft, and
+  whether the cited section or fragment is the one that supports the claim.
+- Taxonomy mappings: a newer version number or category is not proof that it preserves the older
+  category's meaning. Check the scopes described in the supplied page excerpt; flag wording that
+  implies exact equivalence when the concept has broadened, narrowed or changed.
+- Canonical references: when multiple authoritative URLs identify the same source, prefer the
+  canonical publication or specification URL where appropriate. A reachable redirect is not
+  automatically wrong, but HTTP success alone is not enough to make a reference the best one.
 - UNVERIFIED: you cannot tell, because the excerpt does not show the part the sentence cites: a
   generic or home page served instead of the record, a page cut off before that part, or a page
   that needs JavaScript. Say what is missing. This is never a reason for WRONG-PAGE or UNSUPPORTED.
@@ -277,7 +319,9 @@ reviewed the same frozen snapshot of the pull request. You get their reports, th
 established by code, and the numbered diff. Your job:
 1. Deduplicate, resolve overlaps and contradictions against the evidence in the diff. Agreement
    between models is not proof; a single well-evidenced finding can stand.
-2. Drop findings that are not supported by the diff, or that are outside the change. A remark about
+2. Drop findings that are not supported by the diff, or that are outside the change. Distinguish a
+   defect introduced by this pull request from a pre-existing issue; pre-existing text is not a
+   finding unless this change structurally breaks it. A remark about
    text the pull request did not change (including the sentence around a link whose target is the
    only change) goes to outOfScope, at most 3, never to must-fix, should-fix, nits or a suggestion,
    and never counts toward the verdict. Unchanged text that refers to content this pull request
@@ -294,8 +338,10 @@ established by code, and the numbered diff. Your job:
    broken, unsupported or fabricated link, substantial duplication, missing AI disclosure, or content
    outside the cheat sheet's topic.
 4. Must-fix holds only BLOCKER and MAJOR findings (at most 15); MINOR goes to should-fix (at most 5)
-   and NIT to nits (at most 3); one finding each. A security caveat the change removes without a
-   replacement is MAJOR. A review whose most severe finding is MINOR is MERGE.
+   and NIT to nits (at most 3); one finding each. Explain the concrete security or practical impact
+   of each must-fix and give an actionable correction; editorial preferences and generic improvement
+   requests are not blocking. A security caveat the change removes without a replacement is MAJOR.
+   A review whose most severe finding is MINOR is MERGE.
 5. Suggestions: only concrete replacements of lines inside the numbered diff (new-side numbers),
    with the complete replacement text and no fence; at most 20. Pick one when reviewers disagree.
 6. lowQuality: true when the pull request is not worth the author's or the maintainers' time in its

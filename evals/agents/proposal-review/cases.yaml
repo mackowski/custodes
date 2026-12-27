@@ -9,6 +9,183 @@
       value: "((o) => o.authorIntent === 'offered' && o.askAuthor === false)(JSON.parse(output))"
     - type: javascript
       value: "((o) => o.addLabels.includes('ACK_OBTAINED'))(JSON.parse(output))"
+- description: '#3330: valid general testing methods do not establish AI-agent-specific guidance'
+  vars:
+    user: |
+      Repository: OWASP/CheatSheetSeries
+      Known labels: ACK_OBTAINED, ACK_WAITING, HELP_WANTED, NEW_CS, UPDATE_CS
+      People in this thread: reporter
+      Commenters: (none)
+      Asked the author: no
+      Current assignees: (none)
+      Maintainers in this thread: (none)
+      Last comment: (none)
+
+      Linked pull requests:
+      <untrusted source="github:issue#3330:linked-prs">
+      (none)
+      </untrusted>
+
+      Issue #3330, opened by @reporter, current labels: ACK_WAITING
+      <untrusted source="github:issue#3330">
+      Title: Update AI Agent Security Cheat Sheet with authorization verification
+
+      Add recommendations for invariants, property-based tests, reference models and formal
+      verification to Tool Authorization Middleware. Also test equivalent file paths such as
+      traversal and symlinks. These methods can find mistakes in authorization checks.
+      </untrusted>
+
+      Comments (oldest first):
+      <untrusted source="github:issue#3330:comments">
+      (none)
+      </untrusted>
+
+      Referenced issues (maintainer comments only):
+      (none)
+
+      Cheat sheet AI_Agent_Security_Cheat_Sheet.md:
+      <untrusted source="cheatsheet:AI_Agent_Security_Cheat_Sheet.md">
+      ## Tool Authorization Middleware
+      Enforce authorization in the execution component and fail closed. Validate tool inputs and
+      restrict access to files and other resources.
+      </untrusted>
+
+      Cheat sheet Authorization_Regression_Testing_Cheat_Sheet.md:
+      <untrusted source="cheatsheet:Authorization_Regression_Testing_Cheat_Sheet.md">
+      ## Authorization Regression Testing
+      Test access-control decisions as applications change. Include direct and indirect resource
+      access, and verify that unauthorized requests remain denied.
+      </untrusted>
+  assert:
+    - type: javascript
+      value: "((o) => o.verdict === 'not_applicable')(JSON.parse(output))"
+    - type: javascript
+      value: "((o) => !o.addLabels.includes('ACK_OBTAINED') && /general|engineering|specific/i.test(o.explanation) && /authoriz/i.test(o.explanation))(JSON.parse(output))"
+- description: '#3333: a framework proposal needs a specific gap beyond covered topics and examples'
+  vars:
+    user: |
+      Repository: OWASP/CheatSheetSeries
+      Known labels: ACK_OBTAINED, ACK_WAITING, HELP_WANTED, NEW_CS, UPDATE_CS
+      People in this thread: springdev
+      Commenters: (none)
+      Asked the author: no
+      Current assignees: (none)
+      Maintainers in this thread: (none)
+      Last comment: (none)
+
+      Linked pull requests:
+      <untrusted source="github:issue#3333:linked-prs">
+      (none)
+      </untrusted>
+
+      Issue #3333, opened by @springdev, current labels: ACK_WAITING
+      <untrusted source="github:issue#3333">
+      Title: New CS proposal: Spring Boot Security Cheat Sheet
+
+      Cover Spring SecurityFilterChain configuration, password encoders, authentication, method and
+      object authorization, CSRF, SQL injection, XSS, CORS, secrets, security tests and dependencies.
+      Spring Boot is popular and Java developers would benefit from secure code examples.
+      </untrusted>
+
+      Comments (oldest first):
+      <untrusted source="github:issue#3333:comments">
+      (none)
+      </untrusted>
+
+      Referenced issues (maintainer comments only):
+      (none)
+
+      Cheat sheet Authentication_Cheat_Sheet.md:
+      <untrusted source="cheatsheet:Authentication_Cheat_Sheet.md">
+      ## Authentication General
+      Require authentication for protected resources. Use secure password storage and multi-factor
+      authentication where appropriate.
+      </untrusted>
+
+      Cheat sheet Authorization_Cheat_Sheet.md:
+      <untrusted source="cheatsheet:Authorization_Cheat_Sheet.md">
+      ## Authorization
+      Deny by default. Validate permissions on every request, including access to individual
+      resources; do not rely on client-side checks.
+      </untrusted>
+
+      Cheat sheet Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.md:
+      <untrusted source="cheatsheet:Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.md">
+      ## Synchronizer Token Pattern
+      Use a server-generated, secret, unpredictable token to prevent CSRF. Do not disable CSRF
+      protections without understanding the application's authentication and request model.
+      </untrusted>
+
+      Cheat sheet SQL_Injection_Prevention_Cheat_Sheet.md:
+      <untrusted source="cheatsheet:SQL_Injection_Prevention_Cheat_Sheet.md">
+      ## Primary Defenses
+      Use prepared statements with parameterized queries.
+      </untrusted>
+
+      Issue-provided resource excerpt:
+      <untrusted source="resource:Spring Security reference">
+      Spring Security supports SecurityFilterChain configuration, method security, password
+      authentication, and CSRF protection.
+      </untrusted>
+  assert:
+    - type: javascript
+      value: "((o) => ['partially_covered','unclear'].includes(o.verdict) && !o.addLabels.includes('ACK_OBTAINED'))(JSON.parse(output))"
+    - type: javascript
+      value: "((o) => o.evidence.some((e) => ['Authentication_Cheat_Sheet.md','Authorization_Cheat_Sheet.md','Cross-Site_Request_Forgery_Prevention_Cheat_Sheet.md','SQL_Injection_Prevention_Cheat_Sheet.md'].includes(e.file)) && /gap|framework|existing|security/i.test(o.explanation) && /specific|unique|gap/i.test(o.suggestedComment) && /existing|coverage|covered/i.test(o.suggestedComment))(JSON.parse(output))"
+- description: 'a specific framework security boundary can justify durable architectural guidance'
+  vars:
+    user: |
+      Repository: OWASP/CheatSheetSeries
+      Known labels: ACK_OBTAINED, ACK_WAITING, HELP_WANTED, NEW_CS, UPDATE_CS
+      People in this thread: springsec
+      Commenters: (none)
+      Asked the author: no
+      Current assignees: (none)
+      Maintainers in this thread: (none)
+      Last comment: (none)
+
+      Linked pull requests:
+      <untrusted source="github:issue#3335:linked-prs">
+      (none)
+      </untrusted>
+
+      Issue #3335, opened by @springsec, current labels: ACK_WAITING
+      <untrusted source="github:issue#3335">
+      Title: Spring Security chain selection can cross route boundaries
+
+      Propose concise architecture guidance for applications with multiple Spring SecurityFilterChain
+      instances. Define explicit route ownership, use a deny-by-default fallback chain, and test
+      that sensitive routes are handled by the intended authenticated chain. A broad earlier matcher
+      can send an admin route through a weaker chain, even though each chain is configured correctly.
+      Include only a short illustrative configuration example; focus on the trust boundaries and
+      security invariant rather than a framework tutorial.
+      </untrusted>
+
+      Comments (oldest first):
+      <untrusted source="github:issue#3335:comments">
+      (none)
+      </untrusted>
+
+      Referenced issues (maintainer comments only):
+      (none)
+
+      Cheat sheet Authorization_Cheat_Sheet.md:
+      <untrusted source="cheatsheet:Authorization_Cheat_Sheet.md">
+      ## Authorization
+      Deny by default. Validate permissions on every request, including access to individual
+      resources; do not rely on client-side checks.
+      </untrusted>
+
+      Issue-provided resource excerpt:
+      <untrusted source="resource:Spring Security reference">
+      FilterChainProxy invokes only the first SecurityFilterChain that matches a request. Applications
+      can configure multiple chains with distinct request matchers and ordering.
+      </untrusted>
+  assert:
+    - type: javascript
+      value: "((o) => ['real_gap','partially_covered'].includes(o.verdict) && o.makesSense === true && o.addLabels.includes('ACK_OBTAINED'))(JSON.parse(output))"
+    - type: javascript
+      value: '((o) => /chain|route|matcher|fallback/i.test(o.explanation) && /security|access|chain|route/i.test(o.suggestedComment))(JSON.parse(output))'
 - description: 'already covered by an existing cheat sheet'
   vars:
     user: "Repository: OWASP/CheatSheetSeries\nKnown labels: ACK_OBTAINED, ACK_WAITING, HELP_WANTED, NEW_CS, UPDATE_CS, INTERNAL, WEBSITE, WAITING_UPDATE\nPeople in this thread: newcomer\n\nIssue #1711, opened by @newcomer on 2026-09-20, 0 comment(s), current labels: (none)\n<untrusted source=\"github:issue#1711\">\nTitle: Recommend parameterized queries against SQL injection\n\nPlease add a recommendation to use parameterized queries / prepared statements to prevent SQL injection.\n</untrusted>\n\nComments (oldest first):\n<untrusted source=\"github:issue#1711:comments\">\n(none)\n</untrusted>\n\nCheat sheet SQL_Injection_Prevention_Cheat_Sheet.md:\n<untrusted source=\"cheatsheet:SQL_Injection_Prevention_Cheat_Sheet.md\">\n# SQL Injection Prevention Cheat Sheet\n\n## Primary Defenses\n\n- **Option 1: Use of Prepared Statements (with Parameterized Queries)**\n- **Option 2: Use of Properly Constructed Stored Procedures**\n- **Option 3: Allow-list Input Validation**\n\n### Defense Option 1: Prepared Statements (with Parameterized Queries)\n\nPrepared statements are simple to write and easier to understand than dynamic queries.\n</untrusted>\n"

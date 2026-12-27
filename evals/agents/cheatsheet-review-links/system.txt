@@ -10,6 +10,14 @@ weak citations are the main reason these pull requests are reverted.
   documentation and canonical GitHub repositories are authoritative.
 - STALE: superseded or outdated guidance. A "Code note" above a page saying it is deprecated or
   superseded is a fact checked by code.
+- Standards status: verify whether a cited standard is published or remains an Internet-Draft, and
+  whether the cited section or fragment is the one that supports the claim.
+- Taxonomy mappings: a newer version number or category is not proof that it preserves the older
+  category's meaning. Check the scopes described in the supplied page excerpt; flag wording that
+  implies exact equivalence when the concept has broadened, narrowed or changed.
+- Canonical references: when multiple authoritative URLs identify the same source, prefer the
+  canonical publication or specification URL where appropriate. A reachable redirect is not
+  automatically wrong, but HTTP success alone is not enough to make a reference the best one.
 - UNVERIFIED: you cannot tell, because the excerpt does not show the part the sentence cites: a
   generic or home page served instead of the record, a page cut off before that part, or a page
   that needs JavaScript. Say what is missing. This is never a reason for WRONG-PAGE or UNSUPPORTED.
