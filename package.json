@@ -30,10 +30,10 @@
     "aisvs": "node --experimental-strip-types scripts/aisvs-check.ts --write && prettier --write docs/security/aisvs.md"
   },
   "devDependencies": {
-    "@changesets/cli": "3.1.0",
+    "@changesets/cli": "3.2.0",
     "@custodes/config": "workspace:*",
     "@eslint/js": "10.0.1",
-    "@types/node": "22.20.7",
+    "@types/node": "22.20.8",
     "eslint": "10.16.0",
     "eslint-config-prettier": "10.1.9",
     "globals": "17.15.0",
