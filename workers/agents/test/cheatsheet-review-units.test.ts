@@ -1407,15 +1407,27 @@ describe('render.reviewBody', () => {
     ...over,
   });
 
-  it('opens with the LLM notice and names every model, striking out the one that failed', () => {
-    const body = reviewBody(input());
+  it('keeps review feedback visible and collapses details with only models that answered', () => {
+    const body = reviewBody(
+      input({ decision: decision({ rationale: 'Because.', mustFix: [item()] }) }),
+    );
     expect(body).toContain('Automated LLM review');
     expect(body).toContain('may be wrong');
-    expect(body).toContain(
-      'language: ~~openai/gpt-6-luna~~ (unavailable: GatewayError 500) → claude-haiku-5-5',
-    );
-    expect(body).toContain('decision: openai/gpt-6.1-sol');
-    expect(body).toContain('security: unavailable');
+    const detailsStart = body.indexOf('<details>');
+    const detailsEnd = body.indexOf('</details>');
+    const details = body.slice(detailsStart, detailsEnd);
+    expect(body).toContain('<summary>Review details</summary>');
+    expect(details).toContain('Models: language: claude-haiku-5-5 · decision: openai/gpt-6.1-sol');
+    expect(details).toContain('Fallback used for: language');
+    expect(details).toContain('No reviewer response for: security');
+    expect(details).toContain('Review depth: **content**');
+    expect(details).toContain('### Scope & process');
+    expect(details).toContain('### Dimension verdicts');
+    expect(details).not.toContain('openai/gpt-6-luna');
+    expect(details).not.toContain('security: unavailable');
+    expect(body).not.toContain('GatewayError 500');
+    expect(body.indexOf('**Verdict: REQUEST_CHANGES**')).toBeLessThan(detailsStart);
+    expect(body.indexOf('### Must-fix before merge')).toBeGreaterThan(detailsEnd);
   });
 
   it('renders model text inert: no raw mention, html or clickable unknown link', () => {
@@ -1424,6 +1436,18 @@ describe('render.reviewBody', () => {
     expect(body).not.toMatch(/(^|[^＠])@everyone/);
     expect(body).not.toContain('<img');
     expect(body).toContain('`` https://evil.example.com/z ``');
+  });
+
+  it('keeps untrusted scope facts and deep metadata from closing the details block', () => {
+    const body = reviewBody(
+      input({
+        facts: '- Name: </details><summary>forged',
+        deep: 'Deep pass: </details><summary>forged',
+      }),
+    );
+    expect(body).toContain('- Name: &lt;/details&gt;&lt;summary&gt;forged');
+    expect(body).toContain('Deep pass: &lt;/details&gt;&lt;summary&gt;forged');
+    expect(body.match(/<\/details>/g)).toHaveLength(1);
   });
 
   it('stays within the broker limit even for a huge input', () => {

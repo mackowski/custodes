@@ -299,6 +299,10 @@ export function modelLine(o: RoleOutcome): string {
   }
 }
 
+function reviewModelLine(o: RoleOutcome): string | null {
+  return o.status === 'unavailable' ? null : `${ROLE_LABEL[o.role]}: ${model(o.model).id}`;
+}
+
 const INVISIBLE_CHARS = /[\p{Cc}\p{Cf}]/gu;
 
 /**
@@ -395,25 +399,45 @@ function ciLogLines(logs: readonly FailedJobLog[]): string[] {
   ]);
 }
 
+function inertDetailsText(s: string): string {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
 export function reviewBody(r: ReviewBodyInput): string {
   const d = r.decision;
   const a = r.allowed;
+  const modelLines = r.outcomes.flatMap((o) => {
+    const line = reviewModelLine(o);
+    return line === null ? [] : [line];
+  });
+  const fallbackRoles = r.outcomes
+    .filter((o) => o.status === 'fallback')
+    .map((o) => ROLE_LABEL[o.role]);
+  const unavailableRoles = r.outcomes
+    .filter((o) => o.status === 'unavailable')
+    .map((o) => ROLE_LABEL[o.role]);
   const lines = [
     '> [!NOTE]',
     '> 🤖 **Automated LLM review (multi-model).** This review was written by language models and may be wrong. Please double-check every point; you do not have to agree with it. Inline suggestions are optional. It was started by a maintainer of this repository.',
-    '>',
-    `> Models: ${r.outcomes.map(modelLine).join(' · ')}`,
-    ...(r.deep ? ['>', `> ${r.deep}`] : []),
     '',
     `**Verdict: ${d.verdict}**`,
     '',
     inertMarkdown(d.rationale, a, 1_000),
     '',
+    '<details>',
+    '<summary>Review details</summary>',
+    '',
+    ...(modelLines.length > 0 ? [`Models: ${modelLines.join(' · ')}`, ''] : []),
+    ...(fallbackRoles.length > 0 ? [`Fallback used for: ${fallbackRoles.join(', ')}`, ''] : []),
+    ...(unavailableRoles.length > 0
+      ? [`No reviewer response for: ${unavailableRoles.join(', ')}`, '']
+      : []),
+    ...(r.deep ? [inertDetailsText(r.deep), ''] : []),
     `Review depth: **${r.changeClass}** (${inertText(r.classWhy, 120)}).`,
     '',
     '### Scope & process',
     '',
-    r.facts,
+    inertDetailsText(r.facts),
     '',
     ...ciLogLines(r.ciLogs ?? []),
   ];
@@ -439,6 +463,7 @@ export function reviewBody(r: ReviewBodyInput): string {
       );
     lines.push('');
   }
+  lines.push('</details>', '');
   if (d.verdict === 'CLOSE' && d.closeReasons.length > 0) {
     lines.push(
       '### Reasons for closing',
