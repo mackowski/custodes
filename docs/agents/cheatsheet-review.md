@@ -59,13 +59,13 @@ the sample is small. The duplication checker was chosen in #161 on the
 1.3 4/6 (it missed advice repeated inside the same sheet).
 
 Every call goes through the one AI Gateway (ADR 0015). Anthropic and OpenRouter use the keys stored
-in the gateway; OpenRouter is asked for hosts that keep no prompts. A fallback is never silent: the
-review header strikes through the model that failed and names the one used instead, with the
-reason in words ("reasoning used the whole token budget", "rate limited"). When the primary ran out
-of tokens, it gets one more try with low effort and half again the budget, then the fallback runs
-with the same settings (#79, OWASP/CheatSheetSeries#2884, #161 item 21). When the primary ran out
-of time, only the fallback runs, with those settings (#161). OpenRouter waits up to 300 s for an
-answer, so such a fallback can finish (ADR 0017 amendment 2026-12-03).
+in the gateway; OpenRouter is asked for hosts that keep no prompts. The comment's collapsed
+"Review details" section names only models that returned an answer, notes which roles used a
+fallback or had no reviewer response, and omits unavailable model names and provider error details.
+When the primary ran out of tokens, it gets one more try with low effort and half again the budget,
+then the fallback runs with the same settings (#79, OWASP/CheatSheetSeries#2884, #161 item 21).
+When the primary ran out of time, only the fallback runs, with those settings (#161). OpenRouter
+waits up to 300 s for an answer, so such a fallback can finish (ADR 0017 amendment 2026-12-03).
 
 **After the judge, code enforces** (#79): "Must-fix" holds only BLOCKER and MAJOR (MINOR moves to
 should-fix, NIT to nits), and a REQUEST_CHANGES with nothing left to must-fix becomes MERGE. Going

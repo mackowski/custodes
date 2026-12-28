@@ -288,7 +288,7 @@ describe('cheatsheet-review: a content pull request', () => {
     expect(r.out).toMatchObject({ status: 'posted' });
   });
 
-  it('names the fallback model in the review when a primary fails, never silently', async () => {
+  it('names only the model that answered when a primary fails', async () => {
     const r = await drive({
       script: (role, req) =>
         role === 'language-reviewer' && req.model === 'openai/gpt-6-luna'
@@ -296,8 +296,11 @@ describe('cheatsheet-review: a content pull request', () => {
           : defaultScript(decisionJson())(role, req),
     });
     expect(r.out).toMatchObject({ status: 'posted' });
-    expect(reviewActs(r)[0]?.body).toContain('~~openai/gpt-6-luna~~');
-    expect(reviewActs(r)[0]?.body).toContain('claude-haiku-5-5');
+    const body = reviewActs(r)[0]?.body ?? '';
+    expect(body).toContain('<summary>Review details</summary>');
+    expect(body).toContain('language: claude-haiku-5-5');
+    expect(body).not.toContain('openai/gpt-6-luna');
+    expect(body).not.toContain('provider down');
   });
 
   it('falls back from Workers AI to the same DeepSeek weights on pinned OpenRouter hosts, same effort', async () => {
@@ -1820,7 +1823,7 @@ describe('cheatsheet-review: the security reviewer goes deeper in a tool loop (A
     expect(lines).not.toContain('git status');
   });
 
-  it('lists the status and sandbox runs in the review header, and the hosts read only in the approval note', async () => {
+  it('collapses deep-pass metadata in the review, and lists hosts only in the approval note', async () => {
     const r = await drive({
       scenario: scenario({ actFor: needsApproval }),
       fetchImpl: serve([]),
@@ -1836,8 +1839,14 @@ describe('cheatsheet-review: the security reviewer goes deeper in a tool loop (A
     expect(r.broker.approvals[0]?.request.action).toMatchObject({ type: 'pr.review.inline' });
     const action = r.broker.approvals[0]?.request.action as { body?: string } | undefined;
     // Model-chosen hosts never reach the public review.
-    expect(action?.body).toContain(`> ${line}\n`);
-    expect(action?.body).not.toContain('httpwg.org');
+    const body = action?.body ?? '';
+    const detailsStart = body.indexOf('<details>');
+    const detailsEnd = body.indexOf('</details>');
+    const deepLine = body.indexOf(line);
+    expect(body).toContain('<summary>Review details</summary>');
+    expect(deepLine).toBeGreaterThan(detailsStart);
+    expect(deepLine).toBeLessThan(detailsEnd);
+    expect(body).not.toContain('httpwg.org');
   });
 
   // #231: the deep pass runs on the model that answered pass 1. The send names the model it was
