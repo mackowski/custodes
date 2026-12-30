@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { errorDetails, main, probe } from './openrouter-402.mjs';
+import { CASES, errorDetails, main, probe } from './openrouter-402.mjs';
 
 void test('probe sends a synthetic request and returns only safe fields', async () => {
   const result = await probe(
@@ -124,7 +124,7 @@ void test('preserves the HTTP status when cancelling an oversized body fails', a
     name: 'sol-small',
     maxTokens: 64,
     status: 402,
-    category: 'unrecognized',
+    category: 'response_too_large',
   });
 });
 
@@ -139,6 +139,24 @@ void test('probe suppresses transport errors', async () => {
   assert.equal(result.status, 'transport_error');
 });
 
+void test('probe preserves HTTP 200 when cancelling a successful body fails', async () => {
+  const body = new ReadableStream({
+    cancel() {
+      throw new Error('private cancellation error');
+    },
+  });
+  const result = await probe(
+    () => Promise.resolve(new Response(body, { status: 200 })),
+    'test-token',
+    { name: 'sol-runtime', model: 'openai/gpt-6.2-sol', maxTokens: 8000 },
+  );
+  assert.deepEqual(result, {
+    name: 'sol-runtime',
+    maxTokens: 8000,
+    status: 200,
+  });
+});
+
 void test('main rejects missing credentials without issuing requests', async () => {
   let called = false;
   const fetchImpl = () => {
@@ -148,6 +166,33 @@ void test('main rejects missing credentials without issuing requests', async () 
   const result = await main(fetchImpl, '');
   assert.equal(result, 1);
   assert.equal(called, false);
+});
+
+void test('scheduled mode runs only the Sol 8000-token runtime case', async () => {
+  const runtimeCases = CASES.filter((test) => test.name === 'sol-runtime');
+  let calls = 0;
+  const output = [];
+  const log = console.log;
+  console.log = (line) => {
+    assert.equal(typeof line, 'string');
+    output.push(line);
+  };
+  try {
+    const result = await main(
+      () => {
+        calls++;
+        return Promise.resolve(new Response('', { status: 200 }));
+      },
+      'test-token',
+      runtimeCases,
+    );
+    assert.equal(result, 0);
+    assert.equal(calls, 1);
+    assert.equal(runtimeCases.length, 1);
+    assert.equal(runtimeCases[0]?.maxTokens, 8000);
+  } finally {
+    console.log = log;
+  }
 });
 
 void test('main runs every case and returns failure without printing response bodies', async () => {

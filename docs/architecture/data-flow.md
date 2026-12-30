@@ -20,6 +20,11 @@ Only codes 2016 and 2017 (including known error wrappers) and internal codes 204
 named; other valid numeric internal codes are reported as `aig_other_reported`. The gateway's
 stored OpenRouter key may differ from any direct OpenRouter key.
 
+The Diagnose workflow also runs a scheduled, 8000-token Sol probe at 11 minutes past every sixth
+hour. The schedule runs only this paid probe; it does not run the full diagnose or Anthropic jobs.
+The scheduled run fails if it does not receive HTTP 200. GitHub Actions notifies repository
+watchers of the failed scheduled run; it does not create an issue or send operator mail.
+
 Operators can find the run under Actions or with `gh run list --workflow diagnose.yml`, then
 inspect its `openrouter-probe` job with `gh run view RUN_ID --job JOB_ID --log`. For
 Copilot-assisted diagnosis, provide only the fixed case names, statuses and categories, without

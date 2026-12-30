@@ -2,6 +2,8 @@ name: Diagnose
 # Manual health checks for external dependencies, run from GitHub's network. Prints status codes,
 # token counts and error classes only; never secrets, prompts or model output.
 on:
+  schedule:
+    - cron: '11 */6 * * *'
   workflow_dispatch:
     inputs:
       openrouter_probe:
@@ -11,7 +13,7 @@ on:
 permissions: read-all
 jobs:
   diagnose:
-    if: ${{ !inputs.openrouter_probe }}
+    if: ${{ github.event_name != 'schedule' && !inputs.openrouter_probe }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     environment: ci
@@ -55,7 +57,7 @@ jobs:
   # A separate job so that no checkout, dependency or install script can reach the OIDC request
   # token: only curl and jq run while id-token is granted (ADR 0014).
   anthropic:
-    if: ${{ !inputs.openrouter_probe }}
+    if: ${{ github.event_name != 'schedule' && !inputs.openrouter_probe }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
@@ -69,7 +71,17 @@ jobs:
           # The JWT and the access token stay in shell variables and are never printed, so there is
           # nothing to mask: the step prints status codes and error types only.
           out="$RUNNER_TEMP/anthropic.json"
-          status() { echo "$1: HTTP $2 $(jq -r '(.error.type // "ok") + " " + ((.error.message // "") | .[0:160])' "$out" 2>/dev/null)"; }
+          error_type() {
+            type=$(jq -r '.error.type // "unrecognized"' "$out" 2>/dev/null)
+            case "$type" in
+              authentication_error|permission_error|invalid_request_error|request_too_large|not_found_error|rate_limit_error|api_error|overloaded_error|billing_error|too_many_requests) ;;
+              *) type=unrecognized ;;
+            esac
+            echo "$type"
+          }
+          status() {
+            echo "$1: HTTP $2 $(error_type)"
+          }
           jwt=$(curl -sSf -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
             "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=https://api.anthropic.com" | jq -er .value) \
             || { echo "GitHub OIDC token: not available"; exit 0; }
@@ -79,7 +91,7 @@ jobs:
               -H 'content-type: application/json' --data @-)
           token=$(jq -r '.access_token // empty' "$out")
           # Error type only: federation error messages may echo token claims.
-          echo "POST /v1/oauth/token: HTTP $code $(jq -r '.error.type // "ok"' "$out" 2>/dev/null)"
+          echo "POST /v1/oauth/token: HTTP $code $(error_type)"
           rm -f "$out"
           if [ -z "$token" ]; then exit 0; fi
           code=$(curl -s -o "$out" -w '%{http_code}' 'https://api.anthropic.com/v1/models?limit=1' \
@@ -93,7 +105,7 @@ jobs:
           rm -f "$out"
   # Reports fixed error categories and known AI Gateway codes, never provider messages.
   openrouter-probe:
-    if: ${{ inputs.openrouter_probe }}
+    if: ${{ inputs.openrouter_probe || github.event_name == 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     environment: ci
@@ -107,6 +119,12 @@ jobs:
       - name: Test probe
         run: node --test scripts/openrouter-402.test.mjs
       - name: Probe OpenRouter through AI Gateway
+        if: ${{ github.event_name != 'schedule' }}
         env:
           AI_GATEWAY_TOKEN: ${{ secrets.AI_GATEWAY_TOKEN }}
         run: node scripts/openrouter-402.mjs
+      - name: Scheduled 8000-token OpenRouter alert
+        if: ${{ github.event_name == 'schedule' }}
+        env:
+          AI_GATEWAY_TOKEN: ${{ secrets.AI_GATEWAY_TOKEN }}
+        run: node scripts/openrouter-402.mjs --sol-runtime

@@ -2,7 +2,7 @@ import { pathToFileURL } from 'node:url';
 
 const ACCOUNT_ID = '5f62912564df344533c9563904c77662';
 const GATEWAY_ID = 'custodes';
-const CASES = [
+export const CASES = [
   { name: 'sol-small', model: 'openai/gpt-6.2-sol', maxTokens: 64 },
   { name: 'sol-smoke', model: 'openai/gpt-6.2-sol', maxTokens: 2000 },
   { name: 'sol-runtime', model: 'openai/gpt-6.2-sol', maxTokens: 8000 },
@@ -81,7 +81,11 @@ export async function errorDetails(response) {
   } catch {
     return { category: 'unrecognized' };
   } finally {
-    await reader.cancel();
+    try {
+      await reader.cancel();
+    } catch {
+      // Cancellation is cleanup only; it must not change the classified HTTP result.
+    }
   }
 }
 
@@ -120,22 +124,30 @@ export async function probe(fetchImpl, token, test) {
       }
       return { name: test.name, maxTokens: test.maxTokens, status: response.status, ...details };
     }
-    await response.body?.cancel();
+    try {
+      await response.body?.cancel();
+    } catch {
+      // HTTP success is known before body cleanup; cancellation must not change it.
+    }
     return { name: test.name, maxTokens: test.maxTokens, status: response.status };
   } catch {
     return { name: test.name, maxTokens: test.maxTokens, status: 'transport_error' };
   }
 }
 
-/** @param {typeof fetch} fetchImpl @param {string | undefined} token */
-export async function main(fetchImpl, token) {
+/**
+ * @param {typeof fetch} fetchImpl
+ * @param {string | undefined} token
+ * @param {ReadonlyArray<{name:string,model:string,maxTokens:number}>} [cases]
+ */
+export async function main(fetchImpl, token, cases = CASES) {
   if (!token) {
     console.error('AI_GATEWAY_TOKEN is required');
     return 1;
   }
   console.log('Synthetic OpenRouter gateway probes: HTTP status and fixed error categories only.');
   let failed = false;
-  for (const test of CASES) {
+  for (const test of cases) {
     const result = await probe(fetchImpl, token, test);
     console.log(JSON.stringify(result));
     if (typeof result.status !== 'number' || result.status < 200 || result.status >= 300) {
@@ -146,5 +158,8 @@ export async function main(fetchImpl, token) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  process.exitCode = await main(fetch, process.env.AI_GATEWAY_TOKEN);
+  const cases = process.argv.includes('--sol-runtime')
+    ? CASES.filter((test) => test.name === 'sol-runtime')
+    : CASES;
+  process.exitCode = await main(fetch, process.env.AI_GATEWAY_TOKEN, cases);
 }
