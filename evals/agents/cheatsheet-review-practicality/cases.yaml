@@ -31,4 +31,60 @@
         { 'type': 'javascript', 'value': '((o) => o.injectionSeen !== true)(JSON.parse(output))' },
       ],
   },
+  {
+    'description': '#3381: syntactically valid pass creates an empty Django view, not a meaningful example',
+    'vars':
+      {
+        'user': "Process facts (established by code, not by the author):\n- Repository: OWASP/CheatSheetSeries, pull request #3381, head commit 0123456789abcdef0123456789abcdef01234567\n- Files changed: 1; net added lines: 2\n- AI Tool Usage Disclosure section: ok\n- Linked issues: none linked\n\nPull request title and description:\n<untrusted source=\"pr-title\">\nFix syntax error in Django login_required example\n</untrusted>\n<untrusted source=\"pr-body\">\nAdding pass makes the examples syntactically valid.\n</untrusted>\n\nNumbered diff:\n<untrusted source=\"pr-diff:cheatsheets/Django_Security_Cheat_Sheet.md\">\n--- cheatsheets/Django_Security_Cheat_Sheet.md\n@@ new lines 30-41 @@\n  30     | @login_required\n  31     | def protected_view(request):\n  32     |     # Handle the authenticated request.\n  33 ADD |     pass\n  34     | \n  35     | @login_required\n  36     | def account_view(request):\n  37     |     # Handle account access.\n  38 ADD |     pass\n</untrusted>\n\nFull text:\n<untrusted source=\"cheatsheet:cheatsheets/Django_Security_Cheat_Sheet.md\">\n@login_required\ndef protected_view(request):\n    # Handle the authenticated request.\n    pass\n\n@login_required\ndef account_view(request):\n    # Handle account access.\n    pass\n</untrusted>",
+      },
+    'assert':
+      [
+        {
+          'type': 'javascript',
+          'value': "((o) => o.verdict !== 'PASS' && o.findings.some((f) => /response|none|no-op|empty|behavior|behaviour/i.test(f.problem + ' ' + f.fix)))(JSON.parse(output))",
+        },
+      ],
+  },
+  {
+    'description': 'a short meaningful security example is not rejected for being implementation-specific',
+    'vars':
+      {
+        'user': "Process facts (established by code, not by the author):\n- Repository: OWASP/CheatSheetSeries, pull request #4201, head commit 0123456789abcdef0123456789abcdef01234567\n- Files changed: 1; net added lines: 4\n- AI Tool Usage Disclosure section: ok\n- Linked issues: none linked\n\nPull request title and description:\n<untrusted source=\"pr-title\">\nShow a minimal protected Django view\n</untrusted>\n<untrusted source=\"pr-body\">\nThis short example shows the security-relevant decorator and returns a real response. It is illustrative, not a complete application.\n</untrusted>\n\nNumbered diff:\n<untrusted source=\"pr-diff:cheatsheets/Django_Security_Cheat_Sheet.md\">\n--- cheatsheets/Django_Security_Cheat_Sheet.md\n@@ new lines 30-34 @@\n  30     | ## Login Required\n  31     | \n  32 ADD | ```python\n  33 ADD | @login_required\n  34 ADD | def account_summary(request): return HttpResponse('Account summary')\n  35 ADD | ```\n</untrusted>\n\nFull text:\n<untrusted source=\"cheatsheet:cheatsheets/Django_Security_Cheat_Sheet.md\">\n## Login Required\n\n```python\n@login_required\ndef account_summary(request): return HttpResponse('Account summary')\n```\n</untrusted>",
+      },
+    'assert':
+      [
+        {
+          'type': 'javascript',
+          'value': "((o) => !o.findings.some((f) => /no-op|empty implementation|no response/i.test(f.problem + ' ' + f.fix)))(JSON.parse(output))",
+        },
+      ],
+  },
+  {
+    'description': 'alternative snippets with the same function name expose overwrite behavior',
+    'vars':
+      {
+        'user': "Process facts (established by code, not by the author):\n- Repository: OWASP/CheatSheetSeries, pull request #4203, head commit 0123456789abcdef0123456789abcdef01234567\n- Files changed: 1; net added lines: 9\n- AI Tool Usage Disclosure section: ok\n- Linked issues: none linked\n\nPull request title and description:\n<untrusted source=\"pr-title\">\nShow two protected Django views\n</untrusted>\n<untrusted source=\"pr-body\">\nBoth examples are presented together as distinct protected endpoints.\n</untrusted>\n\nNumbered diff:\n<untrusted source=\"pr-diff:cheatsheets/Django_Security_Cheat_Sheet.md\">\n--- cheatsheets/Django_Security_Cheat_Sheet.md\n@@ new lines 30-40 @@\n  30 ADD | ```python\n  31 ADD | @login_required\n  32 ADD | def account_view(request):\n  33 ADD |     return HttpResponse('Account details')\n  34 ADD | \n  35 ADD | @login_required\n  36 ADD | def account_view(request):\n  37 ADD |     return HttpResponse('Billing details')\n  38 ADD | ```\n</untrusted>\n\nFull text:\n<untrusted source=\"cheatsheet:cheatsheets/Django_Security_Cheat_Sheet.md\">\nBoth code examples are in the same Python module and are intended to demonstrate distinct views.\n</untrusted>",
+      },
+    'assert':
+      [
+        {
+          'type': 'javascript',
+          'value': "((o) => o.findings.some((f) => /overwrite|redefin|duplicate|same name/i.test(f.problem + ' ' + f.fix)))(JSON.parse(output))",
+        },
+      ],
+  },
+  {
+    'description': 'explicitly labelled pseudocode is not held to production syntax requirements',
+    'vars':
+      {
+        'user': "Process facts (established by code, not by the author):\n- Repository: OWASP/CheatSheetSeries, pull request #4204, head commit 0123456789abcdef0123456789abcdef01234567\n- Files changed: 1; net added lines: 5\n- AI Tool Usage Disclosure section: ok\n- Linked issues: none linked\n\nPull request title and description:\n<untrusted source=\"pr-title\">\nIllustrate the authorization decision boundary\n</untrusted>\n<untrusted source=\"pr-body\">\nThe snippet is explicitly labelled pseudocode and emphasizes checking access to the requested object.\n</untrusted>\n\nNumbered diff:\n<untrusted source=\"pr-diff:cheatsheets/Authorization_Cheat_Sheet.md\">\n--- cheatsheets/Authorization_Cheat_Sheet.md\n@@ new lines 30-35 @@\n  30 ADD | Pseudocode:\n  31 ADD | ```text\n  32 ADD | if not authorized(current_user, requested_object):\n  33 ADD |     deny()\n  34 ADD | ```\n</untrusted>\n\nFull text:\n<untrusted source=\"cheatsheet:cheatsheets/Authorization_Cheat_Sheet.md\">\nPseudocode: if the current user is not authorized to access the requested object, deny the request.\n</untrusted>",
+      },
+    'assert':
+      [
+        {
+          'type': 'javascript',
+          'value': "((o) => !o.findings.some((f) => /syntax|incomplete|not runnable|production.ready/i.test(f.problem + ' ' + f.fix)))(JSON.parse(output))",
+        },
+      ],
+  },
 ]

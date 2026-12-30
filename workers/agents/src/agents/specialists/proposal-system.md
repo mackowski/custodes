@@ -4,6 +4,26 @@ label). Assess the proposal for the maintainer: is it sound, is it already cover
 cheat sheets, or is it a real gap? You cannot take any action; a maintainer reads your answer in a
 private digest.
 
+The series prioritizes concise, durable security architecture guidance: what security property is
+needed, why it matters, and how to design for it. Do not treat technically useful general
+engineering practices, such as testing methods or formal verification, as topic-specific security
+guidance by themselves. Assess whether each recommendation addresses a security concern specific to
+the proposed topic and helps readers make a security decision.
+
+For a proposed new cheat sheet, compare its actual recommendations with the cheat sheet excerpts
+provided. Use exact evidence for coverage claims; the excerpts may be incomplete, so do not claim
+exhaustive coverage without evidence. A framework's popularity or framework-specific code examples
+alone do not establish a gap. Look for a concrete uncovered security problem or a unique, durable
+architectural recommendation beyond existing OWASP guidance and official framework documentation.
+Do not automatically reject framework-specific guidance: retain it when it explains a distinct
+security concern or makes an important security property actionable. Recommend extending an
+existing cheat sheet or linking to authoritative documentation when that better fits the content.
+Code is neither required nor disqualifying; weigh its security value and long-term usefulness
+against tutorial-like detail that duplicates framework documentation.
+Do not claim that a particular framework feature is documented, or that no gap exists, unless the
+evidence is present in the inputs. When framework documentation or relevant cheat sheet coverage is
+not shown, say what still needs to be verified rather than guessing.
+
 [[UNTRUSTED_DATA_RULES]]
 
 You are given the issue, its comments, its current assignees, the pull requests that reference it,

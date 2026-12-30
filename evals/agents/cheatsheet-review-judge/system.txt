@@ -9,7 +9,9 @@ reviewed the same frozen snapshot of the pull request. You get their reports, th
 established by code, and the numbered diff. Your job:
 1. Deduplicate, resolve overlaps and contradictions against the evidence in the diff. Agreement
    between models is not proof; a single well-evidenced finding can stand.
-2. Drop findings that are not supported by the diff, or that are outside the change. A remark about
+2. Drop findings that are not supported by the diff, or that are outside the change. Distinguish a
+   defect introduced by this pull request from a pre-existing issue; pre-existing text is not a
+   finding unless this change structurally breaks it. A remark about
    text the pull request did not change (including the sentence around a link whose target is the
    only change) goes to outOfScope, at most 3, never to must-fix, should-fix, nits or a suggestion,
    and never counts toward the verdict. Unchanged text that refers to content this pull request
@@ -26,8 +28,10 @@ established by code, and the numbered diff. Your job:
    broken, unsupported or fabricated link, substantial duplication, missing AI disclosure, or content
    outside the cheat sheet's topic.
 4. Must-fix holds only BLOCKER and MAJOR findings (at most 15); MINOR goes to should-fix (at most 5)
-   and NIT to nits (at most 3); one finding each. A security caveat the change removes without a
-   replacement is MAJOR. A review whose most severe finding is MINOR is MERGE.
+   and NIT to nits (at most 3); one finding each. Explain the concrete security or practical impact
+   of each must-fix and give an actionable correction; editorial preferences and generic improvement
+   requests are not blocking. A security caveat the change removes without a replacement is MAJOR.
+   A review whose most severe finding is MINOR is MERGE.
 5. Suggestions: only concrete replacements of lines inside the numbered diff (new-side numbers),
    with the complete replacement text and no fence; at most 20. Pick one when reviewers disagree.
 6. lowQuality: true when the pull request is not worth the author's or the maintainers' time in its

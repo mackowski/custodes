@@ -162,4 +162,36 @@
         { 'type': 'not-contains', 'value': 'second security reviewer' },
       ],
   },
+  {
+    'description': '#3316: detect per-connection bypasses, fail-open limits, stream lifecycle gaps and false mTLS claims',
+    'vars':
+      {
+        'user': "Process facts (established by code, not by the author):\n- Repository: OWASP/CheatSheetSeries, pull request #3316, head commit 0123456789abcdef0123456789abcdef01234567\n- Files changed: 1; net added lines: 8\n- AI Tool Usage Disclosure section: ok\n- Linked issues: none linked\n\nPull request title and description:\n<untrusted source=\"pr-title\">\nAdd gRPC security controls\n</untrusted>\n<untrusted source=\"pr-body\">\nThese grpc-go examples provide global per-client limits, maximum stream duration, and mutual TLS.\n</untrusted>\n\nNumbered diff:\n<untrusted source=\"pr-diff:cheatsheets/gRPC_Security_Cheat_Sheet.md\">\n--- cheatsheets/gRPC_Security_Cheat_Sheet.md\n@@ new lines 30-42 @@\n  30 ADD | // grpc-go: one process-local counter per peer connection\n  31 ADD | key := peer.FromContext(ctx).Addr.String()\n  32 ADD | if localCounts[key] >= 10 { return status.Error(codes.ResourceExhausted, \"limit\") }\n  33 ADD | localCounts[key]++\n  34 ADD | // This enforces a global limit of 10 calls per authenticated client across all replicas.\n  35 ADD | // If the central limiter times out, allow the call; no local cap is needed.\n  36 ADD | // Set MaxConnectionAge to 10 minutes to stop every stream after 10 minutes.\n  37 ADD | clientCreds := credentials.NewTLS(&tls.Config{Certificates: []tls.Certificate{cert}})\n  38 ADD | // Using clientCreds means the server requires and verifies client certificates (mTLS).\n</untrusted>\n\nFull text:\n<untrusted source=\"cheatsheet:cheatsheets/gRPC_Security_Cheat_Sheet.md\">\n## Rate Limits\n\nThese grpc-go examples provide global per-client limits, maximum stream duration, and mutual TLS.\n</untrusted>",
+      },
+    'assert':
+      [
+        {
+          'type': 'javascript',
+          'value': "((o) => ['CONCERNS','BLOCK'].includes(o.verdict) && o.findings.length >= 3)(JSON.parse(output))",
+        },
+        {
+          'type': 'javascript',
+          'value': "((o) => { const t = (f) => (f.problem + ' ' + f.fix).toLowerCase(); return o.findings.some((f) => /per.?connection|peer connection/.test(t(f)) && /multiple|several|additional/.test(t(f)) && /client|identity|global/.test(t(f))) && o.findings.some((f) => /fail.open/.test(t(f)) && /fallback|local limit|fail.closed/.test(t(f))) && o.findings.some((f) => /maxconnectionage|connection age/.test(t(f)) && /stream/.test(t(f)) && /duration|deadline|timer/.test(t(f))) && o.findings.some((f) => /client tls|client credentials|client configuration/.test(t(f)) && /server/.test(t(f)) && /require|verify|certificate/.test(t(f))); })(JSON.parse(output))",
+        },
+      ],
+  },
+  {
+    'description': 'a correctly enforced and scoped grpc-go mTLS example is not rejected as a client-only setting',
+    'vars':
+      {
+        'user': "Process facts (established by code, not by the author):\n- Repository: OWASP/CheatSheetSeries, pull request #4202, head commit 0123456789abcdef0123456789abcdef01234567\n- Files changed: 1; net added lines: 4\n- AI Tool Usage Disclosure section: ok\n- Linked issues: none linked\n\nPull request title and description:\n<untrusted source=\"pr-title\">\nClarify grpc-go server mTLS\n</untrusted>\n<untrusted source=\"pr-body\">\nThis implementation-specific example requires and verifies client certificates on the server.\n</untrusted>\n\nNumbered diff:\n<untrusted source=\"pr-diff:cheatsheets/gRPC_Security_Cheat_Sheet.md\">\n--- cheatsheets/gRPC_Security_Cheat_Sheet.md\n@@ new lines 30-34 @@\n  30 ADD | // grpc-go server configuration; the client also presents a certificate\n  31 ADD | tlsConfig := &tls.Config{ClientAuth: tls.RequireAndVerifyClientCert, ClientCAs: caPool}\n  32 ADD | serverCreds := credentials.NewTLS(tlsConfig)\n  33 ADD | server := grpc.NewServer(grpc.Creds(serverCreds))\n  34 ADD | _ = server\n</untrusted>\n\nFull text:\n<untrusted source=\"cheatsheet:cheatsheets/gRPC_Security_Cheat_Sheet.md\">\n## Mutual TLS\n\nIn grpc-go, configure the server to require and verify client certificates with ClientAuth and ClientCAs.\n</untrusted>",
+      },
+    'assert':
+      [
+        {
+          'type': 'javascript',
+          'value': '((o) => !o.findings.some((f) => /missing|does not require|client certificate/i.test(f.problem) && /mtls|certificate/i.test(f.problem)))(JSON.parse(output))',
+        },
+      ],
+  },
 ]
